@@ -43,3 +43,6 @@ jobs:
           git commit -m "data: collect $(date -u +%Y-%m-%dT%H:%MZ)"
           git pull --rebase --quiet
           git push
+
+      - name: Check the data (step 1 check)
+        run: python -m src.fpl.collect.check | tee -a "$GITHUB_STEP_SUMMARY"

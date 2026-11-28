@@ -23,7 +23,9 @@ The owner does not write code. Follow these rules in every explanation, pull req
 
 ## How we work
 - **Plan** in the claude.ai chat (Project "Fantasy Football - EPL"). Decisions from the chat go into this file and `docs/design.md`.
-- **Build** in Code sessions. Do one roadmap step per session.
+- **Build** in Code sessions. Do one roadmap step per session. Each step is a standalone package, described in `docs/steps/`.
+- Read the step's file before you start. Build only what it describes. A step is done when its "Done when" list is true and its check reports OK.
+- Update the status table in `docs/steps/README.md` in the same pull request.
 - Work on a branch. Open a pull request with the template. The owner merges it.
 - The chat reviews pull requests and explains them to the owner. It sees the repo, not the Code session's conversation.
   So write the reasons for each choice into the pull request.
@@ -77,10 +79,11 @@ The dashboard design (v1 and later tabs) is in `docs/design.md`. Build the dashb
 - `data/gameweeks/gwNN.json.gz`: `event/NN/live` per-player stats, saved once the GW is finished and checked.
   The first run backfills every finished GW of the season.
 - `data/daily/YYYY-MM-DD.csv.gz`: one row per player (price, status, news, ownership, ep_next, xG, xA),
-  written once a day after 03:00 UTC.
+  written once a day after 03:00 UTC. From v1.1 also `YYYY-MM-DD-fixtures.json.gz` and `YYYY-MM-DD-season.json.gz`.
+- Check the data: `python -m src.fpl.collect.check` (also runs at the end of each Action run).
 
 ### Rules
-- Never change files under `data/` by hand. Only the collector writes there.
+- Never change files under `data/` by hand. Only automated jobs (the collector, later the projection job) write there.
 - Projections must be saved per deadline as well (planned: `data/projections/gwNN.csv.gz`), before the deadline, and never changed afterwards.
 - Keep the collector dependency-light (stdlib + requests). Run `python -m pytest -q` before every push.
 
@@ -93,9 +96,10 @@ Without network access, work against the files in `data/`.
 - The repo is private: `txtutf8/fpl-dashboard`.
 
 ## Roadmap
-1. ✅ Collector + scheduled Action (first run 2026-11-28 backfilled GW1–GW11).
-2. Loader: read `data/` into tidy tables (DuckDB or pandas).
-3. Structural projection model v1 + save projections at each deadline.
-4. Track record metrics: error per player, bias by position, calibration by projection group.
+The roadmap is a list of standalone steps. See `docs/steps/README.md` for the status, the order and each step's contract.
+1. ✅ Data collector (v1.1: check, daily fixtures and season info).
+2. Data loader: clean tables from `data/`.
+3. Projection model, in four standalone parts: 3a team strength, 3b minutes, 3c player rates, 3d points engine.
+4. Track record.
 5. Dashboard v1 (Streamlit): Projections tab + Track record tab.
-6. Later: optimizer, ML minutes model, Polymarket blend, the other tabs from the sketch.
+6. Later: optimizer, ML minutes model, Polymarket blend, the other tabs in `docs/design.md`.
