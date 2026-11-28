@@ -26,7 +26,8 @@ The owner does not write code. Follow these rules in every explanation, pull req
 - **Build** in Code sessions. Do one roadmap step per session. Each step is a standalone package, described in `docs/steps/`.
 - Read the step's file before you start. Build only what it describes. A step is done when its "Done when" list is true and its check reports OK.
 - Update the status table in `docs/steps/README.md` in the same pull request.
-- Work on a branch. Open a pull request with the template. The owner merges it.
+- Work on a branch. Open a pull request with the template.
+- Merge only when the owner asks. He can ask in the chat or in a Code session. After a merge, run the step's check and report the result.
 - The chat reviews pull requests and explains them to the owner. It sees the repo, not the Code session's conversation.
   So write the reasons for each choice into the pull request.
 

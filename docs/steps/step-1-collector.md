@@ -32,7 +32,7 @@ No file is ever written twice. The deadline snapshot is the one exception: a sec
 - [x] The Action runs on a timer and shows green runs.
 - [x] Gameweek results exist for every finished gameweek, with no gaps.
 - [x] A daily players file exists for each day since 2026-11-28.
-- [ ] A daily fixtures and season file exists for each day since v1.1.
+- [x] A daily fixtures and season file exists for each day since v1.1.
 - [ ] A deadline snapshot exists for every deadline from GW13, saved before the deadline.
 - [x] All tests pass.
 - [x] The check reports "all checks OK".
