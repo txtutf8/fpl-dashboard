@@ -1,0 +1,102 @@
+# Dashboard design
+
+This file describes what the dashboard must look like and show.
+It comes from the design sketch on the "FPL Dashboard – Sketch" canvas in claude.ai.
+Code sessions cannot open the canvas. Use this file instead.
+
+## General rules
+- The dashboard must work on a phone. Wide tables scroll sideways inside their box.
+- Every number comes from real data. Show "sample data" only in tests.
+- Show when the data was last updated, at the top of each page.
+- Show no code and no technical words. Use the labels in this file.
+- Tool: Streamlit (see roadmap in CLAUDE.md).
+
+### Look
+| Item | Value |
+|---|---|
+| Page background | `#F4F5F7` |
+| Cards | White, corner radius 12 px, no shadow |
+| Text | `#15171B`; muted text `#5B616B` |
+| Headings | Space Grotesk, bold |
+| Body text | Inter |
+| Accent | Teal `#0F766E` (light `#DCEFEC`) |
+| Good / high | Blue scale: `#EFF4FF`, `#BFDBFE`, `#60A5FA`, `#1E40AF` |
+| Bad / low | Orange: `#FDBA74`, dark `#9A3412` |
+
+Colours that must differ also differ in lightness. Use blue against orange, never red against green.
+
+---
+
+## Version 1: two tabs
+
+### Header (always visible)
+- Title: **FPL Projections**
+- Line below: "Projected points for every player, every gameweek · Data updated after GW**NN**"
+- Tab bar: **Projections** | **Track record**
+
+### Tab 1: Projections
+
+#### Projected points table
+- Filter buttons: **All, GK, DEF, MID, FWD**.
+- Sort: by "To GW38", highest first.
+- Columns:
+
+| Column | Content |
+|---|---|
+| Player | Name, and below it: position · club |
+| Price | £X.Xm |
+| Next 6 gameweeks | One cell per gameweek: projected points (1 decimal), and opponent below it, for example "ful H". Lower-case opponent = easier fixture. |
+| To GW38 | Total projected points to the end of the season |
+| Pts per extra £m | See "Value" below. Shows "Below floor" in orange if the player scores less than the replacement. |
+
+- Cell colours for projected points: below 3.5 `#EFF4FF`; 3.5–5 `#BFDBFE`; 5–7 `#60A5FA`; 7 and more `#1E40AF` with white text.
+- A legend above the table: "Low → High" colour scale. Text: "Tap a player to see how the number is built".
+- **Value ("Pts per extra £m")** = (player points − replacement points) ÷ (player price − replacement price).
+  - Replacement = the best cheap player at the same position who starts most games. The data sets it each week.
+  - For the 3 midfielders or forwards most likely to be captain, add a second line: "with captain: X".
+  - A note under the table explains this and lists the replacement player and points for each position.
+
+#### Panel: "How the number is built" (next gameweek)
+Shows for the selected player. On a phone, it shows below the table.
+1. **Three tiles:** Expected minutes · Fixture factor (for example ×1.08) · Form factor.
+2. **Step 1 · Minute buckets.** One row per bucket: 0 min, 1–59 min, 60–89 min, 90 min.
+   Columns: Chance (with a bar) · Points if so · Weighted points.
+   Note: "Clean sheets, 2 appearance points and goals-conceded deductions count only at 60+ minutes. Bonus and defensive points need most of the match."
+3. **Step 2 · Where the points come from.** One bar per part:
+   Appearance · Goals · Assists · Clean sheet · Defensive contributions · Bonus · Cards and goals conceded (negative, orange).
+4. **Total:** "Projected points" in large text.
+5. **Comparison box:** "Points per minute method: X · difference: ±Y", and one sentence on why they differ.
+
+### Tab 2: Track record
+Subtitle: "Each projection is saved at the deadline and cannot change later".
+
+1. **Four key numbers:**
+   - Average error per player (points per player per gameweek)
+   - Overall bias (+ = model too high)
+   - Top-10 hit rate (how many of our top 10 were in the real top 10)
+   - Our error compared with FPL's own projection (`ep_next`)
+2. **Calibration chart:** groups by projected points: 0–2, 2–4, 4–6, 6–8, 8+.
+   Two bars per group: average projected (light blue) and average actual (dark blue). The difference shows above each pair.
+   Text: "Equal bars = well calibrated."
+3. **Bias by position:** GK, DEF, MID, FWD. A bar from a centre line. Orange to the left = too low. Blue to the right = too high. Text: "Too high by 0.6".
+4. **Why we missed:** one stacked bar with the share of total error per reason:
+   - Minutes and rotation: the actual minute bucket differs from the most likely bucket.
+   - Finishing luck: goals and assists differ from xG and xA.
+   - Injury after the deadline: the player had a 75%+ chance at the deadline and played 0 minutes.
+   - Cards and other: the rest.
+5. **Biggest misses:** the 5 largest errors of the last gameweeks.
+   Each row: GW · player · "projected X, scored Y" · reason · miss (+ blue, − orange).
+
+---
+
+## Later: the full vision (not in version 1)
+Build these only after version 1 works and the Track record shows good projections.
+
+| Tab | What it shows |
+|---|---|
+| My team | The owner's team on a pitch, the bench, and suggested transfers as head-to-head cards (out vs in, with bars per metric). Players flagged out have an orange ring. |
+| Transfer plan | A 6-gameweek plan: transfers, free transfers, captain, chips, and a lineup grid (start, bench, sold, bought, buy back). Includes "sell and buy back" moves, with the cost of 2 transfers and the price change. |
+| Chips & doubles | Both chip sets (set 1 must be used before the GW19 deadline), a season strip GW1–GW38 with predicted double and blank gameweeks, and the planned chip for each. |
+| Other comps | European and cup form in EPL terms: opponent strength from ClubElo, xG for and against, a signal from "Strong ++" to "Poor −−". |
+| Draft a team | The owner builds a squad. The model scores it, checks the rules (£100m, max 3 per club, 15 players), and shows the route to the model's best squad week by week, with free transfers and hits. |
+| Emergency fix | A red banner when a starter has less than 75% chance to play, with the best bench swap or transfer. |

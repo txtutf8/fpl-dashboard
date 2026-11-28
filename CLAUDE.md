@@ -21,6 +21,13 @@ The owner does not write code. Follow these rules in every explanation, pull req
 - Keep `docs/how-it-works.md` current. Update it in the same pull request as each code change.
 - Use the pull request template in `.github/pull_request_template.md`.
 
+## How we work
+- **Plan** in the claude.ai chat (Project "Fantasy Football - EPL"). Decisions from the chat go into this file and `docs/design.md`.
+- **Build** in Code sessions. Do one roadmap step per session.
+- Work on a branch. Open a pull request with the template. The owner merges it.
+- The chat reviews pull requests and explains them to the owner. It sees the repo, not the Code session's conversation.
+  So write the reasons for each choice into the pull request.
+
 ## Goal
 Each gameweek, tell the owner which moves score the most FPL points from now to GW38, show why, and show how good past advice was.
 
@@ -35,7 +42,7 @@ The engine has two parts:
 2. **Projection model**: structural model only.
 3. **Track record**: compare frozen deadline projections with actual results.
 Out of scope for v1: pitch view, transfers, chips, emergency fix, other competitions, draft tool.
-The full design sketch (all tabs) and the v1 sketch are on the "FPL Dashboard – Sketch" canvas in claude.ai.
+The dashboard design (v1 and later tabs) is in `docs/design.md`. Build the dashboard to match it.
 
 ## Model decisions
 - **Minute buckets, not points per minute.** Buckets: 0, 1–59, 60–89, 90 min. FPL scoring jumps at 60 min
