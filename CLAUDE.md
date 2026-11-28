@@ -1,0 +1,78 @@
+# FPL Dashboard: project brief for Claude
+
+Read this file first in every session. It holds the goal, the decisions made so far, and the rules.
+
+## Owner and timeline
+- The owner is an analyst who plays Fantasy Premier League (FPL). He wants data-driven picks, dashboards and automation.
+- 2026/27: build and test the system. 2027/28: use it from Gameweek 1.
+- Write user-facing text in plain, simple English: short sentences, active voice, one idea per sentence.
+
+## Goal
+Each gameweek, tell the owner which moves score the most FPL points from now to GW38, show why, and show how good past advice was.
+
+## The core
+One number: **projected points for each player in each remaining gameweek**. Every feature uses it.
+The engine has two parts:
+1. **Projection model**: minute buckets × per-90 rates × FPL scoring rules, adjusted for fixture and form.
+2. **Optimizer** (later): best 11, captain, transfers and chips within FPL rules.
+
+## Version 1 scope (build this first)
+1. **Data gathering**: this repo's collector (done, see below).
+2. **Projection model**: structural model only.
+3. **Track record**: compare frozen deadline projections with actual results.
+Out of scope for v1: pitch view, transfers, chips, emergency fix, other competitions, draft tool.
+The full design sketch (all tabs) and the v1 sketch are on the "FPL Dashboard – Sketch" canvas in claude.ai.
+
+## Model decisions
+- **Minute buckets, not points per minute.** Buckets: 0, 1–59, 60–89, 90 min. FPL scoring jumps at 60 min
+  (2 appearance points, clean sheet, goals-conceded deductions). Compute points per bucket, then weight by bucket chance.
+- **Structural model is the backbone.** Team ratings from xG with time decay, a match model for team goals and
+  clean-sheet chances, player share of team xG/xA shrunk toward position averages, a separate minutes model.
+- **Later, combine three approaches by part, not by total:**
+  - Machine learning (e.g. LightGBM) for minute-bucket chances only.
+  - Market prices (Polymarket, team-level markets only) for next 1–2 GWs: match result, total goals, team O/U 0.5
+    for clean sheets. Never "anytime scorer" markets: they already include minutes, so team news would count twice.
+    Starting blend for goals/clean sheets: next GW 60% market / 40% structural, 2nd GW 30/70, later 0/100.
+    The Track record sets the real weights after about 10 GWs.
+  - A part stays only if the Track record shows that it reduces error. Drop a part that does not help in 6 GWs.
+- **Value metric:** "points per extra £m" = (player points − replacement points) ÷ (player price − replacement price),
+  where replacement = best cheap regular starter at the same position. Add expected captain points for likely captains.
+- **Other competitions:** use xG against opponent strength (ClubElo), not results. Non-EPL games count at half weight.
+  Midweek games raise rotation risk.
+- **Benchmarks:** FPL's own `ep_next` (saved daily) and OpenFPL (github.com/daniegr/OpenFPL).
+
+## Data
+| Source | Use | Access |
+|---|---|---|
+| FPL API `fantasy.premierleague.com/api/` | players, prices, fixtures, flags, per-GW stats incl. xG, xA, CBIT, recoveries | public, no key |
+| vaastav/Fantasy-Premier-League (GitHub) | past seasons per GW, for training | public CSVs |
+| Understat `understat.com` | shot-level xG, top 5 leagues | scrape (e.g. `soccerdata`) |
+| ClubElo `api.clubelo.com` | team strength across leagues | public CSV API |
+| Polymarket Gamma API `gamma-api.polymarket.com` | team-level match markets | public, no key |
+
+### What the collector saves (`python -m src.fpl.collect`, run by `.github/workflows/collect.yml` every 2 h)
+- `data/deadlines/gwNN/`: full `bootstrap.json.gz` + `fixtures.json.gz` + `meta.json`, saved in the 3 h before each
+  deadline. **Frozen after the deadline: never edit or regenerate these files.** They are the ground truth for the Track record.
+- `data/gameweeks/gwNN.json.gz`: `event/NN/live` per-player stats, saved once the GW is finished and checked.
+  The first run backfills every finished GW of the season.
+- `data/daily/YYYY-MM-DD.csv.gz`: one row per player (price, status, news, ownership, ep_next, xG, xA),
+  written once a day after 03:00 UTC.
+
+### Rules
+- Never change files under `data/` by hand. Only the collector writes there.
+- Projections must be saved per deadline as well (planned: `data/projections/gwNN.csv.gz`), before the deadline, and never changed afterwards.
+- Keep the collector dependency-light (stdlib + requests). Run `python -m pytest -q` before every push.
+
+## Cloud sessions
+Cloud sessions reach only package registries and GitHub by default. To fetch live data in a cloud session,
+the environment needs **Custom** network access with these domains:
+`fantasy.premierleague.com`, `understat.com`, `api.clubelo.com`, `gamma-api.polymarket.com`.
+Without them, work against the files in `data/`.
+
+## Roadmap
+1. ✅ Collector + scheduled Action.
+2. Loader: read `data/` into tidy tables (DuckDB or pandas).
+3. Structural projection model v1 + save projections at each deadline.
+4. Track record metrics: error per player, bias by position, calibration by projection group.
+5. Dashboard v1 (Streamlit): Projections tab + Track record tab.
+6. Later: optimizer, ML minutes model, Polymarket blend, the other tabs from the sketch.

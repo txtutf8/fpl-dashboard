@@ -1,0 +1,30 @@
+# FPL Dashboard
+
+Data-driven Fantasy Premier League picks: projected points for every player in every remaining gameweek, and a track record that checks how good the projections were.
+
+See [CLAUDE.md](CLAUDE.md) for the goal, the model decisions and the roadmap.
+
+## How it works now
+A GitHub Action (`.github/workflows/collect.yml`) runs every 2 hours and saves FPL data to `data/`:
+
+| Folder | What | When |
+|---|---|---|
+| `data/deadlines/gwNN/` | Full player and fixture data | In the 3 hours before each deadline. Frozen after it. |
+| `data/gameweeks/` | Per-player stats for each finished gameweek | Once the gameweek is checked |
+| `data/daily/` | Prices, injury flags, news, ownership | Once a day after 03:00 UTC |
+
+Start a run by hand: **Actions › Collect FPL data › Run workflow**.
+
+## Run it yourself
+```bash
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt -r requirements-dev.txt
+python -m pytest -q          # tests, no network needed
+python -m src.fpl.collect    # fetches live data
+```
+
+## Work on it from anywhere
+1. Install the Claude GitHub App on this repo (claude.ai/code asks for it the first time).
+2. In claude.ai › Code › environment settings, set network access to **Custom** and add
+   `fantasy.premierleague.com`, `understat.com`, `api.clubelo.com`, `gamma-api.polymarket.com`.
+3. Start a session at claude.ai/code or in the Code tab of the Claude app on your phone.
