@@ -86,7 +86,7 @@ The dashboard design (v1 and later tabs) is in `docs/design.md`. Build the dashb
 ### Rules
 - Never change files under `data/` by hand. Only automated jobs (the collector, later the projection job) write there.
 - Projections must be saved per deadline as well (planned: `data/projections/gwNN.csv.gz`), before the deadline, and never changed afterwards.
-- Keep the collector dependency-light (stdlib + requests). Run `python -m pytest -q` before every push.
+- Keep the collector dependency-light (stdlib + requests). The loader (step 2) and later steps use pandas. Run `python -m pytest -q` before every push.
 
 ## Cloud sessions
 The owner's "Default" cloud environment uses **Full** network access (set 2026-11-28), so sessions can fetch live data.
@@ -99,7 +99,7 @@ Without network access, work against the files in `data/`.
 ## Roadmap
 The roadmap is a list of standalone steps. See `docs/steps/README.md` for the status, the order and each step's contract.
 1. ✅ Data collector (v1.1: check, daily fixtures and season info).
-2. Data loader: clean tables from `data/`.
+2. ✅ Data loader: clean tables from `data/` (`src.fpl.load`, with `as_of` to stop look-ahead).
 3. Projection model, in four standalone parts: 3a team strength, 3b minutes, 3c player rates, 3d points engine.
 4. Track record.
 5. Dashboard v1 (Streamlit): Projections tab + Track record tab.

@@ -1,0 +1,360 @@
+"""Step 2: data loader. Turns the step 1 files in data/ into clean tables.
+
+Every table function takes two optional arguments:
+- as_of: a time (datetime, pandas Timestamp or ISO text; text or times with no zone are UTC).
+  With as_of, a table holds only data that existed at that time. Later steps use it
+  to test a model on the past without "seeing the future".
+- data_dir: the data folder. Tests pass a folder with small fake files.
+
+When does a piece of data "exist"? (the as_of rules)
+- A daily file for day D: from D+1 00:00 UTC. The collector writes it some time on day D,
+  and the exact time is not saved, so the loader takes the safe end of the day.
+- A deadline snapshot: from its saved_at time (in meta.json).
+- A match result (score, finished): from kickoff + 3 hours.
+- A gameweek's player stats and its "finished" flag: from the next gameweek's deadline.
+  For the last gameweek: from 1 day after its last kickoff. By then bonus points are final.
+Club names, deadlines and the fixture list come from the newest file that existed at as_of.
+If no file existed yet, they come from the oldest file. Results stay hidden by the rules above.
+
+Rules from the step 2 contract:
+- Price is in £m. Position is GK, DEF, MID or FWD.
+- A double gameweek gives one row per player, with n_fixtures = 2 and summed stats.
+- Missing values stay empty (NA). The loader never guesses a value.
+
+The step 2 contract allows only step 1 Outputs (files in data/), so this module imports
+nothing from src.fpl.collect.
+"""
+
+from __future__ import annotations
+
+import gzip
+import json
+import re
+from pathlib import Path
+
+import pandas as pd
+
+DATA_DIR = Path(__file__).resolve().parents[3] / "data"
+RESULT_DELAY = pd.Timedelta(hours=3)
+LAST_GW_DELAY = pd.Timedelta(days=1)
+POSITIONS = {1: "GK", 2: "DEF", 3: "MID", 4: "FWD"}
+
+# Output column -> (FPL stat name, kind). Kind "int" or "float".
+GW_STATS = {
+    "minutes": ("minutes", "int"),
+    "starts": ("starts", "int"),
+    "goals": ("goals_scored", "int"),
+    "assists": ("assists", "int"),
+    "own_goals": ("own_goals", "int"),
+    "xg": ("expected_goals", "float"),
+    "xa": ("expected_assists", "float"),
+    "xgc": ("expected_goals_conceded", "float"),
+    "clean_sheets": ("clean_sheets", "int"),
+    "goals_conceded": ("goals_conceded", "int"),
+    "cbit": ("clearances_blocks_interceptions", "int"),
+    "recoveries": ("recoveries", "int"),
+    "tackles": ("tackles", "int"),
+    "defensive_contribution": ("defensive_contribution", "int"),
+    "saves": ("saves", "int"),
+    "penalties_saved": ("penalties_saved", "int"),
+    "penalties_missed": ("penalties_missed", "int"),
+    "yellow_cards": ("yellow_cards", "int"),
+    "red_cards": ("red_cards", "int"),
+    "bonus": ("bonus", "int"),
+    "bps": ("bps", "int"),
+    "total_points": ("total_points", "int"),
+}
+
+COLUMNS = {
+    "teams": {"team_id": "Int64", "name": "string", "short_name": "string"},
+    "gameweeks": {"gameweek": "Int64", "deadline_time": "datetime64[ns, UTC]", "finished": "boolean"},
+    "fixtures": {
+        "fixture_id": "Int64", "gameweek": "Int64", "kickoff_time": "datetime64[ns, UTC]",
+        "home_team_id": "Int64", "away_team_id": "Int64", "home_goals": "Int64", "away_goals": "Int64",
+        "finished": "boolean",
+    },
+    "players": {
+        "date": "datetime64[ns]", "player_id": "Int64", "name": "string", "team_id": "Int64",
+        "position": "string", "price": "float64", "status": "string", "chance_next": "Int64",
+        "news": "string", "selected_pct": "float64", "ep_next": "float64",
+    },
+    "player_gameweeks": {
+        "player_id": "Int64", "gameweek": "Int64", "team_id": "Int64", "n_fixtures": "Int64",
+        **{col: ("Int64" if kind == "int" else "float64") for col, (_, kind) in GW_STATS.items()},
+    },
+    "deadline_snapshots": {
+        "gameweek": "Int64", "deadline_time": "datetime64[ns, UTC]",
+        "saved_at": "datetime64[ns, UTC]", "path": "string",
+    },
+}
+
+
+# ---------- small helpers ----------
+
+def _as_of(as_of) -> pd.Timestamp | None:
+    if as_of is None:
+        return None
+    ts = pd.Timestamp(as_of)
+    return ts.tz_localize("UTC") if ts.tzinfo is None else ts.tz_convert("UTC")
+
+
+def _utc(values) -> pd.Series:
+    return pd.to_datetime(pd.Series(values, dtype="object"), utc=True)
+
+
+def _frame(table: str, rows: list[dict] | pd.DataFrame) -> pd.DataFrame:
+    """Build a table with the contract's columns, in order, with fixed types."""
+    df = pd.DataFrame(rows)
+    out = pd.DataFrame(index=df.index)
+    for col, dtype in COLUMNS[table].items():
+        values = df[col] if col in df else pd.Series(pd.NA, index=df.index, dtype="object")
+        if dtype.startswith("datetime64[ns, UTC]"):
+            out[col] = _utc(values.where(values.notna(), None)).astype(dtype)
+        elif dtype == "datetime64[ns]":
+            out[col] = pd.to_datetime(values).astype(dtype)
+        elif dtype == "float64":
+            out[col] = pd.to_numeric(values.astype("object").where(values.notna(), None)).astype(dtype)
+        elif dtype == "Int64":
+            out[col] = pd.to_numeric(values.astype("object").where(values.notna(), None)).astype("Int64")
+        else:
+            out[col] = values.astype("object").where(values.notna(), None).astype(dtype)
+    return out.reset_index(drop=True)
+
+
+def _gz_json(path: Path):
+    with gzip.open(path, "rt", encoding="utf-8") as fh:
+        return json.load(fh)
+
+
+def _daily_stamp(path: Path) -> pd.Timestamp:
+    """A daily file for day D counts as existing from D+1 00:00 UTC."""
+    return pd.Timestamp(path.name[:10], tz="UTC") + pd.Timedelta(days=1)
+
+
+def _snapshot_dirs(data_dir: Path) -> list[tuple[pd.Timestamp, Path, dict]]:
+    """Complete deadline snapshots: (saved_at, folder, meta), oldest first."""
+    folder = data_dir / "deadlines"
+    out = []
+    for d in sorted(folder.glob("gw*")) if folder.exists() else []:
+        meta_path = d / "meta.json"
+        if meta_path.exists() and (d / "bootstrap.json.gz").exists() and (d / "fixtures.json.gz").exists():
+            meta = json.loads(meta_path.read_text())
+            out.append((_as_of(meta["saved_at"]), d, meta))
+    return sorted(out, key=lambda x: x[0])
+
+
+def _sources(data_dir: Path, kind: str) -> list[tuple[pd.Timestamp, Path]]:
+    """Every file that holds 'season' (clubs, gameweeks) or 'fixtures' data, oldest first."""
+    daily = data_dir / "daily"
+    pattern = "????-??-??-season.json.gz" if kind == "season" else "????-??-??-fixtures.json.gz"
+    out = [(_daily_stamp(p), p) for p in daily.glob(pattern)] if daily.exists() else []
+    name = "bootstrap.json.gz" if kind == "season" else "fixtures.json.gz"
+    out += [(stamp, d / name) for stamp, d, _ in _snapshot_dirs(data_dir)]
+    return sorted(out, key=lambda x: x[0])
+
+
+def _pick(data_dir: Path, kind: str, as_of: pd.Timestamp | None):
+    """The newest file that existed at as_of. If none existed yet, the oldest file."""
+    sources = _sources(data_dir, kind)
+    if not sources:
+        raise FileNotFoundError(f"No {kind} file in {data_dir}. Step 1 saves one each day.")
+    if as_of is not None:
+        known = [s for s in sources if s[0] <= as_of]
+        path = known[-1][1] if known else sources[0][1]
+    else:
+        path = sources[-1][1]
+    return _gz_json(path)
+
+
+# ---------- tables ----------
+
+def teams(as_of=None, data_dir: Path = DATA_DIR) -> pd.DataFrame:
+    """One row per club: team_id, name, short_name."""
+    season = _pick(data_dir, "season", _as_of(as_of))
+    rows = [{"team_id": t["id"], "name": t.get("name"), "short_name": t.get("short_name")}
+            for t in season.get("teams") or []]
+    return _frame("teams", rows)
+
+
+def _raw_fixtures(data_dir: Path, as_of: pd.Timestamp | None) -> pd.DataFrame:
+    rows = []
+    for f in _pick(data_dir, "fixtures", as_of):
+        rows.append({
+            "fixture_id": f["id"], "gameweek": f.get("event"), "kickoff_time": f.get("kickoff_time"),
+            "home_team_id": f.get("team_h"), "away_team_id": f.get("team_a"),
+            "home_goals": f.get("team_h_score"), "away_goals": f.get("team_a_score"),
+            "finished": bool(f.get("finished")),
+        })
+    return _frame("fixtures", rows)
+
+
+def fixtures(as_of=None, data_dir: Path = DATA_DIR) -> pd.DataFrame:
+    """One row per match. With as_of, a score shows only from kickoff + 3 hours."""
+    as_of = _as_of(as_of)
+    df = _raw_fixtures(data_dir, as_of)
+    if as_of is not None:
+        known = df["finished"] & (df["kickoff_time"] + RESULT_DELAY <= as_of).fillna(False)
+        df.loc[~known, ["home_goals", "away_goals"]] = pd.NA
+        df["finished"] = known.astype("boolean")
+    return df.sort_values(["kickoff_time", "fixture_id"], na_position="last").reset_index(drop=True)
+
+
+def _known_from(gws: pd.DataFrame, fx: pd.DataFrame) -> pd.Series:
+    """The time from which each gameweek's results count as known."""
+    next_deadline = gws["deadline_time"].shift(-1)
+    last_kickoff = fx.groupby("gameweek")["kickoff_time"].max()
+    fallback = gws["gameweek"].map(last_kickoff).astype("datetime64[ns, UTC]") + LAST_GW_DELAY
+    return next_deadline.fillna(fallback)
+
+
+def gameweeks(as_of=None, data_dir: Path = DATA_DIR) -> pd.DataFrame:
+    """One row per gameweek: gameweek, deadline_time, finished.
+    With as_of, a gameweek is finished only from the next gameweek's deadline."""
+    as_of = _as_of(as_of)
+    season = _pick(data_dir, "season", as_of)
+    rows = [{"gameweek": e["id"], "deadline_time": e.get("deadline_time"), "finished": bool(e.get("finished"))}
+            for e in season.get("events") or []]
+    df = _frame("gameweeks", rows).sort_values("gameweek").reset_index(drop=True)
+    if as_of is not None:
+        known = _known_from(df, _raw_fixtures(data_dir, as_of)) <= as_of
+        df["finished"] = (df["finished"] & known.fillna(False)).astype("boolean")
+    return df
+
+
+def deadline(gameweek: int, data_dir: Path = DATA_DIR) -> pd.Timestamp:
+    """The deadline of one gameweek. Use it as as_of: as_of=deadline(9) gives data up to GW8."""
+    gws = gameweeks(data_dir=data_dir).set_index("gameweek")
+    if gameweek not in gws.index:
+        raise KeyError(f"No gameweek {gameweek} in the season file.")
+    return gws.at[gameweek, "deadline_time"]
+
+
+def _daily_csv(path: Path) -> pd.DataFrame:
+    raw = pd.read_csv(path, dtype=str, keep_default_na=False, na_values=[""])
+    rows = pd.DataFrame({
+        "date": path.name[:10],
+        "player_id": raw["id"],
+        "name": raw["web_name"],
+        "team_id": raw["team"],
+        "position": pd.to_numeric(raw["element_type"]).map(POSITIONS),
+        "price": pd.to_numeric(raw["now_cost"]) / 10,
+        "status": raw["status"],
+        "chance_next": raw["chance_of_playing_next_round"],
+        "news": raw["news"],
+        "selected_pct": raw["selected_by_percent"],
+        "ep_next": raw["ep_next"],
+    })
+    return rows
+
+
+def players(as_of=None, data_dir: Path = DATA_DIR) -> pd.DataFrame:
+    """One row per player per day, from the daily files.
+    chance_next stays empty when FPL gives no chance (FPL leaves it empty for fit players)."""
+    as_of = _as_of(as_of)
+    folder = data_dir / "daily"
+    files = sorted(folder.glob("????-??-??.csv.gz")) if folder.exists() else []
+    if as_of is not None:
+        files = [p for p in files if _daily_stamp(p) <= as_of]
+    parts = [_daily_csv(p) for p in files]
+    rows = pd.concat(parts, ignore_index=True) if parts else pd.DataFrame()
+    return _frame("players", rows)
+
+
+def _team_candidates(data_dir: Path) -> dict[int, set[int]]:
+    """Every club that each player belonged to in any saved player list (daily or deadline)."""
+    out: dict[int, set[int]] = {}
+    folder = data_dir / "daily"
+    for p in sorted(folder.glob("????-??-??.csv.gz")) if folder.exists() else []:
+        raw = pd.read_csv(p, usecols=["id", "team"], dtype="Int64")
+        for pid, team in zip(raw["id"], raw["team"]):
+            if pd.notna(pid) and pd.notna(team):
+                out.setdefault(int(pid), set()).add(int(team))
+    for _, d, _ in _snapshot_dirs(data_dir):
+        for el in _gz_json(d / "bootstrap.json.gz").get("elements", []):
+            if el.get("team") is not None:
+                out.setdefault(int(el["id"]), set()).add(int(el["team"]))
+    return out
+
+
+def _fixture_sides(raw_fixtures: list[dict]) -> tuple[dict[int, tuple], dict[tuple, int]]:
+    """Fixture id -> (home, away), and (fixture id, player id) -> club, from the match stats.
+    A player appears in the match stats (for example bps) only if he played."""
+    teams_by_fixture, side = {}, {}
+    for f in raw_fixtures:
+        teams_by_fixture[f["id"]] = (f.get("team_h"), f.get("team_a"))
+        for stat in f.get("stats") or []:
+            for key, team in (("h", f.get("team_h")), ("a", f.get("team_a"))):
+                for item in stat.get(key) or []:
+                    side[(f["id"], item["element"])] = team
+    return teams_by_fixture, side
+
+
+def _player_team(pid: int, fixture_ids: list[int], teams_by_fixture, side, candidates) -> int | None:
+    """The player's club in a gameweek, or None if the files do not prove it.
+    1. He played: the match stats give his side.
+    2. He did not play: a club that he belonged to in a saved player list, and that
+       played in every one of his fixtures. If no club, or two clubs, match: None."""
+    for fid in fixture_ids:
+        if (fid, pid) in side:
+            return side[(fid, pid)]
+    if not fixture_ids:
+        return None
+    possible = set(candidates.get(pid, set()))
+    for fid in fixture_ids:
+        possible &= set(teams_by_fixture.get(fid, ()))
+    return possible.pop() if len(possible) == 1 else None
+
+
+def _gw_files(data_dir: Path) -> list[tuple[int, Path]]:
+    folder = data_dir / "gameweeks"
+    files = sorted(folder.glob("gw*.json.gz")) if folder.exists() else []
+    return [(int(re.search(r"gw(\d+)", p.name).group(1)), p) for p in files]
+
+
+def player_gameweeks(as_of=None, data_dir: Path = DATA_DIR) -> pd.DataFrame:
+    """One row per player per gameweek. A double gameweek gives one row with summed stats.
+    With as_of, a gameweek shows only from the next gameweek's deadline."""
+    as_of = _as_of(as_of)
+    files = _gw_files(data_dir)
+    if as_of is not None:
+        gws = gameweeks(as_of, data_dir)
+        known = set(gws.loc[gws["finished"].fillna(False), "gameweek"].astype(int))
+        files = [(gw, p) for gw, p in files if gw in known]
+    rows = []
+    if files:
+        teams_by_fixture, side = _fixture_sides(_pick(data_dir, "fixtures", None))
+        candidates = _team_candidates(data_dir)
+    for gw, path in files:
+        for el in _gz_json(path).get("elements", []):
+            stats = el.get("stats") or {}
+            fixture_ids = sorted({x["fixture"] for x in el.get("explain") or [] if "fixture" in x})
+            row = {
+                "player_id": el["id"], "gameweek": gw, "n_fixtures": len(fixture_ids),
+                "team_id": _player_team(el["id"], fixture_ids, teams_by_fixture, side, candidates),
+            }
+            for col, (key, _) in GW_STATS.items():
+                row[col] = stats.get(key)
+            rows.append(row)
+    df = _frame("player_gameweeks", rows)
+    return df.sort_values(["gameweek", "player_id"]).reset_index(drop=True)
+
+
+def deadline_snapshots(as_of=None, data_dir: Path = DATA_DIR) -> pd.DataFrame:
+    """One row per saved deadline snapshot: gameweek, deadline_time, saved_at, path (the folder)."""
+    as_of = _as_of(as_of)
+    rows = [{"gameweek": meta["gameweek"], "deadline_time": meta["deadline_time"],
+             "saved_at": meta["saved_at"], "path": str(d)}
+            for stamp, d, meta in _snapshot_dirs(data_dir) if as_of is None or stamp <= as_of]
+    return _frame("deadline_snapshots", rows).sort_values("gameweek").reset_index(drop=True)
+
+
+def load_all(as_of=None, data_dir: Path = DATA_DIR) -> dict[str, pd.DataFrame]:
+    """All six tables in one dict, keyed by table name."""
+    return {
+        "teams": teams(as_of, data_dir),
+        "gameweeks": gameweeks(as_of, data_dir),
+        "fixtures": fixtures(as_of, data_dir),
+        "players": players(as_of, data_dir),
+        "player_gameweeks": player_gameweeks(as_of, data_dir),
+        "deadline_snapshots": deadline_snapshots(as_of, data_dir),
+    }

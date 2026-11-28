@@ -15,7 +15,7 @@ Each step is a standalone package. You can build it, check it and revise it alon
 | Step | Name | Status | Package | Check |
 |---|---|---|---|---|
 | 1 | [Data collector](step-1-collector.md) | Done (v1.1) | `src/fpl/collect/` | `python -m src.fpl.collect.check` |
-| 2 | [Data loader](step-2-loader.md) | Next | `src/fpl/load/` | `python -m src.fpl.load.check` |
+| 2 | [Data loader](step-2-loader.md) | Done | `src/fpl/load/` | `python -m src.fpl.load.check` |
 | 3a | [Team strength](step-3a-teams.md) | Planned | `src/fpl/model/teams/` | `python -m src.fpl.model.teams.check` |
 | 3b | [Minutes](step-3b-minutes.md) | Planned | `src/fpl/model/minutes/` | `python -m src.fpl.model.minutes.check` |
 | 3c | [Player rates](step-3c-rates.md) | Planned | `src/fpl/model/rates/` | `python -m src.fpl.model.rates.check` |

@@ -1,0 +1,143 @@
+
+import pandas as pd
+import pytest
+
+from fake_data import DEADLINES, build, element, gz
+from src.fpl import load
+from src.fpl.load import loader
+
+
+@pytest.fixture
+def data_dir(tmp_path):
+    return build(tmp_path)
+
+
+def test_every_table_has_the_contract_columns(data_dir):
+    tables = load.load_all(data_dir=data_dir)
+    for name, df in tables.items():
+        assert list(df.columns) == list(loader.COLUMNS[name]), name
+        assert len(df) > 0, name
+
+
+def test_players_price_in_pounds_and_position_as_word(data_dir):
+    p = load.players(data_dir=data_dir)
+    striker = p[(p.player_id == 10) & (p.date == "2026-08-12")].iloc[0]
+    assert striker["price"] == 10.5
+    assert striker["position"] == "FWD"
+    assert set(p.position) == {"GK", "DEF", "MID", "FWD"}
+    assert len(p) == 12  # 6 players x 2 days
+
+
+def test_missing_values_stay_empty(data_dir):
+    p = load.players(data_dir=data_dir)
+    keeper = p[p.player_id == 11].set_index("date")["chance_next"]
+    assert keeper[pd.Timestamp("2026-08-05")] == 75
+    assert pd.isna(keeper[pd.Timestamp("2026-08-12")])  # FPL gave no chance: not "100"
+    assert p["news"].isna().all()
+
+
+def test_missing_stat_stays_empty(tmp_path):
+    build(tmp_path)
+    el = element(10, [1], minutes=90)
+    del el["stats"]["clearances_blocks_interceptions"]  # older seasons have no CBIT
+    gz(tmp_path / "gameweeks" / "gw01.json.gz", {"elements": [el]})
+    row = load.player_gameweeks(data_dir=tmp_path).query("gameweek == 1").iloc[0]
+    assert pd.isna(row["cbit"])
+    assert row["minutes"] == 90
+
+
+def test_double_gameweek_is_one_row_with_summed_stats(data_dir):
+    pg = load.player_gameweeks(data_dir=data_dir)
+    row = pg[(pg.player_id == 10) & (pg.gameweek == 2)]
+    assert len(row) == 1
+    row = row.iloc[0]
+    assert row["n_fixtures"] == 2 and row["minutes"] == 180 and row["starts"] == 2
+    assert row["xg"] == pytest.approx(0.8)
+
+
+def test_team_from_match_and_from_player_lists(data_dir):
+    pg = load.player_gameweeks(data_dir=data_dir).set_index(["player_id", "gameweek"])["team_id"]
+    assert pg[(10, 1)] == 1    # played: his side in the match stats
+    assert pg[(30, 2)] == 3    # played twice in the double gameweek
+    assert pg[(11, 2)] == 1    # did not play: club 1 is in the player lists and in both matches
+    assert pd.isna(pg[(12, 1)])  # lists show club 4 only, but club 4 did not play in his fixture
+
+
+def test_teams_gameweeks_fixtures(data_dir):
+    assert load.teams(data_dir=data_dir).set_index("team_id").at[1, "name"] == "New Name"
+    gws = load.gameweeks(data_dir=data_dir)
+    assert gws.finished.tolist() == [True, True, False]
+    fx = load.fixtures(data_dir=data_dir).set_index("fixture_id")
+    assert fx.at[1, "home_goals"] == 2 and fx.at[1, "away_goals"] == 1
+    assert pd.isna(fx.at[6, "home_goals"]) and not fx.at[6, "finished"]
+    assert load.deadline(2, data_dir) == pd.Timestamp(DEADLINES[2])
+
+
+def test_as_of_gameweek_2_deadline_holds_only_gameweek_1(data_dir):
+    as_of = load.deadline(2, data_dir)
+    t = load.load_all(as_of, data_dir)
+    assert set(t["player_gameweeks"].gameweek) == {1}
+    assert t["gameweeks"].finished.tolist() == [True, False, False]
+    fx = t["fixtures"].set_index("fixture_id")
+    assert fx.at[1, "finished"] and fx.at[1, "home_goals"] == 2
+    assert not fx.at[3, "finished"] and pd.isna(fx.at[3, "home_goals"])  # GW2 match is not played yet
+    assert set(t["players"].date) == {pd.Timestamp("2026-08-05")}        # the 12 Aug list does not exist yet
+    assert t["deadline_snapshots"].empty
+    assert t["teams"].set_index("team_id").at[1, "name"] == "Old Name"
+
+
+def test_as_of_match_result_shows_3_hours_after_kickoff(data_dir):
+    before = load.fixtures("2026-08-10T21:59:00Z", data_dir).set_index("fixture_id")
+    after = load.fixtures("2026-08-10T22:00:00Z", data_dir).set_index("fixture_id")
+    assert pd.isna(before.at[5, "home_goals"]) and not before.at[5, "finished"]
+    assert after.at[5, "away_goals"] == 2 and after.at[5, "finished"]
+
+
+def test_as_of_gameweek_results_wait_for_next_deadline(data_dir):
+    # All GW2 matches ended on 10 Aug, but GW2 stats show only from the GW3 deadline.
+    mid_week = load.player_gameweeks("2026-08-13T00:00:00Z", data_dir)
+    assert set(mid_week.gameweek) == {1}
+    at_deadline = load.player_gameweeks(load.deadline(3, data_dir), data_dir)
+    assert set(at_deadline.gameweek) == {1, 2}
+
+
+def test_as_of_daily_file_counts_from_the_next_day(data_dir):
+    assert set(load.players("2026-08-12T23:59:00Z", data_dir).date) == {pd.Timestamp("2026-08-05")}
+    assert pd.Timestamp("2026-08-12") in set(load.players("2026-08-13T00:00:00Z", data_dir).date)
+
+
+def test_as_of_before_any_file_uses_the_oldest_file(data_dir):
+    t = load.teams("2026-07-01", data_dir)  # text with no zone counts as UTC
+    assert t.set_index("team_id").at[1, "name"] == "Old Name"
+    fx = load.fixtures("2026-07-01", data_dir)
+    assert len(fx) == 7 and not fx.finished.any() and fx.home_goals.isna().all()
+    assert load.players("2026-07-01", data_dir).empty
+
+
+def test_as_of_deadline_snapshot_from_saved_time(data_dir):
+    assert load.deadline_snapshots("2026-08-15T07:59:00Z", data_dir).empty
+    snaps = load.deadline_snapshots("2026-08-15T08:00:00Z", data_dir)
+    assert snaps.gameweek.tolist() == [3]
+    assert snaps.path.iloc[0].endswith("gw03")
+
+
+def test_last_gameweek_counts_as_known_1_day_after_last_kickoff():
+    gws = pd.DataFrame({"gameweek": [37, 38],
+                        "deadline_time": pd.to_datetime(["2027-05-15T10:00Z", "2027-05-23T13:30Z"], utc=True)})
+    fx = pd.DataFrame({"gameweek": [37, 38],
+                       "kickoff_time": pd.to_datetime(["2027-05-16T15:00Z", "2027-05-23T15:00Z"], utc=True)})
+    known = loader._known_from(gws, fx)
+    assert known.tolist() == [pd.Timestamp("2027-05-23T13:30Z"), pd.Timestamp("2027-05-24T15:00Z")]
+
+
+def test_no_season_file_gives_a_clear_error(tmp_path):
+    with pytest.raises(FileNotFoundError, match="No season file"):
+        load.teams(data_dir=tmp_path)
+
+
+def test_loader_never_writes_to_data(data_dir):
+    before = {p: p.read_bytes() for p in data_dir.rglob("*") if p.is_file()}
+    load.load_all(data_dir=data_dir)
+    load.load_all(load.deadline(2, data_dir), data_dir)
+    after = {p: p.read_bytes() for p in data_dir.rglob("*") if p.is_file()}
+    assert before == after

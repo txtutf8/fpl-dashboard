@@ -1,0 +1,55 @@
+from fake_data import build, element, gz
+from src.fpl.load import check
+
+
+def statuses(results):
+    return [s for s, _ in results]
+
+
+def problems(results):
+    return [t for s, t in results if s == "PROBLEM"]
+
+
+def run(data_dir, n=1):
+    from src.fpl.load import loader
+    tables = loader.load_all(data_dir=data_dir)
+    return check.check_tables(tables) + check.check_as_of(data_dir, tables["gameweeks"], n=n)
+
+
+def test_fake_season_is_all_ok(tmp_path):
+    results = run(build(tmp_path))
+    assert problems(results) == []
+    assert any("Team IDs: 1 player-gameweek rows have no club" in t for s, t in results if s == "INFO")
+
+
+def test_run_checks_reports_counts(tmp_path):
+    counts, results = check.run_checks(build(tmp_path))
+    assert counts["player_gameweeks"] == 11 and counts["teams"] == 4
+    # The fake season has no GW9, so the as-of rule reports INFO.
+    assert statuses(results)[-1] == "INFO"
+
+
+def test_goals_mismatch_is_a_problem(tmp_path):
+    build(tmp_path)
+    gz(tmp_path / "gameweeks" / "gw01.json.gz", {"elements": [element(10, [1], minutes=90, goals_scored=1)]})
+    assert any(t.startswith("Goals:") and "GW1: players 1, matches 3" in t for t in problems(run(tmp_path)))
+
+
+def test_unknown_player_is_a_problem(tmp_path):
+    build(tmp_path)
+    gz(tmp_path / "gameweeks" / "gw01.json.gz", {"elements": [
+        element(10, [1], minutes=90, goals_scored=2), element(20, [1], minutes=90, goals_scored=1),
+        element(999, [2])]})
+    assert any(t.startswith("Player IDs: 1 ") for t in problems(run(tmp_path)))
+
+
+def test_too_many_minutes_is_a_problem(tmp_path):
+    build(tmp_path)
+    gz(tmp_path / "gameweeks" / "gw01.json.gz", {"elements": [
+        element(10, [1], minutes=95, goals_scored=2), element(20, [1], minutes=90, goals_scored=1)]})
+    assert any(t.startswith("Minutes: 1 rows") for t in problems(run(tmp_path)))
+
+
+def test_missing_season_file_is_a_problem_not_a_crash(tmp_path):
+    counts, results = check.run_checks(tmp_path)
+    assert counts == {} and statuses(results) == ["PROBLEM"]

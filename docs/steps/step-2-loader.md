@@ -2,7 +2,7 @@
 
 **Result:** The saved files become clean tables that every later step can use.
 
-**Status:** Next.
+**Status:** Done.
 
 **Depends on:** step 1.
 
@@ -13,6 +13,13 @@ The step 1 Outputs in `data/`. Nothing else.
 Python functions in `src/fpl/load/` that return tables (pandas DataFrames).
 Each function takes an optional `as_of` time. With `as_of`, it uses only data that existed at that time.
 This stops later steps from "seeing the future" in tests.
+
+Use: `from src.fpl import load`, then for example `load.player_gameweeks(as_of=load.deadline(9))`.
+- Table functions: `teams`, `gameweeks`, `fixtures`, `players`, `player_gameweeks`, `deadline_snapshots`.
+  Each takes `as_of=None` and `data_dir` (tests pass a folder with fake files).
+- `load_all(as_of)`: all six tables in a dict, keyed by table name.
+- `deadline(gw)`: the deadline of one gameweek, for use as `as_of`.
+- `as_of` is a datetime, a pandas Timestamp or ISO text. Text or a time with no zone counts as UTC.
 
 | Table | One row per | Columns |
 |---|---|---|
@@ -27,6 +34,23 @@ Rules:
 - Price is in £m (FPL stores £0.1m units). Position is a word, not a number.
 - A double gameweek gives one row with `n_fixtures` = 2 and summed stats.
 - Missing values stay empty. The loader never guesses a value.
+  Example: FPL leaves `chance_next` empty for fit players. It stays empty. It does not become 100.
+
+`as_of` rules: when data counts as known.
+| Data | Known from |
+|---|---|
+| Daily file for day D | D+1 00:00 UTC (the save time is not stored, so the loader takes the safe end of the day) |
+| Deadline snapshot | its `saved_at` |
+| Match score and fixture `finished` | kickoff + 3 hours |
+| `player_gameweeks` rows and gameweek `finished` | the next gameweek's deadline. Last gameweek: last kickoff + 1 day. |
+
+Club names, deadlines and the fixture list come from the newest file that existed at `as_of`.
+If no file existed yet, they come from the oldest file, with scores hidden by the rules above.
+
+`team_id` in `player_gameweeks` (the gameweek files have no club column):
+1. The player played: his side in the match stats.
+2. He did not play: the club that is in a saved player list (daily or deadline) and in each of his fixtures.
+3. Otherwise empty. Example: a summer transfer who did not play before the first saved list.
 
 ## Package
 - `src/fpl/load/`: the loader functions.
@@ -34,16 +58,18 @@ Rules:
 - `tests/load/`: tests with small fake files.
 
 ## Done when
-- [ ] Each table above loads from the real `data/` folder.
-- [ ] Every `player_id` in `player_gameweeks` exists in `players`.
-- [ ] Every `team_id` exists in `teams`.
-- [ ] For each finished gameweek: goals + own goals in `player_gameweeks` = goals in `fixtures`.
-- [ ] Minutes are between 0 and 90 × `n_fixtures`.
-- [ ] `as_of` works: a table loaded "as of GW8" has no data from GW9 or later.
-- [ ] All tests pass. The check reports "all checks OK".
+- [x] Each table above loads from the real `data/` folder.
+- [x] Every `player_id` in `player_gameweeks` exists in `players`.
+- [x] Every `team_id` exists in `teams`.
+- [x] For each finished gameweek: goals + own goals in `player_gameweeks` = goals in `fixtures`.
+- [x] Minutes are between 0 and 90 × `n_fixtures`.
+- [x] `as_of` works: a table loaded "as of GW8" has no data from GW9 or later.
+- [x] All tests pass. The check reports "all checks OK".
 
 ## How to check
 `python -m src.fpl.load.check`. It prints row counts per table and one OK or PROBLEM line per rule above.
+It also prints INFO lines, for example the number of rows with no club. INFO is not a problem.
+The as-of rule loads every table at the GW9 deadline and checks that nothing comes from GW9 or later.
 
 ## Out of scope
 - No model and no projections.
