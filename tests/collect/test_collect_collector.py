@@ -123,3 +123,12 @@ def test_daily_file_holds_its_save_time_in_the_gzip_header(tmp_path):
     after = int(_time.time())
     saved = int.from_bytes(path.read_bytes()[4:8], "little")
     assert before <= saved <= after
+
+
+def test_run_writes_the_run_time_into_each_daily_file(tmp_path, monkeypatch):
+    # The header holds the run's time, so the save time is always on the file's own day.
+    monkeypatch.setattr(collect, "fetch_json",
+                        lambda path, retries=3: [] if path == "fixtures" else {"events": [], "elements": [], "teams": []})
+    collect.run(now=NOW, data_dir=tmp_path)
+    for f in (tmp_path / "daily").iterdir():
+        assert int.from_bytes(f.read_bytes()[4:8], "little") == int(NOW.timestamp()), f.name

@@ -28,6 +28,9 @@ The owner does not write code. Follow these rules in every explanation, pull req
 - Update the status table in `docs/steps/README.md` in the same pull request.
 - Work on a branch. Open a pull request with the template.
 - Merge only when the owner asks. He can ask in the chat or in a Code session. After a merge, run the step's check and report the result.
+- **Build now or later?** Build it now if (1) it cannot be fixed later, for example data that is lost if we do not save it,
+  or (2) it is cheap and makes one rule for everything. Wait if (3) it is a guess about a problem we do not have yet.
+  The step structure makes later changes cheap.
 - The chat reviews pull requests and explains them to the owner. It sees the repo, not the Code session's conversation.
   So write the reasons for each choice into the pull request.
 
@@ -99,7 +102,7 @@ Without network access, work against the files in `data/`.
 
 ## Roadmap
 The roadmap is a list of standalone steps. See `docs/steps/README.md` for the status, the order and each step's contract.
-1. ✅ Data collector (v1.1: check, daily fixtures and season info).
+1. ✅ Data collector (v1.2: check, daily fixtures and season info, save times in every file).
 2. ✅ Data loader: clean tables from `data/` (`src.fpl.load`, with `as_of` to stop look-ahead).
 3. Projection model, in four standalone parts: 3a team strength, 3b minutes, 3c player rates, 3d points engine.
 4. Track record.

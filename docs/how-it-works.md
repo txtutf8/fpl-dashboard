@@ -11,7 +11,7 @@ The work is split into standalone steps. See `docs/steps/README.md`. This page e
 - Step 1 saves the data.
 - Step 2 turns the saved files into clean tables.
 
-## Step 1: data collector (version 1.1)
+## Step 1: data collector (version 1.2)
 
 | Part | File | What it does |
 |---|---|---|
@@ -55,7 +55,8 @@ flowchart TD
 | Daily fixtures and season info | Saves all fixtures, clubs and deadlines once a day. | Step 2 needs fixtures and club names. Before version 1.1, only deadline snapshots had them. |
 | Run | Does the three jobs in sequence. Makes a list of what it saved. | Keeps the jobs in a fixed order. |
 | Start and report | Starts the run. Writes the list in the log. Reports an error if the website fails. | You can see each result on the GitHub "Actions" page. |
-| Data check | Checks for gaps, small files, late snapshots and old daily files. Gives OK, PROBLEM or INFO per line. | You can see in one place that the data is complete. A PROBLEM makes the run red. |
+| Data check | Checks for gaps, small files, late snapshots, old daily files and missing save times. Gives OK, PROBLEM or INFO per line. | You can see in one place that the data is complete. A PROBLEM makes the run red. |
+| Save time | Writes the run's start time into each file. | Step 2 reads this time. The time is always on the file's own day. |
 
 ### Rules that protect the data
 - A deadline snapshot is saved only before the deadline. After the deadline, it never changes.
@@ -64,9 +65,9 @@ flowchart TD
 - If a day has only some daily files, the collector adds the missing ones only.
 
 ### The tests
-The tests use fake data. They check 20 cases.
+The tests use fake data. They check 23 cases.
 
-Collector (11 cases):
+Collector (12 cases):
 - The deadline check says "yes" 2 hours and 3 hours before a deadline.
 - The deadline check says "no" earlier than 3 hours, at the deadline, and after it.
 - The deadline check says "no" if there is no next gameweek.
@@ -76,14 +77,17 @@ Collector (11 cases):
 - The daily files wait until after 03:00 UTC.
 - A day with only the players file gets the two new files, and the old file stays the same.
 - Each saved file holds its save time. Step 2 needs this time.
+- A run writes its own start time into each daily file.
 
-Data check (6 cases):
+Data check (8 cases):
 - A gap in gameweek results is a PROBLEM.
 - A gameweek file with too few players is a PROBLEM.
 - A daily file older than 2 days is a PROBLEM.
 - A missing day between daily files is a PROBLEM.
 - A deadline snapshot saved after the deadline is a PROBLEM.
 - No deadline snapshots yet is INFO, not a PROBLEM.
+- A daily file with a save time on its own day is OK.
+- A daily file with no save time, or a save time on another day, is a PROBLEM.
 
 Collector packages (3 cases):
 - The collector uses only Python's own modules and requests.
@@ -97,6 +101,7 @@ Collector packages (3 cases):
 | The FPL website changes its data format | Red crosses on many runs in a row. | Ask Claude to read the log and fix the collector. |
 | GitHub starts a run late | The data check reports "missing GW" for deadline snapshots. | If it happens again, run the timer every hour. |
 | The collector stops | The data check reports that the newest daily file is old. The run is red. | Open the Actions page and read the error. Ask Claude to fix it. |
+| A daily file has no save time | The data check reports PROBLEM and names the file. The run is red. | Ask Claude to fix the collector. At a deadline, the deadline snapshot still gives fresh news. |
 
 ## Step 2: data loader
 
@@ -195,5 +200,5 @@ Loader check (6 cases):
 | FPL changes its data format | The loader check reports PROBLEM, or the tests fail on GitHub. | Ask Claude to fix the loader. Later steps need no change. |
 | FPL corrects a score after the gameweek | The goals check reports PROBLEM for that gameweek. | Ask Claude to look. The fixture file and the gameweek file may disagree. |
 | A player has no club in a gameweek | The check reports INFO with the number of rows. Now: 19 rows in GW1 and GW2. | Nothing. These are summer transfers who did not play. Their old club is in no saved list. |
-| A daily file has no save time | The loader uses 00:00 UTC on the next day for that file. A collector test fails if the collector stops writing the time. | Ask Claude to fix the collector. |
+| A daily file has no save time | The loader uses 00:00 UTC on the next day for that file. The step 1 data check reports PROBLEM within 2 hours. A collector test also fails. | Ask Claude to fix the collector. At a deadline, the deadline snapshot still gives fresh news. |
 | Player lists before 28 Nov 2026 | "As of" a date before 28 Nov gives an empty players table. | Nothing. The collector started on 28 Nov 2026. Past seasons come later, from another source. |
