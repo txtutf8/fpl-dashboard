@@ -61,3 +61,22 @@ def test_deadline_snapshot_saved_late(tmp_path):
 
 def test_no_deadlines_is_info(tmp_path):
     assert statuses(check.check_deadlines(tmp_path)) == ["INFO"]
+
+
+def _gz_with_time(path, seconds):
+    import gzip as _gzip
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with _gzip.GzipFile(filename=str(path), mode="wb", mtime=seconds) as fh:
+        fh.write(b"id\n1\n")
+
+
+def test_save_times_ok(tmp_path):
+    _gz_with_time(tmp_path / "daily" / "2026-11-28.csv.gz", 1795856400)  # 2026-11-28 09:00 UTC
+    assert statuses(check.check_save_times(tmp_path)) == ["OK"]
+
+
+def test_save_time_missing_or_wrong_day(tmp_path):
+    _gz_with_time(tmp_path / "daily" / "2026-11-28.csv.gz", 0)                    # no time
+    _gz_with_time(tmp_path / "daily" / "2026-11-28-season.json.gz", 1795942800)   # next day
+    res = check.check_save_times(tmp_path)
+    assert statuses(res) == ["PROBLEM"] and "2 daily files" in res[0][1]

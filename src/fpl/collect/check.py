@@ -81,6 +81,32 @@ def check_daily(data_dir: Path, today: date) -> list[tuple[str, str]]:
     return out
 
 
+def gz_save_time(path: Path) -> datetime | None:
+    """The save time in a gzip file's header, or None if the header has no time."""
+    with open(path, "rb") as fh:
+        header = fh.read(10)
+    seconds = int.from_bytes(header[4:8], "little") if len(header) == 10 else 0
+    return datetime.fromtimestamp(seconds, timezone.utc) if seconds else None
+
+
+def check_save_times(data_dir: Path) -> list[tuple[str, str]]:
+    """Step 2 needs the save time in each daily file. It must be on the file's own day (UTC)."""
+    folder = data_dir / "daily"
+    files = sorted(folder.glob("????-??-??*.gz")) if folder.exists() else []
+    if not files:
+        return []
+    bad = []
+    for f in files:
+        saved = gz_save_time(f)
+        if saved is None or saved.date().isoformat() != f.name[:10]:
+            bad.append(f.name)
+    if bad:
+        shown = ", ".join(bad[:3]) + (f" and {len(bad) - 3} more" if len(bad) > 3 else "")
+        return [("PROBLEM", f"Save times: {len(bad)} daily files have no save time on their own day: {shown}. "
+                            "Step 2 then uses these files one day late.")]
+    return [("OK", f"Save times: all {len(files)} daily files hold a save time on their own day.")]
+
+
 def check_deadlines(data_dir: Path) -> list[tuple[str, str]]:
     folder = data_dir / "deadlines"
     dirs = sorted(d for d in folder.glob("gw*") if d.is_dir()) if folder.exists() else []
@@ -113,7 +139,8 @@ def check_deadlines(data_dir: Path) -> list[tuple[str, str]]:
 
 def run_checks(data_dir: Path = DATA_DIR, today: date | None = None) -> list[tuple[str, str]]:
     today = today or datetime.now(timezone.utc).date()
-    return check_gameweeks(data_dir) + check_daily(data_dir, today) + check_deadlines(data_dir)
+    return (check_gameweeks(data_dir) + check_daily(data_dir, today)
+            + check_save_times(data_dir) + check_deadlines(data_dir))
 
 
 def main() -> int:

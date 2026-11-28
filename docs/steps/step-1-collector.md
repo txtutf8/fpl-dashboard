@@ -3,6 +3,7 @@
 **Result:** GitHub saves FPL data to `data/` every 2 hours, with no computer on.
 
 **Status:** Done. Version 1.1 adds the check, daily fixtures and daily season info.
+Version 1.2 writes the run's start time into each file, checks the save times, and updates the GitHub helpers.
 
 **Depends on:** nothing.
 
@@ -20,7 +21,8 @@ The FPL website: `bootstrap-static`, `fixtures`, `event/NN/live`.
 | `data/daily/YYYY-MM-DD-fixtures.json.gz` | All fixtures with dates and scores | Once a day, after 03:00 UTC (from v1.1) |
 | `data/daily/YYYY-MM-DD-season.json.gz` | Clubs, gameweeks with deadlines, positions, game settings | Once a day, after 03:00 UTC (from v1.1) |
 
-Each `.gz` file holds its save time (UTC) in its gzip header. Step 2 uses this time for the daily files (players, fixtures and season). Keep it.
+Each `.gz` file holds its save time (UTC) in its gzip header. From v1.2 this is the run's start time, so it is always on the file's own day.
+Step 2 uses this time for the daily files (players, fixtures and season). Keep it. The data check reports PROBLEM if a daily file has no save time on its own day.
 
 No file is ever written twice. The deadline snapshot is the one exception: a second run inside the 3-hour window can replace it. It can never change after the deadline.
 

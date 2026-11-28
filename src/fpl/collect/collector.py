@@ -59,15 +59,22 @@ def fetch_json(path: str, retries: int = 3) -> dict | list:
     raise AssertionError("unreachable")
 
 
-def write_json_gz(path: Path, payload: object) -> None:
+def _open_gz(path: Path, saved_at: datetime | None, newline: str | None = None) -> io.TextIOWrapper:
+    """Open a gzip file for text. The gzip header stores the save time (step 2 reads it).
+    With saved_at, the header holds exactly that time. Without it, gzip uses the current time."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    with gzip.open(path, "wt", encoding="utf-8") as fh:
+    mtime = int(saved_at.timestamp()) if saved_at is not None else None
+    raw = gzip.GzipFile(filename=str(path), mode="wb", mtime=mtime)
+    return io.TextIOWrapper(raw, encoding="utf-8", newline=newline)
+
+
+def write_json_gz(path: Path, payload: object, saved_at: datetime | None = None) -> None:
+    with _open_gz(path, saved_at) as fh:
         json.dump(payload, fh, separators=(",", ":"))
 
 
-def write_text_gz(path: Path, text: str) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with gzip.open(path, "wt", encoding="utf-8", newline="") as fh:
+def write_text_gz(path: Path, text: str, saved_at: datetime | None = None) -> None:
+    with _open_gz(path, saved_at, newline="") as fh:
         fh.write(text)
 
 
@@ -132,8 +139,8 @@ def run(now: datetime | None = None, data_dir: Path = DATA_DIR) -> list[str]:
     if should_snapshot(nxt, now):
         gw_dir = data_dir / "deadlines" / f"gw{nxt['id']:02d}"
         fixtures = fetch_json("fixtures")
-        write_json_gz(gw_dir / "bootstrap.json.gz", bootstrap)
-        write_json_gz(gw_dir / "fixtures.json.gz", fixtures)
+        write_json_gz(gw_dir / "bootstrap.json.gz", bootstrap, now)
+        write_json_gz(gw_dir / "fixtures.json.gz", fixtures, now)
         (gw_dir / "meta.json").write_text(json.dumps({
             "gameweek": nxt["id"],
             "deadline_time": nxt["deadline_time"],
@@ -144,7 +151,7 @@ def run(now: datetime | None = None, data_dir: Path = DATA_DIR) -> list[str]:
     # 2. Results for finished gameweeks (backfills the season on the first run)
     for gw in gameweeks_to_save(events, data_dir):
         live = fetch_json(f"event/{gw}/live")
-        write_json_gz(data_dir / "gameweeks" / f"gw{gw:02d}.json.gz", live)
+        write_json_gz(data_dir / "gameweeks" / f"gw{gw:02d}.json.gz", live, now)
         saved.append(f"results GW{gw}")
         time.sleep(1)
 
@@ -154,13 +161,13 @@ def run(now: datetime | None = None, data_dir: Path = DATA_DIR) -> list[str]:
     paths = daily_paths(data_dir, day)
     if now.hour >= DAILY_HOUR_UTC:
         if not paths["players"].exists():
-            write_text_gz(paths["players"], daily_rows(bootstrap))
+            write_text_gz(paths["players"], daily_rows(bootstrap), now)
             saved.append(f"daily players {day}")
         if not paths["fixtures"].exists():
-            write_json_gz(paths["fixtures"], fetch_json("fixtures"))
+            write_json_gz(paths["fixtures"], fetch_json("fixtures"), now)
             saved.append(f"daily fixtures {day}")
         if not paths["season"].exists():
-            write_json_gz(paths["season"], season_info(bootstrap))
+            write_json_gz(paths["season"], season_info(bootstrap), now)
             saved.append(f"daily season info {day}")
 
     return saved
