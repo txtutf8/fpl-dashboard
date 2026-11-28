@@ -102,7 +102,7 @@ def check_as_of(data_dir: Path, gw_table: pd.DataFrame, n: int = AS_OF_GAMEWEEK)
     done = t["fixtures"][t["fixtures"]["finished"].fillna(False)]
     if (done["gameweek"] > n).any() or (done["kickoff_time"] > as_of).any():
         leaks.append("fixtures")
-    if (t["players"]["date"].dt.tz_localize("UTC") >= as_of.normalize()).any():
+    if (t["players"]["saved_at"] > as_of).any():
         leaks.append("players")
     if (t["deadline_snapshots"]["saved_at"] > as_of).any():
         leaks.append("deadline_snapshots")

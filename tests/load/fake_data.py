@@ -4,6 +4,8 @@ Clubs 1-4. Three gameweeks. GW2 is a double gameweek for clubs 1 and 3.
 - GW1 (deadline 1 Aug): f1 club 1 v 2 (2-1), f2 club 3 v 4 (0-0).
 - GW2 (deadline 8 Aug): f3 club 2 v 1 (1-1), f4 club 4 v 3 (1-0), f5 club 1 v 3 (0-2, on 10 Aug).
 - GW3 (deadline 15 Aug): not played.
+Player lists: daily files saved 5 Aug 05:00 and 12 Aug 05:00 UTC, and a GW3 deadline snapshot
+saved 15 Aug 08:00 UTC.
 Players:
 - 10: club 1 forward. GW1 2 goals. GW2 1 goal and 1 own goal, plays both matches.
 - 11: club 1 goalkeeper. Never plays.
@@ -19,6 +21,7 @@ import csv
 import gzip
 import io
 import json
+from datetime import datetime
 from pathlib import Path
 
 DAILY_FIELDS = [
@@ -49,10 +52,20 @@ FIXTURES = [  # id, gw, kickoff, home, away, home goals, away goals, finished, p
 DEADLINES = {1: "2026-08-01T10:00:00Z", 2: "2026-08-08T10:00:00Z", 3: "2026-08-15T10:00:00Z"}
 
 
-def gz(path: Path, payload) -> None:
+def _epoch(saved_at: str | None) -> float | None:
+    return None if saved_at is None else datetime.fromisoformat(saved_at.replace("Z", "+00:00")).timestamp()
+
+
+def write_gz(path: Path, text: str, saved_at: str | None = None) -> None:
+    """Write a gzip file. saved_at sets the save time in the gzip header (None: now; "0": no time)."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    with gzip.open(path, "wt", encoding="utf-8") as fh:
-        json.dump(payload, fh)
+    mtime = 0 if saved_at == "0" else _epoch(saved_at)
+    with gzip.GzipFile(filename=str(path), mode="wb", mtime=mtime) as raw:
+        raw.write(text.encode("utf-8"))
+
+
+def gz(path: Path, payload, saved_at: str | None = None) -> None:
+    write_gz(path, json.dumps(payload), saved_at)
 
 
 def season(club_1_name: str = "Club One") -> dict:
@@ -76,7 +89,7 @@ def fixtures_json() -> list[dict]:
     return out
 
 
-def daily_csv(path: Path, chance_for_11: str = "") -> None:
+def daily_csv(path: Path, chance_for_11: str = "", saved_at: str | None = None) -> None:
     buf = io.StringIO()
     writer = csv.DictWriter(buf, fieldnames=DAILY_FIELDS)
     writer.writeheader()
@@ -88,9 +101,21 @@ def daily_csv(path: Path, chance_for_11: str = "") -> None:
             "news": "", "news_added": "", "selected_by_percent": "12.5", "form": "1.0",
             "ep_this": "2.0", "ep_next": "3.5",
         })
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with gzip.open(path, "wt", encoding="utf-8", newline="") as fh:
-        fh.write(buf.getvalue())
+    write_gz(path, buf.getvalue(), saved_at)
+
+
+def snapshot_elements() -> list[dict]:
+    """Players as in a deadline snapshot. Keeper 11 has a knock. Empty news is "" (as FPL sends it)."""
+    out = []
+    for pid, name, team, etype, cost in PLAYERS:
+        knock = pid == 11
+        out.append({
+            "id": pid, "web_name": name, "team": team, "element_type": etype, "now_cost": cost + 1,
+            "status": "d" if knock else "a", "chance_of_playing_next_round": 50 if knock else None,
+            "news": "Knock - 50% chance of playing" if knock else "",
+            "selected_by_percent": "13.0", "ep_next": "3.0", "other_field": 1,
+        })
+    return out
 
 
 def element(pid: int, fixtures: list[int], **stats) -> dict:
@@ -128,15 +153,15 @@ def build(data_dir: Path) -> Path:
     # An early set of daily files (5 Aug) and a later one (12 Aug).
     gz(daily / "2026-08-05-season.json.gz", season("Old Name"))
     gz(daily / "2026-08-05-fixtures.json.gz", fixtures_json())
-    daily_csv(daily / "2026-08-05.csv.gz", chance_for_11="75")
+    daily_csv(daily / "2026-08-05.csv.gz", chance_for_11="75", saved_at="2026-08-05T05:00:00Z")
     gz(daily / "2026-08-12-season.json.gz", season("New Name"))
     gz(daily / "2026-08-12-fixtures.json.gz", fixtures_json())
-    daily_csv(daily / "2026-08-12.csv.gz")
+    daily_csv(daily / "2026-08-12.csv.gz", saved_at="2026-08-12T05:00:00Z")
     gameweek_files(data_dir)
     # A deadline snapshot for GW3, saved 2 hours before the deadline.
     snap = data_dir / "deadlines" / "gw03"
     boot = season("New Name")
-    boot["elements"] = [{"id": pid, "team": team} for pid, _, team, _, _ in PLAYERS]
+    boot["elements"] = snapshot_elements()
     gz(snap / "bootstrap.json.gz", boot)
     gz(snap / "fixtures.json.gz", fixtures_json())
     (snap / "meta.json").write_text(json.dumps({

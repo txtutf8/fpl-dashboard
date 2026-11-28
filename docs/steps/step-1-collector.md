@@ -20,6 +20,8 @@ The FPL website: `bootstrap-static`, `fixtures`, `event/NN/live`.
 | `data/daily/YYYY-MM-DD-fixtures.json.gz` | All fixtures with dates and scores | Once a day, after 03:00 UTC (from v1.1) |
 | `data/daily/YYYY-MM-DD-season.json.gz` | Clubs, gameweeks with deadlines, positions, game settings | Once a day, after 03:00 UTC (from v1.1) |
 
+Each `.gz` file holds its save time (UTC) in its gzip header. Step 2 uses this time for the daily players files. Keep it.
+
 No file is ever written twice. The deadline snapshot is the one exception: a second run inside the 3-hour window can replace it. It can never change after the deadline.
 
 ## Package
@@ -27,6 +29,7 @@ No file is ever written twice. The deadline snapshot is the one exception: a sec
 - `src/fpl/collect/check.py`: the check.
 - `tests/collect/`: the tests.
 - `.github/workflows/collect.yml`: the timer. It runs the collector, saves the files, then runs the check.
+- `requirements-collect.txt`: the only packages the timer installs (requests). The collector uses nothing else.
 
 ## Done when
 - [x] The Action runs on a timer and shows green runs.

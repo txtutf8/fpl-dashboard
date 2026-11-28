@@ -86,7 +86,8 @@ The dashboard design (v1 and later tabs) is in `docs/design.md`. Build the dashb
 ### Rules
 - Never change files under `data/` by hand. Only automated jobs (the collector, later the projection job) write there.
 - Projections must be saved per deadline as well (planned: `data/projections/gwNN.csv.gz`), before the deadline, and never changed afterwards.
-- Keep the collector dependency-light (stdlib + requests). The loader (step 2) and later steps use pandas. Run `python -m pytest -q` before every push.
+- Keep the collector dependency-light (stdlib + requests). Its job installs only `requirements-collect.txt`.
+  `requirements.txt` holds everything (it includes the collector file); the loader (step 2) and later steps use pandas. Run `python -m pytest -q` before every push.
 
 ## Cloud sessions
 The owner's "Default" cloud environment uses **Full** network access (set 2026-11-28), so sessions can fetch live data.

@@ -7,8 +7,9 @@ Every table function takes two optional arguments:
 - data_dir: the data folder. Tests pass a folder with small fake files.
 
 When does a piece of data "exist"? (the as_of rules)
-- A daily file for day D: from D+1 00:00 UTC. The collector writes it some time on day D,
-  and the exact time is not saved, so the loader takes the safe end of the day.
+- A daily players file: from its real save time, read from the gzip header.
+  If the header has no time, or a time that is not on the file's day D: from D+1 00:00 UTC.
+- A daily fixtures or season file for day D: from D+1 00:00 UTC (the safe end of the day).
 - A deadline snapshot: from its saved_at time (in meta.json).
 - A match result (score, finished): from kickoff + 3 hours.
 - A gameweek's player stats and its "finished" flag: from the next gameweek's deadline.
@@ -77,6 +78,7 @@ COLUMNS = {
         "date": "datetime64[ns]", "player_id": "Int64", "name": "string", "team_id": "Int64",
         "position": "string", "price": "float64", "status": "string", "chance_next": "Int64",
         "news": "string", "selected_pct": "float64", "ep_next": "float64",
+        "saved_at": "datetime64[ns, UTC]", "source": "string",
     },
     "player_gameweeks": {
         "player_id": "Int64", "gameweek": "Int64", "team_id": "Int64", "n_fixtures": "Int64",
@@ -127,7 +129,7 @@ def _gz_json(path: Path):
 
 
 def _daily_stamp(path: Path) -> pd.Timestamp:
-    """A daily file for day D counts as existing from D+1 00:00 UTC."""
+    """A daily fixtures or season file for day D counts as existing from D+1 00:00 UTC."""
     return pd.Timestamp(path.name[:10], tz="UTC") + pd.Timedelta(days=1)
 
 
@@ -229,51 +231,81 @@ def deadline(gameweek: int, data_dir: Path = DATA_DIR) -> pd.Timestamp:
     return gws.at[gameweek, "deadline_time"]
 
 
-def _daily_csv(path: Path) -> pd.DataFrame:
-    raw = pd.read_csv(path, dtype=str, keep_default_na=False, na_values=[""])
-    rows = pd.DataFrame({
-        "date": path.name[:10],
-        "player_id": raw["id"],
-        "name": raw["web_name"],
-        "team_id": raw["team"],
+PLAYER_FIELDS = {  # output column -> FPL field
+    "player_id": "id", "name": "web_name", "team_id": "team", "element_type": "element_type",
+    "now_cost": "now_cost", "status": "status", "chance_next": "chance_of_playing_next_round",
+    "news": "news", "selected_pct": "selected_by_percent", "ep_next": "ep_next",
+}
+
+
+def _gzip_saved_at(path: Path) -> pd.Timestamp | None:
+    """The save time in the gzip header, or None if the header has no time.
+    Python's gzip module writes the current time there, and git keeps the bytes unchanged."""
+    with open(path, "rb") as fh:
+        head = fh.read(8)
+    if len(head) < 8 or head[:2] != b"\x1f\x8b":
+        return None
+    seconds = int.from_bytes(head[4:8], "little")
+    return pd.Timestamp(seconds, unit="s", tz="UTC") if seconds else None
+
+
+def _daily_saved_at(path: Path) -> pd.Timestamp:
+    """When a daily players file for day D was saved: the time in its gzip header.
+    If the header has no time, or a time that is not on day D, use D+1 00:00 UTC (the safe end of the day)."""
+    day = pd.Timestamp(path.name[:10], tz="UTC")
+    saved = _gzip_saved_at(path)
+    return saved if saved is not None and day <= saved < day + pd.Timedelta(days=1) else day + pd.Timedelta(days=1)
+
+
+def _player_rows(raw: pd.DataFrame, day: str, saved_at: pd.Timestamp, source: str) -> pd.DataFrame:
+    """Turn FPL player fields (from a daily CSV or a deadline snapshot) into players rows."""
+    raw = raw.reindex(columns=list(PLAYER_FIELDS.values()))
+    raw = raw.astype("object").where(raw.notna() & (raw.astype("object") != ""), None)  # "" counts as empty
+    return pd.DataFrame({
+        "date": day,
+        **{col: raw[field] for col, field in PLAYER_FIELDS.items() if col not in ("element_type", "now_cost")},
         "position": pd.to_numeric(raw["element_type"]).map(POSITIONS),
         "price": pd.to_numeric(raw["now_cost"]) / 10,
-        "status": raw["status"],
-        "chance_next": raw["chance_of_playing_next_round"],
-        "news": raw["news"],
-        "selected_pct": raw["selected_by_percent"],
-        "ep_next": raw["ep_next"],
+        "saved_at": saved_at,
+        "source": source,
     })
-    return rows
+
+
+def _player_sources(data_dir: Path) -> list[tuple[pd.Timestamp, str, Path]]:
+    """Every saved player list: (saved_at, source, path), oldest first.
+    source is "daily" for a daily file and "deadline" for a deadline snapshot."""
+    folder = data_dir / "daily"
+    out = [(_daily_saved_at(p), "daily", p) for p in folder.glob("????-??-??.csv.gz")] if folder.exists() else []
+    out += [(stamp, "deadline", d) for stamp, d, _ in _snapshot_dirs(data_dir)]
+    return sorted(out, key=lambda x: (x[0], x[1]))
 
 
 def players(as_of=None, data_dir: Path = DATA_DIR) -> pd.DataFrame:
-    """One row per player per day, from the daily files.
+    """One row per player per saved player list: the daily files and the deadline snapshots.
+    saved_at is the real save time. source is "daily" or "deadline". date is the UTC day of the list.
+    On a deadline day a player can have two rows: use saved_at to pick one.
     chance_next stays empty when FPL gives no chance (FPL leaves it empty for fit players)."""
     as_of = _as_of(as_of)
-    folder = data_dir / "daily"
-    files = sorted(folder.glob("????-??-??.csv.gz")) if folder.exists() else []
-    if as_of is not None:
-        files = [p for p in files if _daily_stamp(p) <= as_of]
-    parts = [_daily_csv(p) for p in files]
+    parts = []
+    for saved_at, source, path in _player_sources(data_dir):
+        if as_of is not None and saved_at > as_of:
+            continue
+        if source == "daily":
+            raw = pd.read_csv(path, dtype=str, keep_default_na=False, na_values=[""])
+            day = path.name[:10]
+        else:
+            raw = pd.DataFrame(_gz_json(path / "bootstrap.json.gz").get("elements") or [])
+            day = saved_at.strftime("%Y-%m-%d")
+        parts.append(_player_rows(raw, day, saved_at, source))
     rows = pd.concat(parts, ignore_index=True) if parts else pd.DataFrame()
-    return _frame("players", rows)
+    df = _frame("players", rows)
+    return df.sort_values(["saved_at", "source", "player_id"]).reset_index(drop=True)
 
 
 def _team_candidates(data_dir: Path) -> dict[int, set[int]]:
     """Every club that each player belonged to in any saved player list (daily or deadline)."""
-    out: dict[int, set[int]] = {}
-    folder = data_dir / "daily"
-    for p in sorted(folder.glob("????-??-??.csv.gz")) if folder.exists() else []:
-        raw = pd.read_csv(p, usecols=["id", "team"], dtype="Int64")
-        for pid, team in zip(raw["id"], raw["team"]):
-            if pd.notna(pid) and pd.notna(team):
-                out.setdefault(int(pid), set()).add(int(team))
-    for _, d, _ in _snapshot_dirs(data_dir):
-        for el in _gz_json(d / "bootstrap.json.gz").get("elements", []):
-            if el.get("team") is not None:
-                out.setdefault(int(el["id"]), set()).add(int(el["team"]))
-    return out
+    p = players(data_dir=data_dir).dropna(subset=["player_id", "team_id"])
+    return {int(pid): set(teams.astype(int)) for pid, teams in p.groupby("player_id")["team_id"]}
 
 
 def _fixture_sides(raw_fixtures: list[dict]) -> tuple[dict[int, tuple], dict[tuple, int]]:

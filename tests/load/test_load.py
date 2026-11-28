@@ -2,7 +2,7 @@
 import pandas as pd
 import pytest
 
-from fake_data import DEADLINES, build, element, gz
+from fake_data import DEADLINES, build, daily_csv, element, gz
 from src.fpl import load
 from src.fpl.load import loader
 
@@ -25,7 +25,7 @@ def test_players_price_in_pounds_and_position_as_word(data_dir):
     assert striker["price"] == 10.5
     assert striker["position"] == "FWD"
     assert set(p.position) == {"GK", "DEF", "MID", "FWD"}
-    assert len(p) == 12  # 6 players x 2 days
+    assert len(p) == 18  # 6 players x (2 daily files + 1 deadline snapshot)
 
 
 def test_missing_values_stay_empty(data_dir):
@@ -33,7 +33,9 @@ def test_missing_values_stay_empty(data_dir):
     keeper = p[p.player_id == 11].set_index("date")["chance_next"]
     assert keeper[pd.Timestamp("2026-08-05")] == 75
     assert pd.isna(keeper[pd.Timestamp("2026-08-12")])  # FPL gave no chance: not "100"
-    assert p["news"].isna().all()
+    others = p[p.player_id != 11]
+    assert others["news"].isna().all()  # empty in the CSV and "" in the snapshot: both stay empty
+    assert others.loc[others.source == "deadline", "chance_next"].isna().all()
 
 
 def test_missing_stat_stays_empty(tmp_path):
@@ -101,9 +103,37 @@ def test_as_of_gameweek_results_wait_for_next_deadline(data_dir):
     assert set(at_deadline.gameweek) == {1, 2}
 
 
-def test_as_of_daily_file_counts_from_the_next_day(data_dir):
-    assert set(load.players("2026-08-12T23:59:00Z", data_dir).date) == {pd.Timestamp("2026-08-05")}
-    assert pd.Timestamp("2026-08-12") in set(load.players("2026-08-13T00:00:00Z", data_dir).date)
+def test_daily_players_file_counts_from_its_real_save_time(data_dir):
+    p = load.players(data_dir=data_dir)
+    assert set(p.loc[p.date == "2026-08-12", "saved_at"]) == {pd.Timestamp("2026-08-12T05:00:00Z")}
+    assert set(load.players("2026-08-12T04:59:59Z", data_dir).date) == {pd.Timestamp("2026-08-05")}
+    assert pd.Timestamp("2026-08-12") in set(load.players("2026-08-12T05:00:00Z", data_dir).date)
+
+
+@pytest.mark.parametrize("header_time", ["0", "2026-08-11T23:00:00Z", "2026-08-13T01:00:00Z"])
+def test_daily_players_file_with_no_or_wrong_header_time_counts_from_the_next_day(tmp_path, header_time):
+    build(tmp_path)
+    daily_csv(tmp_path / "daily" / "2026-08-12.csv.gz", saved_at=header_time)
+    p = load.players(data_dir=tmp_path)
+    assert set(p.loc[p.date == "2026-08-12", "saved_at"]) == {pd.Timestamp("2026-08-13T00:00:00Z")}
+    assert pd.Timestamp("2026-08-12") not in set(load.players("2026-08-12T23:59:00Z", tmp_path).date)
+
+
+def test_players_include_deadline_snapshot_rows(data_dir):
+    p = load.players(data_dir=data_dir)
+    snap = p[p.source == "deadline"].set_index("player_id")
+    assert len(snap) == 6
+    assert set(snap.saved_at) == {pd.Timestamp("2026-08-15T08:00:00Z")}
+    assert set(snap.date) == {pd.Timestamp("2026-08-15")}
+    assert snap.at[11, "status"] == "d" and snap.at[11, "chance_next"] == 50
+    assert snap.at[11, "news"] == "Knock - 50% chance of playing"
+    assert snap.at[10, "price"] == 10.6 and snap.at[10, "position"] == "FWD"
+    assert set(p[p.source == "daily"].date) == {pd.Timestamp("2026-08-05"), pd.Timestamp("2026-08-12")}
+
+
+def test_as_of_deadline_snapshot_rows_in_players_from_saved_time(data_dir):
+    assert "deadline" not in set(load.players("2026-08-15T07:59:00Z", data_dir).source)
+    assert (load.players("2026-08-15T08:00:00Z", data_dir).source == "deadline").sum() == 6
 
 
 def test_as_of_before_any_file_uses_the_oldest_file(data_dir):

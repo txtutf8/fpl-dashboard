@@ -26,7 +26,7 @@ Use: `from src.fpl import load`, then for example `load.player_gameweeks(as_of=l
 | `teams` | club | team_id, name, short_name |
 | `gameweeks` | gameweek | gameweek, deadline_time, finished |
 | `fixtures` | match | fixture_id, gameweek, kickoff_time, home_team_id, away_team_id, home_goals, away_goals, finished |
-| `players` | player on a given day | date, player_id, name, team_id, position (GK/DEF/MID/FWD), price (£m), status, chance_next (%), news, selected_pct, ep_next |
+| `players` | player in a saved player list (daily file or deadline snapshot) | date, player_id, name, team_id, position (GK/DEF/MID/FWD), price (£m), status, chance_next (%), news, selected_pct, ep_next, saved_at (UTC), source (`daily` or `deadline`) |
 | `player_gameweeks` | player in a gameweek | player_id, gameweek, team_id, n_fixtures, minutes, starts, goals, assists, own_goals, xg, xa, xgc, clean_sheets, goals_conceded, cbit, recoveries, tackles, defensive_contribution, saves, penalties_saved, penalties_missed, yellow_cards, red_cards, bonus, bps, total_points |
 | `deadline_snapshots` | saved deadline | gameweek, deadline_time, saved_at, path |
 
@@ -39,10 +39,14 @@ Rules:
 `as_of` rules: when data counts as known.
 | Data | Known from |
 |---|---|
-| Daily file for day D | D+1 00:00 UTC (the save time is not stored, so the loader takes the safe end of the day) |
-| Deadline snapshot | its `saved_at` |
+| Daily players file | its real save time, from the gzip header. If the header has no time, or a time not on the file's day D: D+1 00:00 UTC. |
+| Daily fixtures or season file for day D | D+1 00:00 UTC (the safe end of the day) |
+| Deadline snapshot (also its rows in `players`) | its `saved_at` |
 | Match score and fixture `finished` | kickoff + 3 hours |
 | `player_gameweeks` rows and gameweek `finished` | the next gameweek's deadline. Last gameweek: last kickoff + 1 day. |
+
+`players` rows: `date` is the UTC day of `saved_at`. On a deadline day a player can have two rows,
+one `daily` and one `deadline`. Pick by `saved_at` (the newest before your time) or by `source`.
 
 Club names, deadlines and the fixture list come from the newest file that existed at `as_of`.
 If no file existed yet, they come from the oldest file, with scores hidden by the rules above.
