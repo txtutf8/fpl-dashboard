@@ -8,7 +8,10 @@ Each run does three jobs:
    deadline, so a snapshot is frozen once the deadline passes.
 2. Gameweek results: for every finished gameweek without a saved file, save the
    per-player match stats (minutes, points, xG, xA, defensive stats).
-3. Daily status: once a day, save prices, injury flags and news for every player.
+3. Daily files: once a day, save three files:
+   - players: prices, injury flags and news for every player (CSV)
+   - fixtures: all fixtures of the season, with dates and scores
+   - season: clubs, gameweeks with deadlines, and game settings
 """
 
 from __future__ import annotations
@@ -25,7 +28,7 @@ from pathlib import Path
 import requests
 
 BASE_URL = "https://fantasy.premierleague.com/api"
-DATA_DIR = Path(__file__).resolve().parents[2] / "data"
+DATA_DIR = Path(__file__).resolve().parents[3] / "data"
 SNAPSHOT_WINDOW_HOURS = 3
 DAILY_HOUR_UTC = 3
 HEADERS = {"User-Agent": "fpl-dashboard data collector (personal project)"}
@@ -103,6 +106,20 @@ def daily_rows(bootstrap: dict) -> str:
     return buf.getvalue()
 
 
+def season_info(bootstrap: dict) -> dict:
+    """The small, slow-changing part of bootstrap: clubs, gameweeks, positions, settings."""
+    return {k: bootstrap.get(k) for k in ("teams", "events", "element_types", "game_settings")}
+
+
+def daily_paths(data_dir: Path, day: str) -> dict[str, Path]:
+    folder = data_dir / "daily"
+    return {
+        "players": folder / f"{day}.csv.gz",
+        "fixtures": folder / f"{day}-fixtures.json.gz",
+        "season": folder / f"{day}-season.json.gz",
+    }
+
+
 def run(now: datetime | None = None, data_dir: Path = DATA_DIR) -> list[str]:
     now = now or datetime.now(timezone.utc)
     saved: list[str] = []
@@ -131,13 +148,20 @@ def run(now: datetime | None = None, data_dir: Path = DATA_DIR) -> list[str]:
         saved.append(f"results GW{gw}")
         time.sleep(1)
 
-    # 3. Daily status: one file per day, written by the first run after DAILY_HOUR_UTC
-    #    (after the overnight price changes). Never overwritten.
+    # 3. Daily files: written by the first run after DAILY_HOUR_UTC (after the overnight
+    #    price changes). Each file is written once and never overwritten.
     day = now.strftime("%Y-%m-%d")
-    daily_path = data_dir / "daily" / f"{day}.csv.gz"
-    if now.hour >= DAILY_HOUR_UTC and not daily_path.exists():
-        write_text_gz(daily_path, daily_rows(bootstrap))
-        saved.append(f"daily status {day}")
+    paths = daily_paths(data_dir, day)
+    if now.hour >= DAILY_HOUR_UTC:
+        if not paths["players"].exists():
+            write_text_gz(paths["players"], daily_rows(bootstrap))
+            saved.append(f"daily players {day}")
+        if not paths["fixtures"].exists():
+            write_json_gz(paths["fixtures"], fetch_json("fixtures"))
+            saved.append(f"daily fixtures {day}")
+        if not paths["season"].exists():
+            write_json_gz(paths["season"], season_info(bootstrap))
+            saved.append(f"daily season info {day}")
 
     return saved
 

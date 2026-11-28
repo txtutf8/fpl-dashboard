@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from src.fpl import collect
+from src.fpl.collect import collector as collect
 
 
 def event(id_, deadline, is_next=False, finished=False, checked=False):
@@ -67,7 +67,8 @@ def test_run_end_to_end(tmp_path, monkeypatch):
     monkeypatch.setattr(collect.time, "sleep", lambda s: None)
     saved = collect.run(now=NOW, data_dir=tmp_path)
 
-    assert saved == ["deadline snapshot GW13", "results GW12", "daily status 2026-11-28"]
+    assert saved == ["deadline snapshot GW13", "results GW12", "daily players 2026-11-28",
+                     "daily fixtures 2026-11-28", "daily season info 2026-11-28"]
     meta = json.loads((tmp_path / "deadlines" / "gw13" / "meta.json").read_text())
     assert meta["gameweek"] == 13
     with gzip.open(tmp_path / "gameweeks" / "gw12.json.gz", "rt") as fh:
@@ -76,6 +77,10 @@ def test_run_end_to_end(tmp_path, monkeypatch):
         lines = fh.read().splitlines()
     assert lines[0].startswith("id,web_name,team")
     assert lines[1].startswith("1,Player,3,4,140,a")
+    with gzip.open(tmp_path / "daily" / "2026-11-28-season.json.gz", "rt") as fh:
+        season = json.load(fh)
+    assert [e["id"] for e in season["events"]] == [12, 13]
+    assert "elements" not in season
 
     # Second run after the deadline: nothing new. Snapshot frozen, GW12 and today's file exist.
     calls.clear()
@@ -83,6 +88,23 @@ def test_run_end_to_end(tmp_path, monkeypatch):
     saved = collect.run(now=NOW, data_dir=tmp_path)
     assert saved == []
     assert calls == ["bootstrap-static"]
+
+
+def test_daily_fills_missing_files_only(tmp_path, monkeypatch):
+    """A day with only the players file (old collector) gets the two new files, once."""
+    (tmp_path / "daily").mkdir()
+    (tmp_path / "daily" / "2026-11-28.csv.gz").write_bytes(b"old")
+    calls = []
+
+    def fake_fetch(path, retries=3):
+        calls.append(path)
+        return [] if path == "fixtures" else {"events": [], "elements": [], "teams": []}
+
+    monkeypatch.setattr(collect, "fetch_json", fake_fetch)
+    saved = collect.run(now=NOW, data_dir=tmp_path)
+    assert saved == ["daily fixtures 2026-11-28", "daily season info 2026-11-28"]
+    assert (tmp_path / "daily" / "2026-11-28.csv.gz").read_bytes() == b"old"
+    assert collect.run(now=NOW, data_dir=tmp_path) == []
 
 
 def test_daily_waits_for_price_changes(tmp_path, monkeypatch):

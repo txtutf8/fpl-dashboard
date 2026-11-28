@@ -1,0 +1,63 @@
+from datetime import date
+import gzip
+import json
+
+from src.fpl.collect import check
+
+
+def gz(path, payload):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with gzip.open(path, "wt") as fh:
+        json.dump(payload, fh)
+
+
+def good_gameweek(path):
+    stats = {"minutes": 90, "total_points": 2, "expected_goals": "0.1", "expected_assists": "0.0"}
+    gz(path, {"elements": [{"id": i, "stats": stats} for i in range(600)]})
+
+
+def statuses(results):
+    return [s for s, _ in results]
+
+
+def test_gameweeks_ok_and_gap(tmp_path):
+    good_gameweek(tmp_path / "gameweeks" / "gw01.json.gz")
+    good_gameweek(tmp_path / "gameweeks" / "gw03.json.gz")
+    res = check.check_gameweeks(tmp_path)
+    assert res[0][0] == "PROBLEM" and "missing GW 2" in res[0][1]
+    assert res[1][0] == "OK"
+
+
+def test_gameweek_with_too_few_players(tmp_path):
+    gz(tmp_path / "gameweeks" / "gw01.json.gz", {"elements": [{"id": 1, "stats": {}}]})
+    assert "PROBLEM" in statuses(check.check_gameweeks(tmp_path))
+
+
+def test_daily_fresh_and_stale(tmp_path):
+    folder = tmp_path / "daily"
+    folder.mkdir()
+    (folder / "2026-11-28.csv.gz").write_bytes(b"x")
+    assert statuses(check.check_daily(tmp_path, date(2026, 11, 29))) == ["OK", "INFO"]
+    assert statuses(check.check_daily(tmp_path, date(2026, 12, 5)))[0] == "PROBLEM"
+
+
+def test_daily_gap(tmp_path):
+    folder = tmp_path / "daily"
+    folder.mkdir()
+    for d in ("2026-11-28", "2026-11-30"):
+        (folder / f"{d}.csv.gz").write_bytes(b"x")
+    assert "PROBLEM" in statuses(check.check_daily(tmp_path, date(2026, 11, 30)))
+
+
+def test_deadline_snapshot_saved_late(tmp_path):
+    d = tmp_path / "deadlines" / "gw13"
+    gz(d / "bootstrap.json.gz", {})
+    gz(d / "fixtures.json.gz", [])
+    (d / "meta.json").write_text(json.dumps({"gameweek": 13, "deadline_time": "2026-11-28T11:00:00Z",
+                                              "saved_at": "2026-11-28T11:05:00+00:00"}))
+    res = check.check_deadlines(tmp_path)
+    assert any(s == "PROBLEM" and "after the deadline" in t for s, t in res)
+
+
+def test_no_deadlines_is_info(tmp_path):
+    assert statuses(check.check_deadlines(tmp_path)) == ["INFO"]
