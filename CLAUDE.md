@@ -105,7 +105,7 @@ Without network access, work against the files in `data/`.
 The roadmap is a list of standalone steps. See `docs/steps/README.md` for the status, the order and each step's contract.
 1. ✅ Data collector (v1.2: check, daily fixtures and season info, save times in every file).
 2. ✅ Data loader: clean tables from `data/` (`src.fpl.load`, with `as_of` to stop look-ahead).
-3. Projection model, in four standalone parts: 3a team strength, 3b minutes, 3c player rates, 3d points engine.
+3. Projection model, in four standalone parts: 3a team strength (✅), 3b minutes, 3c player rates, 3d points engine.
 4. Track record.
 5. Dashboard v1 (Streamlit): Projections tab + Track record tab.
 6. Later: optimizer, ML minutes model, Polymarket blend, the other tabs in `docs/design.md`.
