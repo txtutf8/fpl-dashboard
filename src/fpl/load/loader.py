@@ -7,9 +7,8 @@ Every table function takes two optional arguments:
 - data_dir: the data folder. Tests pass a folder with small fake files.
 
 When does a piece of data "exist"? (the as_of rules)
-- A daily players file: from its real save time, read from the gzip header.
+- A daily file (players, fixtures or season): from its real save time, read from the gzip header.
   If the header has no time, or a time that is not on the file's day D: from D+1 00:00 UTC.
-- A daily fixtures or season file for day D: from D+1 00:00 UTC (the safe end of the day).
 - A deadline snapshot: from its saved_at time (in meta.json).
 - A match result (score, finished): from kickoff + 3 hours.
 - A gameweek's player stats and its "finished" flag: from the next gameweek's deadline.
@@ -128,9 +127,23 @@ def _gz_json(path: Path):
         return json.load(fh)
 
 
-def _daily_stamp(path: Path) -> pd.Timestamp:
-    """A daily fixtures or season file for day D counts as existing from D+1 00:00 UTC."""
-    return pd.Timestamp(path.name[:10], tz="UTC") + pd.Timedelta(days=1)
+def _gzip_saved_at(path: Path) -> pd.Timestamp | None:
+    """The save time in the gzip header, or None if the header has no time.
+    Python's gzip module writes the current time there, and git keeps the bytes unchanged."""
+    with open(path, "rb") as fh:
+        head = fh.read(8)
+    if len(head) < 8 or head[:2] != b"\x1f\x8b":
+        return None
+    seconds = int.from_bytes(head[4:8], "little")
+    return pd.Timestamp(seconds, unit="s", tz="UTC") if seconds else None
+
+
+def _daily_saved_at(path: Path) -> pd.Timestamp:
+    """When a daily file (players, fixtures or season) for day D was saved: the time in its gzip header.
+    If the header has no time, or a time that is not on day D, use D+1 00:00 UTC (the safe end of the day)."""
+    day = pd.Timestamp(path.name[:10], tz="UTC")
+    saved = _gzip_saved_at(path)
+    return saved if saved is not None and day <= saved < day + pd.Timedelta(days=1) else day + pd.Timedelta(days=1)
 
 
 def _snapshot_dirs(data_dir: Path) -> list[tuple[pd.Timestamp, Path, dict]]:
@@ -149,7 +162,7 @@ def _sources(data_dir: Path, kind: str) -> list[tuple[pd.Timestamp, Path]]:
     """Every file that holds 'season' (clubs, gameweeks) or 'fixtures' data, oldest first."""
     daily = data_dir / "daily"
     pattern = "????-??-??-season.json.gz" if kind == "season" else "????-??-??-fixtures.json.gz"
-    out = [(_daily_stamp(p), p) for p in daily.glob(pattern)] if daily.exists() else []
+    out = [(_daily_saved_at(p), p) for p in daily.glob(pattern)] if daily.exists() else []
     name = "bootstrap.json.gz" if kind == "season" else "fixtures.json.gz"
     out += [(stamp, d / name) for stamp, d, _ in _snapshot_dirs(data_dir)]
     return sorted(out, key=lambda x: x[0])
@@ -236,25 +249,6 @@ PLAYER_FIELDS = {  # output column -> FPL field
     "now_cost": "now_cost", "status": "status", "chance_next": "chance_of_playing_next_round",
     "news": "news", "selected_pct": "selected_by_percent", "ep_next": "ep_next",
 }
-
-
-def _gzip_saved_at(path: Path) -> pd.Timestamp | None:
-    """The save time in the gzip header, or None if the header has no time.
-    Python's gzip module writes the current time there, and git keeps the bytes unchanged."""
-    with open(path, "rb") as fh:
-        head = fh.read(8)
-    if len(head) < 8 or head[:2] != b"\x1f\x8b":
-        return None
-    seconds = int.from_bytes(head[4:8], "little")
-    return pd.Timestamp(seconds, unit="s", tz="UTC") if seconds else None
-
-
-def _daily_saved_at(path: Path) -> pd.Timestamp:
-    """When a daily players file for day D was saved: the time in its gzip header.
-    If the header has no time, or a time that is not on day D, use D+1 00:00 UTC (the safe end of the day)."""
-    day = pd.Timestamp(path.name[:10], tz="UTC")
-    saved = _gzip_saved_at(path)
-    return saved if saved is not None and day <= saved < day + pd.Timedelta(days=1) else day + pd.Timedelta(days=1)
 
 
 def _player_rows(raw: pd.DataFrame, day: str, saved_at: pd.Timestamp, source: str) -> pd.DataFrame:

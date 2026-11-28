@@ -39,8 +39,7 @@ Rules:
 `as_of` rules: when data counts as known.
 | Data | Known from |
 |---|---|
-| Daily players file | its real save time, from the gzip header. If the header has no time, or a time not on the file's day D: D+1 00:00 UTC. |
-| Daily fixtures or season file for day D | D+1 00:00 UTC (the safe end of the day) |
+| Daily file (players, fixtures or season) for day D | its real save time, from the gzip header. If the header has no time, or a time not on day D: D+1 00:00 UTC (the safe end of the day). |
 | Deadline snapshot (also its rows in `players`) | its `saved_at` |
 | Match score and fixture `finished` | kickoff + 3 hours |
 | `player_gameweeks` rows and gameweek `finished` | the next gameweek's deadline. Last gameweek: last kickoff + 1 day. |

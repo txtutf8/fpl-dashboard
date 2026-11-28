@@ -2,7 +2,7 @@
 import pandas as pd
 import pytest
 
-from fake_data import DEADLINES, build, daily_csv, element, gz
+from fake_data import DEADLINES, OLD_F7_KICKOFF, FIXTURES, build, daily_files, element, gz
 from src.fpl import load
 from src.fpl.load import loader
 
@@ -110,13 +110,45 @@ def test_daily_players_file_counts_from_its_real_save_time(data_dir):
     assert pd.Timestamp("2026-08-12") in set(load.players("2026-08-12T05:00:00Z", data_dir).date)
 
 
+NEW_F7_KICKOFF = pd.Timestamp(next(f[2] for f in FIXTURES if f[0] == 7))
+
+
+def club_1_name(as_of, data_dir):
+    return load.teams(as_of, data_dir).set_index("team_id").at[1, "name"]
+
+
+def f7_kickoff(as_of, data_dir):
+    return load.fixtures(as_of, data_dir).set_index("fixture_id").at[7, "kickoff_time"]
+
+
+def test_daily_season_and_fixtures_files_count_from_their_real_save_time(data_dir):
+    # The 12 Aug files were saved at 05:00 UTC. Before that, the 5 Aug files are the newest.
+    assert club_1_name("2026-08-12T04:59:59Z", data_dir) == "Old Name"
+    assert club_1_name("2026-08-12T05:00:00Z", data_dir) == "New Name"
+    assert f7_kickoff("2026-08-12T04:59:59Z", data_dir) == pd.Timestamp(OLD_F7_KICKOFF)
+    assert f7_kickoff("2026-08-12T05:00:00Z", data_dir) == NEW_F7_KICKOFF
+    # gameweeks reads the season file too
+    assert load.gameweeks("2026-08-12T05:00:00Z", data_dir).deadline_time.tolist() == \
+        [pd.Timestamp(d) for d in DEADLINES.values()]
+
+
+@pytest.mark.parametrize("kind", ["players", "season", "fixtures"])
 @pytest.mark.parametrize("header_time", ["0", "2026-08-11T23:00:00Z", "2026-08-13T01:00:00Z"])
-def test_daily_players_file_with_no_or_wrong_header_time_counts_from_the_next_day(tmp_path, header_time):
+def test_daily_file_with_no_or_wrong_header_time_counts_from_the_next_day(tmp_path, kind, header_time):
     build(tmp_path)
-    daily_csv(tmp_path / "daily" / "2026-08-12.csv.gz", saved_at=header_time)
-    p = load.players(data_dir=tmp_path)
-    assert set(p.loc[p.date == "2026-08-12", "saved_at"]) == {pd.Timestamp("2026-08-13T00:00:00Z")}
-    assert pd.Timestamp("2026-08-12") not in set(load.players("2026-08-12T23:59:00Z", tmp_path).date)
+    daily_files(tmp_path, "2026-08-12", header_time, kinds=(kind,))
+    before, after = "2026-08-12T23:59:59Z", "2026-08-13T00:00:00Z"
+    if kind == "players":
+        p = load.players(data_dir=tmp_path)
+        assert set(p.loc[p.date == "2026-08-12", "saved_at"]) == {pd.Timestamp(after)}
+        assert pd.Timestamp("2026-08-12") not in set(load.players(before, tmp_path).date)
+        assert pd.Timestamp("2026-08-12") in set(load.players(after, tmp_path).date)
+    elif kind == "season":
+        assert club_1_name(before, tmp_path) == "Old Name"
+        assert club_1_name(after, tmp_path) == "New Name"
+    else:
+        assert f7_kickoff(before, tmp_path) == pd.Timestamp(OLD_F7_KICKOFF)
+        assert f7_kickoff(after, tmp_path) == NEW_F7_KICKOFF
 
 
 def test_players_include_deadline_snapshot_rows(data_dir):

@@ -4,8 +4,9 @@ Clubs 1-4. Three gameweeks. GW2 is a double gameweek for clubs 1 and 3.
 - GW1 (deadline 1 Aug): f1 club 1 v 2 (2-1), f2 club 3 v 4 (0-0).
 - GW2 (deadline 8 Aug): f3 club 2 v 1 (1-1), f4 club 4 v 3 (1-0), f5 club 1 v 3 (0-2, on 10 Aug).
 - GW3 (deadline 15 Aug): not played.
-Player lists: daily files saved 5 Aug 05:00 and 12 Aug 05:00 UTC, and a GW3 deadline snapshot
-saved 15 Aug 08:00 UTC.
+Daily files (players, season, fixtures): saved 5 Aug 05:00 and 12 Aug 05:00 UTC.
+The 5 Aug files say "Old Name" for club 1 and give fixture 7 an older kickoff time.
+A GW3 deadline snapshot: saved 15 Aug 08:00 UTC.
 Players:
 - 10: club 1 forward. GW1 2 goals. GW2 1 goal and 1 own goal, plays both matches.
 - 11: club 1 goalkeeper. Never plays.
@@ -77,9 +78,15 @@ def season(club_1_name: str = "Club One") -> dict:
     }
 
 
-def fixtures_json() -> list[dict]:
+OLD_F7_KICKOFF = "2026-08-16T14:00:00Z"  # in the 5 Aug fixtures file only; moved to 15 Aug later
+
+
+def fixtures_json(old: bool = False) -> list[dict]:
+    """All fixtures. old=True gives the 5 Aug version, where fixture 7 still has its first kickoff time."""
     out = []
     for fid, gw, ko, h, a, hg, ag, done, (hp, ap) in FIXTURES:
+        if old and fid == 7:
+            ko = OLD_F7_KICKOFF
         out.append({
             "id": fid, "event": gw, "kickoff_time": ko, "team_h": h, "team_a": a,
             "team_h_score": hg, "team_a_score": ag, "finished": done,
@@ -147,16 +154,23 @@ def gameweek_files(data_dir: Path) -> None:
     ]})
 
 
+def daily_files(data_dir: Path, day: str, saved_at: str, kinds=("players", "season", "fixtures")) -> None:
+    """Write the daily files of one day. The 5 Aug files are the old versions.
+    saved_at goes into each gzip header ("0": no time)."""
+    daily, old = data_dir / "daily", day == "2026-08-05"
+    if "players" in kinds:
+        daily_csv(daily / f"{day}.csv.gz", chance_for_11="75" if old else "", saved_at=saved_at)
+    if "season" in kinds:
+        gz(daily / f"{day}-season.json.gz", season("Old Name" if old else "New Name"), saved_at)
+    if "fixtures" in kinds:
+        gz(daily / f"{day}-fixtures.json.gz", fixtures_json(old=old), saved_at)
+
+
 def build(data_dir: Path) -> Path:
     """Write the fake season to data_dir. Returns data_dir."""
-    daily = data_dir / "daily"
-    # An early set of daily files (5 Aug) and a later one (12 Aug).
-    gz(daily / "2026-08-05-season.json.gz", season("Old Name"))
-    gz(daily / "2026-08-05-fixtures.json.gz", fixtures_json())
-    daily_csv(daily / "2026-08-05.csv.gz", chance_for_11="75", saved_at="2026-08-05T05:00:00Z")
-    gz(daily / "2026-08-12-season.json.gz", season("New Name"))
-    gz(daily / "2026-08-12-fixtures.json.gz", fixtures_json())
-    daily_csv(daily / "2026-08-12.csv.gz", saved_at="2026-08-12T05:00:00Z")
+    # An early set of daily files (saved 5 Aug 05:00 UTC) and a later one (saved 12 Aug 05:00 UTC).
+    daily_files(data_dir, "2026-08-05", "2026-08-05T05:00:00Z")
+    daily_files(data_dir, "2026-08-12", "2026-08-12T05:00:00Z")
     gameweek_files(data_dir)
     # A deadline snapshot for GW3, saved 2 hours before the deadline.
     snap = data_dir / "deadlines" / "gw03"
