@@ -7,6 +7,20 @@ Read this file first in every session. It holds the goal, the decisions made so 
 - 2026/27: build and test the system. 2027/28: use it from Gameweek 1.
 - Write user-facing text in plain, simple English: short sentences, active voice, one idea per sentence.
 
+## How to explain work to the owner
+The owner does not write code. Follow these rules in every explanation, pull request and summary:
+- Write in ASD-STE100 Simplified Technical English: active voice, simple tenses, no idioms.
+- Use a maximum of 20 words per step and 25 words per description. One idea per sentence. One word, one meaning.
+- Start with one sentence that gives the result.
+- Do not show code. Show code only if the owner asks for it.
+- Break the change into chunks. For each chunk, give its name, what it does, and why it is necessary.
+- Show the flow as a flowchart. In pull requests and docs, use a Mermaid flowchart.
+  In chat, use a numbered list of steps if you cannot show a diagram.
+- Tell the owner how you tested the change, in plain words.
+- Tell the owner what can go wrong, and how he will see it.
+- Keep `docs/how-it-works.md` current. Update it in the same pull request as each code change.
+- Use the pull request template in `.github/pull_request_template.md`.
+
 ## Goal
 Each gameweek, tell the owner which moves score the most FPL points from now to GW38, show why, and show how good past advice was.
 

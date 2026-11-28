@@ -2,6 +2,7 @@
 
 Data-driven Fantasy Premier League picks: projected points for every player in every remaining gameweek, and a track record that checks how good the projections were.
 
+See [docs/how-it-works.md](docs/how-it-works.md) for a plain-English explanation with flowcharts.
 See [CLAUDE.md](CLAUDE.md) for the goal, the model decisions and the roadmap.
 
 ## How it works now
