@@ -23,6 +23,20 @@ Each step is a standalone package. You can build it, check it and revise it alon
 | 4 | [Track record](step-4-record.md) | Planned | `src/fpl/record/` | `python -m src.fpl.record.check` |
 | 5 | [Dashboard v1](step-5-dashboard.md) | Planned | `app/` | Open the app; see the step file |
 
+## Real-world checks (watch list)
+Some parts can only be tested when a real event happens. We do not wait for them. We build on, and check each event when it comes.
+When an event has happened, run the check, tick the line, and write the result here.
+
+| Event | When | What to check | Check |
+|---|---|---|---|
+| First deadline snapshot | Before the GW13 deadline, Tue 1 Dec 2026 18:30 UTC | Saved in the 3-hour window, before the deadline. All three files exist. | Step 1 check: "Deadline snapshots" lines are OK |
+| Deadline rows in the players table | After the first snapshot | The players table has rows with source "deadline", with the snapshot's save time. | Step 2 check, and `load.players()` |
+| GW12 results saved | When FPL marks GW12 as checked | `data/gameweeks/gw12.json.gz` exists. No gaps. | Step 1 check: "GW1 to GW12 saved, no gaps" |
+| GW12 goals match | After GW12 is saved | Player goals + own goals = match goals for GW12. | Step 2 check: "Goals" line |
+| Daily files on day 2 | 29 Nov 2026, after 03:00 UTC | Three daily files, each with a save time on its own day. No gap between days. | Step 1 check |
+| A double gameweek | The first gameweek where a club plays twice | `n_fixtures` = 2 for its players. Stats are summed. | Step 2 check, and the rows for one player |
+| First saved projections | Before the first deadline after step 3d is merged | `data/projections/gwNN.csv.gz` exists, saved before the deadline. | Step 3d check |
+
 ## How the steps connect
 ```mermaid
 flowchart TD

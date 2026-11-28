@@ -31,6 +31,7 @@ The owner does not write code. Follow these rules in every explanation, pull req
 - **Build now or later?** Build it now if (1) it cannot be fixed later, for example data that is lost if we do not save it,
   or (2) it is cheap and makes one rule for everything. Wait if (3) it is a guess about a problem we do not have yet.
   The step structure makes later changes cheap.
+- Do not wait for real-world events (deadlines, double gameweeks). Build on. Check each event when it happens: see the watch list in `docs/steps/README.md`.
 - The chat reviews pull requests and explains them to the owner. It sees the repo, not the Code session's conversation.
   So write the reasons for each choice into the pull request.
 
