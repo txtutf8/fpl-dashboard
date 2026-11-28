@@ -7,7 +7,9 @@ Each change to the code also updates this page.
 The system collects FPL data every 2 hours. It saves the data in this repo on GitHub.
 Your computer does not need to be on.
 
-The work is split into standalone steps. See `docs/steps/README.md`. This page explains the steps that are built.
+The work is split into standalone steps. See `docs/steps/README.md`. This page explains the steps that are built:
+- Step 1 saves the data.
+- Step 2 turns the saved files into clean tables.
 
 ## Step 1: data collector (version 1.1)
 
@@ -18,6 +20,7 @@ The work is split into standalone steps. See `docs/steps/README.md`. This page e
 | Data check | `src/fpl/collect/check.py` | Checks the saved files. Writes a plain-English report. |
 | Tests | `tests/collect/` | Check the collector and the data check with fake data. They do not use the internet. |
 | Test timer | `.github/workflows/tests.yml` | Runs the tests after each code change. |
+| Collector packages | `requirements-collect.txt` | The only package the timer installs: requests. Later steps' packages cannot stop the collector. |
 | Data | `data/` | Holds all saved files. Only the collector writes here. |
 
 ### Flow
@@ -60,10 +63,10 @@ flowchart TD
 - Each daily file is saved once per day. The collector never writes it again.
 - If a day has only some daily files, the collector adds the missing ones only.
 
-## The tests
-The tests use fake data. They check 16 cases.
+### The tests
+The tests use fake data. They check 20 cases.
 
-Collector (10 cases):
+Collector (11 cases):
 - The deadline check says "yes" 2 hours and 3 hours before a deadline.
 - The deadline check says "no" earlier than 3 hours, at the deadline, and after it.
 - The deadline check says "no" if there is no next gameweek.
@@ -72,6 +75,7 @@ Collector (10 cases):
 - A second run after the deadline saves nothing new.
 - The daily files wait until after 03:00 UTC.
 - A day with only the players file gets the two new files, and the old file stays the same.
+- Each saved file holds its save time. Step 2 needs this time.
 
 Data check (6 cases):
 - A gap in gameweek results is a PROBLEM.
@@ -81,10 +85,115 @@ Data check (6 cases):
 - A deadline snapshot saved after the deadline is a PROBLEM.
 - No deadline snapshots yet is INFO, not a PROBLEM.
 
-## What can go wrong
+Collector packages (3 cases):
+- The collector uses only Python's own modules and requests.
+- `requirements-collect.txt` holds only requests.
+- The timer installs only `requirements-collect.txt`.
+
+### What can go wrong
 | Problem | How you see it | What to do |
 |---|---|---|
 | The FPL website does not answer | A red cross on the GitHub "Actions" page. GitHub can also send you an email. | Usually nothing. The next run 2 hours later tries again. |
 | The FPL website changes its data format | Red crosses on many runs in a row. | Ask Claude to read the log and fix the collector. |
 | GitHub starts a run late | The data check reports "missing GW" for deadline snapshots. | If it happens again, run the timer every hour. |
 | The collector stops | The data check reports that the newest daily file is old. The run is red. | Open the Actions page and read the error. Ask Claude to fix it. |
+
+## Step 2: data loader
+
+The loader reads the saved files and gives six clean tables. Every later step uses these tables, not the files.
+
+| Part | File | What it does |
+|---|---|---|
+| Loader | `src/fpl/load/loader.py` | Reads the files in `data/`. Makes six tables. Never writes to `data/`. |
+| Loader check | `src/fpl/load/check.py` | Loads the real data. Checks the rules. Writes a plain-English report. |
+| Tests | `tests/load/` | Check the loader and the loader check with a small fake season. |
+
+### The six tables
+| Table | One row per | Example use |
+|---|---|---|
+| teams | club | Club names on the dashboard |
+| gameweeks | gameweek | Deadlines. Which gameweeks are finished. |
+| fixtures | match | Team strength (step 3a) |
+| players | player in a saved list: each daily file and each deadline snapshot | Prices, injury news, FPL's own projection, at the deadline too |
+| player_gameweeks | player in a gameweek | Minutes (step 3b), per-90 rates (step 3c), the Track record (step 4) |
+| deadline_snapshots | saved deadline | The Track record finds the data you had at each deadline |
+
+### Flow
+```mermaid
+flowchart TD
+    A[A later step asks for a table] --> B{Time limit<br/>'as of' given?}
+    B -- No --> C[Use all saved files]
+    B -- Yes --> D[Use only files that<br/>existed at that time]
+    D --> E[Hide results that were<br/>not known at that time]
+    C --> F[Clean the data:<br/>price in £m, position as a word]
+    E --> F
+    F --> G[Find each player's club<br/>in each gameweek]
+    G --> H[Give the table to the step]
+```
+
+### Chunks
+| Chunk | What it does | Why it is necessary |
+|---|---|---|
+| Fixed columns | Gives each table the same columns and types every time. | Later steps can trust the tables. Step 2's file lists the columns. |
+| File choice | Uses the newest file that existed at the "as of" time. | A test on the past must not use later data. |
+| Time limit ("as of") | Hides scores, stats and lists that did not exist yet. | A model that "sees the future" looks good in tests and fails in real use. |
+| Save times | Reads the real save time of each daily file (players, fixtures, season) from inside the file. | The time limit can use a file from the same morning. A guess would be too early or too late. |
+| Deadline lists | Adds the players from each deadline snapshot, with their save time. | The news and prices at the deadline are the ones you had when you picked. |
+| Clean-up | Gives prices in £m and positions as GK, DEF, MID or FWD. Leaves missing values empty. | FPL stores prices in £0.1 units and positions as numbers. An empty value is honest. A guess is not. |
+| Player's club | Finds the club from the match data. For a player who did not play, it confirms the club in two sources. | The gameweek files have no club column. Players change clubs. |
+| Double gameweeks | Gives one row per player per gameweek, with the number of matches. | FPL adds the stats of both matches together. |
+| Loader check | Checks the six rules in step 2's file. Gives OK, PROBLEM or INFO per line. | One report shows that the tables are complete and correct. |
+
+### When data counts as "known"
+The time limit uses these rules. They are safe: the loader never shows data too early.
+
+| Data | Known from |
+|---|---|
+| A daily file: players, fixtures or season | Its real save time. Each file holds it. If a file has no save time, or a wrong one: 00:00 UTC on the next day. |
+| A deadline snapshot, and its players | The time it was saved |
+| A match score | 3 hours after kickoff |
+| A gameweek's player stats | The next gameweek's deadline. Bonus points are final by then. For GW38: 1 day after the last kickoff. |
+
+Example: "as of the GW9 deadline" gives player stats for GW1 to GW8 only.
+
+### The tests
+The tests use a small fake season: 4 clubs, 3 gameweeks and 1 double gameweek. They check 34 cases.
+
+Loader (28 cases):
+- Each table has the columns in step 2's file.
+- Prices are in £m. Positions are words.
+- An empty "chance of playing" stays empty. It does not become 100%.
+- A missing stat stays empty.
+- A double gameweek gives one row with 2 matches and summed stats.
+- A player's club comes from the match data, or is confirmed in two sources. If the files do not prove it, it stays empty.
+- Club names, deadlines and scores load correctly.
+- "As of" a deadline gives no later stats, scores, player lists or snapshots.
+- A score shows 3 hours after kickoff, not earlier.
+- Gameweek stats show at the next deadline, not earlier.
+- A daily players file counts from its real save time.
+- A daily season file and a daily fixtures file count from their real save time.
+- A daily file with no save time, or a wrong one, counts from the next day (9 cases: 3 file types, 3 bad times).
+- The players table has the deadline snapshot rows, with their save time.
+- Deadline rows in the players table count from the snapshot's save time.
+- A time before the first file gives the fixture list with no scores.
+- A deadline snapshot counts from the time it was saved.
+- GW38 counts as known 1 day after its last kickoff.
+- With no files, the loader gives a clear error.
+- The loader never changes a file in `data/`.
+
+Loader check (6 cases):
+- The fake season gives no PROBLEM.
+- The check prints row counts.
+- Wrong goal totals are a PROBLEM.
+- An unknown player is a PROBLEM.
+- Too many minutes is a PROBLEM.
+- No files is a PROBLEM, not a crash.
+
+### What can go wrong
+| Problem | How you see it | What to do |
+|---|---|---|
+| FPL changes its data format | The loader check reports PROBLEM, or the tests fail on GitHub. | Ask Claude to fix the loader. Later steps need no change. |
+| FPL corrects a score after the gameweek | The goals check reports PROBLEM for that gameweek. | Ask Claude to look. The fixture file and the gameweek file may disagree. |
+| A player has no club in a gameweek | The check reports INFO with the number of rows. Now: 19 rows in GW1 and GW2. | Nothing. These are summer transfers who did not play. Their old club is in no saved list. |
+| A daily file has no save time | The loader uses 00:00 UTC on the next day for that file. A collector test fails if the collector stops writing the time. | Ask Claude to fix the collector. |
+| Player lists before 28 Nov 2026 | "As of" a date before 28 Nov gives an empty players table. | Nothing. The collector started on 28 Nov 2026. Past seasons come later, from another source. |

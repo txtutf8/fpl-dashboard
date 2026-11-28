@@ -112,3 +112,14 @@ def test_daily_waits_for_price_changes(tmp_path, monkeypatch):
     monkeypatch.setattr(collect, "fetch_json", lambda path, retries=3: {"events": [], "elements": []})
     assert collect.run(now=early, data_dir=tmp_path) == []
     assert not (tmp_path / "daily").exists()
+
+
+def test_daily_file_holds_its_save_time_in_the_gzip_header(tmp_path):
+    # Step 2 reads this time to know when a daily players file existed. Keep it.
+    import time as _time
+    path = tmp_path / "x.csv.gz"
+    before = int(_time.time())
+    collect.write_text_gz(path, "id\n1\n")
+    after = int(_time.time())
+    saved = int.from_bytes(path.read_bytes()[4:8], "little")
+    assert before <= saved <= after

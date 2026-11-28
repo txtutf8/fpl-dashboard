@@ -1,1 +1,3 @@
-requests>=2.31
+# Everything the project needs. The collector job installs only requirements-collect.txt.
+-r requirements-collect.txt
+pandas>=2.2
