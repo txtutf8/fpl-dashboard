@@ -25,6 +25,7 @@ python -m src.fpl.collect    # fetches live data
 
 ## Work on it from anywhere
 1. Install the Claude GitHub App on this repo (claude.ai/code asks for it the first time).
-2. In claude.ai › Code › environment settings, set network access to **Custom** and add
-   `fantasy.premierleague.com`, `understat.com`, `api.clubelo.com`, `gamma-api.polymarket.com`.
+2. Cloud environment network access: **Full** (current), or **Limited** with
+   `fantasy.premierleague.com`, `understat.com`, `api.clubelo.com`, `gamma-api.polymarket.com`, `clob.polymarket.com`
+   and the default package-manager list.
 3. Start a session at claude.ai/code or in the Code tab of the Claude app on your phone.

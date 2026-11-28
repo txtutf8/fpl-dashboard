@@ -48,7 +48,7 @@ The full design sketch (all tabs) and the v1 sketch are on the "FPL Dashboard â€
 | vaastav/Fantasy-Premier-League (GitHub) | past seasons per GW, for training | public CSVs |
 | Understat `understat.com` | shot-level xG, top 5 leagues | scrape (e.g. `soccerdata`) |
 | ClubElo `api.clubelo.com` | team strength across leagues | public CSV API |
-| Polymarket Gamma API `gamma-api.polymarket.com` | team-level match markets | public, no key |
+| Polymarket `gamma-api.polymarket.com` (markets), `clob.polymarket.com` (price history) | team-level match markets | public, no key |
 
 ### What the collector saves (`python -m src.fpl.collect`, run by `.github/workflows/collect.yml` every 2 h)
 - `data/deadlines/gwNN/`: full `bootstrap.json.gz` + `fixtures.json.gz` + `meta.json`, saved in the 3 h before each
@@ -64,13 +64,15 @@ The full design sketch (all tabs) and the v1 sketch are on the "FPL Dashboard â€
 - Keep the collector dependency-light (stdlib + requests). Run `python -m pytest -q` before every push.
 
 ## Cloud sessions
-Cloud sessions reach only package registries and GitHub by default. To fetch live data in a cloud session,
-the environment needs **Custom** network access with these domains:
-`fantasy.premierleague.com`, `understat.com`, `api.clubelo.com`, `gamma-api.polymarket.com`.
-Without them, work against the files in `data/`.
+The owner's "Default" cloud environment uses **Full** network access (set 2026-11-28), so sessions can fetch live data.
+If it is ever switched to **Limited**, allow: `fantasy.premierleague.com`, `understat.com`, `api.clubelo.com`,
+`gamma-api.polymarket.com`, `clob.polymarket.com` (later also `www.fotmob.com`), plus the default package-manager list.
+Without network access, work against the files in `data/`.
+- Keep the repo free of secrets. If an API key is ever needed, store it in GitHub Actions secrets, never in code.
+- The repo is private: `txtutf8/fpl-dashboard`.
 
 ## Roadmap
-1. âœ… Collector + scheduled Action.
+1. âœ… Collector + scheduled Action (first run 2026-11-28 backfilled GW1â€“GW11).
 2. Loader: read `data/` into tidy tables (DuckDB or pandas).
 3. Structural projection model v1 + save projections at each deadline.
 4. Track record metrics: error per player, bias by position, calibration by projection group.
