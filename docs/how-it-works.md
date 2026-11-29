@@ -13,6 +13,7 @@ The work is split into standalone steps. See `docs/steps/README.md`. This page e
 - Step 2.1 adds FPL's stable player code to the daily file and to step 2's players table. Then this season joins to past seasons.
 - Step 2b saves four past seasons once, and turns them into tables in the same form as step 2.
 - Step 3a rates each club's attack and defence. It predicts goals and clean-sheet chances for every future match.
+- Step 3a.1 starts each season from last season's ratings, so the model works from GW1. It tested a wider goals curve for clean sheets.
 
 ## Step 1: data collector (version 1.3)
 
@@ -481,8 +482,108 @@ Check (9 cases):
 ### What can go wrong
 | Problem | How you see it | What to do |
 |---|---|---|
-| Early in a season, ratings are weak | The ratings of all clubs are close to average. Before the first match, the model gives an error. | Nothing in 2026/27. Before 2027/28, build a start from last season's ratings. |
+| Early in a season, ratings are weak | Fixed by step 3a.1: each season starts from last season's ratings. | For 2027/28, step 1.4 must let step 3a.1 read 2026/27. See the watch list. |
 | The baseline wins after a strange gameweek | The check reports PROBLEM for goals or clean sheets. The Actions run stays green: this check is not in the timer. | Wait 2 to 3 gameweeks. In a fake season, the baseline beat a perfect model 1 time in 10. If it stays, ask Claude to review the method. |
-| Clean-sheet chances are too low | The calibration table shows real rates above the predicted chances in each group. Now: 3 to 9 points. | Wait for the Track record. If it stays, use a goal model with more 0-goal matches. |
+| Clean-sheet chances are too low | This season: 4.1 points below the real rate. Past seasons: 1.5 points above it. See step 3a.1. | Wait. The watch list says when to look again. |
 | FPL moves a match to another gameweek | The check reports INFO: club-gameweeks are left out. | Usually nothing. The other matches still give the ratings. |
 | A new club ID appears in the fixtures | The check reports PROBLEM for the current tables. | Ask Claude to look. Step 2's teams table may be old. |
+
+## Step 3a.1: clean sheets and season start
+
+Step 3a.1 gives step 3a two new things. The tables that other steps use do not change.
+1. **Season start.** Each season starts from last season's final ratings. So the model predicts GW1, and early gameweeks are better.
+2. **Goals curve.** A setting for a wider goals curve (more 0-goal matches). Past seasons show that the plain curve fits best, so the setting is "plain".
+
+| Part | File | What it does |
+|---|---|---|
+| Start ratings | `src/fpl/model/teams/start.py` | Fits last season at its end. Makes the start ratings for this season. |
+| Model | `src/fpl/model/teams/model.py` | Pulls each club toward its start rating. Turns expected goals into clean-sheet chances. |
+| Back-test | `src/fpl/model/teams/backtest.py` | Predicts every gameweek of past seasons and of this season. Compares with step 3a and the real scores. |
+| Tuning | `src/fpl/model/teams/tune.py` | Tests 42 pairs of settings on past seasons. Prints the error of each pair. |
+| Check | `src/fpl/model/teams/check.py` | Adds the past seasons, k and the start settings to step 3a's report. |
+| Tests | `tests/model/teams/` | Check the start ratings and the new rules with small fake seasons. |
+
+### Flow
+```mermaid
+flowchart TD
+    A[A new season starts] --> B{Is last season<br/>in data/past?}
+    B -->|yes| C[Fit last season<br/>at its end]
+    B -->|no| G[Start every club<br/>at average, as in step 3a]
+    C --> D[Centre the ratings:<br/>average club = 0]
+    D --> E[Promoted clubs get the<br/>relegated clubs' average]
+    E --> F[Start ratings count<br/>as 10 matches]
+    F --> H[Each gameweek: add<br/>this season's xG]
+    G --> H
+    H --> I[Predict goals and<br/>clean sheets]
+```
+
+### Chunks
+| Chunk | What it does | Why it is necessary |
+|---|---|---|
+| Season chain | Fits 2022/23, then 2023/24 with 2022/23 as its start, and so on to 2025/26. | Each season's final ratings need their own start. |
+| Centre | Sets the average club to 0. The league level takes the rest. | "Toward average" needs a clear average. No prediction changes. |
+| Promoted clubs | They start at the average of the clubs that went down. | Promoted clubs have no rating from last season. |
+| Start weight | The start ratings count as 10 matches. They replace step 3a's 6 matches of average play. | With few matches, the start holds the ratings. Later, this season's data wins. |
+| League start | The league level and home advantage start at last season's values, with the weight of 38 matches. | Before GW1 there is no data for them. |
+| No xG, no row | A club-gameweek with no xG is left out. | 2022/23 has no xG before GW16. Step 3a counted that as 0 xG. |
+| Goals curve | Clean-sheet chance = (1 + expected goals ÷ k) ^ (−k). k is infinite now: plain Poisson. | Past seasons set k. A wider curve made past seasons worse. |
+| Tuning | Tests shares of 0% to 100% toward average and weights of 3 to 30 matches. | The step says: choose the settings with back-tests on past seasons. |
+
+### Back-test result (29 Nov 2026)
+Each gameweek is predicted with data from before its deadline. Step 3a cannot predict GW1, so the comparison uses GW2 on.
+
+| Season | Goals error | Step 3a | GW2–10 | Step 3a GW2–10 |
+|---|---|---|---|---|
+| 2023/24 | 1.229 | 1.242 | 1.145 | 1.207 |
+| 2024/25 | 1.163 | 1.181 | 1.075 | 1.122 |
+| 2025/26 | 1.093 | 1.099 | 1.046 | 1.076 |
+| 2026/27 (GW1–11) | 1.196 | 1.240 | 1.175 | 1.226 |
+
+The model beats step 3a in every season. The lead is largest in GW2 to GW10.
+
+Settings: last season's ratings are not moved toward average (0%), and they count as 10 matches.
+More pull toward average made the early-season error bigger. The model's shrinkage already pulls the ratings toward average.
+
+Clean sheets: the step expected that goals vary more than the plain curve allows. Past seasons say no.
+- Past seasons (2,280 club-matches): predicted 24.7%, real 23.2%. The plain curve is not too low.
+- This season (220 club-matches): predicted 25.0%, real 29.1%. Chance alone can give a gap of up to 8.8 points.
+- So the model keeps the plain curve. Two "Done when" lines about clean sheets are not true. The step file proposes new wording.
+
+### The tests
+The tests use small fake seasons with 4 clubs, and fake past seasons. By default, a test sees no past season, so no test reads the real `data/`.
+They check 22 new cases.
+
+Start ratings and model (12 cases):
+- Season names come from the season column or from the GW1 deadline.
+- The start ratings are centred. "To average" moves them the right share. The league level takes the means.
+- Promoted clubs start at the relegated clubs' average.
+- At GW1, the fit gives the start ratings and predicts every match. Without a start, GW1 gives a clear error.
+- The start ratings pull the fit toward them. A huge weight keeps them.
+- The season chain uses each season's own start. It never reads this season's data.
+- Clubs are matched by name. A club with a new name counts as promoted.
+- The public tables use last season. Without last season, they work as in step 3a.
+- A club-gameweek with no xG is left out, not counted as 0.
+- The goals curve is right for k = infinite, for small k and for large k.
+
+Back-test (5 cases):
+- A past season is back-tested from GW1 with start ratings. Step 3a and the baseline have no GW1 prediction.
+- This season is back-tested from GW1 with last season's start.
+- Each method is judged only on its own rows.
+- The k estimate finds k = 3 in gamma-Poisson data, and "plain" in Poisson data.
+- The tuning grid runs.
+
+Check (5 cases):
+- With fake past seasons, the rules that do not depend on luck are OK.
+- Goals must beat step 3a in the whole season and in GW2 to GW10.
+- The clean-sheet rules give OK, INFO and PROBLEM in the right cases. A wrong k is a PROBLEM.
+- The start rule: one promoted club per relegated club, else PROBLEM.
+- The baseline rule starts at GW5.
+
+### What can go wrong
+| Problem | How you see it | What to do |
+|---|---|---|
+| A club's name differs between step 2 and step 2b | The check reports PROBLEM: more promoted clubs than relegated clubs. | Ask Claude to look. The club starts at the promoted level by mistake. |
+| Last season is not saved | The check reports INFO: "last season is not saved". The model starts from average, as in step 3a. | For 2027/28: step 1.4 must be merged. See the watch list. |
+| This season's clean sheets stay high | The line "Clean sheets (2026-27)" changes from INFO to PROBLEM. | Ask Claude to back-test k again with this season included. |
+| Someone changes k by hand | The check reports PROBLEM: the setting differs from the past seasons' k. | Set `GOALS_K` back, or test the change as a variant. |
+| The check is slower | It takes about 15 seconds, because it back-tests three past seasons. | Nothing. It is not in the hourly timer. |

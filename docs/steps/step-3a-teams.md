@@ -78,6 +78,7 @@ Then one line per rule: OK, PROBLEM or INFO.
 ## Out of scope
 Player data, minutes and FPL points. Market prices (Polymarket) come in a later step.
 Last season's data. At the start of a season the ratings have few matches. Before the first match they cannot be made.
+Step 3a.1 (built 29 Nov 2026) adds start ratings from last season, so GW1 works. It keeps this step's outputs.
 
 ## How to revise
 You can change the method. Steps 3d and 4 see no difference if `match_predictions` keeps its columns.
@@ -88,3 +89,5 @@ You can change the method. Steps 3d and 4 see no difference if `match_prediction
 - Ideas if the Track record shows a need: last season's ratings as the start (needed for GW1 of 2027/28),
   a goal model with more 0-goal matches than Poisson (clean sheets were a little low in the back-test),
   or a home advantage per club.
+- Step 3a.1 built the first two. The back-test now starts at GW1, and step 3a's baseline rule still starts at GW5.
+  Past seasons showed no extra spread, so the curve stays plain Poisson. See `step-3a.1-teams.md`.
