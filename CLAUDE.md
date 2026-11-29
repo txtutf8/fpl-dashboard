@@ -145,7 +145,8 @@ The dashboard design (v1 and later tabs) is in `docs/design.md`. Build the dashb
 - Never change files under `data/` by hand. Only automated jobs (the collector, later the projection job) write there.
 - Projections are saved per deadline by the projection job (step 3d), before the deadline, and never changed afterwards.
 - Keep the collector dependency-light (stdlib + requests). Its job installs only `requirements-collect.txt`.
-  `requirements.txt` holds everything (it includes the collector file); the loader (step 2) and later steps use pandas. Run `python -m pytest -q` before every push.
+  `requirements.txt` holds everything the jobs need (it includes the collector file); the loader (step 2) and later steps use pandas.
+  The dashboard adds Streamlit in `app/requirements.txt` (it includes `requirements.txt`); the tests job installs it, the hourly jobs do not. Run `python -m pytest -q` before every push.
 
 ## Cloud sessions
 The "Default" cloud environment uses **Full** network access (set 2026-11-28), so sessions can fetch live data.
@@ -164,5 +165,6 @@ The roadmap is a list of standalone steps. See `docs/steps/README.md` for the st
    2.1. Built (done after the first daily file with codes): FPL's `player_code` in the daily file and in step 2's `players` table, to join this season to past seasons. Gives training data, whole-season back-tests and season-start ratings.
 3. Projection model, in four standalone parts: 3a team strength (✅; 3a.1 ✅ clean sheets and season start), 3b minutes (built; done after the first daily file with codes), 3c ✅ player rates, 3b.1 players back from absence and new signings (built; recheck after the first daily file with codes), 3d points engine (built; done after the first saved projections, GW13).
 4. Track record (built 29 Nov 2026; done after the first live gameweek, GW13): `src.fpl.record`, live and back-test records, eight tables.
-5. Dashboard v1 (Streamlit): Projections tab + Track record tab.
+5. Dashboard v1 (Streamlit, built 29 Nov 2026; done after it opens on a phone from Streamlit Community Cloud): `app/`, Projections tab + Track record tab.
+   Ten choices wait for the chat's OK (step file), for example the form factor and projections made now instead of the newest saved file.
 6. Later: optimizer, ML minutes model, Polymarket blend, the other tabs in `docs/design.md`.

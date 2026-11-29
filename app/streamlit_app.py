@@ -1,0 +1,189 @@
+"""Step 5: Dashboard v1. Run: streamlit run app/streamlit_app.py
+
+Two tabs (docs/design.md, "Version 1"): Projections and Track record. The numbers come from steps 2, 3b, 3d and 4
+(see sources.py). Slow tables are made in the background, so a page load does not wait for them.
+"""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+import streamlit as st  # noqa: E402
+
+from app import projections_view as PV  # noqa: E402
+from app import record_view as RV  # noqa: E402
+from app import render as R  # noqa: E402
+from app import sources  # noqa: E402
+from app import style as S  # noqa: E402
+
+PAGE_ROWS = 20  # rows of the table at first; "Show more" adds this many
+
+TABLE_JS = """
+export default function (component) {
+  const { parentElement, data, setStateValue } = component;
+  const root = parentElement.querySelector('.fpl-root');
+  if (!root) return;
+  root.innerHTML = data.html;
+  root.querySelectorAll('tr[data-pid]').forEach((tr) => {
+    tr.addEventListener('click', () => {
+      root.querySelectorAll('tr.selected').forEach((x) => x.classList.remove('selected'));
+      tr.classList.add('selected');
+      setStateValue('player', Number(tr.dataset.pid));
+      // On a phone the panel is below the table: go to it.
+      // Twice: the page redraws after the tap.
+      if (window.innerWidth < 640) {
+        [400, 1200].forEach((ms) => setTimeout(() => {
+          const anchor = document.getElementById('panel-anchor');
+          if (anchor) anchor.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }, ms));
+      }
+    });
+  });
+}
+"""
+
+
+@st.cache_resource
+def background() -> sources.Background:
+    return sources.Background()
+
+
+@st.cache_resource
+def table_component():
+    """The tap-able table: plain HTML; a tap on a row sends the player's ID back to the page."""
+    return st.components.v2.component("fpl_projections_table", html="<div class='fpl-root'></div>",
+                                      css=S.TABLE_CSS, js=TABLE_JS)
+
+
+def show_error(what: str, error: str):
+    st.error(f"{what} did not load. The page shows the rest. Details: {error}")
+
+
+# ---------- Projections tab ----------
+
+def projections_tab(data: sources.ProjectionData):
+    gws = PV.shown_gameweeks(data)
+    when = f"{data.list_saved_at:%d %b %H:%M} UTC" if data.list_saved_at is not None else "–"
+    st.caption(f"Projections for GW{data.made_for} to GW38 · team news saved {when}")
+    left, right = st.columns([3, 2], gap="medium")
+    with left:
+        position = st.segmented_control("Position", PV.FILTERS, default="All", key="position", required=True,
+                                        label_visibility="collapsed") or "All"
+        search = st.text_input("Find a player", key="search", placeholder="Find a player",
+                               label_visibility="collapsed")
+        rows = PV.table(data, position, search)
+        shown = st.session_state.setdefault("shown", PAGE_ROWS)
+        picked = st.session_state.get("player")
+        if picked is None or picked not in set(rows["player_id"]):
+            picked = int(rows["player_id"].iloc[0]) if len(rows) else None
+        st.html(R.legend())
+        result = table_component()(
+            key="projections_table", data={"html": R.projections_table(rows.head(shown), gws, picked)},
+            default={"player": None}, on_player_change=lambda: None)
+        tapped = getattr(result, "player", None)
+        if tapped is not None and tapped != st.session_state.get("tapped"):
+            st.session_state["tapped"] = st.session_state["player"] = int(tapped)
+            picked = int(tapped)
+        if len(rows) > shown:
+            if st.button(f"Show {min(PAGE_ROWS, len(rows) - shown)} more ({len(rows) - shown} left)"):
+                st.session_state["shown"] = shown + PAGE_ROWS
+                st.rerun()
+        if rows.empty:
+            st.caption("No player matches.")
+        st.html(R.card(f"<p class='note' style='margin:0'>{R.value_note(PV.replacements(data))}</p>"))
+    with right:
+        st.html("<div id='panel-anchor'></div>" + R.panel(PV.panel(data, picked) if picked is not None else None))
+
+
+# ---------- Track record tab ----------
+
+@st.fragment(run_every=5)
+def wait_for_backtest(bg: sources.Background, key: str):
+    res, _ = bg.get("backtest", key, lambda: sources.record_data("backtest"))
+    if res is not None and res.key == key:
+        st.rerun()
+    st.info("The back-test is loading (about 1 minute). This box updates by itself.")
+
+
+def record_tab(bg: sources.Background):
+    live, _ = bg.get("live", sources.record_key("live"), lambda: sources.record_data("live"), wait=True)
+    bt_key = sources.record_key("backtest")
+    bt, bt_stale = bg.get("backtest", bt_key, lambda: sources.record_data("backtest"))
+    live_ok = live is not None and live.value is not None and RV.has_rows(live.value.tables)
+    kinds = ["Live", "Back-test"]
+    kind = st.segmented_control("Record", kinds, default="Live" if live_ok else "Back-test", key="record_kind",
+                                required=True, label_visibility="collapsed") or ("Live" if live_ok else "Back-test")
+    st.caption("Each projection is saved at the deadline and cannot change later.")
+    if kind == "Back-test":
+        st.caption("Back-test: projections made afterwards for past gameweeks, with only the data from before "
+                   "each deadline.")
+        if bt is None:
+            wait_for_backtest(bg, bt_key)
+            return
+        if bt_stale and bg.busy("backtest"):
+            st.caption("Updating the back-test with new data…")
+        res = bt
+    else:
+        res = live
+    if res is None or res.error:
+        show_error("The track record", res.error if res else "no result")
+        return
+    rec: sources.RecordData = res.value
+    t = rec.tables
+    variant = sources.main_variant()
+    if kind == "Live" and not RV.has_rows(t):
+        start = next((v.get("start_gameweek") for v in rec.variants if v.get("role") == "main"), None)
+        st.info(f"The live record starts when GW{start}'s results are saved. Until then, see the back-test. "
+                "The luck table below already uses this season's goals and assists.")
+        newest = RV.newest_season(t) or ""
+        st.html(R.luck_table(RV.luck(t, variant, newest), RV.season_label(newest)))
+        return
+    options = RV.seasons(t)
+    season = st.selectbox("Season", options, format_func=RV.season_label, key=f"season_{kind}") \
+        if len(options) > 1 else options[0]
+    comparison = R.comparison_card(RV.comparison(t, rec.variants, season))
+    if comparison:  # only with 2+ active variants
+        st.html(comparison)
+    fpl_note = "FPL's own projection is saved only from GW13 of 2026/27."
+    st.html(R.kpis(RV.key_numbers(t, variant, season), fpl_note))
+    a, b = st.columns(2, gap="medium")
+    with a:
+        st.html(R.calibration_chart(RV.calibration(t, variant, season)))
+    with b:
+        st.html(R.bias_chart(RV.bias(t, variant, season), RV.bias_text))
+        st.html(R.reasons_bar(RV.reasons(t, variant, season)))
+    shown = RV.season_label(season if season != RV.ALL else RV.newest_season(t) or "")
+    st.html(R.luck_table(RV.luck(t, variant, season), shown))
+    st.html(R.misses_list(RV.misses(t, variant, season), shown))
+
+
+# ---------- the page ----------
+
+def main():
+    st.set_page_config(page_title="FPL Projections", page_icon="⚽", layout="wide")
+    st.html(f"<style>{S.PAGE_CSS}</style>")
+    bg = background()
+    with st.spinner("Making projections from the newest data (about 15 seconds)…"):
+        proj, stale = bg.get("projections", sources.projection_key(), sources.projection_data, wait=True)
+    data = proj.value if proj is not None and not proj.error else None
+    st.html(R.header(data.updated_after if data else None))
+    if stale and bg.busy("projections"):
+        st.caption("Updating with new data…")
+    tab1, tab2 = st.tabs(["Projections", "Track record"])
+    with tab1:
+        if data is None:
+            show_error("The projections", proj.error if proj else "no result")
+        elif data.projections.empty:
+            st.info("No projections: the season has no gameweek left.")
+        else:
+            projections_tab(data)
+    with tab2:
+        record_tab(bg)
+
+
+main()

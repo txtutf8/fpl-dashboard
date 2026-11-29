@@ -1,0 +1,4 @@
+# Step 5: the dashboard. Streamlit Community Cloud reads this file first (it sits next to the entrypoint).
+# Everything the model steps need, plus Streamlit. The jobs do not install this file.
+-r ../requirements.txt
+streamlit==1.67.0

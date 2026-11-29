@@ -1,0 +1,136 @@
+"""Step 5: the Track record tab (record_view.py and its HTML), from step 4's own tables (fake world)."""
+
+import numpy as np
+import pandas as pd
+import pytest
+
+import fake_app as fake
+from app import record_view as RV
+from app import render as R
+from app import sources
+
+
+@pytest.fixture
+def two(monkeypatch, tmp_path):
+    tables, vf = fake.record_tables(monkeypatch, tmp_path, ("main", "b"))
+    return tables, sources.variants(vf)
+
+
+def test_comparison_card_needs_two_variants(monkeypatch, tmp_path):
+    tables, vf = fake.record_tables(monkeypatch, tmp_path, ("main",))
+    assert RV.comparison(tables, sources.variants(vf), "2026-27") is None
+    assert R.comparison_card(None) == ""
+
+
+def test_comparison_card_judges_better_by_the_typical_error(two):
+    tables, variants = two
+    c = RV.comparison(tables, variants, "2026-27")
+    assert list(c["variant"]) == ["main", "b"] and list(c["role"]) == ["main", "challenger"]
+    vc = tables["variant_comparison"]
+    vc = vc[(vc["variant"] == "b") & (vc["season"] == "2026-27")].iloc[0]
+    row = c.set_index("variant").loc["b"]
+    assert row["better_gameweeks"] == vc["better_gameweeks"] and row["gameweeks"] == vc["gameweeks"]
+    assert row["rmse"] == pytest.approx(vc["rmse"])
+    # Step 4's count is by the typical error: recount it here from the errors table.
+    e = tables["errors"]
+    m = e[e["variant"] == "main"].set_index(["gameweek", "player_id"])
+    b = e[e["variant"] == "b"].set_index(["gameweek", "player_id"])
+    j = b[["projected", "actual"]].join(m[["projected"]], rsuffix="_main", how="inner").reset_index()
+    per = j.groupby("gameweek").apply(lambda g: np.sqrt(((g["projected"] - g["actual"]) ** 2).mean())
+                                      - np.sqrt(((g["projected_main"] - g["actual"]) ** 2).mean()))
+    assert row["better_gameweeks"] == int((per < 0).sum())
+    html = R.comparison_card(c)
+    assert "Model comparison" in html and f"in {row['better_gameweeks']} of {row['gameweeks']} gameweeks" in html
+    assert "typical error" in html and "GW1" in html
+
+
+def test_comparison_shows_steps_4_count_not_an_average_error_count(two):
+    tables, variants = two
+    tables = dict(tables)
+    vc = tables["variant_comparison"].copy()
+    vc["better_gameweeks"] = 3  # what step 4 says (typical error)
+    vc["mae_difference"] = -1.0  # a lower average error in every gameweek must not count
+    tables["variant_comparison"] = vc
+    c = RV.comparison(tables, variants, "2026-27")
+    assert c.set_index("variant").loc["b", "better_gameweeks"] == 3
+
+
+def test_key_numbers_come_from_the_season_summary(two):
+    tables, _ = two
+    k = RV.key_numbers(tables, "main", "2026-27")
+    s = tables["summary"]
+    s = s[(s["variant"] == "main") & s["gameweek"].isna()].iloc[0]
+    assert k["mae"] == pytest.approx(s["mae"]) and k["bias"] == pytest.approx(s["bias"])
+    assert k["fpl"] == pytest.approx(s["fpl_mae"]) and k["ours_on_fpl"] == pytest.approx(s["mae_on_fpl_rows"])
+    html = R.kpis(k, "note")
+    for text in ("Average error per player", "Overall bias", "Top-10 hit rate", "Our error vs FPL's projection"):
+        assert text in html
+    assert RV.key_numbers(tables, "main", "1999-00") is None
+
+
+def test_luck_table_sorts_by_chance_and_hides_small_scores(two):
+    tables, _ = two
+    lk = RV.luck(tables, "main", "2026-27", n=None)
+    assert len(lk) > 3
+    assert list(lk["chance"]) == sorted(lk["chance"])
+    small = lk[lk["xg"] < 2]
+    assert small["goals_score"].isna().all()
+    big = lk[lk["xg"] >= 2]
+    assert (big["goals_score"] == big["goals_luck"]).all()
+    assert lk[lk["expected_assists"] < 2]["assists_score"].isna().all()
+
+
+def test_luck_score_threshold_with_hand_rows():
+    luck = pd.DataFrame([
+        {"variant": "main", "season": "2026-27", "player_id": 1, "name": "A", "position": "FWD", "goals": 1,
+         "xg": 0.03, "goals_luck": 5.6, "goals_gap": 0.97, "goals_chance": 0.03, "assists": 0, "xa": 0.1,
+         "expected_assists": 0.14, "assists_gap": -0.14, "assists_luck": -0.4, "assists_chance": 0.9,
+         "points_gap": 5.0, "points_luck": 2.0},
+        {"variant": "main", "season": "2026-27", "player_id": 2, "name": "B", "position": "FWD", "goals": 9,
+         "xg": 5.0, "goals_luck": 1.8, "goals_gap": 4.0, "goals_chance": 0.07, "assists": 2, "xa": 1.5,
+         "expected_assists": 2.1, "assists_gap": -0.1, "assists_luck": -0.07, "assists_chance": 0.6,
+         "points_gap": 3.0, "points_luck": 1.0},
+    ])
+    tables = {"luck": luck, "summary": pd.DataFrame({"season": ["2026-27"]})}
+    lk = RV.luck(tables, "main", "2026-27")
+    assert list(lk["player_id"]) == [1, 2]  # sorted by chance, not by score
+    assert pd.isna(lk.loc[0, "goals_score"]) and lk.loc[1, "goals_score"] == 1.8
+    assert pd.isna(lk.loc[0, "assists_score"]) and lk.loc[1, "assists_score"] == -0.07
+    html = R.luck_table(lk, "2026/27")
+    assert "+5.6" not in html and "+1.8" in html and "Luck · 2026/27" in html
+    assert "usually does not last" in html
+
+
+def test_reasons_misses_bias_and_calibration(two):
+    tables, _ = two
+    r = RV.reasons(tables, "main", "2026-27")
+    assert list(r["label"]) == [label for _, label in RV.REASONS]
+    assert r["share"].sum() == pytest.approx(1.0)
+    m = RV.misses(tables, "main", "2026-27")
+    assert len(m) == 5 and list(m["size"]) == sorted(m["size"], reverse=True)
+    assert set(m["gameweek"]) <= {2, 3, 4}  # the last 3 scored gameweeks
+    html = R.misses_list(m, "2026/27")
+    assert "projected" in html and "scored" in html
+    b = RV.bias(tables, "main", "2026-27")
+    assert list(b["position"]) == ["GK", "DEF", "MID", "FWD"]
+    assert RV.bias_text(0.6) == "Too high by 0.60" and RV.bias_text(-0.25) == "Too low by 0.25"
+    c = RV.calibration(tables, "main", "2026-27")
+    assert list(c["group"]) == ["0–2", "2–4", "4–6", "6–8", "8+"]
+    assert "Equal bars = well calibrated." in R.calibration_chart(c)
+    assert "Too high" in R.bias_chart(b, RV.bias_text) or "Too low" in R.bias_chart(b, RV.bias_text)
+
+
+def test_live_record_with_no_scored_gameweek_still_has_luck(monkeypatch, tmp_path):
+    from src.fpl import record
+    fake.fake_record.install(monkeypatch)
+    vf = fake.fake_record.variants_file(tmp_path)
+    t = record.live_record(tmp_path / "data", vf).tables  # no saved file
+    assert not RV.has_rows(t)
+    assert RV.newest_season(t) == "2026-27"
+    assert len(RV.luck(t, "main", "2026-27")) > 0
+
+
+def test_seasons_put_all_first_and_label_them():
+    s = pd.DataFrame({"season": ["2025-26", "2026-27", "all"]})
+    assert RV.seasons({"summary": s}) == ["all", "2026-27", "2025-26"]
+    assert RV.season_label("all") == "All seasons" and RV.season_label("2026-27") == "2026/27"
