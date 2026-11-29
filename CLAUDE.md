@@ -99,6 +99,10 @@ The dashboard design (v1 and later tabs) is in `docs/design.md`. Build the dashb
   for his minutes on the pitch; step 3c's bucket factors. Rules in `scoring.py`, from FPL's own settings. Value: replacement = the best regular starter
   (50%+ chance of 60+ minutes on average) in the cheapest price band that has one; captain share = gameweeks with the top projection.
   Back-test (past seasons): average error 0.99 points per player per gameweek (his season average: 1.05). Where FPL's number is saved: ours 0.99, FPL's 1.13.
+- **Track record (step 4, built 29 Nov 2026):** two records that never mix: live (files saved before a real deadline, scored on the real schedule)
+  and back-test (step 3d's back-test, one set per active variant). Each deadline's next gameweek is scored. Three changes to the plan wait for the chat's OK
+  (step file): the injury reason comes before the minutes reason (else it is never true); assists luck uses xA × the season's FPL assists per xA (about 1.4);
+  "better in a gameweek" uses the typical error (the average error favours low projections).
 - **Player rates (step 3c, 29 Nov 2026):** shares of team xG and xA while on the pitch, and per-90 rates, from matches he played only.
   A match counts half after 20 newer matches. Each rate is shrunk toward its position's average. No return effect on rates: tested, it raised the error.
   Defensive contributions: CBIT ≥ 10 for defenders, CBIRT ≥ 12 for midfielders and forwards. New column `dc_prob_60_89` (accepted 29 Nov 2026).
@@ -153,6 +157,6 @@ The roadmap is a list of standalone steps. See `docs/steps/README.md` for the st
    2b. ✅ Past seasons 2022/23–2025/26 (vaastav): `src.fpl.past`, saved in `data/past/` on 29 Nov 2026.
    2.1. Built (done after the first daily file with codes): FPL's `player_code` in the daily file and in step 2's `players` table, to join this season to past seasons. Gives training data, whole-season back-tests and season-start ratings.
 3. Projection model, in four standalone parts: 3a team strength (✅; 3a.1 ✅ clean sheets and season start), 3b minutes (built; done after the first daily file with codes), 3c ✅ player rates, 3b.1 players back from absence and new signings (built; recheck after the first daily file with codes), 3d points engine (built; done after the first saved projections, GW13).
-4. Track record.
+4. Track record (built 29 Nov 2026; done after the first live gameweek, GW13): `src.fpl.record`, live and back-test records, eight tables.
 5. Dashboard v1 (Streamlit): Projections tab + Track record tab.
 6. Later: optimizer, ML minutes model, Polymarket blend, the other tabs in `docs/design.md`.

@@ -25,7 +25,7 @@ Each step is a standalone package. You can build it, check it and revise it alon
 | 3b.1 | [Players back from absence, and new signings](step-3b.1-returns.md) | Built (29 Nov 2026). Both checks OK on the repo's data. Run the minutes check again after the first daily file with codes | `src/fpl/model/minutes/`, `src/fpl/model/rates/` | Step 3b and step 3c checks |
 | 3c | [Player rates](step-3c-rates.md) | Done (29 Nov 2026) | `src/fpl/model/rates/` | `python -m src.fpl.model.rates.check` |
 | 3d | [Points engine](step-3d-points.md) | Built (29 Nov 2026). The check reports "all checks OK". Done after the first saved projections (GW13) | `src/fpl/model/points/`, `config/variants.json` | `python -m src.fpl.model.points.check` |
-| 4 | [Track record](step-4-record.md) | Planned | `src/fpl/record/` | `python -m src.fpl.record.check` |
+| 4 | [Track record](step-4-record.md) | Built (29 Nov 2026). The check reports "all checks OK" on the back-test. Done after the first live gameweek (GW13 results) | `src/fpl/record/` | `python -m src.fpl.record.check` |
 | 5 | [Dashboard v1](step-5-dashboard.md) | Planned | `app/` | Open the app; see the step file |
 
 ## Real-world checks (watch list)
@@ -57,9 +57,13 @@ When an event has happened, run the check, tick the line, and write the result h
 | Saka's return (step 3b and 3b.1) | His first 3 matches after 20 Dec 2026 | Step 3b gave him 31% to 34% to play in GW16 to GW20 (29 Nov, without codes). Step 3b.1: 83% (GW16) to 79% (GW20), 71% to 66% for 60+. Past seasons: after 8+ missed matches, 47% of regular starters play 60+ in the first match back. | His minutes against `minute_probs` at each deadline. Write the result here. |
 | Minutes formula with 2026/27 | After GW38 of 2026/27, and after step 1.4 | Fit the formula again with 2026/27 included. New weights are a new variant. | Step 3b check: INFO line "Formula: fitted on ..., but the saved past seasons are now ...". Then run the tune script. |
 | First saved projections | Before the first deadline after step 3d is merged (GW13: Tue 1 Dec 2026, 18:30 UTC, if merged by then) | The "Save projections" Action runs after each collector run. In the last 24 hours before the deadline it saves `data/projections/main/gwNN.csv.gz` and `gwNN.meta.json`, and refreshes them in the last 3 hours. Nothing changes after the deadline. | Step 3d check: "Saved projections" OK (not INFO). Then tick the 4th line of step 3d's "Done when". If the Action did not run: Actions > Save projections > Run workflow, before the deadline. |
-| Our projections against FPL's `ep_next` | After GW13 is saved (about 5 Dec 2026), then each gameweek | The first true test against FPL: its `ep_next` saved before the deadline. Past seasons (FPL's number saved for the previous gameweek): ours 0.985 average error, FPL 1.133. | Step 3d check: the line "Back-test against FPL's projection (this season ...)" replaces the INFO line. Write the result here. Step 4 shows it each gameweek. |
+| Our projections against FPL's `ep_next` | After GW13 is saved (about 5 Dec 2026), then each gameweek | The first true test against FPL: its `ep_next` saved before the deadline. Past seasons (FPL's number saved for the previous gameweek): ours 0.985 average error, FPL 1.133. | Step 3d check: the line "Back-test against FPL's projection (this season ...)" replaces the INFO line. Write the result here. Step 4 check: the live record's "Average error: ... FPL's error: ..." line, and pick quality against FPL's top 5. |
 | FPL's scoring rules in the deadline copy | After the first deadline copy (GW13) | The full FPL data holds FPL's own scoring settings. Step 3d compares them with its rules. | Step 3d check: "Scoring rules: the same as FPL's own settings" OK (not INFO). Each summer before GW1: the same line (edge case E1). |
 | Double gameweek in step 3d | The first double gameweek | Two rows per player, one per match, each with step 3b's chances. | Step 3d check: "Current table" counts the second matches. Check one player's rows. |
+| First live record (step 4) | After GW13 is saved (about 5 Dec 2026) | The live tables fill for GW13: errors, summary, pick quality (with FPL's `ep_next`), misses, calibration, luck. The file was saved before the deadline. | Step 4 check: "Live record: 1 saved files with results" OK, and "Live record: every table fills" OK. Write the average error and FPL's error here. Then tick the open line of step 4's "Done when" (every table fills for each gameweek with saved projections and results). |
+| Live against back-test (step 4) | After GW14 is saved (about 2,000 shared rows), then each gameweek | The saved projections and step 3d's back-test give about the same error for the same gameweeks. | Step 4 check: "Live against back-test" turns from INFO to OK. PROBLEM = the live path and the back-test path differ by more than 0.10 points: compare their inputs. |
+| Double gameweek in step 4 | The first double gameweek | One row per player with the summed points; no minute buckets; the chance to play of the first match. | Step 4 check: no PROBLEM. Check one player's row in `errors`. |
+| A match moves after a deadline (step 4) | The first postponed match after a saved file | The record leaves out those players for that gameweek (edge case D2). | Step 4 check: INFO "player-gameweeks are left out", with the count. |
 
 ## How the steps connect
 ```mermaid
@@ -83,7 +87,7 @@ flowchart TD
 
 Steps 3a, 3b and 3c do not depend on each other. You can build them in any order.
 
-**Build order now (updated 29 Nov 2026):** ✅ 2b → 2.1 player codes (built) → ✅ 3a.1 → 3b (built) → ✅ 3c → 3b.1 (built) → 3d (built) → 4 → 5.
+**Build order now (updated 29 Nov 2026):** ✅ 2b → 2.1 player codes (built) → ✅ 3a.1 → 3b (built) → ✅ 3c → 3b.1 (built) → 3d (built) → 4 (built) → 5.
 Step 3b.1 comes before 3d: after 3d saves projections, a change to the minutes model must run as a variant for 6 gameweeks.
 Step 2.1: the daily players file and step 2's `players` table get FPL's stable `player_code`, so this season joins to past seasons.
 Days saved before 2.1 get the code from the player ID, because a player's ID does not change within a season.
