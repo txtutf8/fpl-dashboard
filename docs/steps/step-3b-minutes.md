@@ -3,7 +3,7 @@
 **Result:** For each player and future gameweek, the model gives the chance of each minute bucket.
 
 **Status:** Built (29 Nov 2026). Done after the first daily file with player codes: then the check reports "all checks OK".
-Two changes need the owner's OK: the method adds a formula (see "Change of method"), and the Outputs get two columns.
+The owner accepted both changes on 29 Nov 2026: the method adds a formula (see "Change of method"), and the Outputs get two columns.
 
 **Depends on:** steps 2, 2b and 2.1 (past seasons, joined by player code).
 
@@ -57,7 +57,7 @@ What the columns mean:
    - The cap scales the three playing buckets down together.
 5. **Minutes per bucket:** the player's average in 1–59 and in 60–89 (long-run weights), pulled toward the league average with 2 matches.
 
-### Change of method (needs the owner's OK)
+### Change of method (accepted by the owner, 29 Nov 2026)
 The step said: "Rules from recent starts and minutes, with more weight on recent matches." Rules alone failed the calibration line:
 - Hand-set rules (recent form and long-run role, mixed by hand) were too sure about rotation players.
   Players given 70–80% for 1–59 minutes (regular substitutes) played 1–59 minutes only 56% of the time.

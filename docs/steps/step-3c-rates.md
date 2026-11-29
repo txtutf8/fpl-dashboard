@@ -2,7 +2,7 @@
 
 **Result:** For each player, the model gives his rates per 90 minutes: his share of team goals and assists, defensive points, bonus and saves.
 
-**Status:** Built (29 Nov 2026). The check reports "all checks OK". One change needs the owner's OK: the Outputs get one column, `dc_prob_60_89` (see "Change of outputs").
+**Status:** Done (29 Nov 2026). The check reports "all checks OK". The owner accepted the change on 29 Nov 2026: the Outputs get one column, `dc_prob_60_89` (see "Change of outputs").
 
 **Depends on:** step 2, step 2b (past seasons) and step 2.1 (player codes, to join past seasons to this season).
 
@@ -28,13 +28,13 @@ Use: `from src.fpl.model import rates`, then for example `rates.player_rates(as_
   Research shows that most of the gap between goals and xG is luck, and that it repeats very little between seasons.
   **Result (29 Nov 2026): 1.0 for all players.** The test found no clear gain (see "Result"). The column stays.
 - `dc_prob_90`: the chance to reach the defensive-contribution threshold in a full match.
-- `dc_prob_60_89` (added 29 Nov 2026, needs the owner's OK): the same chance in a match of 60 to 89 minutes.
+- `dc_prob_60_89` (added and accepted by the owner, 29 Nov 2026): the same chance in a match of 60 to 89 minutes.
 - `bonus_90`, `saves_90`: bonus points and saves per 90 minutes. Only goalkeepers have saves; others get 0.
 - `cards_90`: card points lost per 90 minutes: yellow cards + 3 × red cards. FPL records a second-yellow red as one red card only.
 - `minutes_sample`: all his minutes in the history (this season and the saved past seasons), with no weights.
 - `dc_chance(dc_90, minutes, position)`: the formula behind both chances. Step 3d does not need it.
 
-### Change of outputs (needs the owner's OK)
+### Change of outputs (accepted by the owner, 29 Nov 2026)
 `dc_prob_60_89` is new. Why it is necessary:
 - Players taken off between 60 and 89 minutes reach the threshold less often than their minutes suggest.
   In 2025/26 they reached it 6.4% of the time (2,203 matches). The formula with their real minutes said 10.5%; with 65 minutes, 6.2%.

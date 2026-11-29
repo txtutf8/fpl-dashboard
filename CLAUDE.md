@@ -74,7 +74,7 @@ The dashboard design (v1 and later tabs) is in `docs/design.md`. Build the dashb
   Never change a running variant. See "Testing a change" in `docs/steps/README.md`.
 - **Season start and clean sheets (step 3a.1, 29 Nov 2026):** each season starts from last season's final team ratings (not moved toward average, weight 10 matches).
   Promoted clubs start at the relegated clubs' average. Past seasons show no extra spread in goals, so clean sheets stay plain Poisson.
-- **Minutes (step 3b, 29 Nov 2026; the formula needs the owner's OK):** three rules from this and past seasons (recent form,
+- **Minutes (step 3b, 29 Nov 2026; the owner accepted the formula):** three rules from this and past seasons (recent form,
   long-run role, last match). A formula (multinomial logistic regression, weights from past seasons) turns them into bucket chances:
   hand-set rules were too sure about rotation players. FPL's chance of playing caps the chance to play; injured and suspended players
   stay capped until the return date in the news. `starts` and price are not used: no gain in tests.
@@ -85,7 +85,7 @@ The dashboard design (v1 and later tabs) is in `docs/design.md`. Build the dashb
   Step 3c (29 Nov 2026): the factor is 1.0 for all players. Its gain was within chance (1.1 to 1.3 standard errors; it needs 2), and only 1% of a first-half gap repeats.
 - **Player rates (step 3c, 29 Nov 2026):** shares of team xG and xA while on the pitch, and per-90 rates, from matches he played only.
   A match counts half after 20 newer matches. Each rate is shrunk toward its position's average. No return effect on rates: tested, it raised the error.
-  Defensive contributions: CBIT ≥ 10 for defenders, CBIRT ≥ 12 for midfielders and forwards. New column `dc_prob_60_89` (needs the owner's OK).
+  Defensive contributions: CBIT ≥ 10 for defenders, CBIRT ≥ 12 for midfielders and forwards. New column `dc_prob_60_89` (accepted by the owner, 29 Nov 2026).
 
 ## Data
 | Source | Use | Access |
@@ -130,7 +130,7 @@ The roadmap is a list of standalone steps. See `docs/steps/README.md` for the st
 2. ✅ Data loader: clean tables from `data/` (`src.fpl.load`, with `as_of` to stop look-ahead).
    2b. ✅ Past seasons 2022/23–2025/26 (vaastav): `src.fpl.past`, saved in `data/past/` on 29 Nov 2026.
    2.1. Built (done after the first daily file with codes): FPL's `player_code` in the daily file and in step 2's `players` table, to join this season to past seasons. Gives training data, whole-season back-tests and season-start ratings.
-3. Projection model, in four standalone parts: 3a team strength (✅; 3a.1 ✅ clean sheets and season start), 3b minutes (built; done after the first daily file with codes), 3c player rates (built), 3b.1 players back from absence and new signings (before 3d), 3d points engine.
+3. Projection model, in four standalone parts: 3a team strength (✅; 3a.1 ✅ clean sheets and season start), 3b minutes (built; done after the first daily file with codes), 3c ✅ player rates, 3b.1 players back from absence and new signings (before 3d), 3d points engine.
 4. Track record.
 5. Dashboard v1 (Streamlit): Projections tab + Track record tab.
 6. Later: optimizer, ML minutes model, Polymarket blend, the other tabs in `docs/design.md`.

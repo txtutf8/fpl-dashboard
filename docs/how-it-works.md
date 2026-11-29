@@ -655,7 +655,7 @@ The step asked for rules. The rules alone failed the calibration line:
 - Seven simpler fixes moved the error to another bucket, or made it larger.
 - The formula uses the same rules. Past seasons set how much each rule counts. It is a regression, like step 3a's team ratings.
 - On seasons it did not see, the formula had lower error at every horizon. All 43 calibration groups of the next gameweek were in range (hand-set rules: 15 outside).
-- This change needs the owner's OK. See the step file.
+- The owner accepted this change on 29 Nov 2026.
 
 ### Back-test result (29 Nov 2026)
 Past seasons (2023/24 to 2025/26). Each season was predicted by a formula fitted on the other two. Lower is better.
