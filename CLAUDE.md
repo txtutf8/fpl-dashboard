@@ -34,6 +34,8 @@ The owner does not write code. Follow these rules in every explanation, pull req
   or (2) it is cheap and makes one rule for everything. Wait if (3) it is a guess about a problem we do not have yet.
   The step structure makes later changes cheap.
 - Do not wait for real-world events (deadlines, double gameweeks). Build on. Check each event when it happens: see the watch list in `docs/steps/README.md`.
+- **Edge cases:** `docs/edge-cases.md` lists unusual cases in six groups. Before you build a step, read the cases of its group.
+  Add a test where it is cheap, and update the status. Add each new case you find.
 - The chat reviews pull requests and explains them to the owner. It sees the repo, not the Code session's conversation.
   So write the reasons for each choice into the pull request.
 

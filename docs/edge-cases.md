@@ -1,0 +1,108 @@
+# Edge cases: the register
+
+**Result:** one list of unusual cases, what the model does in each, and how we test it. Started 29 Nov 2026.
+
+## How to use this file
+- Add each new unusual case here. It can come from the chat, a review, the watch list or the Track record's biggest misses.
+- Each case goes into one of six groups. Every event in football or FPL reaches the model through one of them.
+- A Code session that builds a step reads the cases of its group. It adds a test where the test is cheap, and it updates the status.
+- When a case happens in real life, write the date and the result in its row.
+
+**Status:**
+- ✅ handled, and tested on real or past data
+- 🟡 handled in the code, but not tested on real data yet
+- 🔴 known gap: the model does not handle it
+- ⏳ belongs to a later step
+
+```mermaid
+flowchart LR
+    E[Real-world event] --> A[A Who plays]
+    E --> B[B What he does on the pitch]
+    E --> C[C Team strength]
+    E --> D[D Fixtures]
+    E --> R[E FPL rules]
+    E --> F[F Data]
+    A --> P[Projected points]
+    B --> P
+    C --> P
+    D --> P
+    R --> P
+    F --> P
+```
+
+## A. Who plays (minutes: steps 3b and 3b.1)
+
+| # | Case | What the model does now | Status | Test |
+|---|---|---|---|---|
+| A1 | New signing injured from his first day, and FPL flags him | 0% until the return date in the news. The flagged matches are an absence, not his role. After the date, he starts from his price band and position, with the long-absence effect: often a return from the bench. | 🟡 | January window, and GW1 of 2027/28: his first 3 matches against the model. |
+| A2 | New signing injured, and FPL does not flag him | His 0-minute matches count as his role. He looks like a reserve until he plays. Correct if the manager does not pick him; wrong for a hidden injury. | 🔴 | When it happens: the Track record's biggest misses. |
+| A3 | Return date slips: the news still says "Expected back 20 Dec" after 20 Dec | The cap stops at the date, so his chance goes up although he is still out. FPL usually updates the news. | 🟡 | Watch list: return dates after GW20. First real case: Saka (20 Dec 2026). |
+| A4 | Long injury with no return date ("Unknown return date") | 0% in every gameweek until FPL changes the flag. | 🟡 | The first long injury of the season. |
+| A5 | Suspension (red card, or 5 or 10 yellow cards) | FPL's news gives "Suspended until" a date: 0% until then. | 🟡 | First real case: Thiago, suspended until 5 Dec 2026 (GW13 at 0%, GW14 at 84%). |
+| A6 | Player one yellow card from a ban | Not in the model. A ban can follow, and some managers rest such players. | 🔴 | Only if the Track record shows a pattern. |
+| A7 | Player leaves the league (sold abroad, or on loan; FPL status "u") | 0% in every gameweek. | 🟡 | January window. |
+| A8 | Player moves to another Premier League club mid-season | His history carries over (same player code). His role and his share of team xG come from the old club at first. | 🔴 | January window: movers' first 4 gameweeks against the model. |
+| A9 | New manager at a club | Roles change. The model follows in a few matches (recent form). | 🔴 | Track record, after each change. |
+| A10 | Double gameweek | The chances apply to each match. More rotation in the second match is not in the model. | ⏳ 3d | Watch list: the first double gameweek. |
+| A11 | Blank gameweek | No match: 0 points. | ⏳ 3d | Watch list: the first blank gameweek. |
+| A12 | Winter tournament (players away for weeks) | While away: it depends on FPL's flag. After the return: a regular starter's 0-minute run is an absence, so it does not count as his role. | 🟡 | Asian Cup: the AFC's schedule (Oct 2026) says 7 Jan to 5 Feb 2027; one source says it moved, so check in December. AFCON 2027 is 19 Jun to 17 Jul 2027: no clash with the league. |
+| A13 | Early red card | The match counts as 1–59 minutes. It is not a role change. The ban is case A5. | 🟡 | The first red card after 29 Nov 2026. |
+| A14 | Youth player gets a sudden run of starts | No history: a low start from his price band. Recent form takes over after 1 or 2 matches. | 🟡 | Track record. |
+| A15 | Goalkeeper change after an injury to the first-choice keeper | The backup keeper starts near 0%. Recent form takes over after 1 or 2 matches. The injured keeper is case A1 or A4. | 🟡 | The first keeper change. |
+
+## B. What he does on the pitch (rates: step 3c)
+
+| # | Case | What the model does now | Status | Test |
+|---|---|---|---|---|
+| B1 | New penalty taker | FPL's xG includes penalties. His share goes up only as he takes them. | 🔴 | Track record. Later: a penalty-taker input. |
+| B2 | Player back from injury | Rates do not change. Tested in step 3c: returning players match their own rates (0.96 to 1.10). | ✅ | Done (step 3c, 29 Nov 2026). |
+| B3 | Player gets a new role (a full-back moved to the wing) | Rates follow his matches, but slowly: a match counts half after 20 newer matches. | 🔴 | Track record. |
+| B4 | FPL changes a player's position between seasons | The position average and the defensive-points threshold change with it. | ⏳ 1.4 | Summer 2027: step 1.4 must use the new season's position. |
+| B5 | Expensive new signing | Rates start from the position's average times his price band's factor. Better on past seasons; this season's xG error was a little worse (132 players). | 🟡 | January window, and GW1 of 2027/28. |
+| B6 | Finishing streak (goals far above xG) | Ignored: the finishing factor is 1.0. Only 1% of a first-half gap repeats. | ✅ | Re-test after each season (watch list). |
+
+## C. Team strength (step 3a)
+
+| # | Case | What the model does now | Status | Test |
+|---|---|---|---|---|
+| C1 | Promoted club | Starts at the relegated clubs' average. | ✅ | Done (step 3a.1). |
+| C2 | Manager sacked, or a new-manager effect | Ratings follow xG with a 120-day half-life: slow. | 🔴 | Track record, after each change. |
+| C3 | A team's star is out for a long time | Not in the model: team ratings do not know who plays. | 🔴 | Later step: team strength from the expected line-up. |
+| C4 | Points deduction for a club | No effect on matches or on FPL points. Nothing to do. | ✅ | — |
+| C5 | More clean sheets this season than the model expects (29% against 25%) | Within chance. | 🟡 | Watch list: re-test after GW20 and GW38. |
+
+## D. Fixtures
+
+| # | Case | What the model does now | Status | Test |
+|---|---|---|---|---|
+| D1 | Postponed match (weather, a cup match) | It moves to another gameweek: a blank, then a double. The daily fixture file records the change. | ⏳ 3d | Watch list: double and blank gameweeks. |
+| D2 | A match moves after a deadline | The frozen copy has the old schedule. The Track record must score against the real schedule. | ⏳ 4 | Step 4 adds a test. |
+| D3 | Match abandoned (replayed, or the result stands) | FPL's handling is not known to us. | 🔴 | When it happens: read FPL's rule, then add the case. |
+| D4 | League Cup final weekend | The two finalists have a blank gameweek. | ⏳ 3d | Watch list: blank gameweeks. |
+
+## E. FPL rules
+
+| # | Case | What the model does now | Status | Test |
+|---|---|---|---|---|
+| E1 | FPL changes the scoring rules between seasons (as with defensive points in 2025/26) | Step 3d will hold the rules in its code. The daily season file has no scoring rules. | 🔴 | Each summer, before GW1: compare step 3d with FPL's rules. Check whether the deadline copy (full FPL data) holds them: first copy before GW13. |
+| E2 | Defensive points | 10+ CBIT for defenders, 12+ CBIRT for midfielders and forwards, keepers none. | ✅ | Every match this season matched the rule (29 Nov 2026). |
+| E3 | Bonus points (ties, changes to the bonus system) | Bonus per 90 minutes from history. | 🟡 | Track record. |
+| E4 | Auto-subs, captain, vice-captain, chips | Not in version 1. | ⏳ 6 | Optimizer step. |
+| E5 | Price changes | Saved every day. | 🟡 | The value metric uses the price at the deadline. |
+
+## F. Data
+
+| # | Case | What the model does now | Status | Test |
+|---|---|---|---|---|
+| F1 | FPL's site is down near a deadline | A safety copy up to 24 h before each deadline. | 🟡 | Watch list: the first deadline copy (GW13, 1 Dec 2026). |
+| F2 | GitHub skips timed runs | Hourly timer and the 24 h safety copy. | ✅ | Seen and fixed (step 1.3). |
+| F3 | FPL corrects stats after a gameweek is "checked" | We save each gameweek once. A later correction is not in our file. | 🔴 | Compare a saved gameweek with FPL's live data now and then. |
+| F4 | New season: player and club IDs restart | Step 1.4, before 1 Jul 2027. | ⏳ 1.4 | Step 1.4's check. |
+| F5 | A club's name changes | The step 3a check reports PROBLEM. | 🟡 | Summer 2027. |
+| F6 | Missing xG in some matches | Left out, not read as 0 (2022/23 before GW16). | ✅ | Done (step 3a.1). |
+| F7 | Duplicate or wrong rows in past data | Removed in step 2b (10 duplicates, 322 assistant-manager rows). | ✅ | Done (step 2b). |
+
+## Can we map every case?
+- **FPL's rules: yes.** They are a finite list. Step 3d tests them with hand-calculated examples.
+- **Football events: no.** The list is open. But each event reaches the model through one of the six groups above, and that list is complete.
+- So we keep the groups fixed and let the cases grow. The Track record's biggest misses show the cases we did not think of.
