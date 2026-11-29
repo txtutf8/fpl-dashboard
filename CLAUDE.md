@@ -27,7 +27,9 @@ The owner does not write code. Follow these rules in every explanation, pull req
 - Read the step's file before you start. Build only what it describes. A step is done when its "Done when" list is true and its check reports OK.
 - Update the status table in `docs/steps/README.md` in the same pull request.
 - Work on a branch. Open a pull request with the template.
-- Merge only when the owner asks. He can ask in the chat or in a Code session. After a merge, run the step's check and report the result.
+- Merge only in the chat, when the owner asks there. A Code session never merges: it opens the pull request and stops.
+  It ends with a summary that the owner pastes into the chat. Do not ask the owner to merge.
+  The chat reviews the pull request, merges it, runs the step's check and reports the result.
 - **Build now or later?** Build it now if (1) it cannot be fixed later, for example data that is lost if we do not save it,
   or (2) it is cheap and makes one rule for everything. Wait if (3) it is a guess about a problem we do not have yet.
   The step structure makes later changes cheap.
