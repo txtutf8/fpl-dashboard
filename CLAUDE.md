@@ -68,6 +68,9 @@ The dashboard design (v1 and later tabs) is in `docs/design.md`. Build the dashb
 - **Other competitions:** use xG against opponent strength (ClubElo), not results. Non-EPL games count at half weight.
   Midweek games raise rotation risk.
 - **Benchmarks:** FPL's own `ep_next` (saved daily) and OpenFPL (github.com/daniegr/OpenFPL).
+- **Test changes as variants:** 1 `main` + max 3 challengers, one change each, back-test first, then live for 6 GWs, then promote or drop.
+  Never change a running variant. See "Testing a change" in `docs/steps/README.md`.
+- **Finishing and luck:** goals − xG is mostly luck. A player's finishing factor is pulled hard toward 1.0. The Track record shows luck per player.
 
 ## Data
 | Source | Use | Access |
@@ -78,9 +81,9 @@ The dashboard design (v1 and later tabs) is in `docs/design.md`. Build the dashb
 | ClubElo `api.clubelo.com` | team strength across leagues | public CSV API |
 | Polymarket `gamma-api.polymarket.com` (markets), `clob.polymarket.com` (price history) | team-level match markets | public, no key |
 
-### What the collector saves (`python -m src.fpl.collect`, run by `.github/workflows/collect.yml` every 2 h)
-- `data/deadlines/gwNN/`: full `bootstrap.json.gz` + `fixtures.json.gz` + `meta.json`, saved in the 3 h before each
-  deadline. **Frozen after the deadline: never edit or regenerate these files.** They are the ground truth for the Track record.
+### What the collector saves (`python -m src.fpl.collect`, run by `.github/workflows/collect.yml` every hour)
+- `data/deadlines/gwNN/`: full `bootstrap.json.gz` + `fixtures.json.gz` + `meta.json`. A safety copy up to 24 h before each
+  deadline, refreshed on each run in the last 3 h (GitHub skips many timed runs, so the long window is needed). **Frozen after the deadline: never edit or regenerate these files.** They are the ground truth for the Track record.
 - `data/gameweeks/gwNN.json.gz`: `event/NN/live` per-player stats, saved once the GW is finished and checked.
   The first run backfills every finished GW of the season.
 - `data/daily/YYYY-MM-DD.csv.gz`: one row per player (price, status, news, ownership, ep_next, xG, xA),
@@ -103,9 +106,10 @@ Without network access, work against the files in `data/`.
 
 ## Roadmap
 The roadmap is a list of standalone steps. See `docs/steps/README.md` for the status, the order and each step's contract.
-1. ✅ Data collector (v1.2: check, daily fixtures and season info, save times in every file).
+1. ✅ Data collector (v1.3: check, daily files, save times, hourly timer, 24 h safety copy). 1.4 season folders: before 1 Jul 2027.
 2. ✅ Data loader: clean tables from `data/` (`src.fpl.load`, with `as_of` to stop look-ahead).
-3. Projection model, in four standalone parts: 3a team strength (✅), 3b minutes, 3c player rates, 3d points engine.
+   2b. Past seasons 2022/23–2025/26 (vaastav): next. Gives training data, whole-season back-tests and season-start ratings.
+3. Projection model, in four standalone parts: 3a team strength (✅; 3a.1 clean sheets and season start, after 2b), 3b minutes, 3c player rates, 3d points engine.
 4. Track record.
 5. Dashboard v1 (Streamlit): Projections tab + Track record tab.
 6. Later: optimizer, ML minutes model, Polymarket blend, the other tabs in `docs/design.md`.

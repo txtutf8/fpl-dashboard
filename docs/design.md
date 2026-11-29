@@ -68,6 +68,7 @@ Shows for the selected player. On a phone, it shows below the table.
 5. **Comparison box:** "Points per minute method: X · difference: ±Y", and one sentence on why they differ.
 
 ### Tab 2: Track record
+If more than one variant is active: a **Model comparison** card at the top. One row per variant: role, start gameweek, average error, bias, and "better than main in X of Y gameweeks". All other cards show `main`.
 Subtitle: "Each projection is saved at the deadline and cannot change later".
 
 1. **Four key numbers:**
@@ -84,7 +85,9 @@ Subtitle: "Each projection is saved at the deadline and cannot change later".
    - Finishing luck: goals and assists differ from xG and xA.
    - Injury after the deadline: the player had a 75%+ chance at the deadline and played 0 minutes.
    - Cards and other: the rest.
-5. **Biggest misses:** the 5 largest errors of the last gameweeks.
+5. **Luck table:** players sorted by points − projected points. Columns: goals − xG, assists − xA, points − projected points, and a luck score for each.
+   A note: "A big luck score usually does not last. Most players return toward their xG."
+6. **Biggest misses:** the 5 largest errors of the last gameweeks.
    Each row: GW · player · "projected X, scored Y" · reason · miss (+ blue, − orange).
 
 ---

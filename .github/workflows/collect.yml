@@ -2,8 +2,9 @@ name: Collect FPL data
 
 on:
   schedule:
-    # Every 2 hours at minute 17. A deadline snapshot is saved in the 3 hours before each deadline.
-    - cron: "17 */2 * * *"
+    # Every hour at minute 41 (a quiet minute; GitHub skips many runs at busy times).
+    # Deadline snapshot: a safety copy up to 24 hours before each deadline, refreshed in the last 3 hours.
+    - cron: "41 * * * *"
   workflow_dispatch:
 
 permissions:

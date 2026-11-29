@@ -1,9 +1,10 @@
 # Step 1: Data collector
 
-**Result:** GitHub saves FPL data to `data/` every 2 hours, with no computer on.
+**Result:** GitHub saves FPL data to `data/` every hour, with no computer on.
 
 **Status:** Done. Version 1.1 adds the check, daily fixtures and daily season info.
 Version 1.2 writes the run's start time into each file, checks the save times, and updates the GitHub helpers.
+Version 1.3 runs the timer every hour and saves a safety copy up to 24 hours before each deadline, because GitHub skipped most timed runs.
 
 **Depends on:** nothing.
 
@@ -13,7 +14,7 @@ The FPL website: `bootstrap-static`, `fixtures`, `event/NN/live`.
 ## Outputs (contract)
 | File | Content | Written |
 |---|---|---|
-| `data/deadlines/gwNN/bootstrap.json.gz` | All players, clubs and gameweeks, as at the deadline | In the 3 hours before the deadline. Frozen after it. |
+| `data/deadlines/gwNN/bootstrap.json.gz` | All players, clubs and gameweeks, as at the deadline | A safety copy up to 24 hours before the deadline. A fresh copy on each run in the last 3 hours. Frozen after the deadline. |
 | `data/deadlines/gwNN/fixtures.json.gz` | All fixtures, as at the deadline | Same as above |
 | `data/deadlines/gwNN/meta.json` | Gameweek, deadline time, save time | Same as above |
 | `data/gameweeks/gwNN.json.gz` | Per-player stats for one finished gameweek: minutes, starts, goals, assists, xG, xA, xG conceded, clean sheets, defensive stats, bonus, cards, saves, points | Once, when FPL marks the gameweek as checked |
@@ -24,7 +25,7 @@ The FPL website: `bootstrap-static`, `fixtures`, `event/NN/live`.
 Each `.gz` file holds its save time (UTC) in its gzip header. From v1.2 this is the run's start time, so it is always on the file's own day.
 Step 2 uses this time for the daily files (players, fixtures and season). Keep it. The data check reports PROBLEM if a daily file has no save time on its own day.
 
-No file is ever written twice. The deadline snapshot is the one exception: a second run inside the 3-hour window can replace it. It can never change after the deadline.
+No file is ever written twice. The deadline snapshot is the one exception: a run in the last 3 hours replaces the copy with a fresher one. It can never change after the deadline.
 
 ## Package
 - `src/fpl/collect/collector.py`: the collector.
@@ -53,4 +54,6 @@ No file is ever written twice. The deadline snapshot is the one exception: a sec
 ## How to revise
 - You can change the timer, the window and the file sizes. Later steps see no difference.
 - Do not rename or remove an output file. Step 2 reads them.
-- Known risk: GitHub can start timed runs late. If deadline snapshots go missing, run the timer every hour.
+- Known risk: GitHub skips many timed runs (seen: 3 runs in 14 hours). v1.3 answers this with an hourly timer and a 24-hour safety copy.
+  If snapshots still go missing, the next fix is a run started from outside GitHub before each deadline.
+- Known gap: season change. See step 1.4. Must be done before 1 July 2027.

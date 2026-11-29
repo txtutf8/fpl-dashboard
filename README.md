@@ -6,11 +6,11 @@ See [docs/how-it-works.md](docs/how-it-works.md) for a plain-English explanation
 See [CLAUDE.md](CLAUDE.md) for the goal, the model decisions and the roadmap.
 
 ## How it works now
-A GitHub Action (`.github/workflows/collect.yml`) runs every 2 hours and saves FPL data to `data/`:
+A GitHub Action (`.github/workflows/collect.yml`) runs every hour and saves FPL data to `data/`:
 
 | Folder | What | When |
 |---|---|---|
-| `data/deadlines/gwNN/` | Full player and fixture data | In the 3 hours before each deadline. Frozen after it. |
+| `data/deadlines/gwNN/` | Full player and fixture data | A safety copy up to 24 hours before each deadline, refreshed in the last 3 hours. Frozen after it. |
 | `data/gameweeks/` | Per-player stats for each finished gameweek | Once the gameweek is checked |
 | `data/daily/` | Prices, injury flags, news, ownership | Once a day after 03:00 UTC |
 
