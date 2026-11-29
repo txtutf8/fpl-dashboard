@@ -8,7 +8,8 @@
 
 ## Inputs
 - Step 3a: `match_predictions`.
-- Step 3b: `minute_probs`.
+- Step 3b: `minute_probs`. The chances are for one match; in a double gameweek they apply to each match.
+  `minutes_1_59` and `minutes_60_89` (added 29 Nov 2026) give each bucket's minutes for goals, assists and other per-90 rates.
 - Step 3c: `player_rates`.
 - Step 2: `players`, `fixtures` (price, position, opponent).
 
