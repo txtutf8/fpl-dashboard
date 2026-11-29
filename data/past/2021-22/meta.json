@@ -1,0 +1,14 @@
+{
+  "season": "2021-22",
+  "kind": "club list",
+  "source": "vaastav/Fantasy-Premier-League",
+  "commit": "7ca01d3821a68ced454cd1f2195be40ed697629b",
+  "saved_at": "2026-11-29T09:32:40+00:00",
+  "files": {
+    "teams.csv.gz": {
+      "url": "https://raw.githubusercontent.com/vaastav/Fantasy-Premier-League/7ca01d3821a68ced454cd1f2195be40ed697629b/data/2021-22/teams.csv",
+      "bytes": 1701,
+      "sha256": "c1dd02ed25fe832ba7bf6ce846ac506a00a0f0babdacb6bf2a011dc9eaa8cfad"
+    }
+  }
+}

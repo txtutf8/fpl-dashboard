@@ -1,0 +1,29 @@
+{
+  "season": "2023-24",
+  "kind": "season",
+  "source": "vaastav/Fantasy-Premier-League",
+  "commit": "7ca01d3821a68ced454cd1f2195be40ed697629b",
+  "saved_at": "2026-11-29T09:32:40+00:00",
+  "files": {
+    "merged_gw.csv.gz": {
+      "url": "https://raw.githubusercontent.com/vaastav/Fantasy-Premier-League/7ca01d3821a68ced454cd1f2195be40ed697629b/data/2023-24/gws/merged_gw.csv",
+      "bytes": 4997188,
+      "sha256": "e9c09c8856f1c86b4f920f46ddd5033af83409439dfda53be925df2a3e7c8a9e"
+    },
+    "fixtures.csv.gz": {
+      "url": "https://raw.githubusercontent.com/vaastav/Fantasy-Premier-League/7ca01d3821a68ced454cd1f2195be40ed697629b/data/2023-24/fixtures.csv",
+      "bytes": 712532,
+      "sha256": "d8521bdbb80edb5141bc17df71bf6026275f2e56fd6a6dc6041b3ae23a39ce6a"
+    },
+    "teams.csv.gz": {
+      "url": "https://raw.githubusercontent.com/vaastav/Fantasy-Premier-League/7ca01d3821a68ced454cd1f2195be40ed697629b/data/2023-24/teams.csv",
+      "bytes": 1715,
+      "sha256": "7795f091ccea17fda0752cb07b935e1515b09a9d3f924147997cbf28139edd49"
+    },
+    "players_raw.csv.gz": {
+      "url": "https://raw.githubusercontent.com/vaastav/Fantasy-Premier-League/7ca01d3821a68ced454cd1f2195be40ed697629b/data/2023-24/players_raw.csv",
+      "bytes": 310197,
+      "sha256": "43d8cf5efb3d901f2499558c40b392b7f0ee22afe28030f36266ad29024c63d9"
+    }
+  }
+}
