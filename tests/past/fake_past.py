@@ -18,6 +18,11 @@ Bravo is renamed "Bravo Town" in 2023-24. Its club name is "Bravo Town" in both 
 - No defensive stats (cbit, recoveries, tackles, defensive_contribution).
 2023-24: GW1 f1 1 v 2 (1-0), f2 3 v 4 (2-2); GW2 f3 2 v 3 (1-0), f4 4 v 1 (0-1); GW3 f5 1 v 3 (0-0).
 Player codes stay the same across seasons. Player IDs change: code 5010 is player 10, then player 15.
+
+Ownership: each season has 1000 managers, so 15000 squad places. The named players fill some places.
+20 "filler" midfielders (5 per club, 0 minutes) fill the rest, so every ownership is between 0% and 100%.
+The assistant manager has 150 selections: they must not count. Player 10 costs £10.0m in GW1 and £10.2m in GW3.
+2023-24 GW3 has matches for clubs 1 and 3 only, so its ownership is unknown (empty).
 """
 
 from __future__ import annotations
@@ -64,6 +69,22 @@ PLAYERS = {  # season -> [(id, code, name, position, team_id)]
                 (60, 5060, "New", "FWD", 4)],
 }
 
+MANAGERS = 1000
+SELECTED = {  # season -> player id -> managers who selected him (the same in each gameweek)
+    "2022-23": {10: 800, 11: 300, 20: 600, 30: 400, 40: 500, 99: 150},
+    "2023-24": {15: 900, 21: 700, 41: 500, 60: 300},
+}
+PRICES = {("2022-23", 10, 1): 100, ("2022-23", 10, 3): 102}  # (season, player, gameweek) -> FPL value (£0.1m)
+DEFAULT_VALUE = 50
+FILLER_SELECTED = {"2022-23": 620, "2023-24": 630}  # (15000 - named players' selections) / 20
+
+for _season, _base in (("2022-23", 200), ("2023-24", 300)):
+    for _club in range(1, 5):
+        for _k in range(5):
+            _pid = _base + _club * 10 + _k
+            PLAYERS[_season].append((_pid, 7000 + _pid, f"Filler {_pid}", "MID", _club))
+            SELECTED[_season][_pid] = FILLER_SELECTED[_season]
+
 # season -> [(player id, fixture id, stats)]. Every player has a row for each match of his club.
 ROWS = {
     "2022-23": [
@@ -97,6 +118,10 @@ ROWS = {
         (41, 5, {"minutes": 90, "starts": 1}),
     ],
 }
+for _season, _players in PLAYERS.items():  # fillers: a 0-minute row for each match of their club
+    for _pid, _, _name, _, _club in _players:
+        if _name.startswith("Filler"):
+            ROWS[_season] += [(_pid, f[0], {}) for f in FIXTURES[_season] if _club in (f[3], f[4])]
 
 MERGED_COLUMNS = [
     "name", "position", "team", "xP", "assists", "bonus", "bps", "clean_sheets", "creativity", "element",
@@ -131,10 +156,14 @@ def fixtures_csv(season: str) -> bytes:
     return _csv(list(rows[0]), rows)
 
 
-def players_raw_csv(season: str) -> bytes:
+def players_raw_csv(season: str, ownership: dict | None = None) -> bytes:
+    """ownership: player id -> season-end ownership (%) to serve instead of the true value."""
     etype = {"GK": 1, "DEF": 2, "MID": 3, "FWD": 4, "AM": 5}
-    return _csv(["code", "id", "web_name", "element_type", "team", "news"],
-                [{"code": c, "id": i, "web_name": n, "element_type": etype[pos], "team": t, "news": "Knock, 75%"}
+    last_gw = max(f[1] for f in FIXTURES[season])
+    return _csv(["code", "id", "web_name", "element_type", "team", "news", "now_cost", "selected_by_percent"],
+                [{"code": c, "id": i, "web_name": n, "element_type": etype[pos], "team": t, "news": "Knock, 75%",
+                  "now_cost": PRICES.get((season, i, last_gw), DEFAULT_VALUE),
+                  "selected_by_percent": (ownership or {}).get(i, round(SELECTED[season].get(i, 0) / MANAGERS * 100, 1))}
                  for i, c, n, pos, t in PLAYERS[season]])
 
 
@@ -150,7 +179,8 @@ def merged_csv(season: str, rows=None) -> bytes:
         row = {c: 0 for c in MERGED_COLUMNS}
         row.update({"name": name, "position": pos, "team": names[team], "element": pid, "fixture": fid,
                     "kickoff_time": ko, "opponent_team": a if home else h, "round": gw, "GW": gw,
-                    "team_h_score": hg, "team_a_score": ag, "was_home": str(home), "value": 50})
+                    "team_h_score": hg, "team_a_score": ag, "was_home": str(home),
+                    "value": PRICES.get((season, pid, gw), DEFAULT_VALUE), "selected": SELECTED[season].get(pid, 0)})
         if season != "2022-23":
             row.update({c: 0 for c in DEFENSIVE})
         row.update(stats)
@@ -159,9 +189,10 @@ def merged_csv(season: str, rows=None) -> bytes:
     return _csv(columns, out)
 
 
-def files(rows: dict | None = None) -> dict[str, bytes]:
-    """Every file the fake server serves: URL -> bytes. rows replaces the player rows of a season."""
-    rows = rows or {}
+def files(rows: dict | None = None, ownership: dict | None = None) -> dict[str, bytes]:
+    """Every file the fake server serves: URL -> bytes. rows replaces the player rows of a season.
+    ownership: season -> player id -> season-end ownership (%) in players_raw."""
+    rows, ownership = rows or {}, ownership or {}
     out = {}
 
     def url(season, path):
@@ -173,7 +204,7 @@ def files(rows: dict | None = None) -> dict[str, bytes]:
         out[url(season, "gws/merged_gw.csv")] = merged_csv(season, rows.get(season))
         out[url(season, "fixtures.csv")] = fixtures_csv(season)
         out[url(season, "teams.csv")] = teams_csv(season)
-        out[url(season, "players_raw.csv")] = players_raw_csv(season)
+        out[url(season, "players_raw.csv")] = players_raw_csv(season, ownership.get(season))
     return out
 
 
@@ -204,7 +235,7 @@ def save(data_dir: Path, server: FakeServer, **kwargs) -> list[str]:
                      saved_at=datetime.fromisoformat(SAVED_AT), **kwargs)
 
 
-def build(data_dir: Path, rows: dict | None = None) -> Path:
+def build(data_dir: Path, rows: dict | None = None, ownership: dict | None = None) -> Path:
     """Save the fake seasons with the real job. Returns data_dir."""
-    save(data_dir, FakeServer(files(rows)))
+    save(data_dir, FakeServer(files(rows, ownership)))
     return data_dir

@@ -24,6 +24,8 @@ from .fetch import CLUB_LIST_SEASONS, DATA_DIR, SEASONS, files_for
 # Stats that every season has in every gameweek. An empty value here is a problem.
 CORE_STATS = ("minutes", "goals", "assists", "own_goals", "clean_sheets", "goals_conceded", "saves",
               "penalties_saved", "penalties_missed", "yellow_cards", "red_cards", "bonus", "bps", "total_points")
+PRICE_RANGE = (3.0, 20.0)  # £m. FPL prices are about £3.5m to £15.5m. Outside this range, a value is wrong.
+MAX_OWNERSHIP_DIFF = 0.2  # points: largest allowed average gap to FPL's own season-end ownership
 
 
 @dataclass(frozen=True)
@@ -184,6 +186,58 @@ def check_season(season: str, t: dict[str, pd.DataFrame], notes: dict, expect: E
                 out.append(("INFO", f"{season} clubs: the bottom {expect.changes} of the table ({_names(bottom)}) are not "
                                     f"the relegated clubs. Points deductions can cause this. Look at the club lists."))
 
+    # Player list (past_players): same rows as player_gameweeks, valid values, ownership proven against FPL.
+    pl = t["players"][t["players"]["season"] == season]
+    keys = ["gameweek", "player_id"]
+    managers = notes.get("managers", {})
+    empty_gws = notes.get("ownership_empty_gameweeks", [])
+    if len(pl):
+        first_gw, last_gw = min(managers, default=None), max(managers, default=None)
+        crowd = (f"Managers: {managers[first_gw]:,.0f} at GW{first_gw}, {managers[last_gw]:,.0f} at GW{last_gw}."
+                 if managers else "Managers: unknown.")
+        block.append(f"- Player list: {len(pl)} rows. Prices £{pl['price'].min():.1f}m to £{pl['price'].max():.1f}m. "
+                     f"{crowd} Ownership empty: {_gws(empty_gws) if empty_gws else 'none'}.")
+    problems = []
+    if not pl[keys].reset_index(drop=True).equals(pg[keys].reset_index(drop=True)):
+        problems.append("its rows are not the same player-gameweeks as player_gameweeks")
+    if not pl["position"].isin(tables.POSITIONS).all():
+        problems.append(f"positions other than GK, DEF, MID and FWD: {_names(set(pl['position'].dropna()) - set(tables.POSITIONS))}")
+    if (pl.groupby("player_id")["position"].nunique() > 1).any():
+        problems.append("a player has two positions in the season")
+    low, high = PRICE_RANGE
+    if pl["price"].isna().any() or (pl["price"] < low).any() or (pl["price"] > high).any():
+        problems.append(f"a price is empty, or not between £{low:.1f}m and £{high:.1f}m")
+    pct = pl["selected_pct"]
+    if (pct < 0).any() or (pct > 100).any():
+        problems.append("an ownership value is below 0% or above 100%")
+    if pct[~pl["gameweek"].isin(empty_gws)].isna().any():
+        problems.append("ownership is empty in a gameweek where every club has a match")
+    if pl["player_code"].isna().any() or pl["club"].isna().any() or pl["name"].isna().any():
+        problems.append("a row has no player_code, club or name")
+    if problems:
+        out.append(("PROBLEM", f"{season} player list: {'; '.join(problems)}."))
+    elif len(pl):
+        out.append(("OK", f"{season} player list: one row per player-gameweek. Positions are GK, DEF, MID or FWD, "
+                          f"one per player. Prices are £{pl['price'].min():.1f}m to £{pl['price'].max():.1f}m. "
+                          f"Ownership is between 0% and 100%."))
+    proof = notes.get("ownership_vs_fpl")
+    if proof is None:
+        out.append(("INFO", f"{season} ownership: the last gameweek has no ownership values, "
+                            f"so the comparison with FPL's season-end ownership cannot run."))
+    elif proof["mean"] <= MAX_OWNERSHIP_DIFF:
+        out.append(("OK", f"{season} ownership: at GW{proof['gameweek']} it matches FPL's season-end ownership. "
+                          f"Average gap {proof['mean']:.2f} points, largest {proof['max']:.2f} ({proof['players']} players)."))
+    else:
+        out.append(("PROBLEM", f"{season} ownership: at GW{proof['gameweek']} the average gap to FPL's season-end "
+                               f"ownership is {proof['mean']:.2f} points. Allowed: {MAX_OWNERSHIP_DIFF:.2f}."))
+    prices = notes.get("price_vs_fpl")
+    if prices is not None and prices["share"] < 0.95:
+        out.append(("INFO", f"{season} prices: only {prices['share']:.0%} of GW{prices['gameweek']} prices equal "
+                            f"FPL's season-end prices."))
+    if empty_gws:
+        out.append(("INFO", f"{season} ownership: empty in {_gws(empty_gws)}. In these gameweeks a club has no match, "
+                            f"so its players have no row and the number of managers is unknown."))
+
     # Fixes made to the source rows.
     fixes = []
     if notes.get("copies_removed"):
@@ -239,6 +293,8 @@ def check_as_of(data_dir: Path, seasons: list[str], n: int) -> list[tuple[str, s
             bad.append("fixtures")
         if t["teams"]["relegated"].notna().any():
             bad.append("teams (relegated)")
+        if (t["players"]["gameweek"] > n).any():
+            bad.append("players")
         if bad:
             leaks.append(f"{season}: {', '.join(bad)}")
         checked.append(season)
@@ -246,8 +302,9 @@ def check_as_of(data_dir: Path, seasons: list[str], n: int) -> list[tuple[str, s
         return [("PROBLEM", f"As-of: tables loaded at the GW{n} deadline hold later data. {'; '.join(leaks)}.")]
     if not checked:
         return [("INFO", f"As-of: no season has a GW{n} deadline, so the as-of test cannot run.")]
-    return [("OK", f"As-of: tables loaded at the GW{n} deadline of each season ({', '.join(checked)}) hold no data "
-                   f"from GW{n} or later, and do not show which clubs go down.")]
+    return [("OK", f"As-of: tables loaded at the GW{n} deadline of each season ({', '.join(checked)}) hold no results "
+                   f"from GW{n} or later, and do not show which clubs go down. The player list stops at GW{n}: "
+                   f"its prices and ownership are known at the deadline.")]
 
 
 def run_checks(data_dir: Path = DATA_DIR, expect: Expect = Expect()):

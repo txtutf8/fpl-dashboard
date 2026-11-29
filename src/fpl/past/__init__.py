@@ -9,7 +9,7 @@ The save job is src.fpl.past.fetch. It needs only requests, like the collector.
 So the table functions (which need pandas) load only when you first use one.
 """
 
-_TABLE_NAMES = {"COLUMNS", "deadline", "fixtures", "gameweeks", "load_all", "player_gameweeks",
+_TABLE_NAMES = {"COLUMNS", "deadline", "fixtures", "gameweeks", "load_all", "player_gameweeks", "players",
                 "saved_seasons", "teams"}
 _JOB_NAMES = {"DATA_DIR", "SEASONS", "CLUB_LIST_SEASONS"}
 

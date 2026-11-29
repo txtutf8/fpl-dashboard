@@ -25,8 +25,10 @@ def test_tables_have_season_then_step_2_columns_then_extras(data_dir):
     extras = {"teams": ["club", "promoted", "relegated"], "gameweeks": [], "fixtures": [],
               "player_gameweeks": ["player_code"]}
     tables = past.load_all(data_dir=data_dir)
-    assert list(tables) == ["teams", "gameweeks", "fixtures", "player_gameweeks"]  # step 2's names
+    assert list(tables) == ["teams", "gameweeks", "fixtures", "player_gameweeks", "players"]
     for name, df in tables.items():
+        if name == "players":
+            continue  # not a step 2 table: see the past_players tests
         assert list(df.columns) == ["season", *step2.COLUMNS[name], *extras[name]], name
         for col, dtype in step2.COLUMNS[name].items():
             assert str(df[col].dtype) == dtype, (name, col)

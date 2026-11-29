@@ -29,6 +29,13 @@ What the tables do to the source files (the check reports each one):
 6. A double gameweek gives one row per player, with n_fixtures = 2 and summed stats (as in step 2).
    A player whose club has no match in a gameweek has no row. (Step 2 gives a row with n_fixtures = 0.)
 
+7. past_players: one row per player per gameweek, with the source's values for that gameweek:
+   name, position, price and ownership. The source gives ownership as a number of managers ("selected").
+   selected_pct = selected ÷ managers × 100, where managers = (sum of selected over all players) ÷ 15,
+   because every squad has exactly 15 players. In a gameweek where a club has no match, its players
+   have no row, so the sum is too small: there selected_pct stays empty.
+   Proof on the real data: at GW38 the result matches FPL's own season-end ownership to 0.03 points on average.
+
 Step 2b depends on nothing else in this repo, so this module imports nothing from other steps.
 """
 
@@ -47,6 +54,8 @@ RESULT_DELAY = pd.Timedelta(hours=3)
 LAST_GW_DELAY = pd.Timedelta(days=1)
 DEADLINE_BEFORE_KICKOFF = pd.Timedelta(minutes=90)
 NOT_PLAYERS = {"AM"}  # assistant managers (2024-25)
+POSITIONS = ("GK", "DEF", "MID", "FWD")
+SQUAD_SIZE = 15  # every FPL squad has 15 players, so the sum of "selected" = 15 x managers
 
 # Output column -> (FPL stat name, kind). The same as step 2. The source uses FPL's names too.
 GW_STATS = {
@@ -94,6 +103,11 @@ COLUMNS = {
         "season": "string", "player_id": "Int64", "gameweek": "Int64", "team_id": "Int64", "n_fixtures": "Int64",
         **{col: ("Int64" if kind == "int" else "float64") for col, (_, kind) in GW_STATS.items()},
         "player_code": "Int64",
+    },
+    # Not a step 2 table: the source's player values for each gameweek.
+    "players": {
+        "season": "string", "gameweek": "Int64", "player_id": "Int64", "player_code": "Int64", "name": "string",
+        "club": "string", "position": "string", "price": "float64", "selected_pct": "float64",
     },
 }
 TABLES = tuple(COLUMNS)
@@ -271,8 +285,56 @@ def _build_season(folder: Path, codes: dict[str, set[int]], newest: dict[int, st
     pg["season"] = season
     notes["players"] = int(pg["player_id"].nunique())
 
+    players = _players(season, raw, rows, fid.map(fx_index["kickoff_time"]), fixtures, teams, players_raw, notes)
     return {"teams": _frame("teams", teams), "gameweeks": gameweeks, "fixtures": fixtures,
-            "player_gameweeks": _frame("player_gameweeks", pg)}, notes
+            "player_gameweeks": _frame("player_gameweeks", pg), "players": players}, notes
+
+
+def _players(season: str, raw: pd.DataFrame, rows: pd.DataFrame, kickoff: pd.Series, fixtures: pd.DataFrame,
+             teams: pd.DataFrame, players_raw: pd.DataFrame, notes: dict) -> pd.DataFrame:
+    """past_players: one row per player per gameweek. The values of his first match in the gameweek."""
+    def col(name):
+        return raw[name] if name in raw else pd.Series(pd.NA, index=raw.index, dtype="object")
+
+    info = pd.DataFrame({
+        "player_id": rows["player_id"], "gameweek": rows["gameweek"], "team_id": rows["team_id"], "kickoff": kickoff,
+        "name": col("name"), "position": col("position"),
+        "value": pd.to_numeric(col("value"), errors="coerce"), "selected": pd.to_numeric(col("selected"), errors="coerce"),
+    })
+    first = info.sort_values("kickoff", kind="stable").groupby(["player_id", "gameweek"], sort=True).first().reset_index()
+
+    # Managers per gameweek = sum of selected ÷ 15. Only where every club has a match: else rows are missing.
+    sides = pd.concat([fixtures[["gameweek", "home_team_id"]].set_axis(["gameweek", "team_id"], axis=1),
+                       fixtures[["gameweek", "away_team_id"]].set_axis(["gameweek", "team_id"], axis=1)])
+    clubs_playing = sides.groupby("gameweek")["team_id"].nunique()
+    full = set(clubs_playing[clubs_playing == len(teams)].index.astype(int))
+    managers = first.groupby("gameweek")["selected"].sum(min_count=1) / SQUAD_SIZE
+    managers = managers[[int(g) in full for g in managers.index]]
+    pct = first["selected"] / first["gameweek"].map(managers) * 100
+
+    club = dict(zip(teams["team_id"].astype(int), teams["club"]))
+    out = _frame("players", pd.DataFrame({
+        "season": season, "gameweek": first["gameweek"], "player_id": first["player_id"],
+        "player_code": first["player_id"].map(dict(zip(pd.to_numeric(players_raw["id"]).astype(int),
+                                                       pd.to_numeric(players_raw["code"]).astype(int)))),
+        "name": first["name"], "club": first["team_id"].map(lambda t: club.get(int(t)) if pd.notna(t) else None),
+        "position": first["position"], "price": first["value"] / 10, "selected_pct": pct,
+    }))
+    notes["managers"] = {int(g): float(m) for g, m in managers.items()}
+    notes["ownership_empty_gameweeks"] = sorted(set(out["gameweek"].astype(int)) - set(notes["managers"]))
+
+    # Proof: at the last gameweek, compare with FPL's season-end ownership and prices in players_raw.
+    last = out[out["gameweek"] == out["gameweek"].max()].set_index("player_id")
+    end = players_raw.assign(id=pd.to_numeric(players_raw["id"]).astype(int)).set_index("id")
+    if "selected_by_percent" in end and last["selected_pct"].notna().any():
+        diff = (last["selected_pct"] - pd.to_numeric(end["selected_by_percent"], errors="coerce")
+                .reindex(last.index)).abs().dropna()
+        notes["ownership_vs_fpl"] = {"gameweek": int(out["gameweek"].max()), "players": len(diff),
+                                     "mean": float(diff.mean()), "max": float(diff.max())}
+    if "now_cost" in end:
+        same = last["price"] == pd.to_numeric(end["now_cost"], errors="coerce").reindex(last.index) / 10
+        notes["price_vs_fpl"] = {"gameweek": int(out["gameweek"].max()), "share": float(same.mean())}
+    return out
 
 
 @lru_cache(maxsize=4)
@@ -360,6 +422,21 @@ def fixtures(season: str | None = None, as_of=None, data_dir: Path = DATA_DIR) -
     return df.sort_values(["season", "kickoff_time", "fixture_id"], na_position="last").reset_index(drop=True)
 
 
+def players(season: str | None = None, as_of=None, data_dir: Path = DATA_DIR) -> pd.DataFrame:
+    """past_players: one row per player per gameweek: season, gameweek, player_id, player_code, name, club,
+    position (GK/DEF/MID/FWD), price (£m) and selected_pct, FPL's values for that gameweek.
+    selected_pct is empty in a gameweek where a club has no match (see rule 7 at the top).
+    With as_of, a gameweek's rows show from its deadline: price and ownership are known then."""
+    as_of = _as_of(as_of)
+    df = _select(data_dir, "players", season)
+    if as_of is not None:
+        gws = _select(data_dir, "gameweeks", season)
+        open_ = set(zip(gws.loc[(gws["deadline_time"] <= as_of).fillna(False), "season"],
+                        gws.loc[(gws["deadline_time"] <= as_of).fillna(False), "gameweek"].astype(int)))
+        df = df[[(s, int(g)) in open_ for s, g in zip(df["season"], df["gameweek"])]]
+    return df.sort_values(["season", "gameweek", "player_id"]).reset_index(drop=True)
+
+
 def player_gameweeks(season: str | None = None, as_of=None, data_dir: Path = DATA_DIR) -> pd.DataFrame:
     """One row per player per gameweek: season, step 2's player_gameweeks columns, and player_code
     (FPL's stable player code: the same in every season). With as_of, a gameweek shows only from
@@ -387,15 +464,17 @@ def deadline(season: str, gameweek: int, data_dir: Path = DATA_DIR) -> pd.Timest
 
 
 def load_all(season: str | None = None, as_of=None, data_dir: Path = DATA_DIR) -> dict[str, pd.DataFrame]:
-    """The four tables in one dict, keyed teams, gameweeks, fixtures, player_gameweeks (step 2's names).
+    """The five tables in one dict, keyed teams, gameweeks, fixtures, player_gameweeks, players.
+    The first four have step 2's names and columns (+ season). players is past_players: not step 2's players.
     For one season, the dict works where step 2's tables work, for example in step 3a's fit()."""
     return {
         "teams": teams(season, as_of, data_dir),
         "gameweeks": gameweeks(season, as_of, data_dir),
         "fixtures": fixtures(season, as_of, data_dir),
         "player_gameweeks": player_gameweeks(season, as_of, data_dir),
+        "players": players(season, as_of, data_dir),
     }
 
 
 __all__ = ["COLUMNS", "DATA_DIR", "SEASONS", "deadline", "fixtures", "gameweeks", "load_all",
-           "player_gameweeks", "saved_seasons", "teams"]
+           "player_gameweeks", "players", "saved_seasons", "teams"]

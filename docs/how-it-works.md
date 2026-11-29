@@ -217,17 +217,18 @@ Later steps use them to learn from many matches, and to test on whole seasons.
 |---|---|---|
 | Save job | `.github/workflows/past.yml` | Runs once, when you start it by hand. Saves the files and checks them. |
 | Saver | `src/fpl/past/fetch.py` | Downloads the files from the vaastav/Fantasy-Premier-League project on GitHub. Saves them compressed in `data/past/`. |
-| Tables | `src/fpl/past/tables.py` | Reads the saved files. Makes four tables. Never writes to `data/`. |
+| Tables | `src/fpl/past/tables.py` | Reads the saved files. Makes five tables. Never writes to `data/`. |
 | Check | `src/fpl/past/check.py` | Checks the files and the tables. Writes a plain-English report. |
 | Tests | `tests/past/` | Check the saver, the tables and the check with two small fake seasons. They do not use the internet. |
 
-### The four tables
+### The five tables
 | Table | One row per | Extra columns (step 2 has the others) |
 |---|---|---|
 | past_teams | club in a season | season, club (one name per club in all seasons), promoted, relegated |
 | past_gameweeks | gameweek in a season | season |
 | past_fixtures | match | season |
 | past_player_gameweeks | player in a gameweek | season, player_code (one code per player in all seasons) |
+| past_players | player in a gameweek | A new table: name, club, position, price (£m) and ownership (%) in that gameweek |
 
 FPL gives a club and a player a new number each season. The club name and the player code join the seasons.
 
@@ -252,7 +253,8 @@ flowchart TD
     B --> C[Remove copies and<br/>assistant managers]
     C --> D[Mark stats that FPL<br/>did not save yet as empty]
     D --> E[Add club name, player code,<br/>promoted and relegated]
-    E --> F[Hide results that were not<br/>known at that time]
+    E --> E2[Ownership % = selections ÷<br/>managers in that gameweek]
+    E2 --> F[Hide results that were not<br/>known at that time]
     F --> G[Give the table to the step]
 ```
 
@@ -270,7 +272,10 @@ flowchart TD
 | Club in a match | Takes the club from the match: home or away. | The source has a club name per row, but the match is the proof. |
 | Stable club name | Uses FPL's newest name for each club. | FPL renamed "Ipswich" to "Ipswich Town". The newest name matches this season's names. |
 | Deadlines | Deadline = first kickoff − 90 minutes. | The source has no deadlines. All 38 deadlines of 2026/27 follow this rule. |
-| Time limit ("as of") | Uses step 2's rules. Also hides which clubs go down until the season ends. | A test on a past season must not use later data. |
+| Player list | Gives each player's name, club, position and price in each gameweek. | Steps 3b and 3c need positions. Prices give the value metric. |
+| Ownership | % = selections ÷ managers. Managers = all selections ÷ 15, because each squad has 15 players. | The source has selections, not a percentage. At GW38 the result matches FPL's own figure to 0.03 points. |
+| Ownership gaps | Ownership stays empty in a gameweek where a club has no match. | That club's players have no row, so the number of managers is unknown. A guess would be wrong. |
+| Time limit ("as of") | Uses step 2's rules. Also hides which clubs go down until the season ends. A gameweek's player list shows from its deadline. | A test on a past season must not use later data. |
 | Check | Prints one block per season. Gives OK, PROBLEM or INFO per rule. | One report shows that the data is complete and correct. |
 
 ### Result on the real data (29 Nov 2026, scratch run of the same job)
@@ -283,9 +288,12 @@ flowchart TD
 
 Step 3a's model runs on each past season with no change.
 
+Player list: 109,956 rows, one per player-gameweek. Managers grew from 7.8 million (GW1) to 11.4 million (GW38) in 2022/23,
+and from 9.5 million to 13.1 million in 2025/26. Ownership is empty in 16 of 152 gameweeks, where a club has no match.
+
 ### The tests
 The tests use two fake seasons: 4 clubs, 3 gameweeks, a gameweek with no matches, a double gameweek, a copied row,
-an assistant manager and a renamed club. They check 51 cases.
+an assistant manager, a renamed club and 20 squad fillers, so that ownership adds up. They check 66 cases.
 
 Saver (10 cases):
 - It saves each season and club list, compressed. The saved bytes are the downloaded bytes.
@@ -311,11 +319,24 @@ Tables (23 cases):
 - Two different versions of one row are kept and reported.
 - The tables follow a changed file. They never change a file.
 
-Check (13 cases):
+Player list (10 cases):
+- The table has the columns and types in step 2b's file.
+- It has one row per player-gameweek. Assistant managers have no row.
+- Name, position, club and price come from the source, for that gameweek. Price is in £m.
+- The club is the stable club name.
+- Ownership = selections ÷ managers. Assistant managers do not count. All ownership in a gameweek adds up to 1500%.
+- Ownership is empty in a gameweek where a club has no match. The other values stay.
+- The ownership proof against FPL's season-end values works.
+- The player code stays the same across seasons.
+- "As of" a deadline shows that gameweek's player list, not later ones.
+
+Check (18 cases):
 - The fake seasons give no PROBLEM. The blocks show matches, goals, columns and clubs.
 - A changed file, a missing season or a missing club list is a PROBLEM.
 - Wrong goals, two versions of one row, too many minutes or too few matches is a PROBLEM.
-- A table that shows later data is a PROBLEM.
+- The player list rules give OK. Ownership far from FPL's own figure is a PROBLEM.
+- A wrong position or a price out of range is a PROBLEM.
+- A table or a player list that shows later data is a PROBLEM.
 - No files is a PROBLEM, not a crash.
 - The check prints the result and gives the correct exit code.
 
@@ -332,6 +353,7 @@ Saver packages (5 cases):
 | The source is down or changes its folders | The job run is red. Nothing is saved for that season. | Run the job again later. If it stays red, ask Claude to read the log. |
 | Someone changes a file in `data/past` | The check reports PROBLEM: "changed after the job saved them". | Ask Claude to restore the file from the git history. |
 | A later step uses 2022/23 xG before GW16 | The xG column is empty there. A sum of empty values can give 0. | Step 3a.1's file says to leave out those gameweeks. |
+| A step needs ownership in a gameweek where a club has no match | The ownership is empty there. The check lists these gameweeks. | Use the gameweek before or after. Their ownership is known. |
 | FPL renames a club again | The check reports INFO with the old and new names. | Nothing. The club column uses the newest name. |
 | A past deadline was not 90 minutes before the first kickoff | The 'as of' time is a little off for that gameweek. | Nothing. The rule never shows a result too early: each deadline is before the gameweek's first match. |
 

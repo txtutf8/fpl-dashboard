@@ -93,7 +93,7 @@ The dashboard design (v1 and later tabs) is in `docs/design.md`. Build the dashb
 ### Past seasons (`python -m src.fpl.past.fetch`, run once by hand by `.github/workflows/past.yml`)
 - `data/past/<season>/`: vaastav raw files for 2022-23 to 2025-26, gzip-compressed, with `meta.json` (source commit, save time, SHA-256 per file).
   2021-22 and 2026-27 hold only `teams.csv.gz`, to mark promoted and relegated clubs. Saved once, never written again.
-- Tables: `src.fpl.past` (step 2's tables + `season`, `club`, `player_code`). Check: `python -m src.fpl.past.check`.
+- Tables: `src.fpl.past` (step 2's tables + `season`, `club`, `player_code`; also `past_players`: name, club, position, price, ownership per gameweek). Check: `python -m src.fpl.past.check`.
 
 ### Rules
 - Never change files under `data/` by hand. Only automated jobs (the collector, later the projection job) write there.
