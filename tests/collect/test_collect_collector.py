@@ -15,15 +15,33 @@ def event(id_, deadline, is_next=False, finished=False, checked=False):
 NOW = datetime(2026, 11, 28, 9, 0, tzinfo=timezone.utc)
 
 
-@pytest.mark.parametrize("deadline,expected", [
-    ("2026-11-28T11:00:00Z", True),   # 2 h before: save
-    ("2026-11-28T12:00:00Z", True),   # exactly 3 h: save
-    ("2026-11-28T12:01:00Z", False),  # too early
-    ("2026-11-28T09:00:00Z", False),  # deadline now: frozen
-    ("2026-11-28T08:00:00Z", False),  # after deadline: frozen
+@pytest.mark.parametrize("deadline,have_copy,expected", [
+    ("2026-11-28T11:00:00Z", False, True),   # 2 h before, no copy: save
+    ("2026-11-28T11:00:00Z", True, True),    # 2 h before, copy exists: refresh
+    ("2026-11-28T12:00:00Z", True, True),    # exactly 3 h, copy exists: refresh
+    ("2026-11-28T12:01:00Z", True, False),   # 3 h 1 min, copy exists: keep the copy
+    ("2026-11-28T20:00:00Z", False, True),   # 11 h before, no copy: safety copy
+    ("2026-11-29T09:00:00Z", False, True),   # exactly 24 h, no copy: safety copy
+    ("2026-11-29T09:01:00Z", False, False),  # more than 24 h: too early
+    ("2026-11-28T09:00:00Z", False, False),  # deadline now: frozen
+    ("2026-11-28T08:00:00Z", True, False),   # after deadline: frozen
 ])
-def test_snapshot_window(deadline, expected):
-    assert collect.should_snapshot(event(13, deadline, is_next=True), NOW) is expected
+def test_snapshot_window(deadline, have_copy, expected):
+    assert collect.should_snapshot(event(13, deadline, is_next=True), NOW, have_copy) is expected
+
+
+def test_snapshot_safety_copy_then_refresh(tmp_path, monkeypatch):
+    """A run 20 h before saves a safety copy. A run 10 h before keeps it. A run 1 h before refreshes it."""
+    boot = {"events": [event(13, "2026-11-29T05:00:00Z", is_next=True)], "elements": []}
+    monkeypatch.setattr(collect, "fetch_json", lambda path, retries=3: [] if path == "fixtures" else boot)
+    monkeypatch.setattr(collect, "DAILY_HOUR_UTC", 25)  # no daily files in this test
+    meta = tmp_path / "deadlines" / "gw13" / "meta.json"
+    assert collect.run(now=datetime(2026, 11, 28, 9, 0, tzinfo=timezone.utc), data_dir=tmp_path) == ["deadline snapshot GW13"]
+    first = json.loads(meta.read_text())["saved_at"]
+    assert collect.run(now=datetime(2026, 11, 28, 19, 0, tzinfo=timezone.utc), data_dir=tmp_path) == []
+    assert json.loads(meta.read_text())["saved_at"] == first
+    assert collect.run(now=datetime(2026, 11, 29, 4, 0, tzinfo=timezone.utc), data_dir=tmp_path) == ["deadline snapshot GW13"]
+    assert json.loads(meta.read_text())["saved_at"] == "2026-11-29T04:00:00+00:00"
 
 
 def test_no_next_event():

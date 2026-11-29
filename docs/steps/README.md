@@ -14,9 +14,12 @@ Each step is a standalone package. You can build it, check it and revise it alon
 ## Status
 | Step | Name | Status | Package | Check |
 |---|---|---|---|---|
-| 1 | [Data collector](step-1-collector.md) | Done (v1.2) | `src/fpl/collect/` | `python -m src.fpl.collect.check` |
+| 1 | [Data collector](step-1-collector.md) | Done (v1.3) | `src/fpl/collect/` | `python -m src.fpl.collect.check` |
+| 1.4 | [Season folders](step-1.4-seasons.md) | Planned, before 1 Jul 2027 | `src/fpl/collect/`, `src/fpl/load/` | Step 1 and step 2 checks |
 | 2 | [Data loader](step-2-loader.md) | Done | `src/fpl/load/` | `python -m src.fpl.load.check` |
+| 2b | [Past seasons](step-2b-past-seasons.md) | Next | `src/fpl/past/` | `python -m src.fpl.past.check` |
 | 3a | [Team strength](step-3a-teams.md) | Done | `src/fpl/model/teams/` | `python -m src.fpl.model.teams.check` |
+| 3a.1 | [Clean sheets and season start](step-3a.1-teams.md) | Planned, after 2b | `src/fpl/model/teams/` | `python -m src.fpl.model.teams.check` |
 | 3b | [Minutes](step-3b-minutes.md) | Planned | `src/fpl/model/minutes/` | `python -m src.fpl.model.minutes.check` |
 | 3c | [Player rates](step-3c-rates.md) | Planned | `src/fpl/model/rates/` | `python -m src.fpl.model.rates.check` |
 | 3d | [Points engine](step-3d-points.md) | Planned | `src/fpl/model/points/` | `python -m src.fpl.model.points.check` |
@@ -29,20 +32,25 @@ When an event has happened, run the check, tick the line, and write the result h
 
 | Event | When | What to check | Check |
 |---|---|---|---|
-| First deadline snapshot | Before the GW13 deadline, Tue 1 Dec 2026 18:30 UTC | Saved in the 3-hour window, before the deadline. All three files exist. | Step 1 check: "Deadline snapshots" lines are OK |
+| First deadline snapshot | Before the GW13 deadline, Tue 1 Dec 2026 18:30 UTC | A copy exists, saved before the deadline. The last copy is from the last 3 hours, if GitHub ran then. All three files exist. | Step 1 check: "Deadline snapshots" lines are OK |
 | Deadline rows in the players table | After the first snapshot | The players table has rows with source "deadline", with the snapshot's save time. | Step 2 check, and `load.players()` |
 | GW12 results saved | When FPL marks GW12 as checked | `data/gameweeks/gw12.json.gz` exists. No gaps. | Step 1 check: "GW1 to GW12 saved, no gaps" |
 | GW12 goals match | After GW12 is saved | Player goals + own goals = match goals for GW12. | Step 2 check: "Goals" line |
-| Daily files on day 2 | 29 Nov 2026, after 03:00 UTC | Three daily files, each with a save time on its own day. No gap between days. | Step 1 check |
+| ✅ Daily files on day 2 | 29 Nov 2026, after 03:00 UTC | Three daily files, each with a save time on its own day. No gap between days. | Step 1 check. **Result 29 Nov: all checks OK. 6 daily files, all save times on their own day.** |
 | A double gameweek | The first gameweek where a club plays twice | `n_fixtures` = 2 for its players. Stats are summed. | Step 2 check, and the rows for one player |
 | Team strength in a double gameweek | After the first double gameweek is saved | The club's two matches give one summed observation. No club-gameweek is left out. | Step 3a check: no INFO line "club-gameweeks are left out" |
 | Team strength lead is clear | After GW20 | The model still beats the baseline. The INFO line "the lead is small" is gone for goals or clean sheets. If not: review the method. | Step 3a check |
+| Season change | Before 1 Jul 2027 | Step 1.4 is merged. A test season change keeps 2026/27 files and saves 2027/28 GW1. | Step 1 and step 2 checks |
+| Timed runs | Each week | GitHub starts the collector most hours. Count the runs on the Actions page. | Actions page |
 | First saved projections | Before the first deadline after step 3d is merged | `data/projections/gwNN.csv.gz` exists, saved before the deadline. | Step 3d check |
 
 ## How the steps connect
 ```mermaid
 flowchart TD
     S1[1 Data collector] --> S2[2 Data loader]
+    P[2b Past seasons] --> S3a
+    P --> S3b
+    P --> S3c
     S2 --> S3a[3a Team strength]
     S2 --> S3b[3b Minutes]
     S2 --> S3c[3c Player rates]
@@ -56,6 +64,9 @@ flowchart TD
 ```
 
 Steps 3a, 3b and 3c do not depend on each other. You can build them in any order.
+
+**Build order now (decided 29 Nov 2026):** 2b past seasons → 3a.1 → 3b and 3c → 3d → 4 → 5.
+Past seasons come first, because they give 3a.1, 3b and 3c data to learn from and whole seasons to test on.
 
 ## Later steps (after version 1)
 Build these only when the Track record shows that version 1 works.

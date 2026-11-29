@@ -3,9 +3,11 @@
 Run: python -m src.fpl.collect
 
 Each run does three jobs:
-1. Deadline snapshot: if the next deadline is less than SNAPSHOT_WINDOW_HOURS away,
-   save the full player and fixture data for that gameweek. Runs only BEFORE the
-   deadline, so a snapshot is frozen once the deadline passes.
+1. Deadline snapshot: a safety copy as soon as the deadline is less than SAFETY_WINDOW_HOURS away,
+   then a fresh copy on every run in the last REFRESH_WINDOW_HOURS. The last run before the deadline wins.
+   (GitHub often skips timed runs. The long window makes sure that at least one copy exists.)
+   A copy holds the full player and fixture data for that gameweek. It is written only BEFORE
+   the deadline, so a snapshot is frozen once the deadline passes.
 2. Gameweek results: for every finished gameweek without a saved file, save the
    per-player match stats (minutes, points, xG, xA, defensive stats).
 3. Daily files: once a day, save three files:
@@ -29,7 +31,8 @@ import requests
 
 BASE_URL = "https://fantasy.premierleague.com/api"
 DATA_DIR = Path(__file__).resolve().parents[3] / "data"
-SNAPSHOT_WINDOW_HOURS = 3
+SAFETY_WINDOW_HOURS = 24  # save a first copy as soon as the deadline is this close
+REFRESH_WINDOW_HOURS = 3  # replace the copy on every run this close to the deadline
 DAILY_HOUR_UTC = 3
 HEADERS = {"User-Agent": "fpl-dashboard data collector (personal project)"}
 
@@ -86,12 +89,18 @@ def next_event(events: list[dict]) -> dict | None:
     return next((e for e in events if e.get("is_next")), None)
 
 
-def should_snapshot(event: dict | None, now: datetime, window_hours: float = SNAPSHOT_WINDOW_HOURS) -> bool:
-    """True only in the window before the deadline. Never after it."""
+def should_snapshot(event: dict | None, now: datetime, have_copy: bool = False) -> bool:
+    """True only before the deadline, never after it.
+    - No copy yet: True when the deadline is SAFETY_WINDOW_HOURS or less away (a safety copy).
+    - A copy exists: True only when the deadline is REFRESH_WINDOW_HOURS or less away (a fresher copy).
+    This limits the copies to about 1 + 3 per deadline, so the repo stays small."""
     if not event or not event.get("deadline_time"):
         return False
     deadline = parse_time(event["deadline_time"])
-    return now < deadline <= now + timedelta(hours=window_hours)
+    if not now < deadline:
+        return False
+    window = REFRESH_WINDOW_HOURS if have_copy else SAFETY_WINDOW_HOURS
+    return deadline <= now + timedelta(hours=window)
 
 
 def gameweeks_to_save(events: list[dict], data_dir: Path) -> list[int]:
@@ -136,8 +145,8 @@ def run(now: datetime | None = None, data_dir: Path = DATA_DIR) -> list[str]:
 
     # 1. Deadline snapshot (frozen after the deadline)
     nxt = next_event(events)
-    if should_snapshot(nxt, now):
-        gw_dir = data_dir / "deadlines" / f"gw{nxt['id']:02d}"
+    gw_dir = data_dir / "deadlines" / f"gw{nxt['id']:02d}" if nxt else None
+    if nxt and should_snapshot(nxt, now, have_copy=(gw_dir / "meta.json").exists()):
         fixtures = fetch_json("fixtures")
         write_json_gz(gw_dir / "bootstrap.json.gz", bootstrap, now)
         write_json_gz(gw_dir / "fixtures.json.gz", fixtures, now)
