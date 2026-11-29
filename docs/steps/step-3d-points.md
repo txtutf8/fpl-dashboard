@@ -10,7 +10,8 @@
 - Step 3a: `match_predictions`.
 - Step 3b: `minute_probs`. The chances are for one match; in a double gameweek they apply to each match.
   `minutes_1_59` and `minutes_60_89` (added 29 Nov 2026) give each bucket's minutes for goals, assists and other per-90 rates.
-- Step 3c: `player_rates`.
+- Step 3c: `player_rates`. `dc_prob_60_89` (added 29 Nov 2026) gives the defensive-contribution chance in a 60–89-minute match; in 1–59 minutes use 0.
+  Read "Notes for step 3d" in `step-3c-rates.md`: how to turn shares into goals and assists, and how the rates differ by minute bucket.
 - Step 2: `players`, `fixtures` (price, position, opponent).
 
 ## Outputs (contract)

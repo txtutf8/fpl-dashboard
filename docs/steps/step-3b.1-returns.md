@@ -70,7 +70,7 @@ No change. `minute_probs` keeps its columns. Step 3d sees no difference.
 `python -m src.fpl.model.minutes.check`. Step 3b's check gets new rules for absences and new signings.
 
 ## Out of scope
-- Rates after an absence (goals and assists per 90): step 3c tests that.
+- Rates after an absence (goals and assists per 90): step 3c tested that (29 Nov 2026). Against each player's own rate, returners' xG + xA are not lower. Not used.
 - Other competitions and midweek fatigue (step 9).
 
 ## How to revise
