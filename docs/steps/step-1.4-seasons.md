@@ -20,6 +20,8 @@ Both are data loss that cannot be fixed later (build-now rule 1).
 3. A job moves the 2026/27 files into `data/2026-27/` once, in the summer. Only this job moves files.
 4. The loader takes a `season` argument. Without it, it uses the current season.
 5. Step 2.1's code fill (from the player ID) uses only the lists of the same season. Player IDs restart each season.
+6. Step 3a.1's start ratings for 2027/28 come from 2026/27. 2026/27 is in step 2's files, not in `data/past`.
+   Change `_season_tables` in `src/fpl/model/teams/start.py`: if a season is not in `data/past`, read it from step 2 with `season`.
 
 ## Outputs (contract)
 - Step 1: the same files, in a season folder.
@@ -30,13 +32,14 @@ Both are data loss that cannot be fixed later (build-now rule 1).
 - [ ] The move job moves every 2026/27 file and changes no file content. The check compares file sizes and save times.
 - [ ] The step 1 check and the step 2 check work for each season.
 - [ ] A test with two seasons: one player ID with a different player in each season gets the correct code in each season.
+- [ ] Step 3a check, with a fake 2027/28 GW1: "Start ratings (2027-28): from 2026-27" is OK.
 - [ ] All tests pass. Both checks report "all checks OK".
 
 ## How to check
 Run both checks for each season. Then run the season-change test.
 
 ## Out of scope
-Start ratings for the new season (step 3a.1).
+The start-rating method (step 3a.1). Step 1.4 only lets step 3a.1 read 2026/27 (method point 6).
 
 ## How to revise
 You can change the folder names. Update step 2 at the same time.

@@ -70,6 +70,8 @@ The dashboard design (v1 and later tabs) is in `docs/design.md`. Build the dashb
 - **Benchmarks:** FPL's own `ep_next` (saved daily) and OpenFPL (github.com/daniegr/OpenFPL).
 - **Test changes as variants:** 1 `main` + max 3 challengers, one change each, back-test first, then live for 6 GWs, then promote or drop.
   Never change a running variant. See "Testing a change" in `docs/steps/README.md`.
+- **Season start and clean sheets (step 3a.1, 29 Nov 2026):** each season starts from last season's final team ratings (not moved toward average, weight 10 matches).
+  Promoted clubs start at the relegated clubs' average. Past seasons show no extra spread in goals, so clean sheets stay plain Poisson.
 - **Finishing and luck:** goals − xG is mostly luck. A player's finishing factor is pulled hard toward 1.0. The Track record shows luck per player.
 
 ## Data
@@ -115,7 +117,7 @@ The roadmap is a list of standalone steps. See `docs/steps/README.md` for the st
 2. ✅ Data loader: clean tables from `data/` (`src.fpl.load`, with `as_of` to stop look-ahead).
    2b. ✅ Past seasons 2022/23–2025/26 (vaastav): `src.fpl.past`, saved in `data/past/` on 29 Nov 2026.
    2.1. Built (done after the first daily file with codes): FPL's `player_code` in the daily file and in step 2's `players` table, to join this season to past seasons. Gives training data, whole-season back-tests and season-start ratings.
-3. Projection model, in four standalone parts: 3a team strength (✅; 3a.1 clean sheets and season start, after 2b), 3b minutes, 3c player rates, 3d points engine.
+3. Projection model, in four standalone parts: 3a team strength (✅; 3a.1 ✅ clean sheets and season start), 3b minutes, 3c player rates, 3d points engine.
 4. Track record.
 5. Dashboard v1 (Streamlit): Projections tab + Track record tab.
 6. Later: optimizer, ML minutes model, Polymarket blend, the other tabs in `docs/design.md`.

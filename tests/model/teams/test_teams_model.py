@@ -146,8 +146,8 @@ def test_club_gameweek_is_left_out_if_stats_and_fixtures_disagree():
     tables = known(build(), AFTER_ALL)
     pg = tables["player_gameweeks"]
     pg.loc[(pg.team_id == 1) & (pg.gameweek == 3), "n_fixtures"] = 2  # stats say 2 matches, the fixture list 1
-    _, _, n_dropped = model.team_gameweeks(tables, AFTER_ALL)
-    assert n_dropped == 1
+    _, _, n_dropped, n_no_xg = model.team_gameweeks(tables, AFTER_ALL)
+    assert n_dropped == 1 and n_no_xg == 0
     assert model.fit(tables, AFTER_ALL).n_dropped == 1
 
 
