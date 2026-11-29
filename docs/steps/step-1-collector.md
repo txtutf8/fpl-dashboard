@@ -4,6 +4,7 @@
 
 **Status:** Done. Version 1.1 adds the check, daily fixtures and daily season info.
 Version 1.2 writes the run's start time into each file, checks the save times, and updates the GitHub helpers.
+Version 1.3.1 makes a PROBLEM in the data check turn the run red. Before, GitHub's default shell ignored it.
 Version 1.3 runs the timer every hour and saves a safety copy up to 24 hours before each deadline, because GitHub skipped most timed runs.
 
 **Depends on:** nothing.
