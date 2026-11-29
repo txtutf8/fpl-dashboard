@@ -2,22 +2,22 @@
 
 Read this file first in every session. It holds the goal, the decisions made so far, and the rules.
 
-## Owner and timeline
-- The owner is an analyst who plays Fantasy Premier League (FPL). He wants data-driven picks, dashboards and automation.
+## Project and timeline
+- Data-driven picks, dashboards and automation for Fantasy Premier League (FPL).
 - 2026/27: build and test the system. 2027/28: use it from Gameweek 1.
 - Write user-facing text in plain, simple English: short sentences, active voice, one idea per sentence.
 
-## How to explain work to the owner
-The owner does not write code. Follow these rules in every explanation, pull request and summary:
+## How to explain work
+Follow these rules in every explanation, pull request and summary. The reader must not need to read the code.
 - Write in ASD-STE100 Simplified Technical English: active voice, simple tenses, no idioms.
 - Use a maximum of 20 words per step and 25 words per description. One idea per sentence. One word, one meaning.
 - Start with one sentence that gives the result.
-- Do not show code. Show code only if the owner asks for it.
+- Do not show code, unless someone asks for it.
 - Break the change into chunks. For each chunk, give its name, what it does, and why it is necessary.
 - Show the flow as a flowchart. In pull requests and docs, use a Mermaid flowchart.
   In chat, use a numbered list of steps if you cannot show a diagram.
-- Tell the owner how you tested the change, in plain words.
-- Tell the owner what can go wrong, and how he will see it.
+- Say how you tested the change, in plain words.
+- Say what can go wrong, and how it shows.
 - Keep `docs/how-it-works.md` current. Update it in the same pull request as each code change.
 - Use the pull request template in `.github/pull_request_template.md`.
 
@@ -40,7 +40,7 @@ The owner does not write code. Follow these rules in every explanation, pull req
   So write the reasons for each choice into the pull request.
 
 ## Goal
-Each gameweek, tell the owner which moves score the most FPL points from now to GW38, show why, and show how good past advice was.
+Each gameweek, show which moves score the most FPL points from now to GW38, show why, and show how good past advice was.
 
 ## The core
 One number: **projected points for each player in each remaining gameweek**. Every feature uses it.
@@ -137,12 +137,13 @@ The dashboard design (v1 and later tabs) is in `docs/design.md`. Build the dashb
   `requirements.txt` holds everything (it includes the collector file); the loader (step 2) and later steps use pandas. Run `python -m pytest -q` before every push.
 
 ## Cloud sessions
-The owner's "Default" cloud environment uses **Full** network access (set 2026-11-28), so sessions can fetch live data.
+The "Default" cloud environment uses **Full** network access (set 2026-11-28), so sessions can fetch live data.
 If it is ever switched to **Limited**, allow: `fantasy.premierleague.com`, `understat.com`, `api.clubelo.com`,
 `gamma-api.polymarket.com`, `clob.polymarket.com` (later also `www.fotmob.com`), plus the default package-manager list.
 Without network access, work against the files in `data/`.
 - Keep the repo free of secrets. If an API key is ever needed, store it in GitHub Actions secrets, never in code.
-- The repo is private: `txtutf8/fpl-dashboard`.
+- The repo is public: `txtutf8/fpl-dashboard` (the owner's choice, 29 Nov 2026; GitHub Actions minutes are free for public repos).
+  Write every file as if anyone can read it. No personal details about anyone, no secrets.
 
 ## Roadmap
 The roadmap is a list of standalone steps. See `docs/steps/README.md` for the status, the order and each step's contract.

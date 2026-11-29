@@ -16,7 +16,8 @@
 | `errors` | One row per player per gameweek: projected, actual, error, minute bucket projected vs actual, miss reason |
 | `summary` | Per variant, per gameweek and overall: average error, bias, top-10 hit rate, FPL `ep_next` error |
 | `variant_comparison` | Each challenger against `main`, on the same players and gameweeks: error difference, the share of gameweeks it was better, and its calibration |
-| `calibration` | Per projection group (0–2, 2–4, 4–6, 6–8, 8+): average projected, average actual, count |
+| `calibration` | Per projection group (0–2, 2–4, 4–6, 6–8, 8+): average projected, average actual, count. Above 3 points also 1-point groups (3–4, 4–5, 5–6, 6+): the top end decides captains and premium picks |
+| `pick_quality` | Per gameweek: the average actual points of the top 5, 10 and 20 players, ranked by each variant, by FPL's `ep_next` and by the season-average rule |
 | `bias_by_position` | GK, DEF, MID, FWD: average error |
 | `biggest_misses` | The largest errors, with reason |
 | `luck` | One row per player, for the season so far: goals − xG, assists − xA, points − projected points, and for each gap a luck score (see below) |
@@ -37,6 +38,14 @@ Miss reasons (rules, in this order):
 
 Points luck is split by part: minutes, finishing, assists, clean sheets and bonus. This is the same split as the miss reasons.
 
+## Three checks from the step 3d review (29 Nov 2026)
+1. **Pick quality.** FPL decisions use the top of the list, so the average error is not enough.
+   Back-test of step 3d (past seasons, next gameweek): top 5 averaged 5.66 points (season-average rule 4.86, FPL's past number 4.87); top 10: 5.14 (4.54, 4.41).
+2. **Top end.** Players projected at 5–6 points scored 6.00 on average (302 rows, projected 5.35); 6+ scored 6.86 (88 rows, projected 6.60).
+   The order is right, but the top numbers are a little low. The 1-point groups show if this stays.
+3. **Live against back-test.** Step 3d's back-test takes its inputs from the back-test code of steps 3a–3c; the live job uses their normal outputs.
+   For the same gameweeks, compare the error of the saved projections with the back-test's error. A large gap means the two paths differ.
+
 ## Two kinds of record
 - **Live:** projections saved at real deadlines. This is the true record.
 - **Back-test:** projections made afterwards for past gameweeks, with only data from before each gameweek.
@@ -50,6 +59,8 @@ All tables have a `variant` column.
 - [ ] Every table fills for each gameweek that has saved projections and results.
 - [ ] A hand-checked example of 10 players matches the `errors` table.
 - [ ] Live and back-test rows never mix.
+- [ ] `pick_quality` fills for each gameweek, for each variant and for the two benchmarks.
+- [ ] The check prints the live error against the back-test error for the same gameweeks, and the 1-point groups above 3 points.
 - [ ] All tests pass. The check reports "all checks OK".
 
 ## How to check
