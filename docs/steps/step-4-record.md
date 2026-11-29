@@ -4,7 +4,7 @@
 
 **Status:** Built (29 Nov 2026). The check reports "all checks OK". The back-test fills every table now.
 The live tables fill after the GW13 results (about 5 Dec 2026): run the check again then (watch list).
-Three changes to the plan, for the chat to accept (see "Changes from the plan").
+Three changes to the plan, accepted on 30 Nov 2026 (see "Changes from the plan").
 
 **Depends on:** steps 2 and 3d.
 

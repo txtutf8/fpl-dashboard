@@ -78,6 +78,9 @@ The dashboard design (v1 and later tabs) is in `docs/design.md`. Build the dashb
   The past-season source (vaastav) saved FPL's projection (`xP`) after each gameweek, so it knows the result. Back-tests use the number saved for the previous gameweek.
 - **Test changes as variants:** 1 `main` + max 3 challengers, one change each, back-test first, then live for 6 GWs, then promote or drop.
   Never change a running variant. See "Testing a change" in `docs/steps/README.md`.
+  Judge variants on the typical error (RMSE) and on pick quality, not on the average error (30 Nov 2026): most players score 0 or 1,
+  so the average error rewards projections that are too low (step 4: a worse challenger won all 125 back-test gameweeks on it).
+  The average error stays as the easy number to read.
 - **Season start and clean sheets (step 3a.1, 29 Nov 2026):** each season starts from last season's final team ratings (not moved toward average, weight 10 matches).
   Promoted clubs start at the relegated clubs' average. Past seasons show no extra spread in goals, so clean sheets stay plain Poisson.
 - **Minutes (step 3b, 29 Nov 2026; formula accepted):** three rules from this and past seasons (recent form,
@@ -92,6 +95,9 @@ The dashboard design (v1 and later tabs) is in `docs/design.md`. Build the dashb
   Formula inputs: out (length class), back (fades 30% per match), missed-before share. After a news return date he counts as back (2nd match back).
   Price bands (above the position's lowest price): <£0.5m, £0.5–0.9m, £1.0–2.4m, £2.5m+. New players' minutes start from new players at their band
   and position; new signings' xG, xA, bonus and defensive actions start from the position's average × the band's factor.
+- **Luck display (30 Nov 2026):** sort the luck table by the chance of pure luck (simulation), not by the luck score.
+  Show the luck score only with 2+ xG (or 2+ expected assists): one goal from 0.03 xG gives a score of +5.6 that means nothing.
+  Assists luck uses expected assists = xA × the season's FPL assists per xA (1.36 to 1.42 in 2023/24 to 2026/27).
 - **Finishing and luck:** goals − xG is mostly luck. A player's finishing factor is pulled hard toward 1.0. The Track record shows luck per player.
   Step 3c (29 Nov 2026): the factor is 1.0 for all players. Its gain was within chance (1.1 to 1.3 standard errors; it needs 2), and only 1% of a first-half gap repeats.
 - **Points engine (step 3d, 29 Nov 2026):** per bucket, goals = team goals × 0.96 (own goals score for no player) × xG share × minutes ÷ 90;

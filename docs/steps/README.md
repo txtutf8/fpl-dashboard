@@ -100,6 +100,7 @@ When the data shows a change we want to test, we test it as a **variant**: the s
 3. **Run it live** next to `main`. At each deadline, each variant saves its own frozen projections.
 4. **Compare after 6 gameweeks live.** The Track record shows error, bias and calibration per variant, on the same players and gameweeks.
 5. **Promote or drop.** A challenger replaces `main` only if it is clearly better live, not only in the back-test.
+   "Better" means a lower typical error and at least equal pick quality, not a lower average error (30 Nov 2026).
 
 Rules:
 - Max 4 active variants: 1 `main` and 3 challengers. With many variants, one wins by luck.
