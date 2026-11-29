@@ -2,6 +2,8 @@ from datetime import date
 import gzip
 import json
 
+import pytest
+
 from src.fpl.collect import check
 
 
@@ -80,3 +82,46 @@ def test_save_time_missing_or_wrong_day(tmp_path):
     _gz_with_time(tmp_path / "daily" / "2026-11-28-season.json.gz", 1795942800)   # next day
     res = check.check_save_times(tmp_path)
     assert statuses(res) == ["PROBLEM"] and "2 daily files" in res[0][1]
+
+
+def players_file(path, header, rows):
+    """A daily players file with these columns and rows."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with gzip.open(path, "wt", newline="") as fh:
+        fh.write(",".join(header) + "\n" + "".join(",".join(r) + "\n" for r in rows))
+
+
+OLD = (["id", "web_name"], [["1", "A"], ["2", "B"]])                      # before step 2.1: no code
+NEW = (["id", "web_name", "code"], [["1", "A", "501"], ["2", "B", "502"]])
+
+
+def test_codes_none_yet_is_info(tmp_path):
+    players_file(tmp_path / "daily" / "2026-11-28.csv.gz", *OLD)
+    assert statuses(check.check_codes(tmp_path)) == ["INFO"]
+
+
+def test_codes_ok_and_old_files_info(tmp_path):
+    players_file(tmp_path / "daily" / "2026-11-28.csv.gz", *OLD)
+    players_file(tmp_path / "daily" / "2026-11-29.csv.gz", *OLD)
+    players_file(tmp_path / "daily" / "2026-11-30.csv.gz", *NEW)
+    res = check.check_codes(tmp_path)
+    assert statuses(res) == ["OK", "INFO"]
+    assert "from 2026-11-30 on" in res[0][1]
+    assert "2 older daily players files (2026-11-28 to 2026-11-29)" in res[1][1]
+
+
+@pytest.mark.parametrize("later", [
+    OLD,                                                       # the code column is gone again
+    (["id", "code"], [["1", "501"], ["2", ""]]),               # one player has no code
+    (["id", "code"], [["1", "501"], ["2", "501"]]),            # one code twice
+])
+def test_codes_missing_after_the_first_coded_file_is_a_problem(tmp_path, later):
+    players_file(tmp_path / "daily" / "2026-11-30.csv.gz", *NEW)
+    players_file(tmp_path / "daily" / "2026-12-01.csv.gz", *later)
+    res = check.check_codes(tmp_path)
+    assert res[0][0] == "PROBLEM" and "2026-12-01.csv.gz" in res[0][1]
+
+
+def test_codes_no_daily_files_gives_no_line(tmp_path):
+    assert check.check_codes(tmp_path) == []
+

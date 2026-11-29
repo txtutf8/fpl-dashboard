@@ -6,6 +6,7 @@
 Version 1.2 writes the run's start time into each file, checks the save times, and updates the GitHub helpers.
 Version 1.3.1 makes a PROBLEM in the data check turn the run red. Before, GitHub's default shell ignored it.
 Version 1.3 runs the timer every hour and saves a safety copy up to 24 hours before each deadline, because GitHub skipped most timed runs.
+Step 2.1 adds FPL's stable player code (`code`) as the last column of the daily players file, and a check rule for it.
 
 **Depends on:** nothing.
 
@@ -19,7 +20,7 @@ The FPL website: `bootstrap-static`, `fixtures`, `event/NN/live`.
 | `data/deadlines/gwNN/fixtures.json.gz` | All fixtures, as at the deadline | Same as above |
 | `data/deadlines/gwNN/meta.json` | Gameweek, deadline time, save time | Same as above |
 | `data/gameweeks/gwNN.json.gz` | Per-player stats for one finished gameweek: minutes, starts, goals, assists, xG, xA, xG conceded, clean sheets, defensive stats, bonus, cards, saves, points | Once, when FPL marks the gameweek as checked |
-| `data/daily/YYYY-MM-DD.csv.gz` | One row per player: price, status, chance of playing, news, ownership, form, FPL's projection (`ep_next`) | Once a day, after 03:00 UTC |
+| `data/daily/YYYY-MM-DD.csv.gz` | One row per player: price, status, chance of playing, news, ownership, form, FPL's projection (`ep_next`), FPL's stable player code (`code`, last column, from step 2.1) | Once a day, after 03:00 UTC |
 | `data/daily/YYYY-MM-DD-fixtures.json.gz` | All fixtures with dates and scores | Once a day, after 03:00 UTC (from v1.1) |
 | `data/daily/YYYY-MM-DD-season.json.gz` | Clubs, gameweeks with deadlines, positions, game settings | Once a day, after 03:00 UTC (from v1.1) |
 
@@ -54,7 +55,7 @@ No file is ever written twice. The deadline snapshot is the one exception: a run
 
 ## How to revise
 - You can change the timer, the window and the file sizes. Later steps see no difference.
-- Do not rename or remove an output file. Step 2 reads them.
+- Do not rename or remove an output file or a column. Step 2 reads them. Add a new column at the end.
 - Known risk: GitHub skips many timed runs (seen: 3 runs in 14 hours). v1.3 answers this with an hourly timer and a 24-hour safety copy.
   If snapshots still go missing, the next fix is a run started from outside GitHub before each deadline.
 - Known gap: season change. See step 1.4. Must be done before 1 July 2027.

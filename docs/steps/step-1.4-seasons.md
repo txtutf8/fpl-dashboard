@@ -19,6 +19,7 @@ Both are data loss that cannot be fixed later (build-now rule 1).
 2. The collector finds the season from the dates of the gameweeks, and writes to that season's folder.
 3. A job moves the 2026/27 files into `data/2026-27/` once, in the summer. Only this job moves files.
 4. The loader takes a `season` argument. Without it, it uses the current season.
+5. Step 2.1's code fill (from the player ID) uses only the lists of the same season. Player IDs restart each season.
 
 ## Outputs (contract)
 - Step 1: the same files, in a season folder.
@@ -28,6 +29,7 @@ Both are data loss that cannot be fixed later (build-now rule 1).
 - [ ] A test with a fake season change saves GW1 of the new season, and keeps all files of the old season.
 - [ ] The move job moves every 2026/27 file and changes no file content. The check compares file sizes and save times.
 - [ ] The step 1 check and the step 2 check work for each season.
+- [ ] A test with two seasons: one player ID with a different player in each season gets the correct code in each season.
 - [ ] All tests pass. Both checks report "all checks OK".
 
 ## How to check

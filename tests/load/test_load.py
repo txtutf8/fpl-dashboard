@@ -2,7 +2,7 @@
 import pandas as pd
 import pytest
 
-from fake_data import DEADLINES, OLD_F7_KICKOFF, FIXTURES, build, daily_files, element, gz
+from fake_data import DEADLINES, OLD_F7_KICKOFF, FIXTURES, PLAYERS, build, code, daily_files, element, gz, write_gz
 from src.fpl import load
 from src.fpl.load import loader
 
@@ -203,3 +203,49 @@ def test_loader_never_writes_to_data(data_dir):
     load.load_all(load.deadline(2, data_dir), data_dir)
     after = {p: p.read_bytes() for p in data_dir.rglob("*") if p.is_file()}
     assert before == after
+
+
+# ---------- step 2.1: player codes ----------
+
+def test_player_code_in_every_row(data_dir):
+    p = load.players(data_dir=data_dir)
+    assert p["player_code"].notna().all()
+    assert (p["player_code"] == p["player_id"].map(code)).all()
+
+
+def test_list_from_before_step_2_1_gets_the_code_from_the_player_id(data_dir):
+    # The 5 Aug file has no code column. Its rows get the code of the same ID from the 12 Aug file.
+    p = load.players(data_dir=data_dir)
+    old = p[p.date == "2026-08-05"].set_index("player_id")["player_code"]
+    assert len(old) == len(PLAYERS)
+    assert old.to_dict() == {pid: code(pid) for pid, *_ in PLAYERS}
+
+
+def test_code_fill_does_not_wait_for_the_time_limit(data_dir):
+    # As of 6 Aug only the 5 Aug list exists. The code is a fixed label, so the rows still get it.
+    p = load.players("2026-08-06T00:00:00Z", data_dir)
+    assert set(p.date) == {pd.Timestamp("2026-08-05")}
+    assert p["player_code"].notna().all()
+
+
+def test_code_stays_empty_if_no_list_gives_one(tmp_path):
+    build(tmp_path)
+    # Player 99 is only in the old 5 Aug file, which has no codes. No list gives his code.
+    text = "id,web_name,team,element_type,now_cost\n10,Striker,1,4,105\n99,Gone,2,3,45\n"
+    write_gz(tmp_path / "daily" / "2026-08-05.csv.gz", text, "2026-08-05T05:00:00Z")
+    p = load.players(data_dir=tmp_path)
+    old = p[p.date == "2026-08-05"].set_index("player_id")["player_code"]
+    assert old[10] == code(10)
+    assert pd.isna(old[99])
+
+
+def test_only_lists_without_codes_give_empty_codes(tmp_path):
+    daily_files(tmp_path, "2026-08-05", "2026-08-05T05:00:00Z")  # an old file only: no codes anywhere
+    p = load.players(data_dir=tmp_path)
+    assert len(p) == len(PLAYERS) and p["player_code"].isna().all()
+
+
+def test_code_from_the_deadline_snapshot(data_dir):
+    snap = load.players(data_dir=data_dir).query("source == 'deadline'").set_index("player_id")
+    assert snap.at[10, "player_code"] == code(10)
+

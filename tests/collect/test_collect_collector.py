@@ -67,7 +67,7 @@ def test_run_end_to_end(tmp_path, monkeypatch):
             event(13, "2026-11-28T11:00:00Z", is_next=True),
         ],
         "elements": [{"id": 1, "web_name": "Player", "team": 3, "element_type": 4,
-                      "now_cost": 140, "status": "a", "news": "", "ep_next": "6.1"}],
+                      "now_cost": 140, "status": "a", "news": "", "ep_next": "6.1", "code": 223094}],
     }
     calls = []
 
@@ -95,6 +95,9 @@ def test_run_end_to_end(tmp_path, monkeypatch):
         lines = fh.read().splitlines()
     assert lines[0].startswith("id,web_name,team")
     assert lines[1].startswith("1,Player,3,4,140,a")
+    # Step 2.1: FPL's stable player code is the last column, so the older columns keep their place.
+    assert lines[0].endswith(",expected_goals_conceded,code")
+    assert lines[1].endswith(",223094")
     with gzip.open(tmp_path / "daily" / "2026-11-28-season.json.gz", "rt") as fh:
         season = json.load(fh)
     assert [e["id"] for e in season["events"]] == [12, 13]

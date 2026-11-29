@@ -86,7 +86,7 @@ The dashboard design (v1 and later tabs) is in `docs/design.md`. Build the dashb
   deadline, refreshed on each run in the last 3 h (GitHub skips many timed runs, so the long window is needed). **Frozen after the deadline: never edit or regenerate these files.** They are the ground truth for the Track record.
 - `data/gameweeks/gwNN.json.gz`: `event/NN/live` per-player stats, saved once the GW is finished and checked.
   The first run backfills every finished GW of the season.
-- `data/daily/YYYY-MM-DD.csv.gz`: one row per player (price, status, news, ownership, ep_next, xG, xA),
+- `data/daily/YYYY-MM-DD.csv.gz`: one row per player (price, status, news, ownership, ep_next, xG, xA; from step 2.1 also `code`, FPL's stable player code),
   written once a day after 03:00 UTC. From v1.1 also `YYYY-MM-DD-fixtures.json.gz` and `YYYY-MM-DD-season.json.gz`.
 - Check the data: `python -m src.fpl.collect.check` (also runs at the end of each Action run).
 
@@ -114,7 +114,7 @@ The roadmap is a list of standalone steps. See `docs/steps/README.md` for the st
 1. ✅ Data collector (v1.3: check, daily files, save times, hourly timer, 24 h safety copy). 1.4 season folders: before 1 Jul 2027.
 2. ✅ Data loader: clean tables from `data/` (`src.fpl.load`, with `as_of` to stop look-ahead).
    2b. ✅ Past seasons 2022/23–2025/26 (vaastav): `src.fpl.past`, saved in `data/past/` on 29 Nov 2026.
-   2.1. Next (small): FPL's `player_code` in the daily file and in step 2's `players` table, to join this season to past seasons. Gives training data, whole-season back-tests and season-start ratings.
+   2.1. Built (done after the first daily file with codes): FPL's `player_code` in the daily file and in step 2's `players` table, to join this season to past seasons. Gives training data, whole-season back-tests and season-start ratings.
 3. Projection model, in four standalone parts: 3a team strength (✅; 3a.1 clean sheets and season start, after 2b), 3b minutes, 3c player rates, 3d points engine.
 4. Track record.
 5. Dashboard v1 (Streamlit): Projections tab + Track record tab.
