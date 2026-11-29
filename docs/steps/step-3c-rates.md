@@ -25,11 +25,15 @@ From step 2: `player_gameweeks`, `players`.
 ## Method
 - Rates come from xG and xA, not goals and assists.
 - Players with few minutes move toward the average for their position (shrinkage).
+- **Return from absence (owner, 29 Nov 2026):** test if rates are lower in the first matches after an absence, by its length (1, 2–3, 4–7, 8+ missed matches).
+  A first look (step 3b.1's file) gave xG + xA per 90 about 10% to 15% lower in the first 3 matches back.
+  Part of that is regression to the mean. So compare with players of the same rate who had no absence. Use a return effect only if it lowers the error.
 
 ## Done when
 - [ ] Finishing factor: a back-test shows that it lowers the error of projected goals. If it does not, set it to 1.0 for all players and keep the column.
 - [ ] Finishing factor: a repeat test (first half of a season against the second half) shows how much of the gap repeats. The check prints this number.
 - [ ] Back-test: rates "as of" each gameweek predict the next 4 gameweeks' xG and xA better than the season average does.
+- [ ] Return from absence: tested against players with no absence. Used only if it lowers the error. The check prints the result.
 - [ ] Shrinkage works: a player with 90 minutes in total gets a rate close to the position average.
 - [ ] All tests pass. The check reports "all checks OK".
 

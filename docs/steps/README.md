@@ -22,6 +22,7 @@ Each step is a standalone package. You can build it, check it and revise it alon
 | 3a | [Team strength](step-3a-teams.md) | Done | `src/fpl/model/teams/` | `python -m src.fpl.model.teams.check` |
 | 3a.1 | [Clean sheets and season start](step-3a.1-teams.md) | Done (29 Nov 2026) | `src/fpl/model/teams/` | `python -m src.fpl.model.teams.check` |
 | 3b | [Minutes](step-3b-minutes.md) | Built (29 Nov 2026). Done after the first daily file with player codes | `src/fpl/model/minutes/` | `python -m src.fpl.model.minutes.check` |
+| 3b.1 | [Players back from absence, and new signings](step-3b.1-returns.md) | Planned. Build after 3c, before 3d | `src/fpl/model/minutes/` | `python -m src.fpl.model.minutes.check` |
 | 3c | [Player rates](step-3c-rates.md) | Planned | `src/fpl/model/rates/` | `python -m src.fpl.model.rates.check` |
 | 3d | [Points engine](step-3d-points.md) | Planned | `src/fpl/model/points/` | `python -m src.fpl.model.points.check` |
 | 4 | [Track record](step-4-record.md) | Planned | `src/fpl/record/` | `python -m src.fpl.record.check` |
@@ -48,7 +49,8 @@ When an event has happened, run the check, tick the line, and write the result h
 | Season change | Before 1 Jul 2027 | Step 1.4 is merged. A test season change keeps 2026/27 files and saves 2027/28 GW1. | Step 1 and step 2 checks |
 | Timed runs | Each week | GitHub starts the collector most hours. Count the runs on the Actions page. | Actions page |
 | FPL's flags in step 3b | After GW13 is saved | Players flagged in the newest list before the GW13 deadline: those capped at 0% played 0 minutes. 75% players played in about 3 of 4 cases (few players: judge by eye). | `minutes.minute_probs(as_of=load.deadline(13))` against GW13 minutes. Later: step 4 shows it each gameweek. |
-| New players in step 3b | The January window, and GW1 of 2027/28 | A player with no match in the history gets the chances of an average new player in past seasons: 28% to play in the next gameweek. A new expensive signing is too low until his first match. | Step 3b check: INFO line "New players". If the Track record shows a large error for them, test price as a variant. |
+| New players in step 3b | The January window, and GW1 of 2027/28 | A player with no match in the history gets the chances of an average new player in past seasons: 28% to play in the next gameweek. A new expensive signing is too low until his first match. Step 3b.1 adds price and position. | Step 3b check: INFO line "New players". Compare new signings' minutes with the model in their first 3 matches. |
+| Saka's return (step 3b and 3b.1) | His first 3 matches after 20 Dec 2026 | Step 3b gave him 31% to 34% to play in GW16 to GW20 (29 Nov, without codes). Past seasons: after 8+ missed matches, 47% of regular starters play 60+ in the first match back. | His minutes against `minute_probs` at each deadline. Write the result here. |
 | Minutes formula with 2026/27 | After GW38 of 2026/27, and after step 1.4 | Fit the formula again with 2026/27 included. New weights are a new variant. | Step 3b check: INFO line "Formula: fitted on ..., but the saved past seasons are now ...". Then run the tune script. |
 | First saved projections | Before the first deadline after step 3d is merged | `data/projections/gwNN.csv.gz` exists, saved before the deadline. | Step 3d check |
 
@@ -61,9 +63,10 @@ flowchart TD
     P --> S3c
     S2 --> S3a[3a Team strength]
     S2 --> S3b[3b Minutes]
+    S3b --> S3b1[3b.1 Returns and new signings]
     S2 --> S3c[3c Player rates]
     S3a --> S3d[3d Points engine]
-    S3b --> S3d
+    S3b1 --> S3d
     S3c --> S3d
     S3d --> S4[4 Track record]
     S2 --> S4
@@ -73,7 +76,8 @@ flowchart TD
 
 Steps 3a, 3b and 3c do not depend on each other. You can build them in any order.
 
-**Build order now (updated 29 Nov 2026):** ✅ 2b → 2.1 player codes (built) → ✅ 3a.1 → 3b (built) and 3c → 3d → 4 → 5.
+**Build order now (updated 29 Nov 2026):** ✅ 2b → 2.1 player codes (built) → ✅ 3a.1 → 3b (built) → 3c → 3b.1 → 3d → 4 → 5.
+Step 3b.1 comes before 3d: after 3d saves projections, a change to the minutes model must run as a variant for 6 gameweeks.
 Step 2.1: the daily players file and step 2's `players` table get FPL's stable `player_code`, so this season joins to past seasons.
 Days saved before 2.1 get the code from the player ID, because a player's ID does not change within a season.
 Past seasons come first, because they give 3a.1, 3b and 3c data to learn from and whole seasons to test on.

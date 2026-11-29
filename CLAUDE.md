@@ -78,6 +78,9 @@ The dashboard design (v1 and later tabs) is in `docs/design.md`. Build the dashb
   long-run role, last match). A formula (multinomial logistic regression, weights from past seasons) turns them into bucket chances:
   hand-set rules were too sure about rotation players. FPL's chance of playing caps the chance to play; injured and suspended players
   stay capped until the return date in the news. `starts` and price are not used: no gain in tests.
+- **Absences (owner, 29 Nov 2026):** matches a player missed do not count as his role. The length of an absence shows how bad it was:
+  past seasons show slower returns after longer absences. Step 3b.1 tests a return effect on minutes, step 3c on rates.
+  No extra deduction for flagged players: the cap already gives a 75% player 75% of his points. Risk (bench cover, captain) belongs to the optimizer.
 - **Finishing and luck:** goals − xG is mostly luck. A player's finishing factor is pulled hard toward 1.0. The Track record shows luck per player.
 
 ## Data
@@ -123,7 +126,7 @@ The roadmap is a list of standalone steps. See `docs/steps/README.md` for the st
 2. ✅ Data loader: clean tables from `data/` (`src.fpl.load`, with `as_of` to stop look-ahead).
    2b. ✅ Past seasons 2022/23–2025/26 (vaastav): `src.fpl.past`, saved in `data/past/` on 29 Nov 2026.
    2.1. Built (done after the first daily file with codes): FPL's `player_code` in the daily file and in step 2's `players` table, to join this season to past seasons. Gives training data, whole-season back-tests and season-start ratings.
-3. Projection model, in four standalone parts: 3a team strength (✅; 3a.1 ✅ clean sheets and season start), 3b minutes (built; done after the first daily file with codes), 3c player rates, 3d points engine.
+3. Projection model, in four standalone parts: 3a team strength (✅; 3a.1 ✅ clean sheets and season start), 3b minutes (built; done after the first daily file with codes), 3c player rates, 3b.1 players back from absence and new signings (before 3d), 3d points engine.
 4. Track record.
 5. Dashboard v1 (Streamlit): Projections tab + Track record tab.
 6. Later: optimizer, ML minutes model, Polymarket blend, the other tabs in `docs/design.md`.
