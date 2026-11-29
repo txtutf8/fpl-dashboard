@@ -17,6 +17,8 @@ The review of step 3a (29 Nov 2026) found two gaps:
 ## Inputs
 - Step 2: this season's tables.
 - Step 2b: past seasons' tables.
+  - 2022/23 has no xG before GW16: the column is empty there. Step 3a sums the xG of a club's players, and an empty sum gives 0.
+    So leave out 2022/23 GW1 to GW15, or use goals there.
 
 ## Outputs (contract)
 No change. `team_ratings` and `match_predictions` keep the same columns. Steps 3d, 4 and 5 see no difference.

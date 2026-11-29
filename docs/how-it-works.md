@@ -10,6 +10,7 @@ Your computer does not need to be on.
 The work is split into standalone steps. See `docs/steps/README.md`. This page explains the steps that are built:
 - Step 1 saves the data.
 - Step 2 turns the saved files into clean tables.
+- Step 2b saves four past seasons once, and turns them into tables in the same form as step 2.
 - Step 3a rates each club's attack and defence. It predicts goals and clean-sheet chances for every future match.
 
 ## Step 1: data collector (version 1.3)
@@ -205,6 +206,133 @@ Loader check (6 cases):
 | A player has no club in a gameweek | The check reports INFO with the number of rows. Now: 19 rows in GW1 and GW2. | Nothing. These are summer transfers who did not play. Their old club is in no saved list. |
 | A daily file has no save time | The loader uses 00:00 UTC on the next day for that file. The step 1 data check reports PROBLEM on the next run. A collector test also fails. | Ask Claude to fix the collector. At a deadline, the deadline snapshot still gives fresh news. |
 | Player lists before 28 Nov 2026 | "As of" a date before 28 Nov gives an empty players table. | Nothing. The collector started on 28 Nov 2026. Past seasons come later, from another source. |
+
+## Step 2b: past seasons
+
+Step 2b saves four past seasons (2022/23 to 2025/26) once. It gives them as tables in the same form as step 2.
+Later steps use them to learn from many matches, and to test on whole seasons.
+
+| Part | File | What it does |
+|---|---|---|
+| Save job | `.github/workflows/past.yml` | Runs once, when you start it by hand. Saves the files and checks them. |
+| Saver | `src/fpl/past/fetch.py` | Downloads the files from the vaastav/Fantasy-Premier-League project on GitHub. Saves them compressed in `data/past/`. |
+| Tables | `src/fpl/past/tables.py` | Reads the saved files. Makes four tables. Never writes to `data/`. |
+| Check | `src/fpl/past/check.py` | Checks the files and the tables. Writes a plain-English report. |
+| Tests | `tests/past/` | Check the saver, the tables and the check with two small fake seasons. They do not use the internet. |
+
+### The four tables
+| Table | One row per | Extra columns (step 2 has the others) |
+|---|---|---|
+| past_teams | club in a season | season, club (one name per club in all seasons), promoted, relegated |
+| past_gameweeks | gameweek in a season | season |
+| past_fixtures | match | season |
+| past_player_gameweeks | player in a gameweek | season, player_code (one code per player in all seasons) |
+
+FPL gives a club and a player a new number each season. The club name and the player code join the seasons.
+
+### Flow
+```mermaid
+flowchart TD
+    A[You start the job by hand<br/>on the Actions page] --> B{Season saved<br/>already?}
+    B -- Yes --> F
+    B -- No --> C[Download its files from<br/>one fixed source version]
+    C --> D{All downloads<br/>worked?}
+    D -- No --> E[Save nothing for this season.<br/>The run is red.]
+    D -- Yes --> G[Save the files compressed,<br/>with a fingerprint of each]
+    G --> F[Save the new files to GitHub]
+    F --> H[Check the files and tables]
+    H --> I[Write the report on<br/>the Actions page]
+```
+
+When a later step asks for a table:
+```mermaid
+flowchart TD
+    A[A step asks for a table,<br/>for one season 'as of' a time] --> B[Read the saved files]
+    B --> C[Remove copies and<br/>assistant managers]
+    C --> D[Mark stats that FPL<br/>did not save yet as empty]
+    D --> E[Add club name, player code,<br/>promoted and relegated]
+    E --> F[Hide results that were not<br/>known at that time]
+    F --> G[Give the table to the step]
+```
+
+### Chunks
+| Chunk | What it does | Why it is necessary |
+|---|---|---|
+| Fixed source version | Downloads every file from one version of the source. Writes the version in `meta.json`. | A second download gives the same bytes. We can always see where the data came from. |
+| Save once | Skips a season that is saved. Writes a season only when all its downloads worked. | A saved season never changes. A stopped run leaves no half-saved season. |
+| Fingerprints | Saves a fingerprint (SHA-256) of each file. The check compares it. | The check proves that nobody changed a file after the job saved it. |
+| Club lists next to the seasons | Saves the 2021/22 and 2026/27 club lists. | They show which clubs came up in 2022/23 and went down in 2025/26. |
+| Light saver | The saver needs only one package (requests). The check's packages install after the save. | A package problem cannot stop the save. |
+| Copies | Removes rows that are exact copies. | 2025/26 has 10 copies. Without the fix, Kroupi's 4 goals count twice. |
+| Assistant managers | Removes the "AM" rows of 2024/25. | They are not players. |
+| Late stats | xG, xA, xGC and starts stay empty in 2022/23 GW1 to GW15. Defensive stats stay empty before 2025/26. | FPL saved 0 before these stats existed. A 0 would be a false value. Empty is honest. |
+| Club in a match | Takes the club from the match: home or away. | The source has a club name per row, but the match is the proof. |
+| Stable club name | Uses FPL's newest name for each club. | FPL renamed "Ipswich" to "Ipswich Town". The newest name matches this season's names. |
+| Deadlines | Deadline = first kickoff − 90 minutes. | The source has no deadlines. All 38 deadlines of 2026/27 follow this rule. |
+| Time limit ("as of") | Uses step 2's rules. Also hides which clubs go down until the season ends. | A test on a past season must not use later data. |
+| Check | Prints one block per season. Gives OK, PROBLEM or INFO per rule. | One report shows that the data is complete and correct. |
+
+### Result on the real data (29 Nov 2026, scratch run of the same job)
+| Season | Matches | Gameweeks | Goals (matches = players) | xG from | Defensive stats | Promoted | Relegated |
+|---|---|---|---|---|---|---|---|
+| 2022/23 | 380 | 38 (GW7 has no matches) | 1084 | GW16 | none | Bournemouth, Fulham, Nott'm Forest | Leeds, Leicester, Southampton |
+| 2023/24 | 380 | 38 | 1246 | GW1 | none | Burnley, Luton, Sheffield Utd | the same three |
+| 2024/25 | 380 | 38 | 1115 | GW1 | none | Ipswich, Leicester, Southampton | the same three |
+| 2025/26 | 380 | 38 | 1045 | GW1 | GW1 | Burnley, Leeds, Sunderland | Burnley, West Ham, Wolves |
+
+Step 3a's model runs on each past season with no change.
+
+### The tests
+The tests use two fake seasons: 4 clubs, 3 gameweeks, a gameweek with no matches, a double gameweek, a copied row,
+an assistant manager and a renamed club. They check 51 cases.
+
+Saver (10 cases):
+- It saves each season and club list, compressed. The saved bytes are the downloaded bytes.
+- `meta.json` holds the source version, the save time and the fingerprints.
+- Each file holds its save time.
+- A second run downloads nothing and changes nothing.
+- A failed download saves nothing for that season. The next run saves only that season.
+- A web page that is not a CSV file is refused.
+- The source version must be a full version code. Without one, the job uses the newest.
+- A server error gets a second try.
+
+Tables (23 cases):
+- Each table has the season, then step 2's columns in step 2's order and types, then the extra columns.
+- A club has one name in all seasons. The newest name wins.
+- Promoted and relegated clubs are correct.
+- A deadline is the first kickoff − 90 minutes. A gameweek with no matches has no deadline and no player rows.
+- A double gameweek gives one row with summed stats.
+- Copies and assistant managers are removed.
+- Stats that FPL did not save yet are empty. A real 0 stays 0.
+- The player code stays the same when the player number changes.
+- A player's club comes from the match.
+- "As of" a time hides scores, player stats and relegation that were not known then.
+- Two different versions of one row are kept and reported.
+- The tables follow a changed file. They never change a file.
+
+Check (13 cases):
+- The fake seasons give no PROBLEM. The blocks show matches, goals, columns and clubs.
+- A changed file, a missing season or a missing club list is a PROBLEM.
+- Wrong goals, two versions of one row, too many minutes or too few matches is a PROBLEM.
+- A table that shows later data is a PROBLEM.
+- No files is a PROBLEM, not a crash.
+- The check prints the result and gives the correct exit code.
+
+Saver packages (5 cases):
+- The saver uses only Python's own modules and requests. It does not load pandas.
+- The job runs only by hand. It saves before it installs the bigger packages.
+- The job and the collector never save at the same time.
+- The job passes the source version safely.
+
+### What can go wrong
+| Problem | How you see it | What to do |
+|---|---|---|
+| The job has not run yet | The step 2b check reports PROBLEM: "not saved". | Start the job: Actions > Save past seasons > Run workflow. |
+| The source is down or changes its folders | The job run is red. Nothing is saved for that season. | Run the job again later. If it stays red, ask Claude to read the log. |
+| Someone changes a file in `data/past` | The check reports PROBLEM: "changed after the job saved them". | Ask Claude to restore the file from the git history. |
+| A later step uses 2022/23 xG before GW16 | The xG column is empty there. A sum of empty values can give 0. | Step 3a.1's file says to leave out those gameweeks. |
+| FPL renames a club again | The check reports INFO with the old and new names. | Nothing. The club column uses the newest name. |
+| A past deadline was not 90 minutes before the first kickoff | The 'as of' time is a little off for that gameweek. | Nothing. The rule never shows a result too early: each deadline is before the gameweek's first match. |
 
 ## Step 3a: team strength
 
