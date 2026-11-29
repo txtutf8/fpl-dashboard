@@ -15,6 +15,7 @@ The work is split into standalone steps. See `docs/steps/README.md`. This page e
 - Step 3a rates each club's attack and defence. It predicts goals and clean-sheet chances for every future match.
 - Step 3a.1 starts each season from last season's ratings, so the model works from GW1. It tested a wider goals curve for clean sheets.
 - Step 3b gives each player's chance of 0, 1–59, 60–89 and 90 minutes in each future gameweek. FPL's injury flags cap the chance to play.
+- Step 3c gives each player's rates: his share of his team's xG and xA, his chance of defensive-contribution points, and his bonus, saves and card points per 90 minutes.
 
 ## Step 1: data collector (version 1.3)
 
@@ -720,3 +721,106 @@ Check (10 cases):
 | A new past season is saved | The check reports INFO: the formula's seasons differ from the saved ones. | Run the tune script. Test the new weights as a variant. |
 | Calibration drifts this season | A calibration line changes to PROBLEM. | Wait 2 to 3 gameweeks. If it stays, ask Claude to review. |
 | The check is slower | It takes about 30 seconds: it back-tests three past seasons. | Nothing. It is not in the hourly timer. |
+
+## Step 3c: player rates
+
+Step 3c gives each player's rates. Step 3d (the points engine) will multiply them by team goals (step 3a) and minutes (step 3b).
+The rates come from xG and xA, not goals and assists: xG is less noisy.
+
+| Part | File | What it does |
+|---|---|---|
+| Model | `src/fpl/model/rates/model.py` | Reads each player's matches. Makes weighted rates. Pulls them toward the position average. Writes nothing to `data/`. |
+| Back-test | `src/fpl/model/rates/backtest.py` | Makes the rates at each past deadline. Compares the next 4 gameweeks with the model and with the season average. |
+| Tuning | `src/fpl/model/rates/tune.py` | Repeats the tests that chose the settings. Saves nothing. |
+| Check | `src/fpl/model/rates/check.py` | Runs the back-test and the tests. Gives OK, PROBLEM or INFO per rule. |
+| Tests | `tests/model/rates/` | Check the model with a small fake season. Its players have known roles. |
+
+### The table
+| Table | One row per | What it shows |
+|---|---|---|
+| player_rates | player in the newest player list | Share of team xG and xA while on the pitch. Finishing factor. Chance of defensive-contribution points in 90 minutes and in 60–89 minutes. Bonus, saves and card points per 90. Minutes behind the rates. |
+
+Example (29 Nov 2026, average values): a forward takes 0.29 of his team's xG, a midfielder 0.11, a defender 0.04.
+A defender has about a 29% chance of defensive-contribution points in a full match.
+
+### Flow
+```mermaid
+flowchart TD
+    A[Step 3d asks for rates<br/>'as of' a deadline] --> B[Get each player's matches:<br/>this season and past seasons]
+    B --> C[Join seasons by<br/>FPL's player code]
+    C --> D[Keep only matches he played]
+    D --> E[Weight: a match counts half<br/>after 20 newer matches]
+    E --> F[Shares of team xG and xA,<br/>and rates per 90 minutes]
+    F --> G[Pull each rate toward<br/>the position average]
+    G --> H[Defensive actions become<br/>a chance to reach the threshold]
+    H --> I[Finishing factor: 1.0<br/>the test found no clear gain]
+    I --> J[Give the table to the step]
+```
+
+### Chunks
+| Chunk | What it does | Why it is necessary |
+|---|---|---|
+| History | Takes each player's matches from this season and the past seasons, joined by player code. | Past seasons give more data. Player IDs change each season. |
+| Matches he played | Leaves out matches with 0 minutes. | A missed match says nothing about his rates. |
+| Weights | A match counts half after 20 newer matches that he played. | Roles change slowly. Recent matches tell more. |
+| Shares of team xG and xA | His xG divided by his team's xG while he was on the pitch. | Step 3d multiplies the share by the team's goals against each opponent. |
+| Rates per 90 | Bonus, saves and card points per 90 minutes. | Step 3d multiplies them by his minutes. |
+| Shrinkage | Each rate starts with a few matches at the position average. | A player with few minutes gets a sensible rate, not a lucky or unlucky one. |
+| Defensive contributions | Counts CBIT for defenders and CBIRT for others. Turns the count into a chance to reach 10 or 12. | FPL gives 2 points at the threshold, not per action. |
+| 60–89 minutes | A separate chance for players taken off between 60 and 89 minutes. | They reach the threshold less often than their minutes suggest. |
+| Finishing test | Tests goals ÷ xG, pulled hard toward 1.0. | Used only if it lowers the error by more than chance. Now it does not: 1.0 for all. |
+| Repeat test | Measures how much of a first-half gap repeats in the second half. | It shows how much of finishing is skill: 1%. |
+| Return test | Compares returning players with the model, by absence length. | The owner asked if players are weaker after an absence. Against their own rates, they are not. |
+| Back-test | Makes the rates at each past deadline. Predicts the next 4 gameweeks. | It shows how well the rates would have done in real use. |
+| Baseline | The player's own season average. | The model must beat this simple rule. |
+
+### Back-test result (29 Nov 2026)
+Each player's total over the next 4 gameweeks, at each deadline. Typical error, lower is better.
+
+| Rate | This season: model | This season: season average | Past seasons: model | Past seasons: season average |
+|---|---|---|---|---|
+| xG | 0.252 | 0.354 | 0.299 | 0.363 |
+| xA | 0.160 | 0.260 | 0.178 | 0.243 |
+| Defensive actions | 5.24 | 8.21 | 5.54 | 6.60 |
+
+- The model beats the season average for every rate, this season and in past seasons.
+- With player codes (scratch run), this season's xG error is 0.243. The repo gets codes from 30 Nov 2026.
+- Finishing factor: lower error in 2 of 4 seasons. The gain is 1.1 to 1.3 standard errors; it needs 2. So it is 1.0 for all players.
+- Return from absence: returners' xG + xA were 0.96 to 1.10 of the model's. Within chance. A return effect raised the error in all 3 seasons.
+- Defensive contributions: all calibration groups are in range. Players given 45% in a full match got it 48% of the time.
+
+### The tests
+The tests use a fake season with 4 clubs. Each club has 5 players with known roles: keeper, defender, midfielder, forward, substitute.
+They check 40 cases. By default no test reads the real `data/`.
+
+Model (19 cases):
+- Team xG while on the pitch is correct, also in a double gameweek. A 0-minute match is left out.
+- Card points and defensive actions are counted as FPL counts them.
+- A match counts half after the half-life. An earlier season gets its weight. The season average uses this season only.
+- A player with no history gets the position average. A player with 90 minutes stays close to it. A long history keeps his own rate.
+- The finishing factor is 1.0 when it is off, and the right number when it is on.
+- Goalkeepers have saves and no defensive chance. The chance matches the negative binomial curve, by minutes and position.
+- The table has the contract's columns. Future data does not change it. Past seasons join only with player codes.
+
+Back-test (10 cases):
+- Rows are the matches played in the next 4 gameweeks. No look-ahead. The season average is correct.
+- The back-test rates equal the public table's rates.
+- The errors, the finishing test, the repeat test, the absences, the return test and the calibration are correct on hand-made rows.
+- Past seasons are back-tested, and a return from absence is found.
+
+Check (11 cases):
+- The fake season gives a report, also with past seasons.
+- Look-ahead, a model worse than the season average, bad calibration and weak shrinkage are PROBLEM lines.
+- The finishing and return rules give OK, INFO or PROBLEM in the right cases.
+- A wrong current table is a PROBLEM: a missing column, two rows for one player, a goalkeeper with a defensive chance.
+- Missing player codes give an INFO line. A model that does not run is a PROBLEM, not a crash.
+
+### What can go wrong
+| Problem | How you see it | What to do |
+|---|---|---|
+| Player codes are missing | The check reports INFO "Player codes". The rates use this season only. | Wait for the first daily file with codes (30 Nov 2026). Then run the check again. |
+| A new signing has no history | The check reports INFO "New players". He gets his position's average rates until his first match. | Nothing at first. If the Track record shows large errors for new signings, test price as a variant. |
+| Finishing turns out to be skill | The finishing line changes from OK to INFO: "more than chance". | Test the factor as a variant (see "Testing a change"). |
+| FPL changes the defensive rules | Calibration lines for defensive contributions change to PROBLEM. | Ask Claude to update the thresholds in `model.py`. |
+| A rate gets worse than the season average | A back-test line changes to PROBLEM. | Wait 2 to 3 gameweeks. If it stays, ask Claude to review. |
+| The check is slow | It takes about 25 seconds: it back-tests three past seasons. | Nothing. It is not in the hourly timer. |
