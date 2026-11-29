@@ -66,7 +66,7 @@ flowchart TD
 - If a day has only some daily files, the collector adds the missing ones only.
 
 ### The tests
-The tests use fake data. They check 28 cases.
+The tests use fake data. They check 29 cases.
 
 Collector (17 cases):
 - With no copy, the deadline check says "yes" up to 24 hours before a deadline, and "no" earlier.
@@ -92,10 +92,11 @@ Data check (8 cases):
 - A daily file with a save time on its own day is OK.
 - A daily file with no save time, or a save time on another day, is a PROBLEM.
 
-Collector packages (3 cases):
+Collector packages (4 cases):
 - The collector uses only Python's own modules and requests.
 - `requirements-collect.txt` holds only requests.
 - The timer installs only `requirements-collect.txt`.
+- All steps of the timer run with "pipefail", so a PROBLEM in the data check makes the run red.
 
 ### What can go wrong
 | Problem | How you see it | What to do |
