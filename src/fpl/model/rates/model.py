@@ -5,7 +5,7 @@ The step files are docs/steps/step-3c-rates.md and docs/steps/step-3b.1-returns.
 Method:
 1. History. Each player's past matches in which he played (minutes > 0): this season (step 2) and the saved
    past seasons (step 2b), joined by FPL's stable player code (step 2.1). Matches he missed do not count:
-   they say nothing about his rates (owner, 29 Nov 2026).
+   they say nothing about his rates (29 Nov 2026).
 2. Weights. A match counts half after HALF_LIFE newer matches that he played. An earlier season counts
    EARLIER_SEASON_WEIGHT (1.0: the back-test found no gain from a lower weight; the half-life already fades it).
 3. Rates. Each rate is a weighted sum divided by a weighted sum, started with PRIOR_MATCHES[...] matches at the

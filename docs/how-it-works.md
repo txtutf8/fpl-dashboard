@@ -657,7 +657,7 @@ The step asked for rules. The rules alone failed the calibration line:
 - Seven simpler fixes moved the error to another bucket, or made it larger.
 - The formula uses the same rules. Past seasons set how much each rule counts. It is a regression, like step 3a's team ratings.
 - On seasons it did not see, the formula had lower error at every horizon. All 43 calibration groups of the next gameweek were in range (hand-set rules: 15 outside).
-- The owner accepted this change on 29 Nov 2026.
+- Accepted on 29 Nov 2026.
 
 ### Back-test result (29 Nov 2026)
 Past seasons (2023/24 to 2025/26). Each season was predicted by a formula fitted on the other two. Lower is better.
@@ -772,7 +772,7 @@ flowchart TD
 | 60–89 minutes | A separate chance for players taken off between 60 and 89 minutes. | They reach the threshold less often than their minutes suggest. |
 | Finishing test | Tests goals ÷ xG, pulled hard toward 1.0. | Used only if it lowers the error by more than chance. Now it does not: 1.0 for all. |
 | Repeat test | Measures how much of a first-half gap repeats in the second half. | It shows how much of finishing is skill: 1%. |
-| Return test | Compares returning players with the model, by absence length. | The owner asked if players are weaker after an absence. Against their own rates, they are not. |
+| Return test | Compares returning players with the model, by absence length. | Question: are players weaker after an absence? Against their own rates, they are not. |
 | Back-test | Makes the rates at each past deadline. Predicts the next 4 gameweeks. | It shows how well the rates would have done in real use. |
 | Baseline | The player's own season average. | The model must beat this simple rule. |
 
@@ -867,7 +867,7 @@ flowchart TD
 ### Chunks
 | Chunk | What it does | Why it is necessary |
 |---|---|---|
-| Find absences | A run of 0-minute matches by a regular starter (60+ minutes in 4 of his last 5 role matches) is an absence. This season, an FPL flag also makes one. | Missed matches are not his role. The owner decided this on 29 Nov 2026. |
+| Find absences | A run of 0-minute matches by a regular starter (60+ minutes in 4 of his last 5 role matches) is an absence. This season, an FPL flag also makes one. | Missed matches are not his role (decided 29 Nov 2026). |
 | Role without absences | When he is back, the matches of an absence of 2+ matches leave his recent form and his long-run role. | Saka's 4 missed matches made him look like a bench player. |
 | One missed match stays | A single missed match still counts as role. | It can be rest or rotation. Leaving it out put one calibration group out of range. |
 | While he is out | Every match still counts, as in step 3b. An "out" input gives the length so far. | The run's length says most about his next match. Without it, the error during absences rose by 70%. |

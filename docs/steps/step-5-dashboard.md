@@ -13,7 +13,7 @@
 
 ## Outputs
 - A Streamlit app in `app/`.
-- Hosting: Streamlit Community Cloud, with access only for the owner.
+- Hosting: Streamlit Community Cloud, with access by invitation only.
 
 ## Design
 Follow `docs/design.md`, section "Version 1", exactly: labels, columns, colours and charts.
@@ -22,7 +22,7 @@ Follow `docs/design.md`, section "Version 1", exactly: labels, columns, colours 
 - [ ] Both tabs show real data, with the "Data updated after GWNN" line.
 - [ ] Every element in `docs/design.md` version 1 is on the page.
 - [ ] The page works at phone width. Wide tables scroll inside their box.
-- [ ] The owner opens the page on his phone and confirms it works.
+- [ ] The page opens on a phone and works.
 - [ ] All tests pass.
 
 ## How to check

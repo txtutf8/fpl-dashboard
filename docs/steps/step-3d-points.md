@@ -3,7 +3,7 @@
 **Result:** Projected FPL points for every player in every remaining gameweek, saved before each deadline.
 
 **Status:** Built (29 Nov 2026). The check reports "all checks OK". Done after the job saves the first projections (before the GW13 deadline, if the pull request is merged by then): run the check again.
-Two changes to the planned Outputs need the owner's OK (see "Change of outputs"). One rule in the plan was wrong (see "Changes from the plan").
+Two changes to the planned Outputs, accepted on 29 Nov 2026 (see "Change of outputs"). One rule in the plan was wrong (see "Changes from the plan").
 
 **Depends on:** steps 2, 2b, 3a, 3b and 3c.
 
@@ -36,7 +36,7 @@ What the columns mean:
 - `pts_1_59`, `pts_60_89`, `pts_90`: the points he scores if he plays that long. `xpts` = p_1_59 × pts_1_59 + p_60_89 × pts_60_89 + p_90 × pts_90.
 - A match with no gameweek yet (postponed, no new date) gets no row until FPL gives it a gameweek.
 
-### Change of outputs (for the owner's OK)
+### Change of outputs (accepted 29 Nov 2026)
 1. **`pts_saves` (new).** Goalkeepers get 1 point per 3 saves. The plan had no column for it. Without it the parts do not add up to `xpts`.
    Saves are 0.02 points per player-match on average, and about 0.5 per goalkeeper-match. Step 5's bar list ("Where the points come from") needs a "Saves" bar too.
 2. **`pts_1_59`, `pts_60_89`, `pts_90` (new).** The dashboard panel "How the number is built" shows "Points if so" for each bucket (`docs/design.md`).

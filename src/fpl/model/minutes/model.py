@@ -15,7 +15,7 @@ Method:
    a run with an FPL flag (injured, suspended, doubtful) in the newest saved list before one of its matches,
    or in the newest list now.
    - Matches inside an absence of SKIP_MIN_GAP or more matches, or with a flag, do not count as his role
-     (owner, 29 Nov 2026). A single missed match still counts: it can be rest or rotation.
+     (29 Nov 2026). A single missed match still counts: it can be rest or rotation.
    - While he is out, every match counts as his role, as in step 3b: the length of the run says most about
      whether he plays next. When he is back, or when FPL's news gives a return date, the missed matches go.
 3. Three rules from the role matches. They give each player's shares of the four buckets:

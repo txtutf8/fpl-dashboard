@@ -37,7 +37,7 @@ ownership (in `players_raw.csv`) to within 0.03 points on average, in each seaso
    - 2021-22 and 2026-27: `teams.csv.gz` only (club lists).
    - Each folder has `meta.json`: the source commit, the save time and a SHA-256 fingerprint of each file.
 2. **Tables:** functions in `src/fpl/past/` that return the same tables as step 2, with one extra column, `season`.
-   Also one table that step 2 does not have: `past_players` (added 29 Nov 2026 at the owner's request).
+   Also one table that step 2 does not have: `past_players` (added 29 Nov 2026).
 
 Use: `from src.fpl import past`, then for example `past.player_gameweeks(season="2024-25")`.
 - Table functions: `teams`, `gameweeks`, `fixtures`, `player_gameweeks`, `players`. Each takes `season=None` (one season, for example `"2024-25"`; None = all), `as_of=None` and `data_dir`.

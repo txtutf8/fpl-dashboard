@@ -15,7 +15,7 @@
    - Saka started GW1 to GW7 (67 to 90 minutes), then missed GW8 to GW11 with a thigh injury. FPL's news: "Expected back 20 Dec".
    - Step 3b gives him 31% to 34% to play in GW16 to GW20 (data without player codes).
    - Cause: the 4 missed matches count as his normal role, the same as matches on the bench.
-2. **The owner's idea (29 Nov 2026):** the length of an absence shows how bad it was.
+2. **The idea (29 Nov 2026):** the length of an absence shows how bad it was.
    A 75% knock for one round has a small effect. Six months out has a large effect. Test how often players "hit the ground running".
 3. **First look at past seasons (29 Nov 2026).**
    - Players: regular starters (60+ minutes in 4 of their last 5 matches) who missed matches, then came back at the same club.
@@ -34,7 +34,7 @@
    - A gap of 1 match is not always an injury. It can be rest, rotation or a suspension.
 4. **New signings.** A player with no history gets the shares of an average new player: 28% to play. An expensive new signing is too low.
    Step 3c gives him his position's average rates: a £10m forward gets the same share of team xG as a £5m forward (0.29).
-   This matters most at GW1 of 2027/28. The owner agreed (29 Nov 2026) to keep all new-signing rules in this step.
+   This matters most at GW1 of 2027/28. Decision (29 Nov 2026): all new-signing rules are in this step.
 
 ## Inputs
 - Step 3b: the history, the three rules, the formula and the flags.
@@ -115,7 +115,7 @@ Variants: step 3b, step 3b.1, and step 3b.1 without each part ("skip" = missed m
 - The first match back is the first match he plays, so it is chosen by the outcome. Its fair test is the split of his minutes, given that he plays.
 - Each part lowers the error of its own group. "Skip": matches 2 to 5 after an absence (0.1555 against 0.1588). "Returns": all horizons after and during an absence. "Price": new players (−12%).
 - "Without price" is a little better in the 5 matches after an absence (0.1931). Price helps new players far more (0.0840 against 0.0957), so it stays.
-- Without "skip", the total is 0.0001 lower at all horizons (0.1118 against 0.1119): within noise. "Skip" stays: it is the owner's rule, it lowers the error where it acts, and it fixes the returners' calibration (below).
+- Without "skip", the total is 0.0001 lower at all horizons (0.1118 against 0.1119): within noise. "Skip" stays: it is the agreed rule, it lowers the error where it acts, and it fixes the returners' calibration (below).
 
 | Gameweeks ahead | Player-matches | Step 3b | Step 3b.1 | Baseline | Groups outside: step 3b | Step 3b.1 |
 |---|---|---|---|---|---|---|
@@ -174,7 +174,7 @@ Each player's first 4 gameweeks, at a deadline with no match in his history. Typ
 - The overall error is lower with step 3b.1 (0.0907 against 0.0914). Past seasons left out: all 43 groups inside.
 - On the repo's data today (no codes), step 3b.1 has all 42 groups inside, and step 3b had 2 outside.
 - What to do: run the minutes check after the first daily file with codes (30 Nov 2026).
-- **Owner's decision (29 Nov 2026): if only this line shows, accept it, and test it again after GW15.**
+- **Decision (29 Nov 2026): if only this line shows, accept it, and test it again after GW15.**
   Reason: these players earn almost no points, so no pick changes. Any other PROBLEM line still needs a fix.
 
 ## Not in this step: no extra deduction from expected points for flagged players

@@ -2,7 +2,7 @@
 
 **Result:** For each player, the model gives his rates per 90 minutes: his share of team goals and assists, defensive points, bonus and saves.
 
-**Status:** Done (29 Nov 2026). The check reports "all checks OK". The owner accepted the change on 29 Nov 2026: the Outputs get one column, `dc_prob_60_89` (see "Change of outputs").
+**Status:** Done (29 Nov 2026). The check reports "all checks OK". One change, accepted on 29 Nov 2026: the Outputs get one column, `dc_prob_60_89` (see "Change of outputs").
 
 **Depends on:** step 2, step 2b (past seasons) and step 2.1 (player codes, to join past seasons to this season).
 
@@ -28,13 +28,13 @@ Use: `from src.fpl.model import rates`, then for example `rates.player_rates(as_
   Research shows that most of the gap between goals and xG is luck, and that it repeats very little between seasons.
   **Result (29 Nov 2026): 1.0 for all players.** The test found no clear gain (see "Result"). The column stays.
 - `dc_prob_90`: the chance to reach the defensive-contribution threshold in a full match.
-- `dc_prob_60_89` (added and accepted by the owner, 29 Nov 2026): the same chance in a match of 60 to 89 minutes.
+- `dc_prob_60_89` (added and accepted 29 Nov 2026): the same chance in a match of 60 to 89 minutes.
 - `bonus_90`, `saves_90`: bonus points and saves per 90 minutes. Only goalkeepers have saves; others get 0.
 - `cards_90`: card points lost per 90 minutes: yellow cards + 3 × red cards. FPL records a second-yellow red as one red card only.
 - `minutes_sample`: all his minutes in the history (this season and the saved past seasons), with no weights.
 - `dc_chance(dc_90, minutes, position)`: the formula behind both chances. Step 3d does not need it.
 
-### Change of outputs (accepted by the owner, 29 Nov 2026)
+### Change of outputs (accepted 29 Nov 2026)
 `dc_prob_60_89` is new. Why it is necessary:
 - Players taken off between 60 and 89 minutes reach the threshold less often than their minutes suggest.
   In 2025/26 they reached it 6.4% of the time (2,203 matches). The formula with their real minutes said 10.5%; with 65 minutes, 6.2%.
@@ -60,7 +60,7 @@ Use: `from src.fpl.model import rates`, then for example `rates.player_rates(as_
 
 ## Method
 1. **History.** Each player's matches in which he played (minutes > 0): this season and the saved past seasons, joined by player code.
-   Matches he missed do not count: they say nothing about his rates (owner, 29 Nov 2026).
+   Matches he missed do not count: they say nothing about his rates (29 Nov 2026).
 2. **Weights.** A match counts half after 20 newer matches that he played. An earlier season counts fully: 50% was not better, because the half-life already fades old matches.
 3. **Rates come from xG and xA, not goals and assists.** Each rate = weighted sum ÷ weighted minutes (or team xG on the pitch).
 4. **Shrinkage.** Each rate starts with a few matches at the average of his position:
@@ -76,7 +76,7 @@ Use: `from src.fpl.model import rates`, then for example `rates.player_rates(as_
    It is used only if it lowers the error of projected goals by more than chance: 2 standard errors. Now it does not, so the factor is 1.0.
    - **Penalties:** FPL's xG includes penalties. All 59 matches with a missed penalty (all seasons) have xG of 0.79 or more (a penalty is 0.79 xG).
      The data has no penalty goals. So goals and xG both include penalties, and penalties add noise but no bias.
-7. **Return from absence (owner, 29 Nov 2026):** tested, not used (see "Result").
+7. **Return from absence (29 Nov 2026):** tested, not used (see "Result").
 
 ### How the settings were chosen (past seasons 2023/24 to 2025/26)
 `python -m src.fpl.model.rates.tune` repeats the test (about 3 minutes). Each deadline from GW5, the next 4 gameweeks.

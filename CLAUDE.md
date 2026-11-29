@@ -23,12 +23,13 @@ Follow these rules in every explanation, pull request and summary. The reader mu
 
 ## How we work
 - **Plan** in the claude.ai chat (Project "Fantasy Football - EPL"). Decisions from the chat go into this file and `docs/design.md`.
+  Record the decision, its reason and its date, not who made it.
 - **Build** in Code sessions. Do one roadmap step per session. Each step is a standalone package, described in `docs/steps/`.
 - Read the step's file before you start. Build only what it describes. A step is done when its "Done when" list is true and its check reports OK.
 - Update the status table in `docs/steps/README.md` in the same pull request.
 - Work on a branch. Open a pull request with the template.
-- Merge only in the chat, when the owner asks there. A Code session never merges: it opens the pull request and stops.
-  It ends with a summary that the owner pastes into the chat. Do not ask the owner to merge.
+- Merge only in the chat, when asked there. A Code session never merges: it opens the pull request and stops.
+  It ends with a summary to paste into the chat. Do not ask for a merge.
   The chat reviews the pull request, merges it, runs the step's check and reports the result.
 - **Build now or later?** Build it now if (1) it cannot be fixed later, for example data that is lost if we do not save it,
   or (2) it is cheap and makes one rule for everything. Wait if (3) it is a guess about a problem we do not have yet.
@@ -36,7 +37,7 @@ Follow these rules in every explanation, pull request and summary. The reader mu
 - Do not wait for real-world events (deadlines, double gameweeks). Build on. Check each event when it happens: see the watch list in `docs/steps/README.md`.
 - **Edge cases:** `docs/edge-cases.md` lists unusual cases in six groups. Before you build a step, read the cases of its group.
   Add a test where it is cheap, and update the status. Add each new case you find.
-- The chat reviews pull requests and explains them to the owner. It sees the repo, not the Code session's conversation.
+- The chat reviews pull requests and explains them. It sees the repo, not the Code session's conversation.
   So write the reasons for each choice into the pull request.
 
 ## Goal
@@ -71,7 +72,7 @@ The dashboard design (v1 and later tabs) is in `docs/design.md`. Build the dashb
 - **Value metric:** "points per extra £m" = (player points − replacement points) ÷ (player price − replacement price),
   where replacement = best cheap regular starter at the same position. Add expected captain points for likely captains.
 - **Other competitions:** use xG against opponent strength (ClubElo), not results. Non-EPL games count at half weight.
-  Midweek games raise rotation risk. Player level too (owner, 29 Nov 2026): cup and European matches add data for fringe players' rates.
+  Midweek games raise rotation risk. Player level too (29 Nov 2026): cup and European matches add data for fringe players' rates.
   Adjust for the opponent and for weaker teammates (stars rest, so a fringe player's share is too high). A cup start often means no league start next.
 - **Benchmarks:** FPL's own `ep_next` (saved daily) and OpenFPL (github.com/daniegr/OpenFPL).
   The past-season source (vaastav) saved FPL's projection (`xP`) after each gameweek, so it knows the result. Back-tests use the number saved for the previous gameweek.
@@ -79,11 +80,11 @@ The dashboard design (v1 and later tabs) is in `docs/design.md`. Build the dashb
   Never change a running variant. See "Testing a change" in `docs/steps/README.md`.
 - **Season start and clean sheets (step 3a.1, 29 Nov 2026):** each season starts from last season's final team ratings (not moved toward average, weight 10 matches).
   Promoted clubs start at the relegated clubs' average. Past seasons show no extra spread in goals, so clean sheets stay plain Poisson.
-- **Minutes (step 3b, 29 Nov 2026; the owner accepted the formula):** three rules from this and past seasons (recent form,
+- **Minutes (step 3b, 29 Nov 2026; formula accepted):** three rules from this and past seasons (recent form,
   long-run role, last match). A formula (multinomial logistic regression, weights from past seasons) turns them into bucket chances:
   hand-set rules were too sure about rotation players. FPL's chance of playing caps the chance to play; injured and suspended players
   stay capped until the return date in the news. `starts` and price are not used: no gain in tests.
-- **Absences (owner, 29 Nov 2026):** matches a player missed do not count as his role. The length of an absence shows how bad it was:
+- **Absences (29 Nov 2026):** matches a player missed do not count as his role. The length of an absence shows how bad it was:
   past seasons show slower returns after longer absences. Step 3b.1 tests a return effect on minutes, step 3c on rates.
   No extra deduction for flagged players: the cap already gives a 75% player 75% of his points. Risk (bench cover, captain) belongs to the optimizer.
 - **Returns and new signings (step 3b.1, built 29 Nov 2026):** an absence = 0-minute run of a regular starter (60+ in 4 of 5) or an FPL flag.
@@ -100,7 +101,7 @@ The dashboard design (v1 and later tabs) is in `docs/design.md`. Build the dashb
   Back-test (past seasons): average error 0.99 points per player per gameweek (his season average: 1.05). Where FPL's number is saved: ours 0.99, FPL's 1.13.
 - **Player rates (step 3c, 29 Nov 2026):** shares of team xG and xA while on the pitch, and per-90 rates, from matches he played only.
   A match counts half after 20 newer matches. Each rate is shrunk toward its position's average. No return effect on rates: tested, it raised the error.
-  Defensive contributions: CBIT ≥ 10 for defenders, CBIRT ≥ 12 for midfielders and forwards. New column `dc_prob_60_89` (accepted by the owner, 29 Nov 2026).
+  Defensive contributions: CBIT ≥ 10 for defenders, CBIRT ≥ 12 for midfielders and forwards. New column `dc_prob_60_89` (accepted 29 Nov 2026).
 
 ## Data
 | Source | Use | Access |
@@ -142,7 +143,7 @@ If it is ever switched to **Limited**, allow: `fantasy.premierleague.com`, `unde
 `gamma-api.polymarket.com`, `clob.polymarket.com` (later also `www.fotmob.com`), plus the default package-manager list.
 Without network access, work against the files in `data/`.
 - Keep the repo free of secrets. If an API key is ever needed, store it in GitHub Actions secrets, never in code.
-- The repo is public: `txtutf8/fpl-dashboard` (the owner's choice, 29 Nov 2026; GitHub Actions minutes are free for public repos).
+- The repo is public: `txtutf8/fpl-dashboard` (since 29 Nov 2026; GitHub Actions minutes are free for public repos).
   Write every file as if anyone can read it. No personal details about anyone, no secrets.
 
 ## Roadmap

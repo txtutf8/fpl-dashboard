@@ -2,7 +2,7 @@
 
 **Result:** Team ratings from GW1 of a new season, and lower errors early in each season. Clean sheets stay on the plain Poisson curve, because past seasons show no extra spread.
 
-**Status:** Done (29 Nov 2026). The owner accepted new wording for the two clean-sheet lines on 29 Nov 2026: see "Done when".
+**Status:** Done (29 Nov 2026). The two clean-sheet lines have new wording, accepted on 29 Nov 2026: see "Done when".
 
 **Depends on:** steps 2, 2b and 3a.
 
@@ -88,7 +88,7 @@ Each gameweek is predicted with data from before its deadline. Step 3a cannot pr
 - [x] GW1: the model gives predictions before the first match of a season. No error.
 - [x] All tests pass. The check reports "all checks OK".
 
-**Change to the two clean-sheet lines (accepted by the owner, 29 Nov 2026).**
+**Change to the two clean-sheet lines (accepted 29 Nov 2026).**
 The old lines tested a guess: a wider curve fits better. The past seasons rejected the guess, so the lines now test the method.
 - Old line 1: "the average predicted rate is within 2 percentage points of the real rate" (one rule for all seasons).
 - Old line 2: "the log loss is lower than with the plain Poisson curve" (this assumed a finite k).
