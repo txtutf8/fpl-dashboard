@@ -2,14 +2,14 @@
 
 **Result:** Team ratings from GW1 of a new season, and lower errors early in each season. Clean sheets stay on the plain Poisson curve, because past seasons show no extra spread.
 
-**Status:** Built (29 Nov 2026). 4 of 6 "Done when" lines are true. The two clean-sheet lines need a decision: see "Result".
+**Status:** Done (29 Nov 2026). The owner accepted new wording for the two clean-sheet lines on 29 Nov 2026: see "Done when".
 
 **Depends on:** steps 2, 2b and 3a.
 
 ## Why
 The review of step 3a (29 Nov 2026) found two gaps:
 1. **Clean sheets are too low.** Over 140 club-matches (GW5 to GW11), the model predicted 24% clean sheets. The real rate was 29%.
-   - Cause: the model uses a plain Poisson curve for goals. Real goal counts vary more from match to match. So 0 goals happens more often.
+   - Expected cause (a guess, rejected by the past seasons: see "Result"): real goal counts vary more from match to match than the plain Poisson curve allows.
    - A test with a wider curve (gamma-Poisson) gave 28% and a lower error (Brier 0.205 against 0.208).
      But the spread was chosen on the same 140 matches. Past seasons must set it.
 2. **No season start.** Before GW1, the model has no data and stops with an error. With little data, the ratings are close to average.
@@ -80,18 +80,20 @@ Each gameweek is predicted with data from before its deadline. Step 3a cannot pr
 
 ## Done when
 - [x] Back-test on the past seasons (whole seasons) and on this season.
-- [ ] Clean sheets: the average predicted rate is within 2 percentage points of the real rate.
-  **Past seasons: true (1.5 points). This season: not true (4.1 points), but within chance.** The check shows INFO for this season.
-- [ ] Clean sheets: the log loss is lower than with the plain Poisson curve.
-  **Not true: the past seasons set k to infinite, so the curve is plain Poisson and the log loss is the same.**
-  The log loss is lower than step 3a's in every season.
+- [x] Clean sheets: past seasons: the average predicted rate is within 2 points of the real rate. This season: within chance (3 standard errors).
+  Past seasons: 1.5 points. This season: 4.1 points, within chance (8.6 points). The check shows INFO for this season.
+- [x] Clean sheets: the log loss is lower than step 3a's. k comes from past seasons. If they show no extra spread, the curve stays plain Poisson.
+  True in every season. The past seasons give k = infinite: plain Poisson.
 - [x] Goals: the error is lower than step 3a's error, also in GW1 to GW10 of each season (GW2 to GW10: step 3a cannot predict GW1).
 - [x] GW1: the model gives predictions before the first match of a season. No error.
 - [x] All tests pass. The check reports "all checks OK".
 
-**Proposed change to the two clean-sheet lines (for the owner to decide):**
-1. "Past seasons: the average predicted rate is within 2 points of the real rate. This season: within chance (3 standard errors)."
-2. "The log loss is lower than step 3a's. k comes from past seasons. If they show no extra spread, the curve stays plain Poisson."
+**Change to the two clean-sheet lines (accepted by the owner, 29 Nov 2026).**
+The old lines tested a guess: a wider curve fits better. The past seasons rejected the guess, so the lines now test the method.
+- Old line 1: "the average predicted rate is within 2 percentage points of the real rate" (one rule for all seasons).
+- Old line 2: "the log loss is lower than with the plain Poisson curve" (this assumed a finite k).
+- Review (29 Nov 2026): 2,000 simulated plain-Poisson seasons. The real past seasons spread less than 97.5% of them.
+  This season's 4.1-point gap happens by chance in 16% of simulated seasons.
 
 ## Package
 - `src/fpl/model/teams/model.py`: the fit. New: start ratings in the fit, the goals curve, the settings, no-xG club-gameweeks left out.
@@ -117,4 +119,5 @@ Market prices (step 8). Other competitions (step 9). A home advantage per club. 
 You can change k or the start method. Later steps see no difference.
 - The settings `START_TO_AVERAGE`, `START_MATCHES`, `START_LEAGUE_MATCHES` and `GOALS_K` are at the top of `model.py`.
 - If you change k to a finite value, step 3d must use the gamma-Poisson curve for goals conceded too. Then add k to the contract.
-- If this season's clean sheets stay high (see the watch list), back-test k again with this season included.
+- Back-test k again with this season included after GW20 and after GW38 (see the watch list), whatever the check line shows.
+  Reason: the chance limit is 3 standard errors. At GW38 that is about 4.7 points, so a steady 4.1-point gap never shows PROBLEM.

@@ -117,7 +117,7 @@ The roadmap is a list of standalone steps. See `docs/steps/README.md` for the st
 2. ✅ Data loader: clean tables from `data/` (`src.fpl.load`, with `as_of` to stop look-ahead).
    2b. ✅ Past seasons 2022/23–2025/26 (vaastav): `src.fpl.past`, saved in `data/past/` on 29 Nov 2026.
    2.1. Built (done after the first daily file with codes): FPL's `player_code` in the daily file and in step 2's `players` table, to join this season to past seasons. Gives training data, whole-season back-tests and season-start ratings.
-3. Projection model, in four standalone parts: 3a team strength (✅; 3a.1 clean sheets and season start: built, 2 clean-sheet "Done when" lines need a decision), 3b minutes, 3c player rates, 3d points engine.
+3. Projection model, in four standalone parts: 3a team strength (✅; 3a.1 ✅ clean sheets and season start), 3b minutes, 3c player rates, 3d points engine.
 4. Track record.
 5. Dashboard v1 (Streamlit): Projections tab + Track record tab.
 6. Later: optimizer, ML minutes model, Polymarket blend, the other tabs in `docs/design.md`.
