@@ -10,6 +10,7 @@ Your computer does not need to be on.
 The work is split into standalone steps. See `docs/steps/README.md`. This page explains the steps that are built:
 - Step 1 saves the data.
 - Step 2 turns the saved files into clean tables.
+- Step 3a rates each club's attack and defence. It predicts goals and clean-sheet chances for every future match.
 
 ## Step 1: data collector (version 1.2)
 
@@ -202,3 +203,110 @@ Loader check (6 cases):
 | A player has no club in a gameweek | The check reports INFO with the number of rows. Now: 19 rows in GW1 and GW2. | Nothing. These are summer transfers who did not play. Their old club is in no saved list. |
 | A daily file has no save time | The loader uses 00:00 UTC on the next day for that file. The step 1 data check reports PROBLEM within 2 hours. A collector test also fails. | Ask Claude to fix the collector. At a deadline, the deadline snapshot still gives fresh news. |
 | Player lists before 28 Nov 2026 | "As of" a date before 28 Nov gives an empty players table. | Nothing. The collector started on 28 Nov 2026. Past seasons come later, from another source. |
+
+## Step 3a: team strength
+
+Step 3a rates each club's attack and defence from xG. It predicts goals and clean-sheet chances for every future match.
+Step 3d (the points engine) will use these predictions for clean sheets, goals conceded and attacking returns.
+
+| Part | File | What it does |
+|---|---|---|
+| Model | `src/fpl/model/teams/model.py` | Rates the clubs. Predicts each future match. Writes nothing to `data/`. |
+| Back-test | `src/fpl/model/teams/backtest.py` | Predicts each past gameweek with only the data from before its deadline. Compares with the real scores. |
+| Check | `src/fpl/model/teams/check.py` | Runs the back-test. Compares the model with a simple baseline. Writes a plain-English report. |
+| Tests | `tests/model/teams/` | Check the model with a small fake season. The true strengths of its clubs are known. |
+
+### The two tables
+| Table | One row per | What it shows |
+|---|---|---|
+| team_ratings | club | Attack: goals scored per match against an average club. Defence: goals conceded per match (lower is better). Home advantage. |
+| match_predictions | future match | Expected goals for each side. Each side's chance of a clean sheet. |
+
+Example, 28 Nov 2026: the home side scores 23% more xG than in the same match away.
+
+### Flow
+```mermaid
+flowchart TD
+    A[Step 3d asks for predictions<br/>'as of' a deadline] --> B[Get tables from step 2<br/>with the same time limit]
+    B --> C[Add up each club's xG<br/>per gameweek]
+    C --> D[Give recent matches<br/>more weight]
+    D --> E[Rate attack, defence<br/>and home advantage]
+    E --> F[Turn xG into goals<br/>with the goal scale]
+    F --> G[Predict goals for each<br/>future match]
+    G --> H[Clean-sheet chance =<br/>chance of 0 goals against]
+    H --> I[Give the table to the step]
+```
+
+### Chunks
+| Chunk | What it does | Why it is necessary |
+|---|---|---|
+| Team xG | Adds up the xG of each club's players in each finished gameweek. | Step 2 has xG per player, not per club. |
+| Double gameweeks | Compares the club's summed xG with the sum of its two expected matches. | FPL adds the two matches together. The model needs no split. |
+| Time decay | A match 120 days old counts half. | Clubs change: injuries, transfers, new managers. Recent form matters more. |
+| Shrinkage | Each club starts with 6 matches of average play. | After 4 matches, luck is large. Without shrinkage, one lucky game gives an extreme rating. |
+| Ratings | Finds the attack, defence and home advantage that fit the xG best. | xG measures chances, so it is more stable than goals. |
+| Goal scale | Turns expected xG into expected goals: goals ÷ xG, shrunk toward 1. | Own goals are not in xG. In 2026/27 so far, clubs scored 8% fewer goals than their xG. |
+| Clean sheets | Chance of a clean sheet = the chance that the opponent scores 0 goals. | FPL gives clean-sheet points to defenders, goalkeepers and midfielders. |
+| Time limit | Uses only gameweeks finished before the time, and only matches that kicked off before it. | A test on the past must not use later data. |
+| Back-test | Predicts GW5 to the latest gameweek. Each gameweek uses only earlier data. | It shows how well the model would have done in real use. |
+| Baseline | Predicts league average goals and clean sheets, with home advantage. | The model must beat this simple rule. Otherwise it adds nothing. |
+| Check | Prints the errors and a calibration table. Gives OK, PROBLEM or INFO per rule. | One report shows if the model works. |
+
+### Back-test result (28 Nov 2026, GW5 to GW11, 70 matches)
+| Error (lower is better) | Model | Baseline |
+|---|---|---|
+| Goals: typical error | 1.205 | 1.219 |
+| Clean sheets: Brier score | 0.208 | 0.210 |
+| Team xG: typical error | 0.822 | 0.842 |
+
+The model wins, but by a small margin. With 70 matches the lead can still be luck.
+The model was better in 3 of 7 gameweeks for goals and 4 of 7 for clean sheets.
+The lead should grow as the season gives more matches. The watch list says when to look again.
+
+Clean-sheet chances: in each group, the real rate is close to the predicted chance.
+But in all three groups the real rate is a little higher (by 3 to 9 points). Watch this in the Track record.
+
+### The tests
+The tests use a fake season with 4 clubs and known strengths. They check 28 cases.
+
+Model (13 cases):
+- The fit finds the true strengths of the clubs.
+- A double gameweek counts both matches. The fit still finds the true strengths.
+- With few matches, ratings stay closer to average. The order of the clubs stays right.
+- Recent matches count more.
+- The fit ignores data from after the time limit, even if a table holds it by mistake.
+- A clean-sheet chance is the Poisson chance of 0 goals against.
+- The goal scale turns xG into goals.
+- Both tables have the columns in step 3a's file. Chances are between 0 and 1.
+- Changes to future data do not change the predictions.
+- Future matches are the ones that have not kicked off. A postponed match with no date counts.
+- The ratings are for the first gameweek that is not finished.
+- A club-gameweek is left out if the stats and the fixture list disagree.
+- With no finished match, the model gives a clear error.
+
+Back-test (6 cases):
+- One row per club per match, from GW5.
+- Each gameweek uses only data from before its deadline.
+- The back-test predictions are the same as the public predictions.
+- The baseline uses only earlier matches.
+- The real goals, clean sheets and xG are correct.
+- The error and calibration numbers are correct.
+
+Check (9 cases):
+- The fake season gives no PROBLEM.
+- Data from the same gameweek or later is a PROBLEM.
+- A model worse than the baseline is a PROBLEM.
+- Bad calibration is a PROBLEM.
+- A small lead is INFO. A lead is "clear" only beyond chance.
+- No back-test rows is a PROBLEM.
+- Wrong current tables are a PROBLEM.
+- A model that does not run is a PROBLEM, not a crash.
+
+### What can go wrong
+| Problem | How you see it | What to do |
+|---|---|---|
+| Early in a season, ratings are weak | The ratings of all clubs are close to average. Before the first match, the model gives an error. | Nothing in 2026/27. Before 2027/28, build a start from last season's ratings. |
+| The baseline wins after a strange gameweek | The check reports PROBLEM for goals or clean sheets. The Actions run stays green: this check is not in the timer. | Wait 2 to 3 gameweeks. In a fake season, the baseline beat a perfect model 1 time in 10. If it stays, ask Claude to review the method. |
+| Clean-sheet chances are too low | The calibration table shows real rates above the predicted chances in each group. Now: 3 to 9 points. | Wait for the Track record. If it stays, use a goal model with more 0-goal matches. |
+| FPL moves a match to another gameweek | The check reports INFO: club-gameweeks are left out. | Usually nothing. The other matches still give the ratings. |
+| A new club ID appears in the fixtures | The check reports PROBLEM for the current tables. | Ask Claude to look. Step 2's teams table may be old. |

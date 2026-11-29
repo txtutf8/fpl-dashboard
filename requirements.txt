@@ -1,3 +1,4 @@
 # Everything the project needs. The collector job installs only requirements-collect.txt.
 -r requirements-collect.txt
 pandas>=3.0
+numpy>=1.26

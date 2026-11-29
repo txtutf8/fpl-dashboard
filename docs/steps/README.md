@@ -16,7 +16,7 @@ Each step is a standalone package. You can build it, check it and revise it alon
 |---|---|---|---|---|
 | 1 | [Data collector](step-1-collector.md) | Done (v1.2) | `src/fpl/collect/` | `python -m src.fpl.collect.check` |
 | 2 | [Data loader](step-2-loader.md) | Done | `src/fpl/load/` | `python -m src.fpl.load.check` |
-| 3a | [Team strength](step-3a-teams.md) | Planned | `src/fpl/model/teams/` | `python -m src.fpl.model.teams.check` |
+| 3a | [Team strength](step-3a-teams.md) | Done | `src/fpl/model/teams/` | `python -m src.fpl.model.teams.check` |
 | 3b | [Minutes](step-3b-minutes.md) | Planned | `src/fpl/model/minutes/` | `python -m src.fpl.model.minutes.check` |
 | 3c | [Player rates](step-3c-rates.md) | Planned | `src/fpl/model/rates/` | `python -m src.fpl.model.rates.check` |
 | 3d | [Points engine](step-3d-points.md) | Planned | `src/fpl/model/points/` | `python -m src.fpl.model.points.check` |
@@ -35,6 +35,8 @@ When an event has happened, run the check, tick the line, and write the result h
 | GW12 goals match | After GW12 is saved | Player goals + own goals = match goals for GW12. | Step 2 check: "Goals" line |
 | Daily files on day 2 | 29 Nov 2026, after 03:00 UTC | Three daily files, each with a save time on its own day. No gap between days. | Step 1 check |
 | A double gameweek | The first gameweek where a club plays twice | `n_fixtures` = 2 for its players. Stats are summed. | Step 2 check, and the rows for one player |
+| Team strength in a double gameweek | After the first double gameweek is saved | The club's two matches give one summed observation. No club-gameweek is left out. | Step 3a check: no INFO line "club-gameweeks are left out" |
+| Team strength lead is clear | After GW20 | The model still beats the baseline. The INFO line "the lead is small" is gone for goals or clean sheets. If not: review the method. | Step 3a check |
 | First saved projections | Before the first deadline after step 3d is merged | `data/projections/gwNN.csv.gz` exists, saved before the deadline. | Step 3d check |
 
 ## How the steps connect
