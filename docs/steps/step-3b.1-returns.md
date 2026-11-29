@@ -173,7 +173,9 @@ Each player's first 4 gameweeks, at a deadline with no match in his history. Typ
 - Step 3b on the same data: 88.5% (443 player-matches), inside. Both models are a little too unsure this season at the extremes. Example: players given 90–100% for 0 minutes sat out 97% to 98%.
 - The overall error is lower with step 3b.1 (0.0907 against 0.0914). Past seasons left out: all 43 groups inside.
 - On the repo's data today (no codes), step 3b.1 has all 42 groups inside, and step 3b had 2 outside.
-- What to do: run the minutes check after the first daily file with codes (30 Nov 2026). If the line shows, the chat decides: accept it for now, or wait 2 to 3 gameweeks.
+- What to do: run the minutes check after the first daily file with codes (30 Nov 2026).
+- **Owner's decision (29 Nov 2026): if only this line shows, accept it, and test it again after GW15.**
+  Reason: these players earn almost no points, so no pick changes. Any other PROBLEM line still needs a fix.
 
 ## Not in this step: no extra deduction from expected points for flagged players
 - The cap already lowers expected points. A player at 75% gets 75% of his points when he plays. A second deduction counts the same risk twice.
