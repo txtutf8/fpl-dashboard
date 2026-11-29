@@ -14,6 +14,12 @@ concurrency:
   group: collect-data
   cancel-in-progress: false
 
+# "shell: bash" runs each step with pipefail. Without it, GitHub uses "bash -e" only,
+# and a PROBLEM in the check (piped to tee) would not make the run red.
+defaults:
+  run:
+    shell: bash
+
 jobs:
   collect:
     runs-on: ubuntu-latest

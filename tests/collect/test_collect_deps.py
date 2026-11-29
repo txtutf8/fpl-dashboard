@@ -31,3 +31,10 @@ def test_collector_job_installs_only_the_collector_requirements():
     workflow = (ROOT / ".github" / "workflows" / "collect.yml").read_text()
     assert "pip install -r requirements-collect.txt" in workflow
     assert "requirements.txt" not in workflow.replace("requirements-collect.txt", "")
+
+
+def test_collector_job_steps_use_pipefail():
+    """GitHub's default shell is "bash -e" without pipefail. Then "check | tee" stays green on a PROBLEM.
+    "shell: bash" for all steps adds pipefail, so a PROBLEM makes the run red."""
+    workflow = (ROOT / ".github" / "workflows" / "collect.yml").read_text()
+    assert "defaults:\n  run:\n    shell: bash\n" in workflow
