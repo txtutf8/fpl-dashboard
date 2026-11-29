@@ -7,8 +7,12 @@
 **Depends on:** steps 2 and 3d.
 
 ## Inputs
-- Step 3d: `data/projections/gwNN.csv.gz` (frozen projections).
-- Step 2: `player_gameweeks` (actual points), `players` (FPL's `ep_next` as a benchmark).
+- Step 3d: `data/projections/<variant>/gwNN.csv.gz` (frozen projections) and `gwNN.meta.json` (save time, settings). Live record.
+- Step 3d: its back-test (`src.fpl.model.points.backtest`). Back-test record.
+- Step 2: `player_gameweeks` (actual points), `players` (FPL's `ep_next` from the newest list before each deadline, as a benchmark).
+
+**Build now (29 Nov 2026):** the back-test fills every table today. The live tables fill from GW13: the first saved projections
+come before its deadline (1 Dec 2026), and its results after its last match. Test the live part with fake saved files.
 
 ## Outputs (contract)
 | Table | Content |
