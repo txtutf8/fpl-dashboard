@@ -17,6 +17,7 @@ The work is split into standalone steps. See `docs/steps/README.md`. This page e
 - Step 3b gives each player's chance of 0, 1–59, 60–89 and 90 minutes in each future gameweek. FPL's injury flags cap the chance to play.
 - Step 3c gives each player's rates: his share of his team's xG and xA, his chance of defensive-contribution points, and his bonus, saves and card points per 90 minutes.
 - Step 3b.1 teaches steps 3b and 3c about players back from absence and new signings. Missed matches no longer count as a player's role. New signings start from their price and position.
+- Step 3d turns goals, clean sheets, minutes and rates into projected FPL points for every player in every remaining match. A job saves them before each deadline.
 
 ## Step 1: data collector (version 1.3)
 
@@ -924,3 +925,101 @@ Rates (7 cases):
 | FPL's news has a new format | A return date is not read. He stays "out" and capped. | Ask Claude to look at the news text. The rule is in `flags.py`. |
 | A setting changes | The model refuses the weights: "made with other settings". | Set it back, or run `python -m src.fpl.model.minutes.tune --save` and test the new weights. |
 
+## Step 3d: points engine
+
+Step 3d gives the one number the system is built on: projected FPL points for each player in each remaining match.
+It uses team goals (step 3a), minutes (step 3b) and player rates (step 3c), and FPL's own scoring rules.
+A job saves the projections before each deadline. After the deadline they never change: the Track record (step 4) compares them with the real points.
+
+| Part | File | What it does |
+|---|---|---|
+| Rules | `src/fpl/model/points/scoring.py` | Holds FPL's scoring rules. Scores real match stats, to test the rules. |
+| Engine | `src/fpl/model/points/engine.py` | Joins the three inputs. Gives the points per minute bucket and per part. Makes the value table. |
+| Variants | `src/fpl/model/points/variants.py`, `config/variants.json` | Lists the active variants and their settings. Checks the list. |
+| Job | `src/fpl/model/points/save.py`, `.github/workflows/projections.yml` | Saves each variant's projections before each deadline. Writes nothing after it. |
+| Hand examples | `src/fpl/model/points/examples.py` | Five examples, calculated by hand. The engine must match them. |
+| Back-test | `src/fpl/model/points/backtest.py` | Makes projections at past deadlines. Compares them with the real points, FPL's number and a baseline. |
+| Tuning | `src/fpl/model/points/tune.py` | Repeats the test of the settings. Saves nothing. |
+| Check | `src/fpl/model/points/check.py` | Runs the tests on the real data. Gives OK, PROBLEM or INFO per rule. |
+| Tests | `tests/model/points/` | Check every part with a small fake world. |
+
+### The tables and files
+| Output | One row per | What it shows |
+|---|---|---|
+| projections | player per remaining match | The chance of each minute bucket. The expected points of each part. The points if he plays 1–59, 60–89 or 90 minutes. The total (xpts). |
+| `data/projections/<variant>/gwNN.csv.gz` | the same | The projections of one variant, saved before the GW NN deadline. Frozen after it. |
+| value | player | Points to GW38. The replacement (the best cheap regular starter). Points per extra £m, also with captain points. |
+
+Example (29 Nov 2026, GW13): Haaland 4.98 points (Leeds at home), Rogers 4.97, Wirtz 4.63.
+
+### Flow
+```mermaid
+flowchart TD
+    A[Team goals and clean sheets<br/>step 3a] --> D[One row per player<br/>per remaining match]
+    B[Minute chances<br/>step 3b] --> D
+    C[Player rates<br/>step 3c] --> D
+    D --> E[Points if he plays<br/>1-59, 60-89 or 90 minutes]
+    E --> F[FPL's scoring rules<br/>per position]
+    F --> G[Weight each bucket<br/>by its chance]
+    G --> H[Parts add up to xpts]
+    H --> I{Last 24 hours<br/>before a deadline?}
+    I -- yes --> J[Save one file per variant]
+    I -- no --> K[Save nothing]
+    J --> L[Frozen after the deadline<br/>step 4 compares it]
+    H --> M[Value: points per extra £m]
+```
+
+### Chunks
+| Chunk | What it does | Why it is necessary |
+|---|---|---|
+| Rows | Gives each player his club's matches in each remaining gameweek. | A double gameweek gives two matches. A blank gameweek gives none. |
+| Minute buckets | Gives the points for 1–59, 60–89 and 90 minutes. | FPL's points jump at 60 minutes. A clean sheet needs 60 minutes. |
+| Goals and assists | Team goals × his share × his minutes. | Step 3a knows the opponent. Step 3c knows the player. |
+| Clean sheets and goals conceded | The chance that the opponent scores 0, 1, 2 ... while he is on the pitch. | Defenders lose a point per 2 goals conceded, at any minutes. |
+| Saves, bonus, cards | Rates per 90 × his minutes. | They add or take away points. |
+| Bucket factors | Substitutes get more xG and cards per minute, and half the bonus. | Step 3c measured this in past seasons. It makes each bucket right. |
+| Value | Compares each player with the best cheap regular starter at his position. | It shows which expensive players are worth their price. |
+| Variants | Each variant is the engine with its own settings, in one file. | A change is tested next to main. A running variant never changes. |
+| Job | Saves the files in the last 24 hours, refreshes them in the last 3 hours, then stops. | The Track record needs projections that were made before the deadline. |
+| Scoring test | Scores every saved match with the rules. Compares with FPL's real points. | It proves the rules are FPL's rules. |
+| Hand examples | Five players calculated by hand. | They prove the engine does the sums right. |
+| Back-test | Projects each past gameweek at its deadline. | It shows how good the projections would have been. |
+
+### What the data showed (29 Nov 2026)
+- **FPL takes a point per 2 goals conceded at any minutes.** The plan said only at 60+ minutes. With that, 95 to 113 matches per past season did not match FPL. With "any minutes", all 113,888 matches match.
+- **The past-season source saved FPL's projection after each gameweek.** It "knows" the result. So the back-test uses FPL's number saved for the previous gameweek: it uses only data from before the deadline.
+
+### Back-test result (29 Nov 2026)
+Each gameweek projected at its deadline, against FPL's real points in that gameweek. Average error: points per player per gameweek. Lower is better.
+
+| Season | Engine | Baseline: his average this season | FPL's number |
+|---|---|---|---|
+| 2023/24 | 0.957 | 1.018 | 1.113 |
+| 2024/25 | 1.000 | 1.058 | 1.142 |
+| 2025/26 | 0.999 | 1.066 | 1.174 |
+| 2026/27 (GW1–11) | 1.186 | 1.277 | from GW13 |
+
+- The engine beats the baseline and FPL's number in every season. (FPL's column uses the rows where the source has a number.)
+- Calibration: players projected 4–6 points scored 4.7 on average. FPL's number: players given 6–8 scored 3.5.
+- This season's error is higher: the repo has no player codes yet. The next daily file adds them.
+
+### The tests
+The tests use a fake world with 4 clubs, a double gameweek, a blank gameweek and a postponed match. They check 84 cases. No test reads the real `data/`.
+
+- Rules (15 cases): appearance, goals, clean sheets, goals conceded at any minutes, saves, cards, defensive points, the Poisson sums, the comparison with FPL's settings.
+- Engine (19 cases): the five hand examples, the double gameweek, a player who does not play, the 60-minute rules, the parts add up, the settings, the next deadline, no look-ahead.
+- Value (4 cases): the replacement, points per extra £m, below the floor, captain share.
+- Variants (8 cases): the repo's file, two variants, max 4 active, exactly 1 main, names, missing settings.
+- Job (16 cases): when to save, keep, refresh and stop; two variants save two files; nothing after the deadline, also when a run ends after it.
+- Back-test (8 cases): the errors, the calibration rule, the baseline uses only earlier gameweeks, FPL's number from the right list, the previous gameweek's number.
+- Check (14 cases): each rule gives OK, PROBLEM or INFO in the right cases; a broken input step is a PROBLEM line, not a crash.
+
+### What can go wrong
+| Problem | How you see it | What to do |
+|---|---|---|
+| The job did not run before a deadline | No file for that gameweek. The step 3d check shows INFO or no line for it. | Before the deadline: Actions > Save projections > Run workflow. After the deadline the gameweek is lost: do not make it by hand. |
+| An input step breaks | The job's run is red. The check shows PROBLEM "Current table: the engine does not run". | Ask Claude to look at the failing step. |
+| FPL changes its scoring rules | The check shows PROBLEM "Scoring rules" (real points or FPL's settings). | Ask Claude to update `scoring.py`. A rule change starts a new variant only if the chat decides so. |
+| A step 3a, 3b or 3c back-test changes | The check shows PROBLEM "Back-test: it does not run". The job still works. | Ask Claude to update `backtest.py` (see "Exception to the contract rule" in the step file). |
+| Someone edits main's settings | The projections change without a new name. | Never edit a running variant. Add a new variant instead (`config/variants.json`). |
+| FPL's `ep_next` beats the engine | From GW13: the check's line "Back-test against FPL" turns to INFO "FPL's projection is better". | Wait 3 to 6 gameweeks. Then review with the Track record (step 4). |

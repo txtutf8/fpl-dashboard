@@ -1,0 +1,164 @@
+"""Step 3d: the job that saves the projections before each deadline.
+
+    python -m src.fpl.model.points.save
+
+Run by .github/workflows/projections.yml after each collector run (about every hour).
+For the next deadline (the first gameweek whose deadline is after now):
+- More than 24 hours before the deadline: nothing to do.
+- In the last 24 hours: each active variant saves data/projections/<variant>/gwNN.csv.gz once (a safety copy),
+  and again on each run in the last 3 hours (the newest team news). The same rule as the collector's deadline copy.
+- After the deadline: never. The file is frozen: the Track record (step 4) compares it with the results.
+  The job checks the time again just before it writes, so a slow run cannot write after the deadline.
+All variants use the same inputs, made once per run (the same frozen data).
+Next to each file, gwNN.meta.json holds the save time, the deadline, the variant's settings and the row count.
+"""
+
+from __future__ import annotations
+
+import gzip
+import io
+import json
+import os
+import sys
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+import pandas as pd
+
+from src.fpl import load
+
+from . import engine, variants
+
+WINDOW = timedelta(hours=24)  # the safety copy: up to 24 hours before the deadline
+REFRESH = timedelta(hours=3)  # refreshed on each run in the last 3 hours
+
+
+def projections_dir(data_dir: Path = load.DATA_DIR) -> Path:
+    return Path(data_dir) / "projections"
+
+
+def file_paths(variant: str, gameweek: int, data_dir: Path = load.DATA_DIR) -> tuple[Path, Path]:
+    """The projections file and its meta file for one variant and gameweek."""
+    folder = projections_dir(data_dir) / variant
+    return folder / f"gw{gameweek:02d}.csv.gz", folder / f"gw{gameweek:02d}.meta.json"
+
+
+def next_deadline(gameweeks: pd.DataFrame, now: datetime) -> tuple[int, pd.Timestamp] | None:
+    """The next gameweek and its deadline: the first deadline after now. None after the last one."""
+    later = gameweeks[gameweeks["deadline_time"] > pd.Timestamp(now)].sort_values("deadline_time")
+    if later.empty:
+        return None
+    row = later.iloc[0]
+    return int(row["gameweek"]), row["deadline_time"]
+
+
+def decide(now: datetime, deadline: pd.Timestamp, exists: bool) -> str:
+    """What to do with one file: "save", "refresh", "keep" (a copy exists; refresh only in the last 3 hours)
+    or "wait" (more than 24 hours before the deadline)."""
+    left = deadline - pd.Timestamp(now)
+    if left <= pd.Timedelta(0):
+        return "frozen"
+    if left > pd.Timedelta(WINDOW):
+        return "wait"
+    if not exists:
+        return "save"
+    return "refresh" if left <= pd.Timedelta(REFRESH) else "keep"
+
+
+def write(table: pd.DataFrame, meta: dict, csv_path: Path, meta_path: Path, deadline: pd.Timestamp,
+          clock=lambda: datetime.now(timezone.utc)) -> bool:
+    """Write one variant's file and its meta file. A temporary file is renamed at the end, so a file is
+    never half-written. Returns False, and writes nothing, if the deadline has passed (frozen)."""
+    csv_path.parent.mkdir(parents=True, exist_ok=True)
+    buffer = io.BytesIO()
+    with gzip.GzipFile(fileobj=buffer, mode="wb", filename="", mtime=int(clock().timestamp())) as gz:
+        gz.write(table.to_csv(index=False).encode("utf-8"))
+    saved_at = clock()
+    if pd.Timestamp(saved_at) >= deadline:
+        return False
+    meta = {**meta, "saved_at": saved_at.isoformat(timespec="seconds").replace("+00:00", "Z"), "rows": len(table)}
+    for path, data in ((csv_path, buffer.getvalue()),
+                       (meta_path, (json.dumps(meta, indent=2, sort_keys=True) + "\n").encode("utf-8"))):
+        tmp = path.with_suffix(path.suffix + ".tmp")
+        tmp.write_bytes(data)
+        os.replace(tmp, path)
+    return True
+
+
+def table_problems(table: pd.DataFrame) -> list[str]:
+    """Contract checks of one projections table: the columns, the chances, the parts."""
+    out = []
+    if list(table.columns) != list(engine.COLUMNS["projections"]):
+        out.append("the columns differ from the contract")
+        return out
+    if table.empty:
+        return out
+    if table[list(engine.COLUMNS["projections"])].isna().any().any():
+        out.append("empty values")
+    if (table[engine.PROB_COLUMNS].sum(axis=1) - 1).abs().max() > 1e-6:
+        out.append("the chances do not add up to 1")
+    if (table[engine.PART_COLUMNS].sum(axis=1) - table["xpts"]).abs().max() > 1e-9:
+        out.append("the parts do not add up to xpts")
+    by_bucket = (table[["p_1_59", "p_60_89", "p_90"]].to_numpy() * table[engine.BUCKET_POINT_COLUMNS].to_numpy()).sum(axis=1)
+    if abs(by_bucket - table["xpts"].to_numpy()).max() > 1e-9:
+        out.append("chance x points per bucket does not add up to xpts")
+    if table.duplicated(["variant", "player_id", "fixture_id"]).any():
+        out.append("two rows for one player and match")
+    if (table["target_gameweek"] < table["made_for_gameweek"]).any():
+        out.append("a row for a gameweek before the deadline's gameweek")
+    return out
+
+
+def run(now: datetime | None = None, data_dir: Path = load.DATA_DIR, variants_file: Path | None = None,
+        clock=lambda: datetime.now(timezone.utc), make_inputs=engine.live_inputs) -> list[str]:
+    """One run of the job. Returns the report lines. Raises ValueError if a table breaks the contract."""
+    now = now or clock()
+    found = next_deadline(load.gameweeks(data_dir=data_dir), now)
+    if found is None:
+        return ["No deadline left this season. Nothing to save."]
+    gameweek, deadline = found
+    active = variants.active(variants_file)
+    plans = {v.name: decide(now, deadline, file_paths(v.name, gameweek, data_dir)[0].exists()) for v in active}
+    lines = [f"Next deadline: GW{gameweek}, {deadline:%a %d %b %Y %H:%M} UTC."]
+    todo = [v for v in active if plans[v.name] in ("save", "refresh") and v.start_gameweek <= gameweek]
+    for v in active:
+        if v.start_gameweek > gameweek:
+            lines.append(f"{v.name}: starts at GW{v.start_gameweek}. Nothing to save.")
+        elif plans[v.name] == "wait":
+            lines.append(f"{v.name}: more than 24 hours to go. Nothing to save.")
+        elif plans[v.name] == "keep":
+            lines.append(f"{v.name}: a copy exists. It is refreshed in the last 3 hours.")
+    if not todo:
+        return lines
+    inputs = make_inputs(None, data_dir)  # None = now: everything saved so far
+    if inputs.made_for != gameweek:
+        raise ValueError(f"The inputs are for GW{inputs.made_for}, the next deadline is GW{gameweek}.")
+    for v in todo:
+        table = engine.project(inputs, v.name, v.settings)
+        bad = table_problems(table)
+        if bad or table.empty:
+            raise ValueError(f"{v.name}: the table breaks the contract: {'; '.join(bad) or 'no rows'}.")
+        csv_path, meta_path = file_paths(v.name, gameweek, data_dir)
+        meta = {"variant": v.name, "role": v.role, "gameweek": gameweek,
+                "deadline_time": deadline.isoformat().replace("+00:00", "Z"), "settings": v.settings.to_dict()}
+        if not write(table, meta, csv_path, meta_path, deadline, clock):
+            lines.append(f"{v.name}: the deadline passed during the run. Nothing written (the file is frozen).")
+            continue
+        lines.append(f"{v.name}: {'saved' if plans[v.name] == 'save' else 'refreshed'} projections/{v.name}/"
+                     f"{csv_path.name} ({len(table):,} rows, {table['player_id'].nunique()} players, "
+                     f"GW{table['target_gameweek'].min()} to GW{table['target_gameweek'].max()}).")
+    return lines
+
+
+def main() -> int:
+    try:
+        lines = run()
+    except ValueError as exc:
+        print(f"PROBLEM: {exc}")
+        return 1
+    print("\n".join(lines))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

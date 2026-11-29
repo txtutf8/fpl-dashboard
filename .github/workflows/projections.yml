@@ -1,0 +1,58 @@
+name: Save projections
+
+# Step 3d. Saves each active variant's projections before each deadline:
+# data/projections/<variant>/gwNN.csv.gz (+ gwNN.meta.json). A safety copy up to 24 hours before the deadline,
+# refreshed on each run in the last 3 hours. After the deadline a file is frozen: the job never writes it again.
+# It runs after each collector run, so it uses the newest data. Outside the 24 hours it saves nothing.
+on:
+  workflow_run:
+    workflows: ["Collect FPL data"]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+# The same group as the collector, so the two jobs never push to data/ at the same time.
+concurrency:
+  group: collect-data
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  save:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      # The newest main, with the collector's new data (not the commit that started the collector run).
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Install packages
+        run: pip install -r requirements.txt
+
+      - name: Save projections
+        run: python -m src.fpl.model.points.save | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Commit new projections
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/projections 2>/dev/null || true
+          if git diff --cached --quiet; then
+            echo "No new projections."
+            exit 0
+          fi
+          git commit -m "data: projections $(date -u +%Y-%m-%dT%H:%MZ)"
+          git pull --rebase --quiet
+          git push

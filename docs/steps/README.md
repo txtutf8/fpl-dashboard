@@ -24,7 +24,7 @@ Each step is a standalone package. You can build it, check it and revise it alon
 | 3b | [Minutes](step-3b-minutes.md) | Built (29 Nov 2026). Done after the first daily file with player codes | `src/fpl/model/minutes/` | `python -m src.fpl.model.minutes.check` |
 | 3b.1 | [Players back from absence, and new signings](step-3b.1-returns.md) | Built (29 Nov 2026). Both checks OK on the repo's data. Run the minutes check again after the first daily file with codes | `src/fpl/model/minutes/`, `src/fpl/model/rates/` | Step 3b and step 3c checks |
 | 3c | [Player rates](step-3c-rates.md) | Done (29 Nov 2026) | `src/fpl/model/rates/` | `python -m src.fpl.model.rates.check` |
-| 3d | [Points engine](step-3d-points.md) | Planned | `src/fpl/model/points/` | `python -m src.fpl.model.points.check` |
+| 3d | [Points engine](step-3d-points.md) | Built (29 Nov 2026). The check reports "all checks OK". Done after the first saved projections (GW13) | `src/fpl/model/points/`, `config/variants.json` | `python -m src.fpl.model.points.check` |
 | 4 | [Track record](step-4-record.md) | Planned | `src/fpl/record/` | `python -m src.fpl.record.check` |
 | 5 | [Dashboard v1](step-5-dashboard.md) | Planned | `app/` | Open the app; see the step file |
 
@@ -56,7 +56,10 @@ When an event has happened, run the check, tick the line, and write the result h
 | Minutes calibration with player codes (step 3b.1) | The first daily file with codes (30 Nov 2026), and after GW15 | With codes, one group may be just outside its range: players given 80–90% for 0 minutes sat out 90.5% (limit 90%). The owner accepted this line on 29 Nov 2026, and only this line: these players earn almost no points. | `python -m src.fpl.model.minutes.check`. After GW15: if the group is still outside, test a fix. Any other PROBLEM line needs a fix. |
 | Saka's return (step 3b and 3b.1) | His first 3 matches after 20 Dec 2026 | Step 3b gave him 31% to 34% to play in GW16 to GW20 (29 Nov, without codes). Step 3b.1: 83% (GW16) to 79% (GW20), 71% to 66% for 60+. Past seasons: after 8+ missed matches, 47% of regular starters play 60+ in the first match back. | His minutes against `minute_probs` at each deadline. Write the result here. |
 | Minutes formula with 2026/27 | After GW38 of 2026/27, and after step 1.4 | Fit the formula again with 2026/27 included. New weights are a new variant. | Step 3b check: INFO line "Formula: fitted on ..., but the saved past seasons are now ...". Then run the tune script. |
-| First saved projections | Before the first deadline after step 3d is merged | `data/projections/gwNN.csv.gz` exists, saved before the deadline. | Step 3d check |
+| First saved projections | Before the first deadline after step 3d is merged (GW13: Tue 1 Dec 2026, 18:30 UTC, if merged by then) | The "Save projections" Action runs after each collector run. In the last 24 hours before the deadline it saves `data/projections/main/gwNN.csv.gz` and `gwNN.meta.json`, and refreshes them in the last 3 hours. Nothing changes after the deadline. | Step 3d check: "Saved projections" OK (not INFO). Then tick the 4th line of step 3d's "Done when". If the Action did not run: Actions > Save projections > Run workflow, before the deadline. |
+| Our projections against FPL's `ep_next` | After GW13 is saved (about 5 Dec 2026), then each gameweek | The first true test against FPL: its `ep_next` saved before the deadline. Past seasons (FPL's number saved for the previous gameweek): ours 0.985 average error, FPL 1.133. | Step 3d check: the line "Back-test against FPL's projection (this season ...)" replaces the INFO line. Write the result here. Step 4 shows it each gameweek. |
+| FPL's scoring rules in the deadline copy | After the first deadline copy (GW13) | The full FPL data holds FPL's own scoring settings. Step 3d compares them with its rules. | Step 3d check: "Scoring rules: the same as FPL's own settings" OK (not INFO). Each summer before GW1: the same line (edge case E1). |
+| Double gameweek in step 3d | The first double gameweek | Two rows per player, one per match, each with step 3b's chances. | Step 3d check: "Current table" counts the second matches. Check one player's rows. |
 
 ## How the steps connect
 ```mermaid
@@ -80,7 +83,7 @@ flowchart TD
 
 Steps 3a, 3b and 3c do not depend on each other. You can build them in any order.
 
-**Build order now (updated 29 Nov 2026):** ✅ 2b → 2.1 player codes (built) → ✅ 3a.1 → 3b (built) → ✅ 3c → 3b.1 (built) → 3d → 4 → 5.
+**Build order now (updated 29 Nov 2026):** ✅ 2b → 2.1 player codes (built) → ✅ 3a.1 → 3b (built) → ✅ 3c → 3b.1 (built) → 3d (built) → 4 → 5.
 Step 3b.1 comes before 3d: after 3d saves projections, a change to the minutes model must run as a variant for 6 gameweeks.
 Step 2.1: the daily players file and step 2's `players` table get FPL's stable `player_code`, so this season joins to past seasons.
 Days saved before 2.1 get the code from the player ID, because a player's ID does not change within a season.
@@ -99,7 +102,9 @@ Rules:
 - Never change a running variant. A change gets a new name, so each record stays clean.
 - One change per variant, so we know what made the difference.
 - All variants use the same frozen data at the same deadline.
-- The active variants are listed in `config/variants.json` (built in step 3d).
+- The active variants are listed in `config/variants.json` (built in step 3d). Each variant writes out all its settings.
+- Version 1: a variant changes the engine's settings (step 3d). A variant that changes an input step (for example new minutes weights) needs a small change to the job first.
+- Back-test a variant: `python -m src.fpl.model.points.tune` shows how to compare settings on past seasons and this season.
 
 ## Later steps (after version 1)
 Build these only when the Track record shows that version 1 works.
