@@ -18,6 +18,7 @@ The work is split into standalone steps. See `docs/steps/README.md`. This page e
 - Step 3c gives each player's rates: his share of his team's xG and xA, his chance of defensive-contribution points, and his bonus, saves and card points per 90 minutes.
 - Step 3b.1 teaches steps 3b and 3c about players back from absence and new signings. Missed matches no longer count as a player's role. New signings start from their price and position.
 - Step 3d turns goals, clean sheets, minutes and rates into projected FPL points for every player in every remaining match. A job saves them before each deadline.
+- Step 4 compares the saved projections with the real points, and with FPL's own projection. It shows where the model was wrong, and how much was luck.
 
 ## Step 1: data collector (version 1.3)
 
@@ -1023,3 +1024,111 @@ The tests use a fake world with 4 clubs, a double gameweek, a blank gameweek and
 | A step 3a, 3b or 3c back-test changes | The check shows PROBLEM "Back-test: it does not run". The job still works. | Ask Claude to update `backtest.py` (see "Exception to the contract rule" in the step file). |
 | Someone edits main's settings | The projections change without a new name. | Never edit a running variant. Add a new variant instead (`config/variants.json`). |
 | FPL's `ep_next` beats the engine | From GW13: the check's line "Back-test against FPL" turns to INFO "FPL's projection is better". | Wait 3 to 6 gameweeks. Then review with the Track record (step 4). |
+
+## Step 4: track record
+
+Step 4 shows how good the projections were, and where they were wrong.
+It compares each projection with FPL's real points, and with two benchmarks: FPL's own projection (`ep_next`) and the player's season average.
+There are two records, and they never mix:
+- **Live:** the projections that step 3d's job saved before a real deadline. This is the true record. It starts with GW13.
+- **Back-test:** projections made afterwards for past gameweeks, with only the data from before each deadline. It fills every table now.
+
+| Part | File | What it does |
+|---|---|---|
+| Rows | `src/fpl/record/rows.py` | Reads the saved files and step 3d's back-test. Joins each projection to the real points. |
+| Tables | `src/fpl/record/metrics.py` | Makes the errors table, the miss reasons and the tables per gameweek and per season. |
+| Luck | `src/fpl/record/luck.py` | Compares goals with xG, assists with expected assists, and points with projected points. Gives a luck score and the chance of pure luck. |
+| Hand example | `src/fpl/record/examples.py` | 10 players checked by hand. The errors table must match them. |
+| Record | `src/fpl/record/__init__.py` | Builds the eight tables of one record. |
+| Check | `src/fpl/record/check.py` | Prints both records in plain English. Gives OK, PROBLEM or INFO per rule. |
+| Tests | `tests/record/` | Check every part with a small fake world and fake saved files. |
+
+### The tables
+| Table | One row per | What it shows |
+|---|---|---|
+| errors | player per gameweek | Projected and real points, the error, the minute bucket (most likely and real), the reason for the miss, the luck split by part. |
+| summary | gameweek, season and all seasons | Average error, typical error, bias, top-10 hit rate, FPL's error on the same rows. |
+| variant_comparison | challenger per season | Its error against main's on the same rows. The number of gameweeks it was better. Its calibration. |
+| calibration | projection group | Average projected and real points. 2-point groups, and 1-point groups above 3 points. |
+| pick_quality | gameweek and ranking | The average real points of the top 5, 10 and 20: by our projection, by FPL's number, by the season average. |
+| bias_by_position | position | Average error and bias of GK, DEF, MID and FWD. |
+| biggest_misses | the 10 largest errors per gameweek | Projected, real, the reason. |
+| luck | player per season | Goals − xG, assists − expected assists, points − projected, each with a luck score. |
+
+Every table has the columns record ("live" or "backtest"), variant and season.
+
+### Flow
+```mermaid
+flowchart TD
+    A[Saved projection files<br/>step 3d job] --> B{Saved before<br/>the deadline?}
+    B -- no --> X[Left out:<br/>PROBLEM line]
+    B -- yes --> C{Results saved?}
+    C -- no --> W[Wait: INFO line]
+    C -- yes --> D{Same matches as<br/>the real schedule?}
+    D -- no --> Y[Left out:<br/>INFO line]
+    D -- yes --> E[Live rows]
+    F[Step 3d back-test<br/>past gameweeks] --> G[Back-test rows,<br/>one set per variant]
+    H[Real points, FPL's number,<br/>season average: step 2] --> E
+    E --> I[Live tables]
+    G --> J[Back-test tables]
+    I --> K[Check: both records,<br/>live against back-test]
+    J --> K
+    K --> L[Dashboard, step 5]
+```
+
+### Chunks
+| Chunk | What it does | Why it is necessary |
+|---|---|---|
+| Saved files | Reads each variant's files. Uses only rows for the file's own gameweek. | That is the projection made at that deadline. |
+| Proof of time | Uses a file only if its save time is before the deadline. | A file made after the deadline could know the result. |
+| Real schedule | Leaves out a player-gameweek whose match moved after the deadline. | The frozen file has the old schedule. A missing match is not a model error. |
+| Results | Joins each projection to the real points, minutes, goals, xG, assists and xA. | These are the facts to compare with. |
+| Benchmarks | Adds FPL's number from the list before the deadline, and the season average. | A model is only useful if it beats simple rules. |
+| Miss reasons | Gives each row one reason: injury, minutes, finishing or other. | It shows which part of the model to improve. |
+| Luck split | Splits each points gap into minutes, goals, assists, clean sheets, bonus and other. | It shows where the points came from. |
+| Tables | Makes the measures per gameweek, per season and overall. | The dashboard shows them. |
+| Variant comparison | Compares each challenger with main on the same rows. | A fair test needs the same players and gameweeks. |
+| Luck table | Gives each player's gap, luck score and the chance of pure luck. | It shows which hot streaks will probably fade. |
+| Repeat test | Compares the first and second half of past seasons. | Skill repeats. Luck does not. |
+| Check | Prints both records and the rules. | You see in one place that the record is complete and fair. |
+
+### Rules that keep the record fair
+- A projection counts only if its file was saved before the deadline. Step 4 never changes a saved file.
+- Live and back-test rows never mix. Each record makes its own tables. A record that gets the other record's rows stops with an error.
+- "Better in a gameweek" uses the typical error. The average error favours low projections, because most players score 0 or 1.
+- Rankings are compared on the same players in the same gameweeks.
+
+### What the data showed (29 Nov 2026)
+- **The planned order of the miss reasons had a dead rule.** A player with a 75%+ chance to play always has a playing bucket as his most likely bucket. So "minutes" caught every injury first. Injury now comes first.
+- **FPL gives about 1.4 assists per xA.** It also counts rebounds and won penalties. Raw xA would make almost every creative player look lucky. The luck table uses expected assists: xA × the season's ratio.
+
+### Back-test result (29 Nov 2026, main)
+| Season | Average error | FPL's error (same rows) | Top 5 picks: ours | FPL's | Season average |
+|---|---|---|---|---|---|
+| 2023/24 | 0.957 | 1.113 | 5.71 | 4.65 | 4.90 |
+| 2024/25 | 1.000 | 1.142 | 6.30 | 5.15 | 5.21 |
+| 2025/26 | 0.999 | 1.174 | 5.70 | 4.44 | 5.22 |
+| 2026/27 (GW1–11) | 1.186 | from GW13 | 5.69 | from GW13 | 3.44 |
+
+- Our top 5 scored about 1 point more per player than FPL's top 5 and the season average's top 5.
+- Top end: players projected 5–6 points scored 6.00 (projected 5.34). The top is a little low.
+- Why we missed: minutes and rotation 36% to 43% of the error, injury after the deadline 6% to 9%, finishing luck 2% to 3%, cards and other about 50%.
+- Repeat test: 1% of a goals gap repeats, 13% of an assists gap, 8% of a points gap. Most of it is luck.
+
+### The tests
+The tests use a fake world: 4 clubs, saved files for GW1 to GW4, a double gameweek, a blank gameweek and a match that moved after the deadline. They check 57 cases. No test reads the real `data/`.
+
+- Tables (24 cases): buckets, the reasons in order, double gameweeks, the luck split adds up, the hand example, the top-10 hit rate with ties, the summary rows, calibration groups, the comparison on shared rows only, pick quality on the same players, misses.
+- Luck (8 cases): the Poisson sums, the step file's example (+1.8), the chance against 200,000 random replays, the count beyond ±2 against a simulation, expected assists, the luck table, the repeat test finds luck and skill.
+- Live record (12 cases): only the file's own gameweek counts, a double gameweek, FPL's number and the season average, a late file, a file with no meta file, a file waiting for results, a moved match, missing results and projections, two variants fill every table, the back-test with two variants, never mix.
+- Check (13 cases): each rule gives OK, PROBLEM or INFO in the right cases; the full report prints both records.
+
+### What can go wrong
+| Problem | How you see it | What to do |
+|---|---|---|
+| A saved file has no proof of its save time | The check shows PROBLEM "no proof of a save before the deadline". The file is left out. | Do not edit the file. Ask Claude to look at the step 3d job. |
+| GW13's results are late | The check shows INFO "saved files wait for their results". | Nothing. The record fills when step 1 saves the gameweek. |
+| A match moves after a deadline | The check shows INFO "player-gameweeks are left out". | Nothing. Those players were projected for a match that did not happen then. |
+| The live error is much higher than the back-test's | The check shows PROBLEM "the live path and the back-test path differ". | Ask Claude to compare the inputs of the job and of step 3d's back-test. |
+| An input step changes its back-test | The check shows INFO "the projection of N players changed" for the hand example. | Ask Claude to update `examples.py` with the new projected points. The rules still hold. |
+| Step 3d's back-test breaks | The check shows PROBLEM "step 3d's back-test does not run". The live record still works. | Ask Claude to look at step 3d's back-test. |
