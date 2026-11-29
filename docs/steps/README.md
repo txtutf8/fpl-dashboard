@@ -21,7 +21,7 @@ Each step is a standalone package. You can build it, check it and revise it alon
 | 2b | [Past seasons](step-2b-past-seasons.md) | Done (job ran 29 Nov 2026, all checks OK) | `src/fpl/past/` | `python -m src.fpl.past.check` |
 | 3a | [Team strength](step-3a-teams.md) | Done | `src/fpl/model/teams/` | `python -m src.fpl.model.teams.check` |
 | 3a.1 | [Clean sheets and season start](step-3a.1-teams.md) | Done (29 Nov 2026) | `src/fpl/model/teams/` | `python -m src.fpl.model.teams.check` |
-| 3b | [Minutes](step-3b-minutes.md) | Planned | `src/fpl/model/minutes/` | `python -m src.fpl.model.minutes.check` |
+| 3b | [Minutes](step-3b-minutes.md) | Built (29 Nov 2026). Done after the first daily file with player codes | `src/fpl/model/minutes/` | `python -m src.fpl.model.minutes.check` |
 | 3c | [Player rates](step-3c-rates.md) | Planned | `src/fpl/model/rates/` | `python -m src.fpl.model.rates.check` |
 | 3d | [Points engine](step-3d-points.md) | Planned | `src/fpl/model/points/` | `python -m src.fpl.model.points.check` |
 | 4 | [Track record](step-4-record.md) | Planned | `src/fpl/record/` | `python -m src.fpl.record.check` |
@@ -34,19 +34,22 @@ When an event has happened, run the check, tick the line, and write the result h
 | Event | When | What to check | Check |
 |---|---|---|---|
 | ✅ Past seasons saved | After step 2b is merged. Start the job by hand: Actions > Save past seasons > Run workflow. | `data/past/` has four seasons and two club lists. The run is green. | Step 2b check: "all checks OK". Then tick step 2b's "Done when" list. **Result 29 Nov: job green, 4 seasons + 2 club lists saved, all checks OK (27 OK, 9 INFO, 0 PROBLEM).** |
-| First daily file with player codes | The first collector run after 03:00 UTC after step 2.1 is merged | The daily players file has a `code` column. The rows from before step 2.1 get codes from the player ID. | Step 1 check: "Player codes" OK. Step 2 check: both "Player codes" lines OK. Then tick step 2.1's "Done when" list. |
+| First daily file with player codes | The first collector run after 03:00 UTC after step 2.1 is merged | The daily players file has a `code` column. The rows from before step 2.1 get codes from the player ID. Step 3b joins past seasons to this season. | Step 1 check: "Player codes" OK. Step 2 check: both "Player codes" lines OK. Then tick step 2.1's "Done when" list. Step 3b check: "all checks OK" (before the codes: 2 calibration PROBLEM lines and the INFO line "Player codes"). Then tick step 3b's last "Done when" line. |
 | First deadline snapshot | Before the GW13 deadline, Tue 1 Dec 2026 18:30 UTC | A copy exists, saved before the deadline. The last copy is from the last 3 hours, if GitHub ran then. All three files exist. | Step 1 check: "Deadline snapshots" lines are OK |
 | Deadline rows in the players table | After the first snapshot | The players table has rows with source "deadline", with the snapshot's save time. | Step 2 check, and `load.players()` |
 | GW12 results saved | When FPL marks GW12 as checked | `data/gameweeks/gw12.json.gz` exists. No gaps. | Step 1 check: "GW1 to GW12 saved, no gaps" |
 | GW12 goals match | After GW12 is saved | Player goals + own goals = match goals for GW12. | Step 2 check: "Goals" line |
 | ✅ Daily files on day 2 | 29 Nov 2026, after 03:00 UTC | Three daily files, each with a save time on its own day. No gap between days. | Step 1 check. **Result 29 Nov: all checks OK. 6 daily files, all save times on their own day.** |
-| A double gameweek | The first gameweek where a club plays twice | `n_fixtures` = 2 for its players. Stats are summed. | Step 2 check, and the rows for one player |
+| A double gameweek | The first gameweek where a club plays twice | `n_fixtures` = 2 for its players. Stats are summed. Step 3b gives one row per player for that gameweek, with chances for each match. | Step 2 check, and the rows for one player. Step 3b check: "Current table" OK |
 | Team strength in a double gameweek | After the first double gameweek is saved | The club's two matches give one summed observation. No club-gameweek is left out. | Step 3a check: no INFO line "club-gameweeks are left out" |
 | Clean sheets this season | After GW20, and after GW38 | Step 3a.1: past seasons fit plain Poisson. This season had 4.1 points more clean sheets than predicted (GW1 to GW11, within chance). | Step 3a check: the line "Clean sheets (2026-27)". INFO is normal. At both times, back-test k again with this season included, whatever the line shows: at GW38 the chance limit is about 4.7 points, so a steady 4.1-point gap never shows PROBLEM. |
 | Start ratings for 2027/28 | After step 1.4, before the GW1 deadline of 2027/28 | The start ratings come from 2026/27. Step 1.4 must let step 3a.1 read 2026/27 from step 2. | Step 3a check: "Start ratings (2027-28): from 2026-27" is OK, not INFO |
 | Team strength lead is clear | After GW20 | The model still beats the baseline. The INFO line "the lead is small" is gone for goals or clean sheets. If not: review the method. | Step 3a check |
 | Season change | Before 1 Jul 2027 | Step 1.4 is merged. A test season change keeps 2026/27 files and saves 2027/28 GW1. | Step 1 and step 2 checks |
 | Timed runs | Each week | GitHub starts the collector most hours. Count the runs on the Actions page. | Actions page |
+| FPL's flags in step 3b | After GW13 is saved | Players flagged in the newest list before the GW13 deadline: those capped at 0% played 0 minutes. 75% players played in about 3 of 4 cases (few players: judge by eye). | `minutes.minute_probs(as_of=load.deadline(13))` against GW13 minutes. Later: step 4 shows it each gameweek. |
+| New players in step 3b | The January window, and GW1 of 2027/28 | A player with no match in the history gets the chances of an average new player in past seasons: 28% to play in the next gameweek. A new expensive signing is too low until his first match. | Step 3b check: INFO line "New players". If the Track record shows a large error for them, test price as a variant. |
+| Minutes formula with 2026/27 | After GW38 of 2026/27, and after step 1.4 | Fit the formula again with 2026/27 included. New weights are a new variant. | Step 3b check: INFO line "Formula: fitted on ..., but the saved past seasons are now ...". Then run the tune script. |
 | First saved projections | Before the first deadline after step 3d is merged | `data/projections/gwNN.csv.gz` exists, saved before the deadline. | Step 3d check |
 
 ## How the steps connect
@@ -70,7 +73,7 @@ flowchart TD
 
 Steps 3a, 3b and 3c do not depend on each other. You can build them in any order.
 
-**Build order now (updated 29 Nov 2026):** ✅ 2b → 2.1 player codes (built) → ✅ 3a.1 → 3b and 3c → 3d → 4 → 5.
+**Build order now (updated 29 Nov 2026):** ✅ 2b → 2.1 player codes (built) → ✅ 3a.1 → 3b (built) and 3c → 3d → 4 → 5.
 Step 2.1: the daily players file and step 2's `players` table get FPL's stable `player_code`, so this season joins to past seasons.
 Days saved before 2.1 get the code from the player ID, because a player's ID does not change within a season.
 Past seasons come first, because they give 3a.1, 3b and 3c data to learn from and whole seasons to test on.

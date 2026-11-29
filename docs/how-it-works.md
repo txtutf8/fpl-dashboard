@@ -14,6 +14,7 @@ The work is split into standalone steps. See `docs/steps/README.md`. This page e
 - Step 2b saves four past seasons once, and turns them into tables in the same form as step 2.
 - Step 3a rates each club's attack and defence. It predicts goals and clean-sheet chances for every future match.
 - Step 3a.1 starts each season from last season's ratings, so the model works from GW1. It tested a wider goals curve for clean sheets.
+- Step 3b gives each player's chance of 0, 1–59, 60–89 and 90 minutes in each future gameweek. FPL's injury flags cap the chance to play.
 
 ## Step 1: data collector (version 1.3)
 
@@ -587,3 +588,135 @@ Check (5 cases):
 | This season's clean sheets stay high | The line "Clean sheets (2026-27)" changes from INFO to PROBLEM. | Ask Claude to back-test k again with this season included. |
 | Someone changes k by hand | The check reports PROBLEM: the setting differs from the past seasons' k. | Set `GOALS_K` back, or test the change as a variant. |
 | The check is slower | It takes about 15 seconds, because it back-tests three past seasons. | Nothing. It is not in the hourly timer. |
+
+## Step 3b: minutes
+
+Step 3b gives each player's chance of each minute bucket in each future gameweek: 0, 1–59, 60–89 and 90 minutes.
+FPL's points jump at 60 minutes, so the chances matter more than one number of minutes.
+Step 3d (the points engine) will use them for appearance points, clean sheets and each bucket's minutes.
+
+| Part | File | What it does |
+|---|---|---|
+| Model | `src/fpl/model/minutes/model.py` | Reads each player's past matches. Makes three rules. A formula turns them into chances. Writes nothing to `data/`. |
+| Flags | `src/fpl/model/minutes/flags.py` | Reads FPL's status, chance of playing and news. Caps the chance to play. |
+| Formula weights | `src/fpl/model/minutes/weights.json` | The formula's numbers, learned from three past seasons. |
+| Back-test | `src/fpl/model/minutes/backtest.py` | Predicts each past gameweek with data from before its deadline. Compares with "the same minutes as last match". |
+| Tuning | `src/fpl/model/minutes/tune.py` | Learns the formula's numbers. Tests them on a season that the formula did not see. |
+| Check | `src/fpl/model/minutes/check.py` | Runs the back-test. Prints calibration tables. Gives OK, PROBLEM or INFO per rule. |
+| Tests | `tests/model/minutes/` | Check the model with a small fake season. Its players have known roles. |
+
+### The table
+| Table | One row per | What it shows |
+|---|---|---|
+| minute_probs | player and future gameweek in which his club plays | The chance of 0, 1–59, 60–89 and 90 minutes in one match. Expected minutes. His usual minutes in 1–59 and in 60–89. |
+
+Example (29 Nov 2026, GW13): a regular starter gets about 78% for 90 minutes and 8% for 0 minutes.
+A player who is "Expected back 20 Dec" gets 0% to play until his club's first match on or after 20 Dec.
+
+### Flow
+```mermaid
+flowchart TD
+    A[Step 3d asks for minutes<br/>'as of' a deadline] --> B[Get each player's matches:<br/>this season and past seasons]
+    B --> C[Join seasons by<br/>FPL's player code]
+    C --> D[Three rules: recent form,<br/>long-run role, last match]
+    D --> E[The formula turns the rules<br/>into four chances]
+    E --> F{Gameweeks ahead?}
+    F -->|next| G[Recent form counts most]
+    F -->|later| H[Long-run role counts more]
+    G --> I[FPL's flags cap the<br/>chance to play]
+    H --> I
+    I --> J[Expected minutes =<br/>chance × minutes per bucket]
+    J --> K[Give the table to the step]
+```
+
+### Chunks
+| Chunk | What it does | Why it is necessary |
+|---|---|---|
+| History | Takes each player's club matches from this season and three past seasons. | A player's past minutes are the best guide to his next minutes. |
+| Player codes | Joins this season to past seasons by FPL's player code (step 2.1). | Player IDs change each season. Names are not safe. |
+| Last season counts half | A match from an earlier season counts half. | Players and roles change in the summer. Past seasons showed lower error with half. |
+| Recent form | The share of each bucket. A match counts half after 1.5 newer matches. | The last two or three matches are the best guide to the next one. |
+| Long-run role | The same share. A match counts half after 15 newer matches. | Further ahead, roles drift back to the player's usual role. |
+| Last match | The bucket of his most recent match. | It is the simplest strong clue, for example a sub appearance. |
+| Formula | A multinomial logistic regression turns the rules into chances. Past seasons set its numbers. | Hand-set rules were too sure about rotation players: "75%" happened 56% of the time. |
+| Gameweeks ahead | The formula's "near" numbers fade by 30% per gameweek ahead. | The next gameweek follows recent form. Later gameweeks follow the long-run role. |
+| FPL's flags | The chance to play is at most FPL's chance. Injured and suspended players stay capped until the return date in the news. | FPL knows about injuries before the minutes show them. |
+| Left the club | Status "u" gives 0% in every gameweek. | Loans and transfers abroad end a player's minutes here. |
+| Minutes per bucket | The player's usual minutes in 1–59 and in 60–89. | A substitute plays about 20 minutes, a starter taken off early about 55. Step 3d needs both. |
+| Back-test | Predicts GW5 to the latest gameweek. Each gameweek uses only earlier data. | It shows how well the model would have done in real use. |
+| Baseline | "The same minutes as last match." | The model must beat this simple rule. Otherwise it adds nothing. |
+| Calibration | Groups players by predicted chance. Compares with what happened. | "70%" must happen about 70% of the time, in each bucket. |
+
+### Why a formula, not hand-set rules
+The step asked for rules. The rules alone failed the calibration line:
+- Regular substitutes given 70–80% for 1–59 minutes got 1–59 only 56% of the time. They played 60+ minutes 22% of the time. The rules said 8%.
+- Starters taken off early, given 70–80% for 60–89 minutes, got 60–89 only 48% of the time.
+- Seven simpler fixes moved the error to another bucket, or made it larger.
+- The formula uses the same rules. Past seasons set how much each rule counts. It is a regression, like step 3a's team ratings.
+- On seasons it did not see, the formula had lower error at every horizon. All 43 calibration groups of the next gameweek were in range (hand-set rules: 15 outside).
+- This change needs the owner's OK. See the step file.
+
+### Back-test result (29 Nov 2026)
+Past seasons (2023/24 to 2025/26). Each season was predicted by a formula fitted on the other two. Lower is better.
+
+| Gameweeks ahead | Formula | Hand-set rules | Baseline |
+|---|---|---|---|
+| 0 (next) | 0.086 | 0.089 | 0.120 |
+| 3 | 0.114 | 0.115 | 0.175 |
+| 12 | 0.133 | 0.133 | 0.214 |
+
+This season, GW5 to GW11 (4,679 player-matches):
+
+| Error (lower is better) | Model | Baseline |
+|---|---|---|
+| Buckets: ranked probability score | 0.091 | 0.126 |
+| Minutes: typical error | 22.9 | 24.7 |
+
+All 41 calibration groups were in range. Example: players given 70–80% to play 60+ minutes did so 80% of the time.
+These numbers need player codes. The repo's daily files have codes from 30 Nov 2026. Before that, the check shows 2 PROBLEM lines.
+
+### The tests
+The tests use a fake season with 4 clubs. Each club has 5 players with known roles: starter, substitute, rotation, reserve, injured.
+They check 63 cases. By default no test reads the real `data/`.
+
+Model (19 cases):
+- Minutes go into the right bucket at 0, 1, 59, 60, 89 and 90.
+- A double gameweek counts as two matches only when the buckets are sure.
+- Each role gets the right shares. Recent form reacts faster than the long-run role.
+- A player with no history gets the new player's shares.
+- An earlier season counts half. Past seasons join by player code. This season is never "earlier".
+- The formula finds known numbers in simulated data. Its chances add up to 1.
+- The weights file loads. Weights made with other settings are refused.
+- The table has the contract's columns. Starters, reserves and substitutes get sensible chances.
+- An injured player gets 0% until his return day. A double gameweek gives one row; a blank gameweek none.
+- Changes to future data do not change the chances. With no player list, the table is empty.
+
+Flags (25 cases):
+- Return dates are read from the news, with the right year. "Unknown return date" has none.
+- Each status gets the right cap in each gameweek: fit, doubtful, injured with and without a date, suspended, left the club, not eligible.
+- A cap scales the three playing buckets together. A chance below the cap is kept.
+
+Back-test (9 cases):
+- One row per player per match, from GW5. Each gameweek uses only earlier gameweeks.
+- The back-test chances equal the public table's chances when no player is flagged.
+- The baseline and the real minutes are correct. Later gameweeks are predicted from the right deadline.
+- The bucket error, the minutes error and the calibration groups are correct.
+- With fake past seasons, the tuning script fits the formula and beats the baseline.
+
+Check (10 cases):
+- The fake season gives a report. Look-ahead, a model worse than the baseline and bad calibration are PROBLEM lines.
+- The formula rule gives OK, INFO and PROBLEM in the right cases.
+- A wrong current table is a PROBLEM: chances that do not add up to 1, a missing column, a flagged player with a chance to play.
+- Missing player codes and new players give INFO lines.
+- A model that does not run is a PROBLEM, not a crash. Missing weights are a PROBLEM.
+
+### What can go wrong
+| Problem | How you see it | What to do |
+|---|---|---|
+| Player codes are missing | The check reports INFO "Player codes" and 2 calibration PROBLEM lines. | Wait for the first daily file with codes (30 Nov 2026). Then run the check again. |
+| FPL's news has a new format | A return date is not read. An injured player stays at 0% for every gameweek. | Ask Claude to look at the news text. The rule is in `flags.py`. |
+| A new signing has no history | The check reports INFO "New players". He gets 28% to play until his first match. | Nothing at first. If the Track record shows large errors, test price as a variant. |
+| Someone changes a setting | The model refuses the weights: "made with other settings". The check reports PROBLEM. | Set it back, or run the tune script and test the new weights as a variant. |
+| A new past season is saved | The check reports INFO: the formula's seasons differ from the saved ones. | Run the tune script. Test the new weights as a variant. |
+| Calibration drifts this season | A calibration line changes to PROBLEM. | Wait 2 to 3 gameweeks. If it stays, ask Claude to review. |
+| The check is slower | It takes about 30 seconds: it back-tests three past seasons. | Nothing. It is not in the hourly timer. |
