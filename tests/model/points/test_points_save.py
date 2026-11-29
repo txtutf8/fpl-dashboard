@@ -1,0 +1,128 @@
+"""Step 3d: the job that saves the projections before each deadline (save.py)."""
+
+import gzip
+import json
+from datetime import timedelta
+
+import pandas as pd
+import pytest
+
+import fake_points as fake
+from src.fpl.model.points import engine, save
+
+DL = fake.deadline(3)
+
+
+def at(hours_before: float):
+    return (DL - pd.Timedelta(hours=hours_before)).to_pydatetime()
+
+
+@pytest.mark.parametrize("hours, exists, want", [
+    (30, False, "wait"), (20, False, "save"), (20, True, "keep"), (2, True, "refresh"), (2, False, "save"),
+    (0, True, "frozen"), (-1, False, "frozen"),
+])
+def test_decide(hours, exists, want):
+    assert save.decide(at(hours), DL, exists) == want
+
+
+def test_next_deadline():
+    assert save.next_deadline(fake.gameweeks(), at(1)) == (3, DL)
+    assert save.next_deadline(fake.gameweeks(), at(-1))[0] == 4
+    assert save.next_deadline(fake.gameweeks(), fake.deadline(6) + timedelta(hours=1)) is None
+
+
+def run(monkeypatch, tmp_path, hours_before, names=("main",), clock_hours=None):
+    """One run of the job at a fake time, with the fake world. clock_hours: the time at the write (default: now)."""
+    fake.install(monkeypatch)
+    now = at(hours_before)
+    write_time = at(clock_hours if clock_hours is not None else hours_before)
+
+    def inputs(as_of, data_dir):
+        return engine.live_inputs(now, data_dir)
+
+    return save.run(now=now, data_dir=tmp_path / "data", variants_file=fake.variants_file(tmp_path, names),
+                    clock=lambda: write_time, make_inputs=inputs)
+
+
+def test_two_variants_save_separate_files_in_one_run(monkeypatch, tmp_path):
+    lines = run(monkeypatch, tmp_path, 10, ("main", "assists-085"))
+    files = {}
+    for name in ("main", "assists-085"):
+        csv_path, meta_path = save.file_paths(name, 3, tmp_path / "data")
+        assert csv_path.exists() and meta_path.exists()
+        files[name] = pd.read_csv(csv_path)
+        meta = json.loads(meta_path.read_text())
+        assert meta["variant"] == name and meta["gameweek"] == 3
+        assert pd.Timestamp(meta["saved_at"]) < DL
+        assert meta["rows"] == len(files[name])
+    assert set(files["main"]["variant"]) == {"main"} and set(files["assists-085"]["variant"]) == {"assists-085"}
+    assert files["main"]["pts_assists"].sum() > files["assists-085"]["pts_assists"].sum()  # the one setting differs
+    assert (files["main"]["pts_goals"] == files["assists-085"]["pts_goals"]).all()  # the same inputs
+    assert sum("saved" in line for line in lines) == 2
+
+
+def test_the_file_header_holds_the_save_time(monkeypatch, tmp_path):
+    run(monkeypatch, tmp_path, 10)
+    csv_path, _ = save.file_paths("main", 3, tmp_path / "data")
+    with open(csv_path, "rb") as fh:
+        head = fh.read(8)
+    assert pd.Timestamp(int.from_bytes(head[4:8], "little"), unit="s", tz="UTC") == pd.Timestamp(at(10))
+    with gzip.open(csv_path, "rt") as fh:
+        assert fh.readline().strip().split(",") == list(engine.COLUMNS["projections"])
+
+
+def test_nothing_is_saved_more_than_24_hours_before(monkeypatch, tmp_path):
+    lines = run(monkeypatch, tmp_path, 30)
+    assert not (tmp_path / "data" / "projections").exists()
+    assert any("more than 24 hours" in line for line in lines)
+
+
+def test_a_copy_is_kept_until_the_last_3_hours_then_refreshed(monkeypatch, tmp_path):
+    run(monkeypatch, tmp_path, 10)
+    csv_path, meta_path = save.file_paths("main", 3, tmp_path / "data")
+    first = json.loads(meta_path.read_text())["saved_at"]
+    lines = run(monkeypatch, tmp_path, 8)
+    assert json.loads(meta_path.read_text())["saved_at"] == first and any("copy exists" in x for x in lines)
+    lines = run(monkeypatch, tmp_path, 1)
+    assert json.loads(meta_path.read_text())["saved_at"] != first and any("refreshed" in x for x in lines)
+
+
+def test_nothing_is_written_once_the_deadline_has_passed(monkeypatch, tmp_path):
+    run(monkeypatch, tmp_path, 1)
+    csv_path, meta_path = save.file_paths("main", 3, tmp_path / "data")
+    before = csv_path.read_bytes(), meta_path.read_text()
+    lines = run(monkeypatch, tmp_path, 0.5, clock_hours=-0.01)  # the run started before, the write comes after
+    assert (csv_path.read_bytes(), meta_path.read_text()) == before
+    assert any("frozen" in line for line in lines)
+
+
+def test_a_run_after_the_deadline_works_on_the_next_gameweek(monkeypatch, tmp_path):
+    run(monkeypatch, tmp_path, 1)
+    csv_path, _ = save.file_paths("main", 3, tmp_path / "data")
+    before = csv_path.read_bytes()
+    lines = run(monkeypatch, tmp_path, -2)  # 2 hours after the GW3 deadline: GW4 is 166 hours away
+    assert csv_path.read_bytes() == before
+    assert lines[0].startswith("Next deadline: GW4")
+
+
+def test_a_variant_that_starts_later_saves_nothing(monkeypatch, tmp_path):
+    fake.install(monkeypatch)
+    path = fake.variants_file(tmp_path, ("main", "later"))
+    data = json.loads(path.read_text())
+    data["variants"][1]["start_gameweek"] = 5
+    path.write_text(json.dumps(data))
+    lines = save.run(now=at(10), data_dir=tmp_path / "data", variants_file=path, clock=lambda: at(10),
+                     make_inputs=lambda a, d: engine.live_inputs(at(10), d))
+    assert not save.file_paths("later", 3, tmp_path / "data")[0].exists()
+    assert any("starts at GW5" in line for line in lines)
+
+
+def test_table_problems_find_a_broken_table():
+    good = engine._frame("projections", [])
+    assert save.table_problems(good) == []
+    row = {c: 0.0 for c in engine.COLUMNS["projections"]}
+    row.update(variant="main", player_id=1, made_for_gameweek=3, target_gameweek=3, fixture_id=1,
+               opponent_team_id=2, home=1, p_0=0.5, p_90=0.5, xpts=1.0)  # parts add up to 0, not 1
+    bad = engine._frame("projections", [row])
+    assert "the parts do not add up to xpts" in save.table_problems(bad)
+    assert save.table_problems(bad.drop(columns="xpts")) == ["the columns differ from the contract"]

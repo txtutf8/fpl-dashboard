@@ -57,7 +57,8 @@ The dashboard design (v1 and later tabs) is in `docs/design.md`. Build the dashb
 
 ## Model decisions
 - **Minute buckets, not points per minute.** Buckets: 0, 1–59, 60–89, 90 min. FPL scoring jumps at 60 min
-  (2 appearance points, clean sheet, goals-conceded deductions). Compute points per bucket, then weight by bucket chance.
+  (2 appearance points, clean sheet). Compute points per bucket, then weight by bucket chance.
+  Goals-conceded deductions count at any minutes (FPL's real points, all 113,888 saved matches; step 3d, 29 Nov 2026).
 - **Structural model is the backbone.** Team ratings from xG with time decay, a match model for team goals and
   clean-sheet chances, player share of team xG/xA shrunk toward position averages, a separate minutes model.
 - **Later, combine three approaches by part, not by total:**
@@ -73,6 +74,7 @@ The dashboard design (v1 and later tabs) is in `docs/design.md`. Build the dashb
   Midweek games raise rotation risk. Player level too (owner, 29 Nov 2026): cup and European matches add data for fringe players' rates.
   Adjust for the opponent and for weaker teammates (stars rest, so a fringe player's share is too high). A cup start often means no league start next.
 - **Benchmarks:** FPL's own `ep_next` (saved daily) and OpenFPL (github.com/daniegr/OpenFPL).
+  The past-season source (vaastav) saved FPL's projection (`xP`) after each gameweek, so it knows the result. Back-tests use the number saved for the previous gameweek.
 - **Test changes as variants:** 1 `main` + max 3 challengers, one change each, back-test first, then live for 6 GWs, then promote or drop.
   Never change a running variant. See "Testing a change" in `docs/steps/README.md`.
 - **Season start and clean sheets (step 3a.1, 29 Nov 2026):** each season starts from last season's final team ratings (not moved toward average, weight 10 matches).
@@ -91,6 +93,11 @@ The dashboard design (v1 and later tabs) is in `docs/design.md`. Build the dashb
   and position; new signings' xG, xA, bonus and defensive actions start from the position's average × the band's factor.
 - **Finishing and luck:** goals − xG is mostly luck. A player's finishing factor is pulled hard toward 1.0. The Track record shows luck per player.
   Step 3c (29 Nov 2026): the factor is 1.0 for all players. Its gain was within chance (1.1 to 1.3 standard errors; it needs 2), and only 1% of a first-half gap repeats.
+- **Points engine (step 3d, 29 Nov 2026):** per bucket, goals = team goals × 0.96 (own goals score for no player) × xG share × minutes ÷ 90;
+  assists = team goals × 0.90 (FPL assists per team goal, 2025/26 rules) × xA share × minutes ÷ 90; clean sheets and goals conceded on the Poisson curve
+  for his minutes on the pitch; step 3c's bucket factors. Rules in `scoring.py`, from FPL's own settings. Value: replacement = the best regular starter
+  (50%+ chance of 60+ minutes on average) in the cheapest price band that has one; captain share = gameweeks with the top projection.
+  Back-test (past seasons): average error 0.99 points per player per gameweek (his season average: 1.05). Where FPL's number is saved: ours 0.99, FPL's 1.13.
 - **Player rates (step 3c, 29 Nov 2026):** shares of team xG and xA while on the pitch, and per-90 rates, from matches he played only.
   A match counts half after 20 newer matches. Each rate is shrunk toward its position's average. No return effect on rates: tested, it raised the error.
   Defensive contributions: CBIT ≥ 10 for defenders, CBIRT ≥ 12 for midfielders and forwards. New column `dc_prob_60_89` (accepted by the owner, 29 Nov 2026).
@@ -113,6 +120,11 @@ The dashboard design (v1 and later tabs) is in `docs/design.md`. Build the dashb
   written once a day after 03:00 UTC. From v1.1 also `YYYY-MM-DD-fixtures.json.gz` and `YYYY-MM-DD-season.json.gz`.
 - Check the data: `python -m src.fpl.collect.check` (also runs at the end of each Action run).
 
+### Projections (`python -m src.fpl.model.points.save`, run by `.github/workflows/projections.yml` after each collector run)
+- `data/projections/<variant>/gwNN.csv.gz` + `gwNN.meta.json`: step 3d's `projections` table for each active variant in `config/variants.json`.
+  A safety copy up to 24 h before each deadline, refreshed on each run in the last 3 h. **Frozen after the deadline: never edit or regenerate these files.**
+  They are what the Track record (step 4) scores.
+
 ### Past seasons (`python -m src.fpl.past.fetch`, run once by hand by `.github/workflows/past.yml`)
 - `data/past/<season>/`: vaastav raw files for 2022-23 to 2025-26, gzip-compressed, with `meta.json` (source commit, save time, SHA-256 per file).
   2021-22 and 2026-27 hold only `teams.csv.gz`, to mark promoted and relegated clubs. Saved once, never written again.
@@ -120,7 +132,7 @@ The dashboard design (v1 and later tabs) is in `docs/design.md`. Build the dashb
 
 ### Rules
 - Never change files under `data/` by hand. Only automated jobs (the collector, later the projection job) write there.
-- Projections must be saved per deadline as well (planned: `data/projections/gwNN.csv.gz`), before the deadline, and never changed afterwards.
+- Projections are saved per deadline by the projection job (step 3d), before the deadline, and never changed afterwards.
 - Keep the collector dependency-light (stdlib + requests). Its job installs only `requirements-collect.txt`.
   `requirements.txt` holds everything (it includes the collector file); the loader (step 2) and later steps use pandas. Run `python -m pytest -q` before every push.
 
@@ -138,7 +150,7 @@ The roadmap is a list of standalone steps. See `docs/steps/README.md` for the st
 2. ✅ Data loader: clean tables from `data/` (`src.fpl.load`, with `as_of` to stop look-ahead).
    2b. ✅ Past seasons 2022/23–2025/26 (vaastav): `src.fpl.past`, saved in `data/past/` on 29 Nov 2026.
    2.1. Built (done after the first daily file with codes): FPL's `player_code` in the daily file and in step 2's `players` table, to join this season to past seasons. Gives training data, whole-season back-tests and season-start ratings.
-3. Projection model, in four standalone parts: 3a team strength (✅; 3a.1 ✅ clean sheets and season start), 3b minutes (built; done after the first daily file with codes), 3c ✅ player rates, 3b.1 players back from absence and new signings (built; recheck after the first daily file with codes), 3d points engine.
+3. Projection model, in four standalone parts: 3a team strength (✅; 3a.1 ✅ clean sheets and season start), 3b minutes (built; done after the first daily file with codes), 3c ✅ player rates, 3b.1 players back from absence and new signings (built; recheck after the first daily file with codes), 3d points engine (built; done after the first saved projections, GW13).
 4. Track record.
 5. Dashboard v1 (Streamlit): Projections tab + Track record tab.
 6. Later: optimizer, ML minutes model, Polymarket blend, the other tabs in `docs/design.md`.

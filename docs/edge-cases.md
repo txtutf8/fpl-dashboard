@@ -43,8 +43,8 @@ flowchart LR
 | A7 | Player leaves the league (sold abroad, or on loan; FPL status "u") | 0% in every gameweek. | 🟡 | January window. |
 | A8 | Player moves to another Premier League club mid-season | His history carries over (same player code). His role and his share of team xG come from the old club at first. | 🔴 | January window: movers' first 4 gameweeks against the model. |
 | A9 | New manager at a club | Roles change. The model follows in a few matches (recent form). | 🔴 | Track record, after each change. |
-| A10 | Double gameweek | The chances apply to each match. More rotation in the second match is not in the model. | ⏳ 3d | Watch list: the first double gameweek. |
-| A11 | Blank gameweek | No match: 0 points. | ⏳ 3d | Watch list: the first blank gameweek. |
+| A10 | Double gameweek | Step 3d gives one row per match, each with step 3b's chances. More rotation in the second match is not in the model. | 🟡 | Tested with fake data and a hand example (step 3d). Watch list: the first double gameweek. |
+| A11 | Blank gameweek | No match: no row, 0 points (step 3d). | 🟡 | Tested with fake data (step 3d). Watch list: the first blank gameweek. |
 | A12 | Winter tournament (players away for weeks) | While away: it depends on FPL's flag. After the return: a regular starter's 0-minute run is an absence, so it does not count as his role. | 🟡 | Asian Cup: the AFC's schedule (Oct 2026) says 7 Jan to 5 Feb 2027; one source says it moved, so check in December. AFCON 2027 is 19 Jun to 17 Jul 2027: no clash with the league. |
 | A13 | Early red card | The match counts as 1–59 minutes. It is not a role change. The ban is case A5. | 🟡 | The first red card after 29 Nov 2026. |
 | A14 | Youth player gets a sudden run of starts | No history: a low start from his price band. Recent form takes over after 1 or 2 matches. | 🟡 | Track record. |
@@ -79,20 +79,22 @@ flowchart LR
 
 | # | Case | What the model does now | Status | Test |
 |---|---|---|---|---|
-| D1 | Postponed match (weather, a cup match) | It moves to another gameweek: a blank, then a double. The daily fixture file records the change. | ⏳ 3d | Watch list: double and blank gameweeks. |
+| D1 | Postponed match (weather, a cup match) | It moves to another gameweek: a blank, then a double. The daily fixture file records the change. A match with no new date has no gameweek: step 3d gives it no projection until FPL gives it one. The check shows an INFO line. | 🟡 | Tested with fake data (step 3d). Watch list: double and blank gameweeks. |
 | D2 | A match moves after a deadline | The frozen copy has the old schedule. The Track record must score against the real schedule. | ⏳ 4 | Step 4 adds a test. |
 | D3 | Match abandoned (replayed, or the result stands) | FPL's handling is not known to us. | 🔴 | When it happens: read FPL's rule, then add the case. |
-| D4 | League Cup final weekend | The two finalists have a blank gameweek. | ⏳ 3d | Watch list: blank gameweeks. |
+| D4 | League Cup final weekend | The two finalists have a blank gameweek: no row, 0 points (step 3d). | 🟡 | Watch list: blank gameweeks. |
 
 ## E. FPL rules
 
 | # | Case | What the model does now | Status | Test |
 |---|---|---|---|---|
-| E1 | FPL changes the scoring rules between seasons (as with defensive points in 2025/26) | Step 3d will hold the rules in its code. The daily season file has no scoring rules. | 🔴 | Each summer, before GW1: compare step 3d with FPL's rules. Check whether the deadline copy (full FPL data) holds them: first copy before GW13. |
+| E1 | FPL changes the scoring rules between seasons (as with defensive points in 2025/26) | Step 3d holds the rules in `scoring.py`, from FPL's own settings (29 Nov 2026). The full FPL data in the deadline copy holds FPL's settings (`game_config.scoring`). The step 3d check compares them, and also compares the rules with FPL's real points in every saved match. | 🟡 | Real points: all 113,888 matches agree (29 Nov 2026). FPL's settings: the first deadline copy (GW13). Each summer before GW1: the same check line. |
 | E2 | Defensive points | 10+ CBIT for defenders, 12+ CBIRT for midfielders and forwards, keepers none. | ✅ | Every match this season matched the rule (29 Nov 2026). |
 | E3 | Bonus points (ties, changes to the bonus system) | Bonus per 90 minutes from history. | 🟡 | Track record. |
 | E4 | Auto-subs, captain, vice-captain, chips | Not in version 1. | ⏳ 6 | Optimizer step. |
 | E5 | Price changes | Saved every day. | 🟡 | The value metric uses the price at the deadline. |
+| E6 | A substitute (or a player taken off early) sees 2+ goals conceded | FPL deducts 1 point per 2 goals conceded while on the pitch, at any minutes. Step 3d counts it in every playing bucket. The plan said 60+ minutes only: FPL's real points showed it is wrong. | ✅ | Step 3d's scoring test: all 113,888 saved matches (29 Nov 2026). |
+| E7 | Penalties saved and missed, own goals | Not projected. In past seasons they are −0.002 points per player-match (0.2% of matches). | 🔴 | Only if the Track record shows a pattern. Later: a penalty-taker input (B1). |
 
 ## F. Data
 
@@ -105,6 +107,7 @@ flowchart LR
 | F5 | A club's name changes | The step 3a check reports PROBLEM. | 🟡 | Summer 2027. |
 | F6 | Missing xG in some matches | Left out, not read as 0 (2022/23 before GW16). | ✅ | Done (step 3a.1). |
 | F7 | Duplicate or wrong rows in past data | Removed in step 2b (10 duplicates, 322 assistant-manager rows). | ✅ | Done (step 2b). |
+| F8 | The past-season source saved FPL's projection (xP) after each gameweek | Its number for a gameweek knows that gameweek's result. The step 3d back-test uses the number saved for the previous gameweek instead. The source also saved 0 for every player in gameweeks it missed (2025/26: 27 of 38): those are ignored. | ✅ | Step 3d check: INFO line with the evidence (29 Nov 2026). |
 
 ## Can we map every case?
 - **FPL's rules: yes.** They are a finite list. Step 3d tests them with hand-calculated examples.

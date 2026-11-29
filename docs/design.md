@@ -61,9 +61,9 @@ Shows for the selected player. On a phone, it shows below the table.
 1. **Three tiles:** Expected minutes · Fixture factor (for example ×1.08) · Form factor.
 2. **Step 1 · Minute buckets.** One row per bucket: 0 min, 1–59 min, 60–89 min, 90 min.
    Columns: Chance (with a bar) · Points if so · Weighted points.
-   Note: "Clean sheets, 2 appearance points and goals-conceded deductions count only at 60+ minutes. Bonus and defensive points need most of the match."
+   Note: "Clean sheets and 2 appearance points count only at 60+ minutes. Goals conceded cost points at any minutes. Bonus and defensive points need most of the match."
 3. **Step 2 · Where the points come from.** One bar per part:
-   Appearance · Goals · Assists · Clean sheet · Defensive contributions · Bonus · Cards and goals conceded (negative, orange).
+   Appearance · Goals · Assists · Clean sheet · Saves (goalkeepers) · Defensive contributions · Bonus · Cards and goals conceded (negative, orange).
 4. **Total:** "Projected points" in large text.
 5. **Comparison box:** "Points per minute method: X · difference: ±Y", and one sentence on why they differ.
 

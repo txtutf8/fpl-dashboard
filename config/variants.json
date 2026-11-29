@@ -1,0 +1,43 @@
+{
+  "_about": "Step 3d: the active variants (see 'Testing a change' in docs/steps/README.md). Max 4 active: 1 main, 3 challengers. Never change a running variant: a change gets a new name. Every setting is written out.",
+  "variants": [
+    {
+      "name": "main",
+      "role": "main",
+      "start_gameweek": 13,
+      "description": "Version 1: structural model (steps 3a, 3b, 3c) with step 3c's bucket factors.",
+      "active": true,
+      "settings": {
+        "player_goals_per_goal": 0.96,
+        "assists_per_goal": 0.9,
+        "bucket_factors": {
+          "xg": [
+            1.21,
+            0.95,
+            0.97
+          ],
+          "xa": [
+            1.2,
+            0.93,
+            1.0
+          ],
+          "bonus": [
+            0.46,
+            0.98,
+            1.05
+          ],
+          "saves": [
+            1.25,
+            0.69,
+            0.99
+          ],
+          "cards": [
+            2.01,
+            0.99,
+            0.87
+          ]
+        }
+      }
+    }
+  ]
+}
