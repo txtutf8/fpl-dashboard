@@ -20,6 +20,8 @@ Rules from the step 2 contract:
 - Price is in £m. Position is GK, DEF, MID or FWD.
 - A double gameweek gives one row per player, with n_fixtures = 2 and summed stats.
 - Missing values stay empty (NA). The loader never guesses a value.
+- players.player_code is FPL's stable player code (step 2.1). Daily files from before step 2.1 have no code.
+  Their rows get the code of the same player ID from a later list: a player's ID does not change within a season.
 
 The step 2 contract allows only step 1 Outputs (files in data/), so this module imports
 nothing from src.fpl.collect.
@@ -74,7 +76,7 @@ COLUMNS = {
         "finished": "boolean",
     },
     "players": {
-        "date": "datetime64[ns]", "player_id": "Int64", "name": "string", "team_id": "Int64",
+        "date": "datetime64[ns]", "player_id": "Int64", "player_code": "Int64", "name": "string", "team_id": "Int64",
         "position": "string", "price": "float64", "status": "string", "chance_next": "Int64",
         "news": "string", "selected_pct": "float64", "ep_next": "float64",
         "saved_at": "datetime64[ns, UTC]", "source": "string",
@@ -245,7 +247,7 @@ def deadline(gameweek: int, data_dir: Path = DATA_DIR) -> pd.Timestamp:
 
 
 PLAYER_FIELDS = {  # output column -> FPL field
-    "player_id": "id", "name": "web_name", "team_id": "team", "element_type": "element_type",
+    "player_id": "id", "player_code": "code", "name": "web_name", "team_id": "team", "element_type": "element_type",
     "now_cost": "now_cost", "status": "status", "chance_next": "chance_of_playing_next_round",
     "news": "news", "selected_pct": "selected_by_percent", "ep_next": "ep_next",
 }
@@ -274,24 +276,56 @@ def _player_sources(data_dir: Path) -> list[tuple[pd.Timestamp, str, Path]]:
     return sorted(out, key=lambda x: (x[0], x[1]))
 
 
+def _read_player_list(source: str, path: Path) -> pd.DataFrame:
+    """The raw FPL player fields of one saved player list (a daily CSV or a deadline snapshot)."""
+    if source == "daily":
+        return pd.read_csv(path, dtype=str, keep_default_na=False, na_values=[""])
+    return pd.DataFrame(_gz_json(path / "bootstrap.json.gz").get("elements") or [])
+
+
+def _codes_by_id(sources: list[tuple[pd.Timestamp, str, Path]], wanted: set[int]) -> dict[int, int]:
+    """player_id -> player_code for the wanted IDs, from the saved player lists that have a code.
+    A player's ID does not change within a season, so any list of the season gives his code.
+    The lists are read oldest first. The search stops when every wanted ID has a code.
+    The time limit (as_of) does not apply: the code is a fixed label, not news. FPL had it from the start."""
+    found: dict[int, int] = {}
+    for _, source, path in sources:
+        raw = _read_player_list(source, path)
+        if "code" not in raw or "id" not in raw:
+            continue
+        pairs = raw[["id", "code"]].dropna()  # the CSV reader already turns "" into empty
+        for pid, code in zip(pd.to_numeric(pairs["id"]).astype(int), pd.to_numeric(pairs["code"]).astype(int)):
+            if pid in wanted:
+                found.setdefault(pid, code)
+        if wanted <= found.keys():
+            break
+    return found
+
+
 def players(as_of=None, data_dir: Path = DATA_DIR) -> pd.DataFrame:
     """One row per player per saved player list: the daily files and the deadline snapshots.
     saved_at is the real save time. source is "daily" or "deadline". date is the UTC day of the list.
     On a deadline day a player can have two rows: use saved_at to pick one.
-    chance_next stays empty when FPL gives no chance (FPL leaves it empty for fit players)."""
+    chance_next stays empty when FPL gives no chance (FPL leaves it empty for fit players).
+    player_code: FPL's stable player code. Use it to join this season to past seasons (step 2b).
+    A row from a list with no code (a daily file from before step 2.1) gets the code of its player ID
+    from another list of the season. If no list gives one, it stays empty."""
     as_of = _as_of(as_of)
+    sources = _player_sources(data_dir)
     parts = []
-    for saved_at, source, path in _player_sources(data_dir):
+    for saved_at, source, path in sources:
         if as_of is not None and saved_at > as_of:
             continue
-        if source == "daily":
-            raw = pd.read_csv(path, dtype=str, keep_default_na=False, na_values=[""])
-            day = path.name[:10]
-        else:
-            raw = pd.DataFrame(_gz_json(path / "bootstrap.json.gz").get("elements") or [])
-            day = saved_at.strftime("%Y-%m-%d")
-        parts.append(_player_rows(raw, day, saved_at, source))
+        day = path.name[:10] if source == "daily" else saved_at.strftime("%Y-%m-%d")
+        parts.append(_player_rows(_read_player_list(source, path), day, saved_at, source))
     rows = pd.concat(parts, ignore_index=True) if parts else pd.DataFrame()
+    if len(rows):
+        code = pd.to_numeric(rows["player_code"])
+        pid = pd.to_numeric(rows["player_id"])
+        wanted = set(pid[code.isna()].dropna().astype(int))
+        if wanted:
+            code = code.fillna(pid.map(_codes_by_id(sources, wanted)))
+        rows["player_code"] = code
     df = _frame("players", rows)
     return df.sort_values(["saved_at", "source", "player_id"]).reset_index(drop=True)
 

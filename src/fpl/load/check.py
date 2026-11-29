@@ -79,12 +79,42 @@ def check_tables(t: dict[str, pd.DataFrame]) -> list[tuple[str, str]]:
         out.append(("INFO", f"Goals: GW {_short(finished - saved)} are finished but have no player stats yet. "
                             f"The collector saves them when FPL marks them as checked."))
 
+    # Step 2.1: every players row has a player code, and IDs and codes match one to one.
+    out += check_codes(pl)
+
     # Minutes are between 0 and 90 x n_fixtures.
     bad = pg[pg["minutes"].isna() | (pg["minutes"] < 0) | (pg["minutes"] > 90 * pg["n_fixtures"])]
     if len(bad):
         out.append(("PROBLEM", f"Minutes: {len(bad)} rows are empty, below 0 or above 90 per fixture."))
     else:
         out.append(("OK", f"Minutes: all {len(pg)} rows are between 0 and 90 per fixture."))
+    return out
+
+
+def check_codes(pl: pd.DataFrame) -> list[tuple[str, str]]:
+    """Every row in players has a player_code. Each player_id has one code, and each code one player_id."""
+    if pl.empty:
+        return []
+    no_code = pl[pl["player_code"].isna()]
+    if len(no_code) == len(pl):
+        return [("INFO", "Player codes: no saved player list has codes yet. "
+                         "The first daily file after step 2.1 adds them, for every row.")]
+    out = []
+    if len(no_code):
+        out.append(("PROBLEM", f"Player codes: {len(no_code)} rows in players have no code. "
+                               f"No saved list gives a code for player IDs {_short(_ids(no_code['player_id']))}."))
+    else:
+        out.append(("OK", f"Player codes: all {len(pl)} rows in players have a code "
+                          f"({len(_ids(pl['player_id']))} players)."))
+    pairs = pl.dropna(subset=["player_id", "player_code"])[["player_id", "player_code"]].drop_duplicates()
+    two_codes = _ids(pairs.loc[pairs["player_id"].duplicated(), "player_id"])
+    two_ids = _ids(pairs.loc[pairs["player_code"].duplicated(), "player_code"])
+    if two_codes or two_ids:
+        out.append(("PROBLEM", f"Player codes: {len(two_codes)} player IDs have more than one code"
+                               f"{f' ({_short(two_codes)})' if two_codes else ''}, and {len(two_ids)} codes "
+                               f"belong to more than one player ID{f' ({_short(two_ids)})' if two_ids else ''}."))
+    else:
+        out.append(("OK", "Player codes: each player ID has one code, and each code belongs to one player ID."))
     return out
 
 

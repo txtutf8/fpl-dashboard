@@ -42,6 +42,7 @@ DAILY_FIELDS = [
     "news", "news_added", "selected_by_percent", "form", "ep_this", "ep_next",
     "transfers_in_event", "transfers_out_event", "minutes", "total_points",
     "expected_goals", "expected_assists", "expected_goals_conceded",
+    "code",  # step 2.1: FPL's stable player code, the same in every season. Last, so older columns keep their place.
 ]
 
 

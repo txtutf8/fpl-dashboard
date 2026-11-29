@@ -2,7 +2,7 @@
 
 **Result:** The saved files become clean tables that every later step can use.
 
-**Status:** Done.
+**Status:** Done. Step 2.1 adds `player_code` to `players` (see `step-2.1-player-codes.md`).
 
 **Depends on:** step 1.
 
@@ -26,7 +26,7 @@ Use: `from src.fpl import load`, then for example `load.player_gameweeks(as_of=l
 | `teams` | club | team_id, name, short_name |
 | `gameweeks` | gameweek | gameweek, deadline_time, finished |
 | `fixtures` | match | fixture_id, gameweek, kickoff_time, home_team_id, away_team_id, home_goals, away_goals, finished |
-| `players` | player in a saved player list (daily file or deadline snapshot) | date, player_id, name, team_id, position (GK/DEF/MID/FWD), price (£m), status, chance_next (%), news, selected_pct, ep_next, saved_at (UTC), source (`daily` or `deadline`) |
+| `players` | player in a saved player list (daily file or deadline snapshot) | date, player_id, player_code, name, team_id, position (GK/DEF/MID/FWD), price (£m), status, chance_next (%), news, selected_pct, ep_next, saved_at (UTC), source (`daily` or `deadline`) |
 | `player_gameweeks` | player in a gameweek | player_id, gameweek, team_id, n_fixtures, minutes, starts, goals, assists, own_goals, xg, xa, xgc, clean_sheets, goals_conceded, cbit, recoveries, tackles, defensive_contribution, saves, penalties_saved, penalties_missed, yellow_cards, red_cards, bonus, bps, total_points |
 | `deadline_snapshots` | saved deadline | gameweek, deadline_time, saved_at, path |
 
@@ -43,6 +43,11 @@ Rules:
 | Deadline snapshot (also its rows in `players`) | its `saved_at` |
 | Match score and fixture `finished` | kickoff + 3 hours |
 | `player_gameweeks` rows and gameweek `finished` | the next gameweek's deadline. Last gameweek: last kickoff + 1 day. |
+
+`players.player_code` (step 2.1): FPL's stable player code, the same in every season. Join to step 2b by this code, not by name.
+A daily file from before step 2.1 (the first days from 28 Nov 2026) has no code. Its rows get the code of the same `player_id` from another saved list.
+A player's ID does not change within a season. The time limit does not apply to this fill: the code is a fixed label, not news.
+If no saved list gives a code, it stays empty.
 
 `players` rows: `date` is the UTC day of `saved_at`. On a deadline day a player can have two rows,
 one `daily` and one `deadline`. Pick by `saved_at` (the newest before your time) or by `source`.

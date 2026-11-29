@@ -8,6 +8,7 @@ Prints one line per check: OK, PROBLEM or INFO. Exits with code 1 if any check i
 
 from __future__ import annotations
 
+import csv
 import gzip
 import json
 import re
@@ -107,6 +108,45 @@ def check_save_times(data_dir: Path) -> list[tuple[str, str]]:
     return [("OK", f"Save times: all {len(files)} daily files hold a save time on their own day.")]
 
 
+def check_codes(data_dir: Path) -> list[tuple[str, str]]:
+    """Step 2.1: from the first daily players file with a code column on, every players file
+    gives each player one code. Older files have no code: step 2 fills it from the player ID."""
+    folder = data_dir / "daily"
+    files = sorted(folder.glob("????-??-??.csv.gz")) if folder.exists() else []
+    if not files:
+        return []
+    old, coded, bad = [], [], []
+    for f in files:
+        try:
+            with gzip.open(f, "rt", encoding="utf-8", newline="") as fh:
+                reader = csv.DictReader(fh)
+                codes = [row.get("code") or "" for row in reader] if "code" in (reader.fieldnames or []) else None
+        except (OSError, ValueError, csv.Error):
+            bad.append(f.name)
+            continue
+        if codes is None:
+            (bad if coded else old).append(f.name)  # a file without codes after the first coded file is a PROBLEM
+        elif not codes or "" in codes or len(set(codes)) < len(codes):
+            coded.append(f.name)
+            bad.append(f.name)
+        else:
+            coded.append(f.name)
+    if not coded:
+        return [("INFO", "Player codes: no daily players file has player codes yet. "
+                         "The next daily file after 03:00 UTC adds them (step 2.1).")]
+    out = []
+    if bad:
+        shown = ", ".join(bad[:3]) + (f" and {len(bad) - 3} more" if len(bad) > 3 else "")
+        out.append(("PROBLEM", f"Player codes: {len(bad)} daily players files miss a code or give one code twice: {shown}."))
+    else:
+        files_text = "the daily players file" if len(coded) == 1 else f"all {len(coded)} daily players files"
+        out.append(("OK", f"Player codes: {files_text} from {coded[0][:10]} on give each player one code."))
+    if old:
+        out.append(("INFO", f"Player codes: {len(old)} older daily players files ({old[0][:10]} to {old[-1][:10]}) "
+                            "have no codes. They are from before step 2.1. Step 2 fills them from the player ID."))
+    return out
+
+
 def check_deadlines(data_dir: Path) -> list[tuple[str, str]]:
     folder = data_dir / "deadlines"
     dirs = sorted(d for d in folder.glob("gw*") if d.is_dir()) if folder.exists() else []
@@ -140,7 +180,7 @@ def check_deadlines(data_dir: Path) -> list[tuple[str, str]]:
 def run_checks(data_dir: Path = DATA_DIR, today: date | None = None) -> list[tuple[str, str]]:
     today = today or datetime.now(timezone.utc).date()
     return (check_gameweeks(data_dir) + check_daily(data_dir, today)
-            + check_save_times(data_dir) + check_deadlines(data_dir))
+            + check_save_times(data_dir) + check_codes(data_dir) + check_deadlines(data_dir))
 
 
 def main() -> int:

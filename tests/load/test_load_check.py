@@ -1,5 +1,7 @@
+import pandas as pd
+
 from fake_data import build, element, gz
-from src.fpl.load import check
+from src.fpl.load import check, loader
 
 
 def statuses(results):
@@ -11,7 +13,6 @@ def problems(results):
 
 
 def run(data_dir, n=1):
-    from src.fpl.load import loader
     tables = loader.load_all(data_dir=data_dir)
     return check.check_tables(tables) + check.check_as_of(data_dir, tables["gameweeks"], n=n)
 
@@ -20,6 +21,40 @@ def test_fake_season_is_all_ok(tmp_path):
     results = run(build(tmp_path))
     assert problems(results) == []
     assert any("Team IDs: 1 player-gameweek rows have no club" in t for s, t in results if s == "INFO")
+    assert ("OK", "Player codes: all 18 rows in players have a code (6 players).") in results
+
+
+def code_results(tables):
+    return [(s, t) for s, t in check.check_tables(tables) if t.startswith("Player codes:")]
+
+
+def test_row_without_code_is_a_problem(tmp_path):
+    tables = loader.load_all(data_dir=build(tmp_path))
+    tables["players"].loc[0, "player_code"] = pd.NA
+    res = code_results(tables)
+    assert res[0][0] == "PROBLEM" and "1 rows in players have no code" in res[0][1]
+
+
+def test_one_id_with_two_codes_is_a_problem(tmp_path):
+    tables = loader.load_all(data_dir=build(tmp_path))
+    pl = tables["players"]
+    pl.loc[(pl.player_id == 10) & (pl.source == "deadline"), "player_code"] = 9999
+    res = code_results(tables)
+    assert res[-1][0] == "PROBLEM" and "1 player IDs have more than one code (10)" in res[-1][1]
+
+
+def test_one_code_for_two_ids_is_a_problem(tmp_path):
+    tables = loader.load_all(data_dir=build(tmp_path))
+    pl = tables["players"]
+    pl.loc[pl.player_id == 11, "player_code"] = pl.loc[pl.player_id == 10, "player_code"].iloc[0]
+    res = code_results(tables)
+    assert res[-1][0] == "PROBLEM" and "1 codes belong to more than one player ID" in res[-1][1]
+
+
+def test_no_codes_yet_is_info(tmp_path):
+    tables = loader.load_all(data_dir=build(tmp_path))
+    tables["players"]["player_code"] = pd.NA
+    assert statuses(code_results(tables)) == ["INFO"]
 
 
 def test_run_checks_reports_counts(tmp_path):
