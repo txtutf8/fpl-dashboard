@@ -48,6 +48,8 @@ flowchart LR
 | A12 | Winter tournament (players away for weeks) | While away: it depends on FPL's flag. After the return: a regular starter's 0-minute run is an absence, so it does not count as his role. | 🟡 | Asian Cup: the AFC's schedule (Oct 2026) says 7 Jan to 5 Feb 2027; one source says it moved, so check in December. AFCON 2027 is 19 Jun to 17 Jul 2027: no clash with the league. |
 | A13 | Early red card | The match counts as 1–59 minutes. It is not a role change. The ban is case A5. | 🟡 | The first red card after 29 Nov 2026. |
 | A14 | Youth player gets a sudden run of starts | No history: a low start from his price band. Recent form takes over after 1 or 2 matches. | 🟡 | Track record. |
+| A16 | Cup or European match in midweek before a league match | Not in the model. Cup starters often rest at the weekend; regulars can rest in the cup instead. | ⏳ 9 | Step 9: cup line-ups against the next league line-up. |
+| A17 | International break (travel, injuries on duty) | Injuries reach the model through FPL's flags. Travel and fatigue are not in the model. | 🔴 | Track record: the first gameweek after each break. |
 | A15 | Goalkeeper change after an injury to the first-choice keeper | The backup keeper starts near 0%. Recent form takes over after 1 or 2 matches. The injured keeper is case A1 or A4. | 🟡 | The first keeper change. |
 
 ## B. What he does on the pitch (rates: step 3c)
@@ -59,6 +61,7 @@ flowchart LR
 | B3 | Player gets a new role (a full-back moved to the wing) | Rates follow his matches, but slowly: a match counts half after 20 newer matches. | 🔴 | Track record. |
 | B4 | FPL changes a player's position between seasons | The position average and the defensive-points threshold change with it. | ⏳ 1.4 | Summer 2027: step 1.4 must use the new season's position. |
 | B5 | Expensive new signing | Rates start from the position's average times his price band's factor. Better on past seasons; this season's xG error was a little worse (132 players). | 🟡 | January window, and GW1 of 2027/28. |
+| B7 | Fringe player who is strong in cup matches | Rates use league matches only. With few league minutes, he gets close to the position average. When the starter is injured, he can be better than the model knows. | ⏳ 9 | Step 9: do cup rates (opponent-adjusted, with weaker teammates in mind) lower the error of his later league rates? |
 | B6 | Finishing streak (goals far above xG) | Ignored: the finishing factor is 1.0. Only 1% of a first-half gap repeats. | ✅ | Re-test after each season (watch list). |
 
 ## C. Team strength (step 3a)
@@ -69,6 +72,7 @@ flowchart LR
 | C2 | Manager sacked, or a new-manager effect | Ratings follow xG with a 120-day half-life: slow. | 🔴 | Track record, after each change. |
 | C3 | A team's star is out for a long time | Not in the model: team ratings do not know who plays. | 🔴 | Later step: team strength from the expected line-up. |
 | C4 | Points deduction for a club | No effect on matches or on FPL points. Nothing to do. | ✅ | — |
+| C6 | Club with many European or cup matches | Fixture load is not in the team ratings or the minutes. | ⏳ 9 | Step 9. |
 | C5 | More clean sheets this season than the model expects (29% against 25%) | Within chance. | 🟡 | Watch list: re-test after GW20 and GW38. |
 
 ## D. Fixtures

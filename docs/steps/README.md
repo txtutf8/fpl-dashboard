@@ -110,7 +110,7 @@ Each one gets its own step file before work starts.
 | 6 | Optimizer | Best 11, captain, transfers and chips within FPL rules | 3d |
 | 7 | Machine-learning minutes | A better method for step 3b. Same Outputs as 3b. | 2 |
 | 8 | Market blend | Polymarket team markets for the next 1–2 gameweeks, blended into step 3a. Weights come from step 4. | 3a, 4 |
-| 9 | Other competitions | European and cup xG in EPL terms (ClubElo, FotMob). Adjusts rotation risk (3b) and form (3c). | 2 |
+| 9 | Other competitions | All club matches, not only the league (owner, 29 Nov 2026: "the EPL is not in a vacuum"). Teams: European and cup xG in EPL terms (ClubElo). Players: cup and European minutes and xG give more data for fringe players' rates (3c); a cup start is a signal for the next league match (3b); midweek matches add rotation risk. Adjust for the opponent's strength and for weaker teammates. Source: FotMob (to check), with past seasons for the back-test. Test as a variant; keep only what lowers the error. See edge cases A16, A17, B7, C6. | 2 |
 | 10 | Double and blank gameweeks | Predicts double and blank gameweeks from cup schedules | 2 |
 | 11 | Dashboard v2 | The later tabs in `docs/design.md`: My team, Transfer plan, Chips & doubles, Other comps, Draft a team, Emergency fix | 6, 9, 10 |
 

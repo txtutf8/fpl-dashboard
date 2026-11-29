@@ -70,7 +70,8 @@ The dashboard design (v1 and later tabs) is in `docs/design.md`. Build the dashb
 - **Value metric:** "points per extra £m" = (player points − replacement points) ÷ (player price − replacement price),
   where replacement = best cheap regular starter at the same position. Add expected captain points for likely captains.
 - **Other competitions:** use xG against opponent strength (ClubElo), not results. Non-EPL games count at half weight.
-  Midweek games raise rotation risk.
+  Midweek games raise rotation risk. Player level too (owner, 29 Nov 2026): cup and European matches add data for fringe players' rates.
+  Adjust for the opponent and for weaker teammates (stars rest, so a fringe player's share is too high). A cup start often means no league start next.
 - **Benchmarks:** FPL's own `ep_next` (saved daily) and OpenFPL (github.com/daniegr/OpenFPL).
 - **Test changes as variants:** 1 `main` + max 3 challengers, one change each, back-test first, then live for 6 GWs, then promote or drop.
   Never change a running variant. See "Testing a change" in `docs/steps/README.md`.
