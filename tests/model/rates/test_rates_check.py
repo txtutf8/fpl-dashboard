@@ -32,7 +32,7 @@ def test_fake_season_runs_and_reports(season, capsys):
     assert "Penalties: FPL's xG includes penalties. All 4 matches" in text
     check.main()
     out = capsys.readouterr().out
-    assert "Step 3c check: player rates" in out and "| xG |" in out and "Result:" in out
+    assert "Steps 3c and 3b.1 check: player rates" in out and "| xG |" in out and "Result:" in out
 
 
 def test_with_past_seasons_every_rule_reports(season, monkeypatch, capsys):

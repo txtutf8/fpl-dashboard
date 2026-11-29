@@ -1,6 +1,6 @@
-"""Step 3c: player rates. For each player, his rates per 90 minutes and his shares of his team's xG and xA.
+"""Steps 3c and 3b.1: player rates. For each player, his rates per 90 minutes and his shares of his team's xG and xA.
 
-The step file is docs/steps/step-3c-rates.md.
+The step files are docs/steps/step-3c-rates.md and docs/steps/step-3b.1-returns.md (new signings).
 
 Method:
 1. History. Each player's past matches in which he played (minutes > 0): this season (step 2) and the saved
@@ -10,6 +10,9 @@ Method:
    EARLIER_SEASON_WEIGHT (1.0: the back-test found no gain from a lower weight; the half-life already fades it).
 3. Rates. Each rate is a weighted sum divided by a weighted sum, started with PRIOR_MATCHES[...] matches at the
    average of his position (shrinkage). So a player with little data gets a rate close to his position's average.
+   Step 3b.1: for the rates in Settings.price_prior, the start is his position's average x his price band's factor:
+   the band's rate divided by the position's rate, over all matches with a known price (past seasons). So an
+   expensive new forward starts higher than a cheap one. His own matches then take over, as for every player.
    - xg_share, xa_share: his xG (xA) divided by his team's xG (xA) while he was on the pitch.
      "Team xG while on the pitch" = the team's xG in the match x his minutes / 90.
    - bonus_90, saves_90, cards_90: per 90 minutes. cards_90 = card points lost: yellow cards + 3 x red cards.
@@ -53,11 +56,15 @@ class Settings:
     finishing_prior_xg: float | None = None  # None: finishing factor 1.0 for all (the test found no clear gain)
     dc_spread: float = 8.0  # negative binomial size of the defensive actions count (lower = more spread)
     dc_minutes_60_89: float = 65.0  # the minutes that give the chance in a 60-89-minute match (2025/26 data)
+    price_prior: tuple = ("xg", "xa", "bonus", "dc")  # step 3b.1: these rates start from his price band and position
 
 
 SETTINGS = Settings()
 DC_THRESHOLD = {"DEF": 10, "MID": 12, "FWD": 12}  # FPL: 2 points at 10 CBIT (defenders) or 12 CBIRT (MID, FWD)
 POSITIONS = ("GK", "DEF", "MID", "FWD")
+BASE_PRICE = {"GK": 4.0, "DEF": 4.0, "MID": 4.5, "FWD": 4.5}  # FPL's lowest price per position (£m)
+PRICE_BANDS = (0.5, 1.0, 2.5)  # step 3b.1: price above the base: below 0.5, 0.5 to 0.9, 1.0 to 2.4, 2.5 or more
+# The same bands as the minutes model (step 3b.1): one meaning of "price band" in both steps.
 RETURN_EFFECT = False  # tested in the check (players back from absence): it does not lower the error
 FINISHING_TEST_XG = 40.0  # the finishing factor that the check tests: it starts with 40 xG of average finishing
 
@@ -78,8 +85,9 @@ COLUMNS = {
     },
 }
 RATE_COLUMNS = list(COLUMNS["player_rates"])[3:]
-OBS_COLUMNS = ["key", "season", "gameweek", "player_id", "team_id", "position", "n_fixtures", "minutes", "matches",
-               "on_pitch_xg", "on_pitch_xa", "xg", "xa", "goals", "bonus", "saves", "cards", "dc_def", "dc_att"]
+OBS_COLUMNS = ["key", "season", "gameweek", "player_id", "team_id", "position", "price", "n_fixtures", "minutes",
+               "matches", "on_pitch_xg", "on_pitch_xa", "xg", "xa", "goals", "bonus", "saves", "cards", "dc_def",
+               "dc_att"]
 
 
 def _as_of(as_of) -> pd.Timestamp:
@@ -108,6 +116,17 @@ def as_of_gameweek(gameweeks: pd.DataFrame) -> int | None:
     return None if open_gws.empty else int(open_gws.min())
 
 
+def price_band(positions, prices) -> np.ndarray:
+    """The price band of each player (step 3b.1): 0, 1, 2, ... from his price above his position's lowest price
+    (BASE_PRICE) and PRICE_BANDS. -1 if the position or the price is unknown."""
+    pos = pd.Series(positions, dtype="object").to_numpy()
+    price = pd.to_numeric(pd.Series(prices, dtype="object"), errors="coerce").to_numpy(float)
+    base = np.array([BASE_PRICE.get(p, np.nan) if isinstance(p, str) else np.nan for p in pos], dtype=float)
+    above = np.round(price - base, 2)
+    band = np.searchsorted(np.asarray(PRICE_BANDS), above, side="right")
+    return np.where(np.isnan(above), -1, band)
+
+
 def player_keys(player_ids: pd.Series, codes: dict[int, int]) -> pd.Series:
     """One key per player across seasons: FPL's player code. A player with no known code gets
     minus his player ID: then only this season's matches count for him."""
@@ -120,7 +139,8 @@ def player_keys(player_ids: pd.Series, codes: dict[int, int]) -> pd.Series:
 
 def observations(pg: pd.DataFrame, season: str) -> pd.DataFrame:
     """One row per player per gameweek in which he played (minutes > 0), with OBS_COLUMNS.
-    pg: player_gameweeks rows of ONE season (step 2 or step 2b) with a key and a position column.
+    pg: player_gameweeks rows of ONE season (step 2 or step 2b) with a key and a position column, and a price
+    column if the price at the gameweek is known (step 3b.1; else empty).
     The team's xG and xA come from all its players' rows in that gameweek. In a double gameweek the stats are
     summed, and the team's xG while he was on the pitch is the team's xG x minutes / (90 x matches)."""
     pg = pg[pg["n_fixtures"].fillna(0) >= 1]
@@ -135,9 +155,11 @@ def observations(pg: pd.DataFrame, season: str) -> pd.DataFrame:
     team_xg, team_xa = joined["xg"], joined["xa"]  # empty when the player has no club for the gameweek
     on = stats["minutes"] / (90.0 * stats["n_fixtures"])
     position = pg["position"].astype("string") if "position" in pg else pd.Series(pd.NA, index=pg.index, dtype="string")
+    price = pd.to_numeric(pg["price"], errors="coerce").astype("float64") if "price" in pg else \
+        pd.Series(np.nan, index=pg.index)
     out = pd.DataFrame({
         "key": pg["key"], "season": season, "gameweek": pg["gameweek"], "player_id": pg["player_id"],
-        "team_id": pg["team_id"], "position": position, "n_fixtures": stats["n_fixtures"],
+        "team_id": pg["team_id"], "position": position, "price": price, "n_fixtures": stats["n_fixtures"],
         "minutes": stats["minutes"], "matches": stats["minutes"] / 90.0,
         "on_pitch_xg": team_xg * on, "on_pitch_xa": team_xa * on,
         "xg": stats["xg"], "xa": stats["xa"], "goals": stats["goals"], "bonus": stats["bonus"], "saves": stats["saves"],
@@ -163,6 +185,33 @@ class History:
     on_pitch_per_match: dict  # "xg", "xa": the league's team xG (xA) per 90 minutes on the pitch
     newest: dict = field(default_factory=dict)  # season -> newest gameweek in the history (for the look-ahead check)
     settings: Settings = field(default_factory=Settings)
+    band_factors: dict = field(default_factory=dict)  # rate -> (position, band) -> band rate / position rate
+
+
+def band_factors(obs: pd.DataFrame, settings: Settings = SETTINGS) -> dict:
+    """Step 3b.1: for each rate in settings.price_prior, the factor of each price band within a position: the band's
+    rate (sum of numerators / sum of denominators) divided by the position's rate, over the matches with a price."""
+    out = {}
+    if obs.empty or "price" not in obs:
+        return out
+    pos = obs["position"].astype("object").fillna("").to_numpy()
+    band = price_band(pos, obs["price"].to_numpy(float))
+    for rate, (num, den) in RATES.items():
+        if PRIOR_OF[rate] not in settings.price_prior:
+            continue
+        x, e = obs[num].to_numpy(float), obs[den].to_numpy(float)
+        ok = ~(np.isnan(x) | np.isnan(e)) & (band >= 0)
+        out[rate] = {}
+        for p in POSITIONS:
+            sel = ok & (pos == p)
+            if e[sel].sum() <= 0 or x[sel].sum() <= 0:
+                continue
+            avg = x[sel].sum() / e[sel].sum()
+            for b in range(len(PRICE_BANDS) + 1):
+                cell = sel & (band == b)
+                if e[cell].sum() > 0:
+                    out[rate][(p, b)] = float(x[cell].sum() / e[cell].sum() / avg)
+    return out
 
 
 def summarise(obs: pd.DataFrame, season: str | None, settings: Settings = SETTINGS) -> History:
@@ -173,7 +222,7 @@ def summarise(obs: pd.DataFrame, season: str | None, settings: Settings = SETTIN
     if obs.empty:
         cols = [f"{r}_{p}" for r in RATES for p in ("num", "den", "now_num", "now_den")] + ["goals", "xg", "minutes"]
         return History(season, pd.DataFrame(columns=cols, dtype="float64").rename_axis("key"),
-                       {r: {} for r in RATES}, {"xg": np.nan, "xa": np.nan}, {}, settings)
+                       {r: {} for r in RATES}, {"xg": np.nan, "xa": np.nan}, {}, settings, {})
     obs = obs.sort_values(["season", "gameweek"], kind="stable").reset_index(drop=True)
     keys = obs["key"].to_numpy()
     newer = obs.groupby("key").cumcount(ascending=False).to_numpy(float)  # 0 = his most recent match
@@ -206,7 +255,7 @@ def summarise(obs: pd.DataFrame, season: str | None, settings: Settings = SETTIN
         m = obs["matches"].to_numpy(float)[ok].sum()
         on_pitch[r] = float(e[ok].sum() / m) if m > 0 else np.nan
     newest = obs.groupby("season")["gameweek"].max().astype(int).to_dict()
-    return History(season, table, averages, on_pitch, newest, settings)
+    return History(season, table, averages, on_pitch, newest, settings, band_factors(obs, settings))
 
 
 # ---------- 2. rates ----------
@@ -240,15 +289,22 @@ def dc_chance(dc_90, minutes, position, settings: Settings = SETTINGS) -> np.nda
     return np.where(threshold > 0, p, 0.0)
 
 
-def _average(history: History, rate: str, positions: np.ndarray) -> np.ndarray:
+def _average(history: History, rate: str, positions: np.ndarray, bands: np.ndarray | None = None) -> np.ndarray:
+    """The start of the shrinkage: the position's average, times the price band's factor (step 3b.1) where known."""
     avg = history.averages.get(rate, {})
     fallback = avg.get("all", 0.0)
-    return np.array([avg.get(p, fallback) for p in positions], dtype=float)
+    out = np.array([avg.get(p, fallback) for p in positions], dtype=float)
+    factors = history.band_factors.get(rate)
+    if factors and bands is not None:
+        out *= np.array([factors.get((p, int(b)), 1.0) for p, b in zip(positions, bands)], dtype=float)
+    return out
 
 
-def rates(history: History, keys, positions, baseline: bool = False) -> pd.DataFrame:
+def rates(history: History, keys, positions, baseline: bool = False, prices=None) -> pd.DataFrame:
     """The rates for each key (RATE_COLUMNS, in order), for players in these positions (GK, DEF, MID, FWD).
-    A key with no history gets his position's averages, a finishing factor of 1.0 and minutes_sample 0.
+    prices: each player's price now (step 3b.1; None or empty = unknown: the position's average).
+    A key with no history gets the start of the shrinkage (see _average), a finishing factor of 1.0 and
+    minutes_sample 0.
     baseline: also dc_90 (defensive actions per 90), goals_hist and xg_hist (his goals and xG in the history, for the
     finishing test), and base_xg_share, base_xa_share, base_bonus_90, base_saves_90, base_cards_90, base_dc_90:
     the plain season average of this season (empty if he has no minutes this season)."""
@@ -256,6 +312,7 @@ def rates(history: History, keys, positions, baseline: bool = False) -> pd.DataF
     keys = pd.Index(np.asarray(keys, dtype="int64"))
     pos = np.asarray(pd.Series(positions, dtype="object").fillna("").to_numpy(), dtype=object)
     t = history.table.reindex(keys).fillna(0.0)
+    bands = price_band(pos, np.full(len(pos), np.nan) if prices is None else prices)
     out = pd.DataFrame(index=range(len(keys)))
     raw = {}
     for rate in RATES:
@@ -264,7 +321,7 @@ def rates(history: History, keys, positions, baseline: bool = False) -> pd.DataF
             per_match = history.on_pitch_per_match.get(rate, np.nan)
             prior = prior * (per_match if per_match > 0 else 1.0)
         num, den = t[f"{rate}_num"].to_numpy(float), t[f"{rate}_den"].to_numpy(float)
-        raw[rate] = (num + prior * _average(history, rate, pos)) / (den + prior)
+        raw[rate] = (num + prior * _average(history, rate, pos, bands)) / (den + prior)
         if baseline:
             now_den = t[f"{rate}_now_den"].to_numpy(float)
             with np.errstate(invalid="ignore", divide="ignore"):
@@ -316,11 +373,19 @@ def past_positions(season: str, data_dir: Path = load.DATA_DIR) -> dict[int, str
     return dict(zip(p["player_id"].astype(int), p["position"].astype(str)))
 
 
+def past_prices(season: str, data_dir: Path = load.DATA_DIR) -> pd.DataFrame:
+    """player_id, gameweek, price in a past season (step 2b's past_players)."""
+    p = past.players(season, data_dir=data_dir)
+    return p[["player_id", "gameweek", "price"]].dropna(subset=["player_id", "gameweek"]).drop_duplicates(
+        ["player_id", "gameweek"])
+
+
 def past_observations(season: str, data_dir: Path = load.DATA_DIR, as_of=None) -> pd.DataFrame:
-    """Observations of one past season (step 2b), keyed by player code."""
+    """Observations of one past season (step 2b), keyed by player code, with the price at each gameweek."""
     pg = past.player_gameweeks(season, as_of=as_of, data_dir=data_dir)
     positions = past_positions(season, data_dir)
     pg = pg.assign(key=pg["player_code"], position=pg["player_id"].map(positions))
+    pg = pg.merge(past_prices(season, data_dir), on=["player_id", "gameweek"], how="left")
     return observations(pg, season)
 
 
@@ -331,10 +396,33 @@ def earlier_seasons(season: str | None, data_dir: Path = load.DATA_DIR) -> pd.Da
     return pd.concat(parts, ignore_index=True) if parts else empty_observations()
 
 
+def list_prices(pg: pd.DataFrame, players: pd.DataFrame | None, gameweeks: pd.DataFrame | None) -> pd.Series:
+    """For each row of this season's player_gameweeks: the price in the newest saved list before the gameweek's
+    deadline (empty before the first list, 28 Nov 2026)."""
+    out = pd.Series(np.nan, index=pg.index)
+    if players is None or gameweeks is None or players.empty or pg.empty:
+        return out
+    lists = players.dropna(subset=["player_id", "saved_at", "price"])[["player_id", "saved_at", "price"]]
+    lists = lists.astype({"player_id": "int64"}).sort_values("saved_at")
+    dl = gameweeks.set_index("gameweek")["deadline_time"]
+    rows = pd.DataFrame({"i": pg.index, "player_id": pg["player_id"].astype("int64").to_numpy(),
+                         "deadline": pg["gameweek"].map(dl).to_numpy()}).dropna(subset=["deadline"])
+    if rows.empty or lists.empty:
+        return out
+    rows["deadline"] = pd.to_datetime(rows["deadline"], utc=True)
+    joined = pd.merge_asof(rows.sort_values("deadline"), lists, left_on="deadline", right_on="saved_at",
+                           by="player_id", direction="backward")
+    out.loc[joined["i"].to_numpy()] = joined["price"].to_numpy(float)
+    return out
+
+
 def this_season_observations(pg: pd.DataFrame, season: str | None, codes: dict[int, int],
-                             positions: dict[int, str]) -> pd.DataFrame:
-    """Observations of this season (step 2's player_gameweeks), keyed by player code where it is known."""
-    pg = pg.assign(key=player_keys(pg["player_id"], codes), position=pg["player_id"].map(positions))
+                             positions: dict[int, str], players: pd.DataFrame | None = None,
+                             gameweeks: pd.DataFrame | None = None) -> pd.DataFrame:
+    """Observations of this season (step 2's player_gameweeks), keyed by player code where it is known.
+    players and gameweeks (optional): the saved lists give the price before each gameweek (see list_prices)."""
+    pg = pg.assign(key=player_keys(pg["player_id"], codes), position=pg["player_id"].map(positions),
+                   price=list_prices(pg, players, gameweeks))
     return observations(pg, season or "")
 
 
@@ -357,7 +445,7 @@ def predict(plist: pd.DataFrame, history: History, codes: dict[int, int], next_g
     if plist.empty:
         return _frame(pd.DataFrame())
     keys = player_keys(plist["player_id"], codes).astype("int64")
-    r = rates(history, keys, plist["position"].astype("object").to_numpy())
+    r = rates(history, keys, plist["position"].astype("object").to_numpy(), prices=plist["price"].to_numpy(float))
     out = pd.DataFrame({"player_id": plist["player_id"].to_numpy(), "as_of_gameweek": next_gameweek,
                         "position": plist["position"].to_numpy()})
     out = pd.concat([out, r[RATE_COLUMNS]], axis=1)
@@ -375,7 +463,8 @@ def history_at(tables: dict[str, pd.DataFrame], codes: dict[int, int], positions
     """The history for this season's rates: this season's finished gameweeks (as of the tables' time) and the
     earlier seasons' observations."""
     season = season_of(tables["gameweeks"])
-    now = this_season_observations(tables["player_gameweeks"], season, codes, positions)
+    now = this_season_observations(tables["player_gameweeks"], season, codes, positions, tables["players"],
+                                   tables["gameweeks"])
     return summarise(pd.concat([earlier, now], ignore_index=True) if len(earlier) else now, season, settings)
 
 

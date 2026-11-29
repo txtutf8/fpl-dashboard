@@ -7,6 +7,9 @@ The owner accepted both changes on 29 Nov 2026: the method adds a formula (see "
 
 **Depends on:** steps 2, 2b and 2.1 (past seasons, joined by player code).
 
+**Step 3b.1 (29 Nov 2026) changed the method inside** (same Outputs): absences, return inputs, FPL's news return dates and
+price bands for new players. The formula has 23 inputs now. See `docs/steps/step-3b.1-returns.md`. The tables below are step 3b's.
+
 ## Inputs
 - Step 2: `player_gameweeks` (minutes), `players` (status, chance of playing, news, club, player code), `gameweeks`, `fixtures`.
 - Step 2b: `past.player_gameweeks` for the saved past seasons: history before this season, and whole seasons to learn from.

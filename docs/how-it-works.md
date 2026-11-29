@@ -16,6 +16,7 @@ The work is split into standalone steps. See `docs/steps/README.md`. This page e
 - Step 3a.1 starts each season from last season's ratings, so the model works from GW1. It tested a wider goals curve for clean sheets.
 - Step 3b gives each player's chance of 0, 1–59, 60–89 and 90 minutes in each future gameweek. FPL's injury flags cap the chance to play.
 - Step 3c gives each player's rates: his share of his team's xG and xA, his chance of defensive-contribution points, and his bonus, saves and card points per 90 minutes.
+- Step 3b.1 teaches steps 3b and 3c about players back from absence and new signings. Missed matches no longer count as a player's role. New signings start from their price and position.
 
 ## Step 1: data collector (version 1.3)
 
@@ -716,7 +717,7 @@ Check (10 cases):
 |---|---|---|
 | Player codes are missing | The check reports INFO "Player codes" and 2 calibration PROBLEM lines. | Wait for the first daily file with codes (30 Nov 2026). Then run the check again. |
 | FPL's news has a new format | A return date is not read. An injured player stays at 0% for every gameweek. | Ask Claude to look at the news text. The rule is in `flags.py`. |
-| A new signing has no history | The check reports INFO "New players". He gets 28% to play until his first match. | Nothing at first. If the Track record shows large errors, test price as a variant. |
+| A new signing has no history | The check reports INFO "New players". From step 3b.1, he starts from new players at his price and position. | Nothing at first. Watch the January window (watch list). |
 | Someone changes a setting | The model refuses the weights: "made with other settings". The check reports PROBLEM. | Set it back, or run the tune script and test the new weights as a variant. |
 | A new past season is saved | The check reports INFO: the formula's seasons differ from the saved ones. | Run the tune script. Test the new weights as a variant. |
 | Calibration drifts this season | A calibration line changes to PROBLEM. | Wait 2 to 3 gameweeks. If it stays, ask Claude to review. |
@@ -819,8 +820,107 @@ Check (11 cases):
 | Problem | How you see it | What to do |
 |---|---|---|
 | Player codes are missing | The check reports INFO "Player codes". The rates use this season only. | Wait for the first daily file with codes (30 Nov 2026). Then run the check again. |
-| A new signing has no history | The check reports INFO "New players". He gets his position's average rates until his first match. | Nothing at first. If the Track record shows large errors for new signings, test price as a variant. |
+| A new signing has no history | The check reports INFO "New players". From step 3b.1, his rates start from his position's average times his price band's factor. | Nothing at first. Watch the January window (watch list). |
 | Finishing turns out to be skill | The finishing line changes from OK to INFO: "more than chance". | Test the factor as a variant (see "Testing a change"). |
 | FPL changes the defensive rules | Calibration lines for defensive contributions change to PROBLEM. | Ask Claude to update the thresholds in `model.py`. |
 | A rate gets worse than the season average | A back-test line changes to PROBLEM. | Wait 2 to 3 gameweeks. If it stays, ask Claude to review. |
 | The check is slow | It takes about 25 seconds: it back-tests three past seasons. | Nothing. It is not in the hourly timer. |
+
+## Step 3b.1: players back from absence, and new signings
+
+Step 3b.1 changes steps 3b and 3c inside. Their tables keep the same columns, so step 3d sees no difference.
+Two problems are fixed:
+- A player who missed matches through injury looked like a bench player. Example: Saka got 31% to 34% to play after his return date.
+- A new signing got the chances and rates of an average new player, whatever his price.
+
+| Part | File | What it changes |
+|---|---|---|
+| Minutes model | `src/fpl/model/minutes/model.py` | Finds absences. Leaves missed matches out of the role. Adds return inputs, the news return date and price bands. |
+| Formula weights | `src/fpl/model/minutes/weights.json` | New numbers for 23 inputs (was 13), and a table of new players' minutes per price band and position. |
+| Minutes back-test, tuning, check | `src/fpl/model/minutes/backtest.py`, `tune.py`, `check.py` | Test each part on a season left out. Print the returners' table with the model beside the real shares. |
+| Rates model | `src/fpl/model/rates/model.py` | A new signing's rates start from his position's average times his price band's factor. |
+| Rates back-test and check | `src/fpl/model/rates/backtest.py`, `check.py` | Test new signings' first 4 gameweeks. A new rule "New signings". |
+| Tests | `tests/model/minutes/test_minutes_returns.py`, `tests/model/rates/test_rates_new_signings.py` | 23 new tests. The fake seasons now have prices. |
+
+### Flow
+```mermaid
+flowchart TD
+    A[A player's past club matches] --> B{A run of 0-minute matches?}
+    B -->|no| R[Role: every match counts]
+    B -->|yes| C{Regular starter before it,<br/>or an FPL flag?}
+    C -->|no| R
+    C -->|yes| D[An absence]
+    D --> E{Is he still out?}
+    E -->|yes, no return date| F[Every match still counts.<br/>Input: out for N matches]
+    E -->|yes, news gives a date| G[After the date he counts as back:<br/>matches missed + matches before the date]
+    E -->|no, he is back| H[Missed matches of a 2+ match absence<br/>leave the role. Input: back after N matches]
+    G --> H
+    F --> I[The formula gives the four chances]
+    H --> I
+    R --> I
+    P[His price band and position] --> Q[Start of his shares:<br/>new players like him]
+    Q --> I
+    I --> J[FPL's flags cap the chance to play]
+```
+
+### Chunks
+| Chunk | What it does | Why it is necessary |
+|---|---|---|
+| Find absences | A run of 0-minute matches by a regular starter (60+ minutes in 4 of his last 5 role matches) is an absence. This season, an FPL flag also makes one. | Missed matches are not his role. The owner decided this on 29 Nov 2026. |
+| Role without absences | When he is back, the matches of an absence of 2+ matches leave his recent form and his long-run role. | Saka's 4 missed matches made him look like a bench player. |
+| One missed match stays | A single missed match still counts as role. | It can be rest or rotation. Leaving it out put one calibration group out of range. |
+| While he is out | Every match still counts, as in step 3b. An "out" input gives the length so far. | The run's length says most about his next match. Without it, the error during absences rose by 70%. |
+| Back inputs | After his return, an input for the absence's length. It fades by 30% per match. | Past seasons: after 4+ missed matches, half the players come back from the bench. |
+| Missed before | The share of his matches that he missed through absences. | An injury-prone player is more likely to be out again. Without it, the error 8 to 20 gameweeks ahead was a little higher. |
+| News return date | After "Expected back" or "Suspended until", he counts as back. The first match after the date counts as his 2nd match back. | FPL's news knows when he returns. Past seasons cannot teach the first match after a date. |
+| Price bands | His price above his position's lowest price: below £0.5m, £0.5–0.9m, £1.0–2.4m, £2.5m or more. | One meaning of "price band" in minutes and rates. |
+| New players' minutes | His shares start from new players at his price band and position in past seasons. The top band starts from the band below. | A cheap new goalkeeper gets 4% to play. A new midfielder at £7m+ gets 64%. Before: 28% for every new player. |
+| New signings' rates | xG, xA, bonus and defensive actions start from the position's average times the band's factor. | Expensive midfielders take more of their team's xG. Forwards differ little by price. |
+| Tests per part | Each part is tested on a season left out, also without that part. | A part stays only if it lowers the error where it acts. |
+
+### Back-test result (29 Nov 2026)
+Past seasons 2023/24 to 2025/26. Each season was predicted by a formula fitted on the other two. Ranked probability score, lower is better.
+
+| Group | Step 3b | Step 3b.1 |
+|---|---|---|
+| All player-matches, next gameweek | 0.0867 | 0.0859 |
+| All player-matches, all horizons | 0.1130 | 0.1119 |
+| The 5 matches after an absence | 0.1990 | 0.1936 |
+| Matches 2 to 5 after an absence | 0.1604 | 0.1555 |
+| New players' first 3 matches | 0.0954 | 0.0840 |
+
+- Returning players: all 94 calibration groups are in range. Step 3b had 5 outside.
+- Example: after 4 to 7 missed matches, 70% played 60+ in their 2nd match back. Step 3b said 47%, step 3b.1 says 66%.
+- Saka, "Expected back 20 Dec": 83% to play in GW16 (was 31%). Thiago, "Suspended until 5 Dec": 84% in GW14 (was 60%).
+- New signings' rates, first 4 gameweeks (1,554 players): xG error 0.1738 (position average: 0.1763), xA 0.1002 (0.1010).
+
+### The tests
+The tests add 23 cases. All 321 tests pass.
+
+Minutes (16 cases):
+- Absences follow the rules: a regular starter, a rotation player, a flagged substitute, a player flagged now.
+- The marks of a match use only earlier matches.
+- The absence state: out, back, matches since the return, missed matches.
+- The return inputs: out classes, back classes, the fade, the news date.
+- Price bands, the new-player table and each player's start.
+- A flag before a match marks it. A news return date makes him back; with no date, the cap stays.
+- The news counts the matches he will miss.
+- The labels of the matches after an absence, the returners' table, the first match given that he plays.
+- The check's rules for returns and new players.
+
+Rates (7 cases):
+- The price bands are the same as in the minutes model.
+- A band's factor compares the band with its position.
+- A new signing starts from his price band; with no price, from his position's average.
+- This season's price comes from the saved lists.
+- The new-signing table and the check's rule give OK, PROBLEM and INFO in the right cases.
+
+### What can go wrong
+| Problem | How you see it | What to do |
+|---|---|---|
+| One calibration group is just outside after the codes arrive | The minutes check shows "players given 80–90% for 0 minutes got it 91%". A scratch run with codes showed this. | The chat decides: accept for now, or wait 2 to 3 gameweeks. See step 3b.1's "Open point". |
+| News return dates slip | Players with "Expected back" play less than predicted in the first match after the date. | After GW20, count it with the flag history (watch list). If much lower, test a lower chance as a variant. |
+| A player is dropped, not injured | A regular starter who loses his place looks "out". His role still says starter when he plays again. | The "back" inputs and his new matches pull it down within a few matches. |
+| FPL's news has a new format | A return date is not read. He stays "out" and capped. | Ask Claude to look at the news text. The rule is in `flags.py`. |
+| A setting changes | The model refuses the weights: "made with other settings". | Set it back, or run `python -m src.fpl.model.minutes.tune --save` and test the new weights. |
+

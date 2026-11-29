@@ -28,6 +28,7 @@ PAIRS = [((1, 2), (3, 4)), ((1, 3), (2, 4)), ((1, 4), (2, 3))]
 N_GAMEWEEKS = 16
 LIST_SAVED = START + pd.Timedelta(days=7 * 10 + 1)  # the player list: 1 day after the GW11 deadline
 ABSENT = {(42, 8), (42, 9)}  # (player_id, gameweek): the club 4 defender misses GW8 and GW9
+PRICES = {1: 4.5, 2: 5.0, 3: 6.0, 4: 8.0, 5: 4.5}  # role number -> price (£m), in past seasons and in the lists
 
 STAT_COLUMNS = ["minutes", "starts", "goals", "assists", "own_goals", "xg", "xa", "xgc", "clean_sheets",
                 "goals_conceded", "cbit", "recoveries", "tackles", "defensive_contribution", "saves",
@@ -122,7 +123,7 @@ def player_list(saved_at: pd.Timestamp, id_offset: int = 0, codes: bool = True) 
             pid = club * 10 + r + id_offset
             rows.append({"date": saved_at.tz_localize(None).normalize(), "player_id": pid,
                          "player_code": 1000 + club * 10 + r if codes else None, "name": f"{role} {club}",
-                         "team_id": club, "position": position, "price": 5.0, "status": "a", "chance_next": None,
+                         "team_id": club, "position": position, "price": PRICES[r], "status": "a", "chance_next": None,
                          "news": "", "selected_pct": 1.0, "ep_next": 2.0, "saved_at": saved_at, "source": "daily"})
     return pd.DataFrame(rows).astype(DTYPES["players"])
 
@@ -179,7 +180,7 @@ def install(monkeypatch, tables):
 
 def past_season(season: str, seed: int = 2) -> dict[str, pd.DataFrame]:
     """A finished past season in step 2b's format: other player IDs (+500), the same codes, a season column,
-    no row for a club with no match, and past_players (position per gameweek)."""
+    no row for a club with no match, and past_players (position and price per gameweek)."""
     start = pd.Timestamp(f"{season[:4]}-08-14 17:30", tz="UTC")
     tables = build(start=start, id_offset=500, seed=seed)
     pg = tables["player_gameweeks"]
@@ -187,8 +188,10 @@ def past_season(season: str, seed: int = 2) -> dict[str, pd.DataFrame]:
     pg["player_code"] = (1000 + pg["player_id"] - 500).astype("Int64")
     tables["player_gameweeks"] = pg
     positions = {club * 10 + r + 500: pos for club in CLUBS for r, (_, pos) in ROLES.items()}
+    prices = {club * 10 + r + 500: PRICES[r] for club in CLUBS for r in ROLES}
     tables["players"] = pd.DataFrame({"gameweek": pg["gameweek"], "player_id": pg["player_id"],
-                                      "player_code": pg["player_code"], "position": pg["player_id"].map(positions)})
+                                      "player_code": pg["player_code"], "position": pg["player_id"].map(positions),
+                                      "price": pg["player_id"].map(prices).astype("float64")})
     return {name: df.assign(season=season) for name, df in tables.items()}
 
 
@@ -224,7 +227,13 @@ class FakePast:
         return pg.reset_index(drop=True)
 
     def players(self, season=None, as_of=None, data_dir=None):
-        return self._tables(season)["players"].copy()
+        """past_players: a gameweek's rows show from its deadline."""
+        p = self._tables(season)["players"].copy()
+        as_of = FakeLoad._ts(as_of)
+        if as_of is not None:
+            dl = self._tables(season)["gameweeks"].set_index("gameweek")["deadline_time"]
+            p = p[p["gameweek"].map(dl) <= as_of]
+        return p.reset_index(drop=True)
 
     def deadline(self, season, gameweek, data_dir=None):
         gws = self._tables(season)["gameweeks"].set_index("gameweek")

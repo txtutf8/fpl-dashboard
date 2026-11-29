@@ -1,4 +1,4 @@
-"""Step 3b check: do the minute-bucket chances fit what happened?
+"""Steps 3b and 3b.1 check: do the minute-bucket chances fit what happened?
 
 Run: python -m src.fpl.model.minutes.check
 
@@ -13,6 +13,11 @@ The step's rules:
 - Calibration (the next gameweek): in each group with MIN_GROUP+ player-matches, the real rate is inside the
   group's range (for example 70-80%), widened by chance for small groups. Each bucket, and 60+ minutes.
 - The current table follows the contract, and FPL's flags cap the chance to play.
+Step 3b.1's rules (past seasons, with the saved formula: they taught it, so the fair test is the tune script):
+- Players back from absence: the first-look table with the model beside the real shares, and the calibration
+  of returning players for each absence length (1, 2-3, 4-7, 8+ matches).
+- New players: the error in their first 3 matches is lower with the price-and-position start than with the
+  average new player's shares.
 """
 
 from __future__ import annotations
@@ -25,7 +30,7 @@ import pandas as pd
 
 from src.fpl import load
 
-from . import backtest, flags, model
+from . import backtest, flags, model, tune
 
 MIN_GROUP = 50  # calibration groups with fewer player-matches are too small to judge
 FAR_HORIZONS = (1, 3, 10)  # past seasons: also judged this many gameweeks ahead
@@ -107,6 +112,70 @@ def check_past(past_bt: pd.DataFrame) -> list[tuple[str, str]]:
     return out
 
 
+def check_returns(past_bt: pd.DataFrame, bt: pd.DataFrame) -> list[tuple[str, str]]:
+    """Step 3b.1: calibration of returning players for each absence length (next gameweek). Past seasons: a PROBLEM
+    if a group is outside its range. This season: the same, as INFO (few cases)."""
+    out = []
+    for label, data, status_off in (("past seasons", past_bt, "PROBLEM"), ("this season", bt, "INFO")):
+        if data is None or data.empty or "after_t" not in data:
+            continue
+        rr = backtest.return_rows(data[data["horizon"] == 0])
+        if rr.empty:
+            out.append(("INFO", f"Returns ({label}): no player came back from an absence in the back-test."))
+            continue
+        cls = model.gap_class(rr["after_gap"])
+        judged, lines = 0, []
+        for j, (_, _, name) in enumerate(model.GAP_CLASSES):
+            for status, text in _calibration_rules(rr[cls == j], f"{label}, back after {name} missed", status_off):
+                if status == status_off and "players given" in text:
+                    lines.append((status, text.replace("Calibration", "Returns", 1)))
+            judged += sum(len(c[c["matches"] >= MIN_GROUP]) for c in
+                          (backtest.calibration(rr[cls == j], b) for b in backtest.CAL_BUCKETS))
+        if judged == 0:
+            out.append(("INFO", f"Returns ({label}): no group of returning players has {MIN_GROUP}+ player-matches yet "
+                                f"({len(rr):,} player-matches in the 5 matches after an absence)."))
+        elif not lines:
+            out.append(("OK", f"Returns ({label}): all {judged} calibration groups of returning players are inside "
+                              f"their range, for each absence length ({len(rr):,} player-matches in the 5 matches "
+                              f"after an absence; the first match back given that he plays)."))
+        out += lines
+    return out
+
+
+def new_player_errors(past_bt: pd.DataFrame, formula: model.Formula) -> dict:
+    """New players' first 3 matches (next gameweek): the error (rps) with the price-and-position start, and with the
+    average new player's shares for everyone (the same formula). Returns n, model, average."""
+    rows = backtest.new_player_rows(past_bt[past_bt["horizon"] == 0]) if len(past_bt) else past_bt
+    if rows is None or rows.empty or formula.new_player is None:
+        return {"n": 0, "model": np.nan, "average": np.nan}
+    real = rows["bucket"].to_numpy(int)
+    p = rows[model.PROB_COLUMNS].to_numpy(float)
+    avg = average_prior_chances(rows, formula, {"all": formula.new_player["all"]})
+    return {"n": len(rows), "model": float(backtest.rps(p, real).mean()), "average": float(backtest.rps(avg, real).mean())}
+
+
+def average_prior_chances(rows: pd.DataFrame, formula: model.Formula, table: dict) -> np.ndarray:
+    """The chances of back-test rows (with the raw history columns) when every player starts from the shares in table."""
+    c = model.choose_role(rows)
+    for col in model.STATE_COLUMNS + ["all_long_w"]:
+        c[col] = rows[col].to_numpy(float)
+    priors = model.prior_shares(table, rows["position"], rows["band"])
+    f = np.hstack([model.role_features(c, priors), model.return_features(c, rows["horizon"].to_numpy(float)),
+                   model.missed_features(c)])
+    return model.apply_formula(formula.weights, model.design(f, rows["horizon"].to_numpy(float)))
+
+
+def check_new_players(e: dict) -> list[tuple[str, str]]:
+    """Step 3b.1: new players' first 3 matches, past seasons."""
+    if not e["n"]:
+        return [("INFO", "New players (past seasons): no new player in the back-test.")]
+    text = (f"New players (past seasons, first 3 matches, next gameweek): the error is {e['model']:.4f} with the start "
+            f"from price and position, {e['average']:.4f} with the average new player's shares "
+            f"({e['n']:,} player-matches)")
+    return [("OK", f"{text}. Price and position help.")] if e["model"] < e["average"] else \
+        [("PROBLEM", f"{text}. Price and position must lower the error.")]
+
+
 def check_formula(formula: model.Formula | None, error: str | None, training: list[str]) -> list[tuple[str, str]]:
     """The formula's weights load, and they come from the past seasons that are saved now."""
     if formula is None:
@@ -157,7 +226,7 @@ def check_current(table: pd.DataFrame, rows: pd.DataFrame, plist: pd.DataFrame,
 def run_checks(data_dir: Path = load.DATA_DIR) -> dict:
     """Returns a dict: bt (this season's back-test), past_bt, errors, formula, table (current minute_probs),
     results."""
-    report = {"bt": None, "past_bt": None, "errors": None, "formula": None, "table": None}
+    report = {"bt": None, "past_bt": None, "errors": None, "formula": None, "table": None, "new_players": None}
     try:
         formula, error = model.load_formula(), None
     except (FileNotFoundError, ValueError, KeyError) as err:
@@ -167,27 +236,32 @@ def run_checks(data_dir: Path = load.DATA_DIR) -> dict:
     try:
         training = backtest.training_seasons(data_dir)
         bt = backtest.backtest(data_dir=data_dir, formula=formula)
-        past_bt = backtest.backtest_past(horizons=(0, *FAR_HORIZONS), data_dir=data_dir, formula=formula)
+        past_bt = backtest.backtest_past(horizons=(0, *FAR_HORIZONS), data_dir=data_dir, formula=formula,
+                                         with_features=True)
         now = pd.Timestamp.now(tz="UTC")
         tables = model.load_tables(now, data_dir)
         season = model.season_of(tables["gameweeks"])
         codes = model.player_codes(data_dir)
         history = model.this_season_history(tables, codes, model.earlier_seasons(season, data_dir))
-        table = model.predict(tables, history, formula, now, codes)
+        table = model.predict(tables, history, formula, now, codes, model.player_positions(data_dir))
         rows = model.target_rows(tables, now)
         plist = model.newest_list(tables["players"])
+        news = model.news_returns(rows, plist, history, model.player_keys(rows["player_id"], codes), tables, now) \
+            if len(rows) else pd.DataFrame({"ret_len": []})
+        new_players = new_player_errors(past_bt, formula)
     except Exception as err:  # the check must report, not crash
         return {**report, "formula": formula,
                 "results": [("PROBLEM", f"The model does not run: {type(err).__name__}: {err}")]}
     results = check_formula(formula, None, training) + check_backtest(bt) + check_past(past_bt) + \
-        check_current(table, rows, plist, tables["gameweeks"])
-    results += info_lines(plist, codes, history, table)
+        check_returns(past_bt, bt) + check_new_players(new_players) + check_current(table, rows, plist, tables["gameweeks"])
+    results += info_lines(plist, codes, history, table, news)
     return {**report, "bt": bt, "past_bt": past_bt, "errors": backtest.errors(bt) if not bt.empty else None,
-            "formula": formula, "table": table, "results": results}
+            "formula": formula, "table": table, "new_players": new_players, "results": results}
 
 
-def info_lines(plist: pd.DataFrame, codes: dict, history: model.History, table: pd.DataFrame) -> list[tuple[str, str]]:
-    """Facts that are not problems: player codes, players with no history, FPL's flags."""
+def info_lines(plist: pd.DataFrame, codes: dict, history: model.History, table: pd.DataFrame,
+               news: pd.DataFrame | None = None) -> list[tuple[str, str]]:
+    """Facts that are not problems: player codes, players with no history, absences now, FPL's flags."""
     out = []
     if len(plist):
         with_code = plist["player_id"].astype(int).isin(codes).mean()
@@ -198,10 +272,18 @@ def info_lines(plist: pd.DataFrame, codes: dict, history: model.History, table: 
         keys = model.player_keys(plist["player_id"], codes).astype("int64")
         new = int((~keys.isin(history.table.index)).sum())
         if new:
-            out.append(("INFO", f"New players: {new} players have no match in the history. They get the chances "
-                                f"of an average new player from past seasons until their first match."))
-    out.append(("INFO", "FPL's flags are not in the back-test: past seasons have none, and this season's saved "
-                        "lists start on 28 Nov 2026. See the watch list: check the flags after GW13."))
+            out.append(("INFO", f"New players: {new} players have no match in the history. They start from the "
+                                f"chances of new players at their price and position in past seasons (step 3b.1). "
+                                f"Their own matches then take over."))
+        state = history.table.reindex(pd.Index(keys))
+        out_now = int((state["out_len"].fillna(0) > 0).sum())
+        with_date = int(table.loc[news["ret_len"].notna().to_numpy(), "player_id"].nunique()) \
+            if news is not None and len(news) == len(table) else 0
+        out.append(("INFO", f"Absences now: {out_now} players are in an absence. {with_date} of them (or other flagged "
+                            f"players) have a return date in FPL's news: after it, they count as back (step 3b.1)."))
+    out.append(("INFO", "FPL's flags do not cap the back-test: past seasons have none, and this season's saved "
+                        "lists start on 28 Nov 2026. The news return dates are not back-tested yet. "
+                        "See the watch list: check the flags after GW13 and the return dates after GW20."))
     return out
 
 
@@ -229,6 +311,10 @@ def _print_report(r: dict) -> None:
     print(f"Settings: recent form half-life {model.SHORT_HALF_LIFE:g} matches, long-run role {model.LONG_HALF_LIFE:g} "
           f"matches, earlier seasons count {model.LAST_SEASON_WEIGHT:.0%}. The formula's near weights fade "
           f"{1 - model.NEAR_FADE:.0%} per gameweek ahead.")
+    print(f"Absences (step 3b.1): a regular starter ({model.REGULAR_STARTS} of his last {model.REGULAR_MATCHES} role "
+          f"matches with 60+ minutes) who misses matches, or a player with an FPL flag. Absences of "
+          f"{model.SKIP_MIN_GAP}+ matches (or flagged) do not count as his role once he is back. The return inputs "
+          f"fade {1 - model.BACK_FADE:.0%} per match back. New players start from their price band and position.")
     print(f"Formula: fitted on {', '.join(f.seasons)} ({f.rows:,} player-matches, {f.made_at}).\n")
     bt, e = r["bt"], r["errors"]
     if e is not None and not e.empty:
@@ -244,6 +330,18 @@ def _print_report(r: dict) -> None:
     pb = r["past_bt"]
     if pb is not None and not pb.empty:
         _cal_table(pb[pb["horizon"] == 0], "past seasons, next gameweek")
+        h0 = pb[pb["horizon"] == 0]
+        print("Players back from absence (step 3b.1, past seasons, next gameweek). Real share → model. "
+              "Regular starters who missed matches, then played again at the same club.")
+        print("1st back: given that he plays (it is the first match he plays). The past seasons taught the formula; "
+              "the fair test is the tune script.\n")
+        tune.print_returns(backtest.returns_table(h0))
+        print()
+        e = r["new_players"]
+        if e and e["n"]:
+            print(f"New players (step 3b.1, past seasons, first 3 matches, next gameweek, {e['n']:,} player-matches): "
+                  f"error {e['model']:.4f} with the start from price and position, {e['average']:.4f} with the "
+                  f"average new player's shares.\n")
         print("Past seasons by gameweeks ahead. The chances are made at one deadline for a later gameweek.\n")
         print("| Gameweeks ahead | Player-matches | Model | Baseline | Minutes error: model | Baseline |")
         print("|---|---|---|---|---|---|")
@@ -258,7 +356,7 @@ def _print_report(r: dict) -> None:
 
 def main() -> int:
     report = run_checks()
-    print("Step 3b check: minutes\n")
+    print("Steps 3b and 3b.1 check: minutes\n")
     if report["bt"] is not None:
         _print_report(report)
     results = report["results"]

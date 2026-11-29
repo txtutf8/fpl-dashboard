@@ -43,6 +43,7 @@ STATS = {
     "cards": ("cards", "cards_90", "base_cards_90", "matches", None),
     "dc": ("dc", "dc_90", "base_dc_90", "matches", ("DEF", "MID", "FWD")),
 }
+NEW_SIGNING_RATES = {"xg": "xg_share", "xa": "xa_share", "bonus": "bonus_90", "dc": "dc_90"}  # step 3b.1
 STAT_NAMES = {"xg": "xG", "xa": "xA", "bonus": "Bonus", "saves": "Saves", "cards": "Card points",
               "dc": "Defensive actions"}
 
@@ -57,6 +58,7 @@ class Season:
     club_matches: pd.DataFrame  # each player's club matches (0 minutes too): key, team_id, gameweek, minutes
     gameweeks: list[int]
     earlier: pd.DataFrame  # observations from the seasons before this one
+    prices_at: Callable = lambda as_of: pd.Series(dtype="float64")  # as_of -> player_id -> price known then
 
 
 def _club_matches(pg: pd.DataFrame, keys: pd.Series) -> pd.DataFrame:
@@ -74,31 +76,54 @@ def this_season(data_dir: Path = load.DATA_DIR) -> Season:
     name = model.season_of(gws) or "this season"
     codes, positions = model.player_codes(data_dir), model.player_positions(data_dir)
     pg = load.player_gameweeks(data_dir=data_dir)
+
+    first = load.players(data_dir=data_dir).dropna(subset=["player_id", "price"]).sort_values("saved_at", kind="stable")
+    first = first.drop_duplicates("player_id", keep="first").set_index("player_id")["price"]
+
+    def prices_at(as_of):
+        """The price in the newest list at as_of. Before the first list (28 Nov 2026): the first saved price."""
+        lists = load.players(as_of, data_dir).dropna(subset=["player_id"]).sort_values("saved_at", kind="stable")
+        return lists.drop_duplicates("player_id", keep="last").set_index("player_id")["price"].combine_first(first)
+
     return Season(name=name,
                   stats_at=lambda as_of: model.this_season_observations(
-                      load.player_gameweeks(as_of, data_dir), name, codes, positions),
+                      load.player_gameweeks(as_of, data_dir), name, codes, positions, load.players(as_of, data_dir),
+                      load.gameweeks(as_of, data_dir)),
                   deadline=lambda gw: load.deadline(gw, data_dir),
                   truth=model.this_season_observations(pg, name, codes, positions),
                   club_matches=_club_matches(pg, model.player_keys(pg["player_id"], codes)),
-                  gameweeks=sorted(gws["gameweek"].astype(int)), earlier=model.earlier_seasons(name, data_dir))
+                  gameweeks=sorted(gws["gameweek"].astype(int)), earlier=model.earlier_seasons(name, data_dir),
+                  prices_at=prices_at)
 
 
 def past_season(season: str, data_dir: Path = load.DATA_DIR) -> Season:
     """A past season, from step 2b. Every row has a player code."""
     gws = past.gameweeks(season, data_dir=data_dir)
     positions = model.past_positions(season, data_dir)
+    prices = model.past_prices(season, data_dir)
     pg = past.player_gameweeks(season, data_dir=data_dir)
 
+    def with_info(rows):
+        rows = rows.assign(key=rows["player_code"], position=rows["player_id"].map(positions))
+        return rows.merge(prices, on=["player_id", "gameweek"], how="left")
+
     def stats_at(as_of):
-        rows = past.player_gameweeks(season, as_of, data_dir)
-        return model.observations(rows.assign(key=rows["player_code"], position=rows["player_id"].map(positions)),
-                                  season)
+        return model.observations(with_info(past.player_gameweeks(season, as_of, data_dir)), season)
+
+    def prices_at(as_of):
+        known = prices[prices["gameweek"] <= _gameweek_at(gws, as_of)].sort_values("gameweek", kind="stable")
+        return known.drop_duplicates("player_id", keep="last").set_index("player_id")["price"]
 
     return Season(name=season, stats_at=stats_at, deadline=lambda gw: past.deadline(season, gw, data_dir),
-                  truth=model.observations(pg.assign(key=pg["player_code"], position=pg["player_id"].map(positions)),
-                                           season),
+                  truth=model.observations(with_info(pg), season),
                   club_matches=_club_matches(pg, pg["player_code"]), gameweeks=sorted(gws["gameweek"].astype(int)),
-                  earlier=model.earlier_seasons(season, data_dir))
+                  earlier=model.earlier_seasons(season, data_dir), prices_at=prices_at)
+
+
+def _gameweek_at(gameweeks: pd.DataFrame, as_of) -> int:
+    """The newest gameweek whose deadline is at or before as_of (its prices are known then); 0 if none."""
+    known = gameweeks.loc[gameweeks["deadline_time"] <= pd.Timestamp(as_of), "gameweek"]
+    return int(known.max()) if len(known) else 0
 
 
 def run(season: Season, first_gameweek: int = FIRST_GAMEWEEK, horizon: int = HORIZON,
@@ -108,7 +133,8 @@ def run(season: Season, first_gameweek: int = FIRST_GAMEWEEK, horizon: int = HOR
     Columns: season, made_for (the deadline's gameweek N), gameweek, newest (the newest gameweek of this season in
     the history: must be below made_for), key, player_id, position, n_fixtures, minutes, matches, on_pitch_xg,
     on_pitch_xa, the real xg, xa, goals, bonus, saves, cards, dc (defensive actions, counted for his position);
-    the model's RATE_COLUMNS and dc_90; the baseline's base_xg_share, base_xa_share, base_bonus_90, base_saves_90,
+    the model's RATE_COLUMNS and dc_90; price_now (his price at the deadline) and pos_xg_share, pos_xa_share,
+    pos_bonus_90, pos_dc_90 (the rates that start from the position's average, for step 3b.1's test); the baseline's base_xg_share, base_xa_share, base_bonus_90, base_saves_90,
     base_cards_90, base_dc_90."""
     parts = []
     truth = season.truth
@@ -127,8 +153,15 @@ def run(season: Season, first_gameweek: int = FIRST_GAMEWEEK, horizon: int = HOR
         now = season.stats_at(as_of)
         obs = pd.concat([season.earlier, now], ignore_index=True) if len(season.earlier) else now
         history = model.summarise(obs, season.name, settings)
-        r = model.rates(history, target["key"].to_numpy(), target["position"].astype("object").to_numpy(), baseline=True)
-        rows = target.drop(columns=["season", "team_id", "dc_def", "dc_att"]).reset_index(drop=True)
+        prices = target["player_id"].map(season.prices_at(as_of)).to_numpy(float)
+        r = model.rates(history, target["key"].to_numpy(), target["position"].astype("object").to_numpy(), baseline=True,
+                        prices=prices)
+        start = model.rates(history, target["key"].to_numpy(), target["position"].astype("object").to_numpy(),
+                            baseline=True)  # step 3b.1's comparison: the start at the position's average
+        rows = target.drop(columns=["season", "team_id", "dc_def", "dc_att", "price"]).reset_index(drop=True)
+        rows["price_now"] = prices
+        for col in NEW_SIGNING_RATES.values():
+            rows[f"pos_{col}"] = start[col].to_numpy()
         rows.insert(0, "newest", history.newest.get(season.name, 0))
         rows.insert(0, "made_for", gw)
         rows.insert(0, "season", season.name)
@@ -357,3 +390,26 @@ def dc_calibration(bt: pd.DataFrame, bucket: str) -> pd.DataFrame:
     t["high"] = np.maximum([i.right for i in t.index], t["predicted"] + se).clip(upper=1)
     t.index = [f"{round(i.left * 100)}–{round(i.right * 100)}%" for i in t.index]
     return t.rename_axis("group").reset_index()
+
+
+# ---------- step 3b.1: new signings ----------
+
+def new_signings(bt: pd.DataFrame) -> pd.DataFrame:
+    """New signings' first 4 gameweeks: windows (each player's total over the next 4 gameweeks) at a deadline when
+    he had no match in the history (minutes_sample 0). For xG, xA, bonus and defensive actions: the error (RMSE)
+    when the rates start from his price band and position (the model), and from his position's average.
+    Columns: stat, windows, model, position_average."""
+    rows = []
+    if bt.empty:
+        return pd.DataFrame(columns=["stat", "windows", "model", "position_average"])
+    for stat, col in NEW_SIGNING_RATES.items():
+        real, _, _, exposure, positions = STATS[stat]
+        b = bt[bt["minutes_sample"] == 0].dropna(subset=[real, exposure])
+        if positions is not None:
+            b = b[b["position"].isin(positions)]
+        t = pd.DataFrame({"season": b["season"], "made_for": b["made_for"], "key": b["key"], "real": b[real],
+                          "model": b[col] * b[exposure], "start": b[f"pos_{col}"] * b[exposure]})
+        w = t.groupby(["season", "made_for", "key"])[["real", "model", "start"]].sum()
+        rmse = lambda pred: float(np.sqrt(((w[pred] - w["real"]) ** 2).mean())) if len(w) else np.nan
+        rows.append({"stat": stat, "windows": len(w), "model": rmse("model"), "position_average": rmse("start")})
+    return pd.DataFrame(rows)

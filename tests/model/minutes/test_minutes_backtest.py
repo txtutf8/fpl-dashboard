@@ -89,7 +89,14 @@ def test_past_seasons_and_tuning(monkeypatch):
     rows = tune.training_rows(horizons=(0, 2))
     assert set(rows["season"]) == {"2024-25", "2025-26"} and set(rows["horizon"]) == {0, 2}
     assert (rows.loc[rows.made_for == 1, "matches"] > 0).all()  # GW1 uses last season
-    w = tune.fit(rows)
+    table = tune.new_player_table(rows)
+    w = tune.fit(rows, tune.PARTS, table)
     assert w.shape == (len(model.DESIGN), 3)
-    table = tune.compare(rows)
-    assert list(table["horizon"]) == [0, 2] and (table["formula"] < table["baseline"]).all()
+    assert tune.fit(rows, (), table).shape == (len(model.ROLE_FEATURES) * 2 + 2, 3)  # step 3b's inputs
+    preds = tune.run_all(rows)
+    assert set(preds) == set(tune.VARIANTS)
+    by_h = tune.by_horizon(preds, rows)
+    assert list(by_h["horizon"]) == [0, 2] and (by_h["3b.1"] < by_h["baseline"]).all()
+    groups = tune.groups(preds, rows)
+    assert set(groups["group"]) >= {"All rows", "In an absence at the deadline"}
+    assert np.isclose(groups.loc[groups.group == "All rows", "rows"].sum(), len(rows) + (rows.horizon == 0).sum())
