@@ -81,6 +81,11 @@ The dashboard design (v1 and later tabs) is in `docs/design.md`. Build the dashb
 - **Absences (owner, 29 Nov 2026):** matches a player missed do not count as his role. The length of an absence shows how bad it was:
   past seasons show slower returns after longer absences. Step 3b.1 tests a return effect on minutes, step 3c on rates.
   No extra deduction for flagged players: the cap already gives a 75% player 75% of his points. Risk (bench cover, captain) belongs to the optimizer.
+- **Returns and new signings (step 3b.1, built 29 Nov 2026):** an absence = 0-minute run of a regular starter (60+ in 4 of 5) or an FPL flag.
+  After the return, absences of 2+ matches leave the role; one missed match stays (rest). While out, every match counts (the run's length matters).
+  Formula inputs: out (length class), back (fades 30% per match), missed-before share. After a news return date he counts as back (2nd match back).
+  Price bands (above the position's lowest price): <£0.5m, £0.5–0.9m, £1.0–2.4m, £2.5m+. New players' minutes start from new players at their band
+  and position; new signings' xG, xA, bonus and defensive actions start from the position's average × the band's factor.
 - **Finishing and luck:** goals − xG is mostly luck. A player's finishing factor is pulled hard toward 1.0. The Track record shows luck per player.
   Step 3c (29 Nov 2026): the factor is 1.0 for all players. Its gain was within chance (1.1 to 1.3 standard errors; it needs 2), and only 1% of a first-half gap repeats.
 - **Player rates (step 3c, 29 Nov 2026):** shares of team xG and xA while on the pitch, and per-90 rates, from matches he played only.
@@ -130,7 +135,7 @@ The roadmap is a list of standalone steps. See `docs/steps/README.md` for the st
 2. ✅ Data loader: clean tables from `data/` (`src.fpl.load`, with `as_of` to stop look-ahead).
    2b. ✅ Past seasons 2022/23–2025/26 (vaastav): `src.fpl.past`, saved in `data/past/` on 29 Nov 2026.
    2.1. Built (done after the first daily file with codes): FPL's `player_code` in the daily file and in step 2's `players` table, to join this season to past seasons. Gives training data, whole-season back-tests and season-start ratings.
-3. Projection model, in four standalone parts: 3a team strength (✅; 3a.1 ✅ clean sheets and season start), 3b minutes (built; done after the first daily file with codes), 3c ✅ player rates, 3b.1 players back from absence and new signings (before 3d), 3d points engine.
+3. Projection model, in four standalone parts: 3a team strength (✅; 3a.1 ✅ clean sheets and season start), 3b minutes (built; done after the first daily file with codes), 3c ✅ player rates, 3b.1 players back from absence and new signings (built; recheck after the first daily file with codes), 3d points engine.
 4. Track record.
 5. Dashboard v1 (Streamlit): Projections tab + Track record tab.
 6. Later: optimizer, ML minutes model, Polymarket blend, the other tabs in `docs/design.md`.

@@ -1,4 +1,4 @@
-"""Step 3c check: do the player rates predict the next 4 gameweeks better than the season average?
+"""Steps 3c and 3b.1 check: do the player rates predict the next 4 gameweeks better than the season average?
 
 Run: python -m src.fpl.model.rates.check
 
@@ -17,6 +17,8 @@ The step's rules:
 - Defensive-contribution chance: calibrated in 90-minute and 60-89-minute matches.
 - Shrinkage: a player with 90 minutes in total gets rates close to his position's average.
 - The current table follows the contract.
+- Step 3b.1: new signings' xG and xA in their first 4 gameweeks have a lower error when the rates start from their
+  price band and position than from their position's average (past seasons).
 """
 
 from __future__ import annotations
@@ -173,6 +175,32 @@ def check_dc(bt: pd.DataFrame, pb: pd.DataFrame) -> list[tuple[str, str]]:
     return out
 
 
+def check_new_signings(pb: pd.DataFrame, bt: pd.DataFrame) -> list[tuple[str, str]]:
+    """Step 3b.1: new signings' first 4 gameweeks, with the start from price band and position against the start from
+    the position's average. Past seasons: xG and xA must be lower (PROBLEM if not). This season: INFO."""
+    out = []
+    for label, data, must in (("past seasons", pb, True), ("this season", bt, False)):
+        t = backtest.new_signings(data) if data is not None and len(data) else pd.DataFrame()
+        if t.empty or not t["windows"].sum():
+            out.append(("INFO", f"New signings ({label}): no player without history in the back-test."))
+            continue
+        t = t.set_index("stat")
+        text = (f"New signings ({label}, first 4 gameweeks, {int(t.at['xg', 'windows']):,} players): xG error "
+                f"{t.at['xg', 'model']:.4f} with the start from price and position, {t.at['xg', 'position_average']:.4f} "
+                f"from the position's average; xA {t.at['xa', 'model']:.4f} against {t.at['xa', 'position_average']:.4f}")
+        lower = all(t.at[s, "model"] < t.at[s, "position_average"] for s in ("xg", "xa"))
+        same = all(abs(t.at[s, "model"] - t.at[s, "position_average"]) < 1e-12 for s in ("xg", "xa"))
+        if not must:
+            note = (" The saved lists (with prices) start on 28 Nov 2026, so this season's back-test has no prices yet."
+                    if same else "")
+            out.append(("INFO", f"{text}.{note}"))
+        elif lower:
+            out.append(("OK", f"{text}. Price and position help."))
+        else:
+            out.append(("PROBLEM", f"{text}. Price and position must lower the error of xG and xA."))
+    return out
+
+
 def own_weights(history: model.History) -> dict[str, float]:
     """How far 90 minutes move each rate from the position average toward the player's own rate (0 to 1).
     A made-up player with one 90-minute match in an average team, far from the average in every rate."""
@@ -185,6 +213,7 @@ def own_weights(history: model.History) -> dict[str, float]:
         den = 1.0 if np.isnan(den) else den
         t.loc[key, f"{rate}_num"], t.loc[key, f"{rate}_den"] = value * den, den
     h = model.History(history.season, t, history.averages, history.on_pitch_per_match, settings=history.settings)
+    # band_factors stay empty: the test is about the shrinkage toward the position's average
     out = {}
     for rate, pos, col in (("xg", "MID", "xg_share"), ("xa", "MID", "xa_share"), ("bonus", "MID", "bonus_90"),
                            ("saves", "GK", "saves_90"), ("cards", "MID", "cards_90")):
@@ -262,8 +291,9 @@ def info_lines(plist: pd.DataFrame, codes: dict, history: model.History, penalti
         keys = model.player_keys(plist["player_id"], codes).astype("int64")
         new = int((~keys.isin(history.table.index)).sum())
         if new:
-            out.append(("INFO", f"New players: {new} players have no match in the history. They get their position's "
-                                f"averages until their first match."))
+            out.append(("INFO", f"New players: {new} players have no match in the history. Their rates start from "
+                                f"their position's average times their price band's factor (step 3b.1). Their own "
+                                f"matches then take over."))
     n, high = penalties
     if n:
         if high == n:
@@ -304,7 +334,7 @@ def run_checks(data_dir: Path = load.DATA_DIR) -> dict:
     results = check_backtest(bt) + check_past(pb) + check_finishing(fin) + check_repeat(repeat)
     results += check_returns(returns, return_test) if len(returns) else \
         [("INFO", "Return from absence: no past seasons, so it is not tested.")]
-    results += check_dc(bt, pb) + check_shrinkage(history) + check_current(table, plist)
+    results += check_dc(bt, pb) + check_new_signings(pb, bt) + check_shrinkage(history) + check_current(table, plist)
     results += info_lines(plist, codes, history, penalties)
     return {"bt": bt, "pb": pb, "finishing": fin, "repeat": repeat, "returns": returns, "return_test": return_test,
             "table": table, "history": history, "results": results}
@@ -349,7 +379,9 @@ def _print_report(r: dict) -> None:
           + ", ".join(f"{_name(k)} {v:g}" for k, v in s.prior_matches.items()) + ". "
           f"Finishing factor: {'1.0 for all' if s.finishing_prior_xg is None else s.finishing_prior_xg}. "
           f"Defensive contributions: spread {s.dc_spread:g}, a 60–89-minute match counts as {s.dc_minutes_60_89:g} "
-          f"minutes.\n")
+          f"minutes. Step 3b.1: {', '.join(_name(k) for k in s.price_prior)} start from the position's average times "
+          f"the price band's factor (bands: £{', £'.join(f'{b:g}' for b in model.PRICE_BANDS)}m above the position's "
+          f"lowest price).\n")
     bt, pb = r["bt"], r["pb"]
     if bt is not None and not bt.empty:
         _errors_table(bt, "This season")
@@ -378,11 +410,19 @@ def _print_report(r: dict) -> None:
                       f"{2 * x.se:.2f} |")
             print()
         _dc_table(both)
+        t = backtest.new_signings(pb)
+        if len(t) and t["windows"].sum():
+            print("New signings (step 3b.1, past seasons): each player's first 4 gameweeks, at a deadline with no match "
+                  "in his history. Typical error (RMSE), lower is better.\n")
+            print("| Rate | Players | Start from price and position | Start from the position's average |\n|---|---|---|---|")
+            for x in t.itertuples():
+                print(f"| {backtest.STAT_NAMES[x.stat]} | {x.windows:,} | {x.model:.4f} | {x.position_average:.4f} |")
+            print()
 
 
 def main() -> int:
     report = run_checks()
-    print("Step 3c check: player rates\n")
+    print("Steps 3c and 3b.1 check: player rates\n")
     if report["bt"] is not None:
         _print_report(report)
     results = report["results"]

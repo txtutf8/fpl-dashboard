@@ -23,6 +23,18 @@ def history_at(tables, as_of, codes=None, earlier=None):
     return model.this_season_history(t, codes or {}, earlier)
 
 
+def shares(h, key, role="skip"):
+    """A key's recent and long-run shares (2 x 4) with the new-player prior, from the history's counts.
+    role "skip": without absences; "all": every match (as in step 3b)."""
+    t = h.table.loc[key]
+    prefix = "" if role == "skip" else "all_"
+    out = []
+    for name, m in (("recent", model.SHORT_PRIOR_MATCHES), ("long", model.LONG_PRIOR_MATCHES)):
+        c = np.array([t[f"{prefix}{name}_c{i}"] for i in range(4)])
+        out.append((c + m * np.asarray(model.NEW_PLAYER)) / (t[f"{prefix}{name}_w"] + m))
+    return np.array(out)
+
+
 # ---------- history ----------
 
 def test_bucket_edges():
@@ -42,29 +54,37 @@ def test_shares_follow_each_role():
     h = history_at(build(), AT_GW12)
     t = h.table
     starter, reserve, sub = -pid(1, "starter"), -pid(1, "reserve"), -pid(1, "sub")  # no codes: keys are -player_id
-    assert t.at[starter, "recent_3"] > 0.9 and t.at[starter, "long_3"] > 0.7
-    assert t.at[reserve, "recent_0"] > 0.9 and t.at[reserve, "long_0"] > 0.7
-    assert t.at[sub, "long_1"] > 0.5
+    assert shares(h, starter)[0, 3] > 0.9 and shares(h, starter)[1, 3] > 0.7
+    assert shares(h, reserve)[0, 0] > 0.9 and shares(h, reserve)[1, 0] > 0.7
+    assert shares(h, sub)[1, 1] > 0.5
     assert t.at[starter, "last"] == 3 and t.at[sub, "last"] == 1 and t.at[starter, "matches"] == 11
-    for name in ("recent", "long"):
-        assert np.allclose(t[[f"{name}_{i}" for i in range(4)]].sum(axis=1), 1)
+    assert np.allclose(shares(h, sub).sum(axis=1), 1)
     assert t.at[sub, "minutes_1_59"] == pytest.approx(25, abs=1) and t.at[starter, "minutes_60_89"] == pytest.approx(75)
 
 
-def test_recent_form_moves_faster_than_the_long_run_role():
-    # The injured player played 90 minutes in GW1 to GW6 and 0 since GW7.
-    t = history_at(build(), AT_GW12).table
+def test_an_absence_does_not_count_as_his_role_but_counts_while_he_is_out():
+    # The injured player played 90 minutes in GW1 to GW6 and 0 since GW7: a regular starter in an absence.
+    h = history_at(build(), AT_GW12)
     injured = -pid(2, "injured")
-    assert t.at[injured, "recent_0"] > 0.85  # five 0s in a row: recent form says "does not play"
-    assert 0.4 < t.at[injured, "long_0"] < 0.8  # the long-run role still remembers his 90s
-    assert t.at[injured, "last"] == 0
+    t = h.table.loc[injured]
+    assert t["out_len"] == 5 and t["ret_len"] == 0 and t["missed_w"] > 0
+    assert shares(h, injured)[0, 3] > 0.9 and t["last"] == 3  # without the absence: a starter
+    every = shares(h, injured, "all")
+    assert every[0, 0] > 0.85 and 0.4 < every[1, 0] < 0.8 and t["all_last"] == 0  # every match: recent 0s
+    c = model.counts(h, [injured])
+    assert c.at[0, "last"] == 0 and c.at[0, "recent_c0"] == t["all_recent_c0"]  # while he is out: every match counts
+    back = model.counts(h, [injured], news=[True])  # FPL's news gives a return date: he counts as back
+    assert back.at[0, "last"] == 3 and back.at[0, "recent_c0"] == t["recent_c0"]
 
 
-def test_a_player_with_no_history_gets_new_player_shares():
+def test_a_player_with_no_history_gets_his_prior_shares():
     h = history_at(build(), AT_GW12)
     f = model.features(h, [999999])
     assert np.allclose(np.exp(f[0, :4]), model.NEW_PLAYER) and np.allclose(np.exp(f[0, 4:8]), model.NEW_PLAYER)
-    assert list(f[0, 8:]) == [1, 0, 0, 0, 0]  # last match: none
+    assert list(f[0, 8:13]) == [1, 0, 0, 0, 0]  # last match: none
+    assert not f[0, 13:].any()  # no absence
+    prior = np.array([[0.4, 0.3, 0.2, 0.1]])
+    assert np.allclose(np.exp(model.features(h, [999999], priors=prior)[0, :8]), np.tile(prior[0], 2))
     assert model.bucket_minutes(h, [999999])[0] == pytest.approx(h.league_minutes)
 
 
@@ -75,20 +95,20 @@ def test_earlier_seasons_count_less_and_join_by_code(monkeypatch):
     codes = {pid(c, r): 1000 + pid(c, r) for c in CLUBS for r in ROLES.values()}
     h = history_at(build(), deadline(1), codes=codes, earlier=earlier)  # before GW1: only last season
     starter = 1000 + pid(1, "starter")
-    assert h.table.at[starter, "matches"] == 16 and h.table.at[starter, "recent_3"] > 0.8
+    assert h.table.at[starter, "matches"] == 16 and shares(h, starter)[0, 3] > 0.8
     assert h.newest == {"2025-26": 16}  # nothing from this season before GW1
 
 
 def test_a_match_from_an_earlier_season_counts_half():
     obs = pd.DataFrame({"key": [7] * 4, "season": ["2026-27"] * 4, "gameweek": [1, 2, 3, 4], "bucket": [3] * 4,
                         "minutes": [90.0] * 4})
-    this = model.summarise(obs, "2026-27").table.loc[7]
-    last = model.summarise(obs, "2027-28").table.loc[7]
+    this = model.summarise(obs, "2026-27")
+    last = model.summarise(obs, "2027-28")
     # Shares = (weighted 90s + prior x NEW) / (weight + prior). Last season's matches weigh half.
     w = sum(0.5 ** (k / model.LONG_HALF_LIFE) for k in range(4))
     m, new = model.LONG_PRIOR_MATCHES, model.NEW_PLAYER[3]
-    assert this["long_3"] == pytest.approx((w + m * new) / (w + m))
-    assert last["long_3"] == pytest.approx((w / 2 + m * new) / (w / 2 + m))
+    assert shares(this, 7)[1, 3] == pytest.approx((w + m * new) / (w + m))
+    assert shares(last, 7)[1, 3] == pytest.approx((w / 2 + m * new) / (w / 2 + m))
 
 
 def test_player_keys_use_codes_and_fall_back_to_minus_id():
@@ -133,7 +153,7 @@ def test_weights_file_loads_and_matches_the_settings():
 
 
 def test_weights_with_other_settings_are_refused(monkeypatch, tmp_path):
-    model.save_formula(np.zeros((len(model.DESIGN), 3)), ["2025-26"], 10, tmp_path / "w.json")
+    model.save_formula(np.zeros((len(model.DESIGN), 3)), ["2025-26"], 10, path=tmp_path / "w.json")
     assert model.load_formula(tmp_path / "w.json").rows == 10
     monkeypatch.setattr(model, "LONG_HALF_LIFE", 20)
     with pytest.raises(ValueError, match="other settings"):

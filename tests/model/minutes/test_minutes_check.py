@@ -30,7 +30,7 @@ def test_fake_season_runs_and_reports(season, monkeypatch, capsys):
     assert report["errors"].at["model", "rps"] < report["errors"].at["baseline", "rps"]
     check.main()
     out = capsys.readouterr().out
-    assert "Step 3b check: minutes" in out and "| Buckets: ranked probability score |" in out
+    assert "Steps 3b and 3b.1 check: minutes" in out and "| Buckets: ranked probability score |" in out
     assert "| 0–10% |" in out and "Result:" in out
 
 

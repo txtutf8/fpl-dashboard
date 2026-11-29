@@ -167,10 +167,11 @@ Example: players given 45% in a 90-minute match reached the threshold 48% of the
 
 ## Out of scope
 Minutes, opponents and FPL points. Penalty takers and set pieces come later.
-New signings: a player with no history gets his position's averages until his first match (see the watch list).
+New signings: step 3b.1 (29 Nov 2026) changed the start of the shrinkage. xG share, xA share, bonus and defensive actions now start
+from the position's average × the price band's factor. See `docs/steps/step-3b.1-returns.md`.
 
 ## How to revise
 You can change the method. Step 3d sees no difference if `player_rates` keeps its columns.
 - The settings are in `Settings` at the top of `model.py`. A change after step 3d is a new variant (see "Testing a change" in `README.md`).
-- Ideas if the Track record shows a need: price for new signings, a finishing factor (if the check's gain reaches 2 standard errors),
+- Ideas if the Track record shows a need: a finishing factor (if the check's gain reaches 2 standard errors),
   rates per minute bucket (see "Notes for step 3d"), opponent strength for saves and bonus.

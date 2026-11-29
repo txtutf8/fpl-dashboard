@@ -2,11 +2,14 @@
 
 4 clubs. Each club plays once per gameweek, one week apart (the same schedule as the step 3a tests).
 Each club has 5 players with a known role (ROLES). player_id = club x 10 + role number; player_code = 1000 + player_id.
+Step 3b.1: the starter and the rotation player are regular starters at times; the injured player's zeros from GW7
+are an absence (he was a regular starter before it).
 - starter: 90 minutes in every match.
 - sub: comes on for 25 minutes in 4 of 5 matches, else 0.
 - rotation: 90 minutes in odd gameweeks, 0 in even gameweeks.
 - reserve: 0 minutes.
 - injured: 90 minutes until GW6, then 0. The saved player list flags him: injured, 0%, back on BACK_DAY.
+All players are midfielders at £5.0m (the "low" price band), except the reserve: £4.5m ("cheapest").
 
 FakeLoad gives the tables as step 2 does, with as_of:
 - A score shows from kickoff + 3 hours. A gameweek is finished, and its player stats show, from the next deadline.
@@ -93,6 +96,10 @@ def build(n_gameweeks: int = N_GAMEWEEKS, start: pd.Timestamp = START, extra_mat
     return tables
 
 
+def price_of(role: str) -> float:
+    return 4.5 if role == "reserve" else 5.0
+
+
 def player_list(saved_at: pd.Timestamp, id_offset: int = 0, flags: dict | None = None) -> pd.DataFrame:
     """One saved player list (step 2's players columns). flags: role -> (status, chance, news).
     Default: the injured player is "i", 0%, "Knee injury - Expected back <BACK_DAY>"; the rest are fit."""
@@ -104,7 +111,8 @@ def player_list(saved_at: pd.Timestamp, id_offset: int = 0, flags: dict | None =
             status, chance, news = flags.get(role, ("a", None, ""))
             pid = club * 10 + r + id_offset
             rows.append({"date": saved_at.tz_localize(None).normalize(), "player_id": pid, "player_code": 1000 + club * 10 + r,
-                         "name": f"{role} {club}", "team_id": club, "position": "MID", "price": 5.0, "status": status,
+                         "name": f"{role} {club}", "team_id": club, "position": "MID", "price": price_of(role),
+                         "status": status,
                          "chance_next": chance, "news": news, "selected_pct": 1.0, "ep_next": 2.0,
                          "saved_at": saved_at, "source": "daily"})
     return pd.DataFrame(rows).astype(DTYPES["players"])
@@ -182,6 +190,10 @@ def past_season(season: str) -> dict[str, pd.DataFrame]:
     pg["player_code"] = (1000 + pg["player_id"] - 500).astype("Int64")
     tables["player_gameweeks"] = pg
     tables.pop("players")
+    roles = {club * 10 + r + 500: role for club in CLUBS for r, role in ROLES.items()}
+    tables["players"] = pd.DataFrame({"gameweek": pg["gameweek"], "player_id": pg["player_id"],
+                                      "player_code": pg["player_code"], "position": "MID",
+                                      "price": pg["player_id"].map(lambda p: price_of(roles[int(p)])).astype("float64")})
     return {name: df.assign(season=season) for name, df in tables.items()}
 
 
@@ -223,11 +235,20 @@ class FakePast:
             raise KeyError(f"No gameweek {gameweek} in season {season}.")
         return gws.at[gameweek, "deadline_time"]
 
+    def players(self, season=None, as_of=None, data_dir=None):
+        """past_players: a gameweek's rows show from its deadline."""
+        p = self._tables(season)["players"].copy()
+        as_of = FakeLoad._ts(as_of)
+        if as_of is not None:
+            dl = self._tables(season)["gameweeks"].set_index("gameweek")["deadline_time"]
+            p = p[p["gameweek"].map(dl) <= as_of]
+        return p.reset_index(drop=True)
+
 
 def install_past(monkeypatch, seasons):
     """Replace step 2b's table functions with FakePast. seasons: season -> tables (from past_season)."""
     from src.fpl import past
     fake = FakePast(seasons)
-    for name in ("saved_seasons", "gameweeks", "player_gameweeks", "deadline"):
+    for name in ("saved_seasons", "gameweeks", "player_gameweeks", "players", "deadline"):
         monkeypatch.setattr(past, name, getattr(fake, name))
     return fake
