@@ -68,6 +68,9 @@ The dashboard design (v1 and later tabs) is in `docs/design.md`. Build the dashb
 - **Other competitions:** use xG against opponent strength (ClubElo), not results. Non-EPL games count at half weight.
   Midweek games raise rotation risk.
 - **Benchmarks:** FPL's own `ep_next` (saved daily) and OpenFPL (github.com/daniegr/OpenFPL).
+- **Test changes as variants:** 1 `main` + max 3 challengers, one change each, back-test first, then live for 6 GWs, then promote or drop.
+  Never change a running variant. See "Testing a change" in `docs/steps/README.md`.
+- **Finishing and luck:** goals − xG is mostly luck. A player's finishing factor is pulled hard toward 1.0. The Track record shows luck per player.
 
 ## Data
 | Source | Use | Access |

@@ -15,8 +15,9 @@
 ## Outputs (contract)
 | Output | Content |
 |---|---|
-| `projections` table | player_id, made_for_gameweek, target_gameweek, fixture_id, opponent_team_id, home, p_0, p_1_59, p_60_89, p_90, pts_appearance, pts_goals, pts_assists, pts_clean_sheet, pts_defensive, pts_bonus, pts_deductions, xpts |
-| `data/projections/gwNN.csv.gz` | The `projections` table, saved before the GW**NN** deadline. Frozen after the deadline. |
+| `projections` table | variant, player_id, made_for_gameweek, target_gameweek, fixture_id, opponent_team_id, home, p_0, p_1_59, p_60_89, p_90, pts_appearance, pts_goals, pts_assists, pts_clean_sheet, pts_defensive, pts_bonus, pts_deductions, xpts |
+| `data/projections/<variant>/gwNN.csv.gz` | The `projections` table for one variant, saved before the GW**NN** deadline. Frozen after the deadline. |
+| `config/variants.json` | The active variants: name, role (main or challenger), start gameweek, one-line description, settings. Max 4 active: 1 main, 3 challengers. |
 | `value` table | player_id, made_for_gameweek, xpts_to_gw38, replacement_xpts, replacement_price, pts_per_extra_m, captain_share, pts_per_extra_m_with_captain |
 
 `value` uses the "points per extra £m" rule in CLAUDE.md. Replacement = the best cheap player at the same position who starts most games.
@@ -27,10 +28,16 @@
 - Clean sheets, 2 appearance points and goals-conceded deductions count only at 60+ minutes.
 - A double gameweek gives one row per fixture.
 
+## Variants
+- Each variant is the same engine with different settings or one changed part. See "Testing a change" in `docs/steps/README.md`.
+- At each deadline, the job runs every active variant with the same frozen data.
+- Version 1 has one variant: `main`. The support for more variants is built in from the start (build-now rule 2).
+
 ## Done when
 - [ ] Five hand-calculated examples match the engine to 0.01 points (one per position, one double gameweek).
 - [ ] The parts add up to `xpts` for every row.
-- [ ] The Action saves `data/projections/gwNN.csv.gz` in the deadline window, and this step's check confirms it was saved before the deadline.
+- [ ] Two variants (for example `main` and a test variant with one different setting) run in the same job and save separate files.
+- [ ] The Action saves `data/projections/<variant>/gwNN.csv.gz` in the deadline window, and this step's check confirms it was saved before the deadline.
 - [ ] Back-test on past gameweeks: our average error is shown next to FPL's `ep_next` error.
 - [ ] All tests pass. The check reports "all checks OK".
 

@@ -14,7 +14,8 @@
 | Table | Content |
 |---|---|
 | `errors` | One row per player per gameweek: projected, actual, error, minute bucket projected vs actual, miss reason |
-| `summary` | Per gameweek and overall: average error, bias, top-10 hit rate, FPL `ep_next` error |
+| `summary` | Per variant, per gameweek and overall: average error, bias, top-10 hit rate, FPL `ep_next` error |
+| `variant_comparison` | Each challenger against `main`, on the same players and gameweeks: error difference, the share of gameweeks it was better, and its calibration |
 | `calibration` | Per projection group (0–2, 2–4, 4–6, 6–8, 8+): average projected, average actual, count |
 | `bias_by_position` | GK, DEF, MID, FWD: average error |
 | `biggest_misses` | The largest errors, with reason |
@@ -41,7 +42,10 @@ Points luck is split by part: minutes, finishing, assists, clean sheets and bonu
 - **Back-test:** projections made afterwards for past gameweeks, with only data from before each gameweek.
   The dashboard labels these as "back-test".
 
+All tables have a `variant` column.
+
 ## Done when
+- [ ] With two variants, every table fills for both, and `variant_comparison` compares them on the same rows.
 - [ ] The `luck` table fills for each player with minutes this season. Luck scores use the rule above.
 - [ ] Every table fills for each gameweek that has saved projections and results.
 - [ ] A hand-checked example of 10 players matches the `errors` table.

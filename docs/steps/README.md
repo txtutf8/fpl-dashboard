@@ -68,6 +68,21 @@ Steps 3a, 3b and 3c do not depend on each other. You can build them in any order
 **Build order now (decided 29 Nov 2026):** 2b past seasons → 3a.1 → 3b and 3c → 3d → 4 → 5.
 Past seasons come first, because they give 3a.1, 3b and 3c data to learn from and whole seasons to test on.
 
+## Testing a change: variants (decided 29 Nov 2026)
+When the data shows a change we want to test, we test it as a **variant**: the same engine with one change.
+1. **Write the idea as a variant.** One change only. Give it a name, for example `finishing-factor`.
+2. **Back-test it** on past seasons and this season, with data from before each deadline only. If it is not better, drop it.
+3. **Run it live** next to `main`. At each deadline, each variant saves its own frozen projections.
+4. **Compare after 6 gameweeks live.** The Track record shows error, bias and calibration per variant, on the same players and gameweeks.
+5. **Promote or drop.** A challenger replaces `main` only if it is clearly better live, not only in the back-test.
+
+Rules:
+- Max 4 active variants: 1 `main` and 3 challengers. With many variants, one wins by luck.
+- Never change a running variant. A change gets a new name, so each record stays clean.
+- One change per variant, so we know what made the difference.
+- All variants use the same frozen data at the same deadline.
+- The active variants are listed in `config/variants.json` (built in step 3d).
+
 ## Later steps (after version 1)
 Build these only when the Track record shows that version 1 works.
 Each one gets its own step file before work starts.
