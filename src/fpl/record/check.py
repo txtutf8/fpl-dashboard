@@ -219,7 +219,7 @@ def check_never_mix(live: Record, bt: Record, active: list[str]) -> list[tuple[s
 def check_live_files(live: Record, data_dir: Path = load.DATA_DIR) -> list[tuple[str, str]]:
     n = live.notes
     out = []
-    if n is None or n.files == 0:
+    if n is None or (n.files == 0 and n.rebuilt_files == 0 and not n.missing):
         gws = load.gameweeks(data_dir=data_dir)
         nxt = gws[gws["deadline_time"] > pd.Timestamp.now(tz="UTC")].sort_values("deadline_time")
         when = (f" The first file comes before the GW{int(nxt.iloc[0]['gameweek'])} deadline "
@@ -229,6 +229,18 @@ def check_live_files(live: Record, data_dir: Path = load.DATA_DIR) -> list[tuple
     if n.not_proven:
         out.append(("PROBLEM", f"Live record: {len(n.not_proven)} saved files have no proof of a save before the "
                                f"deadline, so they are left out: {', '.join(f'{v}/gw{g:02d}' for v, g in n.not_proven)}."))
+    # Step 3e: rebuilt files (rule 5) and gameweeks with no file.
+    if n.rebuilt_used:
+        how = ("each with the live commit's code and as_of = the deadline" if n.code_checked else
+               "as_of = the deadline; their code version was not checked here (no full git history)")
+        out.append(("INFO", f"Live record: {len(n.rebuilt_used)} rebuilt files stand in for a missing save "
+                            f"({how}): {', '.join(f'{v}/gw{g:02d}' for v, g in n.rebuilt_used)}."))
+    for v, g, reason in n.rebuilt_not_used:
+        out.append(("INFO", f"Live record: the rebuilt file {v}/gw{g:02d} is not scored: {reason}."))
+    if n.missing:
+        out.append(("INFO", f"Live record: {len(n.missing)} gameweeks have results but no saved or scored rebuilt "
+                            f"file, so the bar counts them as a fail: {', '.join(f'{v}/gw{g:02d}' for v, g in n.missing)}. "
+                            "To fix while the rule allows it: run Actions › Rebuild projections (fill)."))
     if n.waiting:
         out.append(("INFO", f"Live record: {len(n.waiting)} saved files wait for their results: "
                             f"{', '.join(f'{v}/gw{g:02d}' for v, g in n.waiting)}."))
@@ -244,7 +256,7 @@ def check_live_files(live: Record, data_dir: Path = load.DATA_DIR) -> list[tuple
     if n.scored and not out:
         out.append(("OK", f"Live record: {len(n.scored)} saved files with results, each saved before its deadline."))
     elif n.scored:
-        out.append(("OK", f"Live record: {len(n.scored)} saved files with results are scored."))
+        out.append(("OK", f"Live record: {len(n.scored)} files with results are scored."))
     return out
 
 
@@ -371,8 +383,16 @@ def check_ranges_live(live: Record) -> list[tuple[str, str]]:
 
 def _bar_rules(bs: pd.DataFrame, rec: Record, variant: str, gw: int) -> str:
     x = bs[(bs["variant"] == variant) & (bs["gameweek"] == gw) & ~bs["rule"].isin(["gameweek"])]
-    return "; ".join(f"{r.rule}: {r.result} ({r.ours:.2f} against {r.benchmark:.2f})" if r.result != scoreboard.NO_DATA
+    return "; ".join(f"{r.rule}: {r.result}" if r.rule == scoreboard.MISSING_RULE
+                     else f"{r.rule}: {r.result} ({r.ours:.2f} against {r.benchmark:.2f})" if r.result != scoreboard.NO_DATA
                      else f"{r.rule}: no data" for r in x.itertuples())
+
+
+def source_text(source, age) -> str:
+    """Step 3e: how a live gameweek's file was made, in words: "" (saved) or "rebuilt, data 15 h old"."""
+    if source != "rebuilt":
+        return ""
+    return "rebuilt" if age is None or pd.isna(age) else f"rebuilt, data {age:.0f} h old"
 
 
 def check_bar(live: Record, bt: Record) -> list[tuple[str, str]]:
@@ -388,8 +408,14 @@ def check_bar(live: Record, bt: Record) -> list[tuple[str, str]]:
     bs = live.tables["bar_status"]
     main = bs[bs["variant"] == live.main]
     per = main[main["rule"] == "gameweek"]
+    te = live.tables["top_end"]
+    made = {int(g): source_text(s_, a) for g, s_, a in
+            zip(te["gameweek"].dropna(), te.loc[te["gameweek"].notna(), "source"],
+                te.loc[te["gameweek"].notna(), "data_age_hours"])} if len(te) else {}
     for r in per.itertuples():
-        out.append(("INFO", f"Bar, GW{int(r.gameweek)} of {r.season} (live, {live.main}): {r.result.upper()}. "
+        how = made.get(int(r.gameweek), "")
+        out.append(("INFO", f"Bar, GW{int(r.gameweek)} of {r.season} (live, {live.main}"
+                            f"{', ' + how if how else ''}): {r.result.upper()}. "
                             f"{_bar_rules(bs, live, live.main, int(r.gameweek))}."))
     total = main[main["rule"] == "bar"]
     if len(total):
@@ -612,7 +638,14 @@ def _print_scoreboard(rec: Record, variant: str) -> None:
     bs = t["bar_status"]
     per = bs[(bs["variant"] == variant) & (bs["rule"] == "gameweek")] if len(bs) else bs
     if rec.kind == "live" and len(per):
-        print("  Bar: " + ", ".join(f"GW{int(r.gameweek)} {r.result}" for r in per.itertuples()))
+        made = t["top_end"][(t["top_end"]["variant"] == variant) & t["top_end"]["gameweek"].notna()]
+        made = {int(g): source_text(s_, a) for g, s_, a in zip(made["gameweek"], made["source"], made["data_age_hours"])}
+        missing = set(bs.loc[(bs["variant"] == variant) & (bs["rule"] == scoreboard.MISSING_RULE), "gameweek"].dropna())
+        print("  Bar: " + ", ".join(
+            f"GW{int(r.gameweek)} {r.result}"
+            + (" (no saved or rebuilt file)" if r.gameweek in missing else
+               f" ({made[int(r.gameweek)]})" if made.get(int(r.gameweek)) else "")
+            for r in per.itertuples()))
 
 
 def _n(x) -> str:
@@ -640,8 +673,9 @@ def main() -> int:
         _print_scoreboard(bt, v)
     print("\nLive record (projections saved at real deadlines)")
     n = live.notes
-    if n and n.files:
-        print(f"  Saved files: {n.files}. With results: {len(n.scored)}. Waiting for results: {len(n.waiting)}.")
+    if n and (n.files or n.rebuilt_used):
+        print(f"  Saved files: {n.files}. Rebuilt files used (step 3e): {len(n.rebuilt_used)}. "
+              f"With results: {len(n.scored)}. Waiting for results: {len(n.waiting)}.")
         for v in _variant_names(live):
             print(f"\n  Live record, {v}")
             _print_record(live, v)

@@ -9,6 +9,9 @@
 3. top_end: the average real points of our top 20, FPL's top 20, the season-average top 20 and the real best 20.
 4. captain: real points x 2 of the number 1 of each ranking, and of the gameweek's best player.
 5. bar_status: each rule of the bar (config/bar.json, written by the chat) per gameweek, and the totals.
+   Step 3e: a live gameweek with results but no saved file and no scored rebuilt file ("missing") counts as a fail:
+   rule MISSING_RULE fails, and so does the gameweek. So a gap cannot keep the bar open, or lift a total.
+top_end's per-gameweek rows also hold source ("saved" or "rebuilt") and data_age_hours (step 3e), for the page.
 
 The pool (step 4's rule for FPL's number): in a gameweek where at least half of the rows have FPL's number, the rows
 with FPL's number; otherwise all rows, and no FPL columns. Every ranking and every error uses the same pool.
@@ -57,6 +60,7 @@ MEASURES = {
 }
 TESTS = ("beats", "matches_or_beats")
 PASS, FAIL, NO_DATA, OPEN = "pass", "fail", "no data", "open"
+MISSING_RULE = "No saved or rebuilt file"  # step 3e: a missing gameweek fails the bar
 
 S, I, F, B = "string", "Int64", "float64", "boolean"
 KEYS = {"record": S, "variant": S, "season": S, "gameweek": I}
@@ -66,7 +70,8 @@ COLUMNS = {
     "outcome_bands": {**KEYS, "gameweeks": I, "band": S, "rows": I, "rmse": F, "rmse_fpl": F,
                       "rmse_season_average": F, "mae": F, "mae_fpl": F, "mae_season_average": F},
     "top_end": {**KEYS, "gameweeks": I, "players": I, "ours_top20": F, "fpl_top20": F, "average_top20": F,
-                "best_top20": F, "ours_share_of_best": F, "fpl_share_of_best": F, "average_share_of_best": F},
+                "best_top20": F, "ours_share_of_best": F, "fpl_share_of_best": F, "average_share_of_best": F,
+                "source": S, "data_age_hours": F},
     "captain": {**KEYS, "gameweeks": I, "players": I,
                 **{f"{who}_{c}": t for who in ("ours", "fpl", "average", "best")
                    for c, t in (("player_id", I), ("name", S), ("points", F))}},
@@ -225,6 +230,9 @@ def _per_gameweek(err: pd.DataFrame) -> pd.DataFrame:
                "players": len(p), "ours_top20": _top(p, "projected"),
                "fpl_top20": _top(p, "fpl_projected") if with_fpl else np.nan,
                "average_top20": _top(p, "season_average"), "best_top20": _top(p, "actual")}
+        src = g["source"].dropna() if "source" in g else pd.Series(dtype="object")  # step 3e
+        row["source"] = src.iloc[0] if len(src) else None
+        row["data_age_hours"] = float(g["data_age_hours"].max()) if "data_age_hours" in g else np.nan
         for who, col in (("ours", "projected"), ("fpl", "fpl_projected"), ("average", "season_average"),
                          ("best", "actual")):
             c = _first(p, col) if (who != "fpl" or with_fpl) else _first(p.iloc[0:0], col)
@@ -261,7 +269,8 @@ def top_end(err: pd.DataFrame) -> pd.DataFrame:
         return frame("top_end", [], COLUMNS["top_end"])
     per = _per_gameweek(err)
     cols = ["ours_top20", "fpl_top20", "average_top20", "best_top20"]
-    rows = _with_totals(per[["record", "variant", "season", "gameweek", "with_fpl", "players"] + cols], cols)
+    rows = _with_totals(per[["record", "variant", "season", "gameweek", "with_fpl", "players", "source",
+                             "data_age_hours"] + cols], cols)
     return frame("top_end", [{**r, **_shares(r)} for r in rows], COLUMNS["top_end"])
 
 
@@ -351,10 +360,12 @@ def gameweek_result(results: list[str]) -> str:
     return NO_DATA if NO_DATA in results else PASS
 
 
-def bar_status(tables: dict, bar: dict | None) -> pd.DataFrame:
+def bar_status(tables: dict, bar: dict | None, missing=()) -> pd.DataFrame:
     """Each rule per gameweek (rule = the rule's name), the gameweek's result (rule "gameweek"), and two kinds of
     total: rule "bar" for the bar's season and gameweeks (pass, fail or open: not decided yet), and rule "season" for
-    each season (all its gameweeks; no result: a reference, for example the in-sample back-test)."""
+    each season (all its gameweeks; no result: a reference, for example the in-sample back-test).
+    missing (step 3e): (record, variant, season, gameweek) with results but no file: rule MISSING_RULE and the
+    gameweek fail."""
     if bar is None:
         return frame("bar_status", [], COLUMNS["bar_status"])
     te = tables["top_end"]
@@ -380,6 +391,12 @@ def bar_status(tables: dict, bar: dict | None) -> pd.DataFrame:
             out.append({**k._asdict(), "rule": rule["name"], "measure": rule["measure"], "against": rule["against"],
                         "ours": ours, "benchmark": bench, "result": res})
         out.append({**k._asdict(), "rule": "gameweek", "result": gameweek_result(results)})
+    scored = {tuple(k) for k in per.itertuples(index=False)}
+    for record, variant, season, gameweek in missing:
+        if (record, variant, season, gameweek) in scored:
+            continue
+        key = {"record": record, "variant": variant, "season": season, "gameweek": int(gameweek)}
+        out += [{**key, "rule": MISSING_RULE, "result": FAIL}, {**key, "rule": "gameweek", "result": FAIL}]
     gw = pd.DataFrame([r for r in out if r["rule"] == "gameweek"], columns=keys + ["result"])
     for (record, variant, season), g in gw.groupby(["record", "variant", "season"], sort=True):
         scored = g[g["result"] != NO_DATA]
@@ -408,8 +425,8 @@ def bar_total(bar: dict, gw: pd.DataFrame, record: str, variant: str, season: st
             "gameweeks_left": left}
 
 
-def build(rows: pd.DataFrame, err: pd.DataFrame, bar: dict | None = None) -> dict[str, pd.DataFrame]:
-    """The five scoreboard tables of one record."""
+def build(rows: pd.DataFrame, err: pd.DataFrame, bar: dict | None = None, missing=()) -> dict[str, pd.DataFrame]:
+    """The five scoreboard tables of one record. missing: see bar_status (step 3e)."""
     t = {"ranges": ranges(rows), "outcome_bands": outcome_bands(err), "top_end": top_end(err), "captain": captain(err)}
-    t["bar_status"] = bar_status(t, bar)
+    t["bar_status"] = bar_status(t, bar, missing)
     return t

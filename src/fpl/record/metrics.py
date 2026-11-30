@@ -48,7 +48,8 @@ COLUMNS = {
     "errors": {**KEYS, "gameweek": I, "player_id": I, "name": S, "position": S, "n_fixtures": I,
                "chance_to_play": F, "projected": F, "actual": F, "error": F, "bucket_projected": S,
                "bucket_actual": S, "minutes": F, "goals": F, "xg": F, "assists": F, "xa": F, "reason": S,
-               "fpl_projected": F, "season_average": F, **{c: F for c in GAP_COLUMNS}},
+               "fpl_projected": F, "season_average": F, **{c: F for c in GAP_COLUMNS},
+               "source": S, "data_age_hours": F},  # step 3e: "saved" or "rebuilt" (live), a rebuilt file's data age
     "summary": {**KEYS, "gameweek": I, "gameweeks": I, "rows": I, "mae": F, "rmse": F, "bias": F,
                 "top10_hit_rate": F, "fpl_rows": I, "mae_on_fpl_rows": F, "fpl_mae": F, "fpl_bias": F},
     "variant_comparison": {**KEYS, "main": S, "rows": I, "gameweeks": I, "mae": F, "main_mae": F,
@@ -155,6 +156,8 @@ def errors(rows: pd.DataFrame) -> pd.DataFrame:
     out["fpl_projected"] = rows["fpl"].to_numpy(float)
     out["season_average"] = rows["season_average"].to_numpy(float)
     out = pd.concat([out, gaps(rows)], axis=1)
+    for c in ("source", "data_age_hours"):  # step 3e (live rows only)
+        out[c] = rows[c].to_numpy() if c in rows else None
     return frame("errors", out)
 
 

@@ -158,3 +158,44 @@ def test_run_writes_the_run_time_into_each_daily_file(tmp_path, monkeypatch):
     collect.run(now=NOW, data_dir=tmp_path)
     for f in (tmp_path / "daily").iterdir():
         assert int.from_bytes(f.read_bytes()[4:8], "little") == int(NOW.timestamp()), f.name
+
+
+# ---------- step 3e: the code version and the dry-run flags ----------
+
+def _git_head() -> str:
+    import subprocess
+    from pathlib import Path
+    root = Path(collect.__file__).resolve().parents[3]
+    return subprocess.run(["git", "rev-parse", "HEAD"], cwd=root, capture_output=True, text=True).stdout.strip()
+
+
+def test_deadline_copy_meta_holds_the_checkouts_commit(tmp_path, monkeypatch):
+    boot = {"events": [event(13, "2026-11-29T05:00:00Z", is_next=True)], "elements": []}
+    monkeypatch.setattr(collect, "fetch_json", lambda path, retries=3: [] if path == "fixtures" else boot)
+    monkeypatch.setattr(collect, "DAILY_HOUR_UTC", 25)
+    collect.run(now=datetime(2026, 11, 28, 9, 0, tzinfo=timezone.utc), data_dir=tmp_path)
+    meta = json.loads((tmp_path / "deadlines" / "gw13" / "meta.json").read_text())
+    head = _git_head()
+    assert len(head) == 40 and meta["code_version"] == head
+
+
+def test_code_version_is_unknown_outside_a_git_checkout(tmp_path):
+    from src.fpl import version
+    assert version.code_version(tmp_path) == "unknown"
+
+
+def test_main_takes_the_clock_and_the_data_folder(tmp_path, monkeypatch, capsys):
+    """The merge check's dry run: --now inside the window saves a deadline copy into --data-dir, at that time."""
+    boot = {"events": [event(13, "2026-12-01T18:30:00Z", is_next=True)], "elements": []}
+    monkeypatch.setattr(collect, "fetch_json", lambda path, retries=3: [] if path == "fixtures" else boot)
+    monkeypatch.setattr(collect, "DAILY_HOUR_UTC", 25)
+    assert collect.main(["--now", "2026-12-01T17:00Z", "--data-dir", str(tmp_path)]) == 0
+    meta = json.loads((tmp_path / "deadlines" / "gw13" / "meta.json").read_text())
+    assert meta["saved_at"] == "2026-12-01T17:00:00+00:00"
+    out = capsys.readouterr().out
+    assert "Dry run" in out and "saved: deadline snapshot GW13" in out
+
+
+def test_parse_now_reads_utc():
+    assert collect.parse_now("2026-12-01T17:00") == datetime(2026, 12, 1, 17, 0, tzinfo=timezone.utc)
+    assert collect.parse_now("2026-12-01T18:00+01:00") == datetime(2026, 12, 1, 17, 0, tzinfo=timezone.utc)

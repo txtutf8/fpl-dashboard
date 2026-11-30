@@ -6,7 +6,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 ALLOWED = {"requests"}
 # Step 4.1: the check's shared helper for accepted lines. It is scanned too: standard library only.
-LOCAL = {"src.fpl.accepted": ROOT / "src" / "fpl" / "accepted.py"}
+LOCAL = {"src.fpl.accepted": ROOT / "src" / "fpl" / "accepted.py",
+         "src.fpl.version": ROOT / "src" / "fpl" / "version.py"}  # step 3e: the code version in meta.json
 
 
 def test_collector_imports_only_stdlib_and_requests():
