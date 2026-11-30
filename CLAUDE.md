@@ -5,6 +5,7 @@ Read this file first in every session. It holds the goal, the decisions made so 
 ## Project and timeline
 - Data-driven picks, dashboards and automation for Fantasy Premier League (FPL).
 - 2026/27: build and test the system. 2027/28: use it from Gameweek 1.
+- Building never stops for a deadline (30 Nov 2026). This season is for building and testing, so a breakage is a lesson. Step 5c makes the merge check automatic.
 - Write user-facing text in plain, simple English: short sentences, active voice, one idea per sentence.
 
 ## How to explain work
@@ -254,5 +255,6 @@ The roadmap is a list of standalone steps. See `docs/steps/README.md` for the st
    (`src.fpl.model.points.rebuild`, Actions › Rebuild projections), rebuilt files in the Track record and the bar, and `--now`/`--data-dir` for the merge check's dry run.
    Compare mode replays a save with no `as_of` (one change to accept: with `as_of` = the save time, step 2 hides the last gameweek's results).
    5b (built 30 Nov 2026): save-job safety (R2, R14). No save after a failed "Collect data", a sanity rule before a refresh, `queue: max`, a field check in step 1.
-   Order: `docs/plan.md` (30 Nov 2026), build steps and risks in one list. Next: 3e spheres → save-job safety (R2) → 4.4 → 4.3 → challengers (max 3) → 6.
+   5c (planned 30 Nov 2026): the dry run in the tests. Every pull request runs the collector and the save job on a copy of the real data, inside a deadline window.
+   Order: `docs/plan.md` (30 Nov 2026), build steps and risks in one list. Next: 5c dry run in the tests → keep every capture → 4.4 → 4.3 → challengers (max 3) → 6.
 6. Later: optimizer (design rules in `docs/steps/step-6-optimizer.md`), ML minutes model, Polymarket blend, team news and predicted line-ups (step 12), the other tabs in `docs/design.md`.
