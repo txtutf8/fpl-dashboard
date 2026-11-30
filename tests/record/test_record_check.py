@@ -95,8 +95,11 @@ def test_live_files_rule(monkeypatch, tmp_path):
     fake.install(monkeypatch, pg=fake.player_gameweeks(gws=(1, 2)))
     data = tmp_path / "data"
     vf = fake.variants_file(tmp_path)
-    assert statuses(check.check_live_files(record.live_record(data, vf), data)) == ["INFO"]  # no file yet
+    lines = check.check_live_files(record.live_record(data, vf), data)
+    # Step 3e: GW1 and GW2 have results and no file: "missing", a fail in the bar (INFO, with the fix).
+    assert statuses(lines) == ["INFO"] and "main/gw01, main/gw02" in lines[0][1]
     fake.write_file(data, fake.projections("main", 1), "main", 1)
+    fake.write_file(data, fake.projections("main", 2), "main", 2)
     assert statuses(check.check_live_files(record.live_record(data, vf), data)) == ["OK"]
     fake.write_file(data, fake.projections("main", 3), "main", 3)  # no results yet
     assert statuses(check.check_live_files(record.live_record(data, vf), data)) == ["INFO", "OK"]

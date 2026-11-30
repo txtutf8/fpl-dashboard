@@ -78,6 +78,9 @@ top 20 and captain per season, the typical error by real points, the ranges by l
 - `bar_status` rows: one per rule per gameweek (rule = the rule's name; result pass, fail or "no data"); one per gameweek (rule `gameweek`: pass only if every rule passes; any fail: fail);
   one per season (rule `season`: passed and scored gameweeks, no result); and one for the bar's own season and gameweeks (rule `bar`: pass, fail or open).
   A gameweek with "no data" counts as scored, not passed. Open = not decided yet: enough gameweeks are left to pass, and too few have passed.
+- Step 3e (30 Nov 2026): a live gameweek whose deadline passed and whose results are saved, with neither a saved file nor a scored rebuilt file, counts as a **fail**:
+  one row with rule "No saved or rebuilt file" (fail), and the gameweek row fails. Before step 3e it stayed "left", so a gap kept the bar open and dropped out of the totals (risk review, point 1).
+  A rebuilt file (rule 5) is scored like a saved one. `top_end`'s per-gameweek rows hold `source` ("saved" or "rebuilt") and `data_age_hours`; the card shows "rebuilt, data N h old".
 
 ### The bar file (`config/bar.json`, written by the chat)
 This step reads the file. It does not write it. Example with the bar proposed in risk R4 (pass = main beats FPL and the season average on typical error,

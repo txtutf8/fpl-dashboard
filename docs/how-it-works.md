@@ -72,6 +72,7 @@ The work is split into standalone steps. See `docs/steps/README.md`. This page e
 - Step 4.2 adds a scoreboard per gameweek: ranges, the error by real points, our top 20 and captain against FPL's and the real best, and pass or fail against the chat's bar.
 - Step 5 shows it all on a web page, also on a phone: projected points per player and gameweek, how each number is built, and the track record.
 - The page says how old the saved data is. It warns when a save is missing or late. It gives 3 players to check against the FPL site (30 Nov 2026).
+- Step 3e puts the three spheres into code. A test keeps the imports apart. Every saved file records its code version. A missing live save is made again from the code and data of its time.
 
 ## Step 1: data collector (version 1.3)
 
@@ -1789,3 +1790,94 @@ flowchart TD
 | The page stays open for hours | The age and the banner change only when the page runs again. | Reload the page, or tap anything. |
 | The deadline list does not load | The banner: "The deadline list did not load …". The daily-file rule still works. | Run the step 2 check. |
 | The spot check differs from the FPL site | A price, a flag or points differ. | Compare with the save time in the note first. Else report a data fault in the chat. |
+
+## Step 3e: the spheres in code (30 Nov 2026)
+
+Step 3e makes a missing live save repairable: every saved file records its code, and a missing file is made again by rule.
+
+| Part | File | What it does |
+|---|---|---|
+| Boundary test | `tests/test_spheres.py` | Reads the imports of every file. Fails when a sphere imports a sphere it must not use. |
+| Code version | `src/fpl/version.py`, `src/fpl/collect/collector.py`, `src/fpl/model/points/save.py` | Writes `code_version` (the checkout's commit) into both meta files. |
+| Rebuild | `src/fpl/model/points/rebuild.py`, `.github/workflows/rebuild.yml` | Makes a missing live file again (fill), or checks a saved file (compare). |
+| Track record | `src/fpl/record/rows.py`, `scoreboard.py`, `check.py` | Scores a valid rebuilt file. Counts a gameweek with no file as a fail. |
+| Dashboard | `app/freshness.py`, `app/record_view.py`, `app/render.py` | No warning for a valid rebuilt file. Shows "rebuilt, data N h old". |
+| Dry run | `--now` and `--data-dir` on the collector and the save job | One command for the merge check's dry run. |
+
+### Rule 5 in short
+- A passed deadline with no saved file is rebuilt. There is no choice after the results.
+- The live commit is the newest commit on `main` before the deadline (first parent, committer time).
+- The rebuild runs that commit's code on that commit's data, in a separate folder, with `as_of` = the deadline.
+- A rebuild needs no deadline copy. Without one, it uses that commit's daily files. The meta records the data age.
+- A rebuilt file never replaces a saved file. Nothing overwrites a rebuilt file.
+- A gameweek with results and no saved or valid rebuilt file counts as a fail in the bar.
+
+### Flow
+```mermaid
+flowchart TD
+    A[Deadline passes] --> B{Saved file in<br/>data/projections?}
+    B -- yes --> T[Track record scores it:<br/>source saved]
+    B -- no --> C[Banner: run Actions ›<br/>Rebuild projections]
+    C --> D[Fill mode: find the live commit<br/>newest main commit before the deadline]
+    D --> E[Check that commit out<br/>in a separate folder]
+    E --> F[Run its own code on its own data<br/>as_of = the deadline]
+    F --> G{Old code works and<br/>the table is valid?}
+    G -- no --> P[PROBLEM, nothing written]
+    G -- yes --> H[Write data/rebuilt/...<br/>meta: commit, as_of, data age]
+    H --> I{Meta meets rule 5?<br/>rebuilt, as_of, live commit}
+    I -- yes --> R[Track record scores it:<br/>rebuilt, data N h old]
+    I -- no --> N[INFO: not scored, with the reason]
+    P --> M[Results saved: the bar<br/>counts the gameweek as a fail]
+    N --> M
+```
+
+### Chunks
+| Chunk | What it does | Why it is necessary |
+|---|---|---|
+| Boundary test | Fails when data code imports the model, tracking or the dashboard, or model code imports tracking or the dashboard. | Data must never wait for the model (rule 1). A test keeps it true. |
+| Code version | Both meta files get `code_version`: `git rev-parse HEAD` of the job's checkout, else "unknown". | With the code and the data of that commit, the file can be made again (rule 3). Not `GITHUB_SHA`: the save job checks out a newer commit. |
+| Live commit | Walks `main`'s first-parent line back to the first commit before the deadline. | One meaning for "the code that was live" (risk review, point 2). A branch commit does not count; its merge does. |
+| Fill mode | Rebuilds every gap from each variant's start gameweek, with that commit's variants and settings. | A skipped run in the 24 hours no longer loses the gameweek (risks R1, R12). |
+| Compare mode | Makes a saved file again and prints the largest gap per column. Writes nothing. | Proves that same code and same data give the same file. |
+| Rebuild job | Started by hand. Full git history. The same run group as the collector. Commits only `data/rebuilt/`. | Only one job writes rebuilt files, and never at the same time as the save job. |
+| Track record | Adds `source` and `data_age_hours`. Scores a valid rebuilt file. A gameweek with no file fails the bar. | A gap must not keep the bar open or lift the totals (risk review, point 1). |
+| Banner | A valid rebuilt file is not a warning. A gap says "run Actions › Rebuild projections". | The fix after a deadline is the rebuild, not a save run. |
+| Dry run | `--now` and `--data-dir` on both jobs. | The merge check needs one standard dry run (risk review of the merge check). |
+
+### Compare mode: why no `as_of`
+- The save job reads every file in its checkout. It uses no `as_of`.
+- Step 2 counts a gameweek's results only from the next deadline. So `as_of` = the save time hides the last gameweek's results.
+- Seen on the dry run's data: with `as_of` = 1 Dec 17:00 the newest results are GW11. With no `as_of`, GW12.
+- So compare mode uses no `as_of`. It sets the model's clock to the file's save time. Team ratings decay with time, so the clock matters.
+- Fill mode uses `as_of` = the deadline. At the deadline, the last gameweek's results count, and no later file exists in the checkout.
+
+### The dry run (merge check)
+On a copy of `data/`, with the clock inside a deadline window:
+1. Copy `data/` to a scratch folder.
+2. Run the collector with `--now` (a UTC time in the window) and `--data-dir` (the copy).
+3. Run the save job with the same `--now` and `--data-dir`.
+4. Check: a new deadline copy, a saved or refreshed projection file, and `code_version` in both metas.
+`--now` sets the job's clock: what to save, the save time and the deadline guard. The model still reads every file in the folder. The data still comes from FPL now.
+
+### Results (30 Nov 2026)
+- Dry run (job packages, a copy of `data/`): at 1 Dec 17:00 UTC the collector saved a GW13 deadline copy and the save job saved main's GW13 file (17,550 rows). At 18:00 it refreshed it. Step 1 and step 3d checks on the copy: OK.
+- Fill on the real history (scratch clone, clock 1 Dec 19:00): GW13 from `776369f`, 17,550 rows, no deadline copy, data 38.0 h old.
+- Compare (scratch clone, a save at real time): largest `xpts` gap 0.00000028 points. Ranges and labels equal on all 17,550 rows.
+
+### The tests
+- Boundary: the real tree has no break; hand-made files with 5 kinds of break are found; allowed imports are not.
+- Code version: both meta files hold the checkout's commit; "unknown" outside git; `--now` and `--data-dir` reach both jobs.
+- Rebuild (a hand-made git repo with a tiny fake model): the live commit (a commit at and 1 second after the deadline, a merged branch), fill with and without a deadline copy, every gap and only gaps, never an overwrite, no change to `data/projections/`, old code that fails, a broken table, compare with its clock, an older file without a commit, the job file.
+- Track record: a valid rebuilt file is scored as "rebuilt"; another commit, another `as_of` or a saved file leave it out (INFO); no git history; a missing gameweek fails the bar; the check lines; the card's text.
+
+### What can go wrong
+| Problem | How you see it | What to do |
+|---|---|---|
+| No run in the 24 hours before a deadline | The banner: "the deadline passed with no saved or rebuilt projection file". | Run Actions › Rebuild projections (mode fill). |
+| The rebuild job is cancelled | The run shows "cancelled": a new timed run took its place in the run group. | Start it again. Plan item 5b adds `queue: max`. |
+| The old code fails on its own data | The job is red: "PROBLEM: main, GWN: the code at abc1234 failed: ...". Nothing is written. | Do not patch old code. The gameweek counts as a fail once its results are saved. |
+| A rebuilt file breaks rule 5 | The step 4 check: INFO "the rebuilt file ... is not scored", with the reason. | Find out who wrote it. Only the rebuild job writes `data/rebuilt/`. |
+| The packages changed since the live commit | The rebuild prints INFO "requirements.txt differ". | The rebuild used today's packages. Run compare on a saved file of that time to see the effect. |
+| No full git history (a shallow clone) | The step 4 check says the code version was "not checked here". | Run the check in a full checkout (Actions, or `git fetch --unshallow`). |
+| Compare shows a gap | PROBLEM: "the rebuilt file differs", with the largest gap per column. | Same code and data should give the same file. Look for a new random part or a clock read in the model. |
+

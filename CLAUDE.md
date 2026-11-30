@@ -43,7 +43,7 @@ Follow these rules in every explanation, pull request and summary. The reader mu
   In each pull request, fill in the "Risks" section: which items the change touches, and the evidence if it closes one.
   Do not close an item yourself. The risk review closes it before the merge.
 - **Merge check (30 Nov 2026; replaces the time-based deadline freeze):** before each merge, the chat checks what the change can affect.
-  The hourly jobs run `src/__init__.py`, `src/fpl/__init__.py`, `src/fpl/collect/`, `src/fpl/load/`, `src/fpl/model/`, `src/fpl/past/`, `src/fpl/accepted.py`, `config/variants.json`, `config/accepted.json`, `requirements*.txt` and `.github/workflows/`. A change that touches none of these can be merged any time.
+  The hourly jobs run `src/__init__.py`, `src/fpl/__init__.py`, `src/fpl/collect/`, `src/fpl/load/`, `src/fpl/model/`, `src/fpl/past/`, `src/fpl/accepted.py`, `src/fpl/version.py` (step 3e), `config/variants.json`, `config/accepted.json`, `requirements*.txt` and `.github/workflows/`. A change that touches none of these can be merged any time.
   A change that touches them, with a deadline less than 24 hours away: merge only after a dry run of the save job (a copy of `data/`, the clock inside the window) passes;
   otherwise wait until after the deadline. Reason: the deadline files are frozen, so a broken job in the window loses that gameweek's live test for good.
   Why the change: a clock rule blocked merges that cannot touch the save (the Track record, the dashboard, analysis steps).
@@ -64,7 +64,7 @@ The system has three parts with different jobs. Each part can change without sto
 | 1. Data | Collect and save every input. Never stop, never edit a saved file. | `src/fpl/collect/`, `src/fpl/load/`, `src/fpl/past/`, `collect.yml`, `past.yml`; `data/` except the folders below |
 | 2. Model and optimizer | Turn the saved data into projections, later into moves. Can be swapped or rebuilt. | `src/fpl/model/`, later the optimizer (step 6); `config/variants.json`; `projections.yml`, `rebuild.yml` (step 3e); `data/projections/`, `data/rebuilt/` |
 | 3. Tracking | Judge the model honestly. | `src/fpl/record/`, later `src/fpl/stats/` (4.4) and step 4.3; `config/bar.json`, `config/accepted.json`; the risk review |
-The dashboard (`app/`) shows all three. `src/fpl/accepted.py` is shared: every check uses it.
+The dashboard (`app/`) shows all three. `src/fpl/accepted.py` is shared: every check uses it. `src/fpl/version.py` is shared too: it gives the code version of a saved file (step 3e).
 
 Rules between the spheres:
 1. **Data never waits for the model.** Sphere 1 imports nothing from spheres 2 and 3. Sphere 2 imports nothing from sphere 3. A test proves it (step 3e).
@@ -194,8 +194,15 @@ The dashboard design (v1 and later tabs) is in `docs/design.md`. Build the dashb
   From step 3d.1 also a range (`xpts_sd`, `xpts_p10/p50/p90`, `p_6plus`) and a confidence label per row. Files saved before it have no ranges.
   A safety copy up to 24 h before each deadline, refreshed on each run in the last 3 h. **Frozen after the deadline: never edit or regenerate these files.**
   They are what the Track record (step 4) scores.
-- From step 3e (planned): both meta files (the deadline copy's and each projection's) hold `code_version`, the commit of the job's checkout.
-  `data/rebuilt/<variant>/gwNN.csv.gz` + meta: a live file made again after the deadline, for every passed deadline with no saved file (rule 5 of "Three spheres"). Written only by `.github/workflows/rebuild.yml`. Never overwrites `data/projections/`.
+- From step 3e (built 30 Nov 2026): both meta files (the deadline copy's and each projection's) hold `code_version`, the commit of the job's checkout (`git rev-parse HEAD`, else "unknown").
+  Files saved before it have none; their commit comes from git (the newest `main` commit before their save time).
+  `data/rebuilt/<variant>/gwNN.csv.gz` + meta: a live file made again after the deadline, for every passed deadline with no saved file (rule 5 of "Three spheres").
+  `python -m src.fpl.model.points.rebuild --mode fill`, run by hand by `.github/workflows/rebuild.yml` (Actions › Rebuild projections). Written only by that job. Never overwrites `data/projections/` or a rebuilt file.
+  The meta adds `rebuilt: true`, `as_of` (the deadline), `code_version` (the live commit), `has_deadline_copy`, `newest_input_at`, `data_age_hours` and `rebuilt_at`.
+  The Track record scores it only when its meta meets rule 5. A gameweek with results and no saved or scored rebuilt file counts as a fail in the bar.
+  `--mode compare` makes a saved file again (its commit, no `as_of`, the model's clock at its `saved_at`) and compares. It writes nothing.
+- Dry run for the merge check (step 3e): `python -m src.fpl.collect --now <UTC time> --data-dir <copy>`, then `python -m src.fpl.model.points.save --now <UTC time> --data-dir <copy>`.
+  `--now` sets the job's clock (what to save, the save time); the model still reads every file in the folder. Use it only on a copy of `data/`.
 
 ### Past seasons (`python -m src.fpl.past.fetch`, run once by hand by `.github/workflows/past.yml`)
 - `data/past/<season>/`: vaastav raw files for 2022-23 to 2025-26, gzip-compressed, with `meta.json` (source commit, save time, SHA-256 per file).
@@ -239,6 +246,8 @@ The roadmap is a list of standalone steps. See `docs/steps/README.md` for the st
    4.2 (built 30 Nov 2026): the live scoreboard in `src.fpl.record.scoreboard` (ranges, error by real points, top 20, captain; pass or fail against `config/bar.json`, which the chat writes).
    The back-test is marked in-sample. Done after the GW13 results.
    Plan item 9 (built 30 Nov 2026, #32): data age in the header, a "Check the data" banner (R12), and a spot check of 3 players (R7). The 6-hour age rule starts 2 hours before a deadline (accepted 30 Nov 2026).
-   3e (planned 30 Nov 2026): the spheres in code. A boundary test, the code version in every saved meta, and a rebuild for a missing live save.
+   3e (built 30 Nov 2026): the spheres in code. A boundary test (`tests/test_spheres.py`), the code version in every saved meta, a rebuild for a missing live save
+   (`src.fpl.model.points.rebuild`, Actions › Rebuild projections), rebuilt files in the Track record and the bar, and `--now`/`--data-dir` for the merge check's dry run.
+   Compare mode replays a save with no `as_of` (one change to accept: with `as_of` = the save time, step 2 hides the last gameweek's results).
    Order: `docs/plan.md` (30 Nov 2026), build steps and risks in one list. Next: 3e spheres → save-job safety (R2) → 4.4 → 4.3 → challengers (max 3) → 6.
 6. Later: optimizer (design rules in `docs/steps/step-6-optimizer.md`), ML minutes model, Polymarket blend, team news and predicted line-ups (step 12), the other tabs in `docs/design.md`.
