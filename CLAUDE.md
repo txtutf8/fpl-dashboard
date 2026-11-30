@@ -195,5 +195,5 @@ The roadmap is a list of standalone steps. See `docs/steps/README.md` for the st
    accepted check lines in `config/accepted.json` (INFO until a re-test date, then PROBLEM again), used by every check.
    1.5 what top managers do: on hold (30 Nov 2026), find a cheaper way than scraping first.
    3d.1 (built 30 Nov 2026): a range and a confidence label for every projection. Done after the first saved file with ranges.
-   Next: 1.6 set-piece takers in the daily file → 4.3 residual check → 4.2 ranges in the Track record → top-end challenger variant → 1.4 → 6.
+   Next: 1.6 set-piece takers in the daily file → 4.4 our own stats (deserved points and four driver stats, 30 Nov 2026) → 4.3 residual check → 4.2 ranges in the Track record → top-end challenger variant → 1.4 → 6.
 6. Later: optimizer (design rules in `docs/steps/step-6-optimizer.md`), ML minutes model, Polymarket blend, team news and predicted line-ups (step 12), the other tabs in `docs/design.md`.
