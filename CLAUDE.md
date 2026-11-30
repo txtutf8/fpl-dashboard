@@ -106,7 +106,7 @@ The dashboard design (v1 and later tabs) is in `docs/design.md`. Build the dashb
   (50%+ chance of 60+ minutes on average) in the cheapest price band that has one; captain share = gameweeks with the top projection.
   Back-test (past seasons): average error 0.99 points per player per gameweek (his season average: 1.05). Where FPL's number is saved: ours 0.99, FPL's 1.13.
 - **Track record (step 4, built 29 Nov 2026):** two records that never mix: live (files saved before a real deadline, scored on the real schedule)
-  and back-test (step 3d's back-test, one set per active variant). Each deadline's next gameweek is scored. Three changes to the plan wait for the chat's OK
+  and back-test (step 3d's back-test, one set per active variant). Each deadline's next gameweek is scored. Three changes to the plan, accepted 30 Nov 2026
   (step file): the injury reason comes before the minutes reason (else it is never true); assists luck uses xA × the season's FPL assists per xA (about 1.4);
   "better in a gameweek" uses the typical error (the average error favours low projections).
 - **Player rates (step 3c, 29 Nov 2026):** shares of team xG and xA while on the pitch, and per-90 rates, from matches he played only.
@@ -166,5 +166,6 @@ The roadmap is a list of standalone steps. See `docs/steps/README.md` for the st
 3. Projection model, in four standalone parts: 3a team strength (✅; 3a.1 ✅ clean sheets and season start), 3b minutes (built; done after the first daily file with codes), 3c ✅ player rates, 3b.1 players back from absence and new signings (built; recheck after the first daily file with codes), 3d points engine (built; done after the first saved projections, GW13).
 4. Track record (built 29 Nov 2026; done after the first live gameweek, GW13): `src.fpl.record`, live and back-test records, eight tables.
 5. Dashboard v1 (Streamlit, built 29 Nov 2026; done after it opens on a phone from Streamlit Community Cloud): `app/`, Projections tab + Track record tab.
-   Ten choices wait for the chat's OK (step file), for example the form factor and projections made now instead of the newest saved file.
+   Ten choices accepted 30 Nov 2026 (step file), for example the form factor and projections made now instead of the newest saved file.
+   4.1 (planned): "Why we missed" by the part with the biggest gap; the rule order puts 52% under "other" and 2% under finishing.
 6. Later: optimizer, ML minutes model, Polymarket blend, the other tabs in `docs/design.md`.

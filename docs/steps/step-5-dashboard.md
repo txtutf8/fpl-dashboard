@@ -3,7 +3,7 @@
 **Result:** A web page, also for the phone, with two tabs: Projections and Track record.
 
 **Status:** Built (29 Nov 2026). All tests pass. Both tabs show real data on a local run, at desktop and phone width.
-Done after the app runs on Streamlit Community Cloud and opens on a phone (watch list). Ten choices wait for the chat's OK (see "Choices").
+Done after the app runs on Streamlit Community Cloud and opens on a phone (watch list). Ten choices, accepted 30 Nov 2026 (see "Choices").
 
 **Depends on:** steps 2, 3b, 3d and 4.
 
@@ -32,7 +32,7 @@ Follow `docs/design.md`, section "Version 1", exactly: labels, columns, colours 
 | Panel: three tiles, Step 1 minute buckets (chance with a bar, points if so, weighted points) and its note, Step 2 parts (Saves for goalkeepers; deductions in orange), Total, comparison box | Yes. Beside the table on a computer, below it on a phone. |
 | Track record: Model comparison card (2+ variants), subtitle, four key numbers, calibration chart, bias by position, why we missed, luck table, biggest misses | Yes. |
 
-## Choices (wait for the chat's OK)
+## Choices (accepted 30 Nov 2026)
 1. **Projections come from step 3d's engine now, not from the newest saved file.** No saved file exists before GW13.
    After a deadline, the newest saved file is for a gameweek that has started. When a file is current, the engine gives the same numbers: same data, same code.
    The saved files feed the form factor. Cost: about 15 seconds per state of the data, made in the background.
@@ -75,7 +75,7 @@ Local run with the repo's data. Projections for GW13 to GW38, team news from 29 
 3. On the web: open the app link on a phone. Tap a player: the panel opens below the table. Open Track record, then Back-test: it fills within about 1 minute.
 
 ## Hosting (Streamlit Community Cloud)
-Done once, by hand, by the repo owner (a Code session cannot do it). Facts from Streamlit's docs (checked 29 Nov 2026; they can change):
+Done once, by hand, on Streamlit's website (a Code session cannot do it). Facts from Streamlit's docs (checked 29 Nov 2026; they can change):
 1. Sign in at share.streamlit.io with GitHub. Create an app from `txtutf8/fpl-dashboard`, branch `main`, file `app/streamlit_app.py`.
    In "Advanced settings" choose Python 3.12 (as the tests). Streamlit reads `app/requirements.txt` first, because it sits next to the entrypoint.
 2. Sharing: "Only specific people can view this app". Invite each viewer by email. A workspace can have one private app.
