@@ -68,7 +68,9 @@ The collector ran on live FPL data into a copy of `data/`, as the first run of 1
 
 ## Edge cases
 - Group A of `docs/edge-cases.md` (availability): a first-choice taker who is injured. The order may not change at once. Step 4.3 decides how to use the second choice.
-- Two players with order 1 at one club: report PROBLEM in the step 1 check (FPL data error, or a club with no clear taker).
+- Two players with order 1 at one club: INFO in the step 1 check, not PROBLEM (review, 30 Nov 2026). FPL does this at times:
+  past seasons' lists had two first-choice corner takers at 2 clubs (2023/24) and two direct free-kick takers at 2 clubs (2024/25).
+  A PROBLEM would turn the hourly run red for weeks over FPL's own choice. Step 4.3 decides how to use two takers.
 
 ## Out of scope
 - No model change. Step 4.3 tests whether the order explains misses. A penalty-taker variant comes after that.

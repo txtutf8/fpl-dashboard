@@ -170,7 +170,9 @@ def _club_names(data_dir: Path, day: str) -> dict[str, str]:
 
 def check_set_pieces(data_dir: Path) -> list[tuple[str, str]]:
     """Step 1.6: from the first daily players file with set-piece orders on, every players file has the
-    three order columns, and each club has at most one first-choice taker (order 1) for each kind.
+    three order columns. Two first-choice takers (order 1) for one kind at one club are INFO, not PROBLEM (review,
+    30 Nov 2026): FPL does this at times. Past seasons' lists had it for corners (2 clubs, 2023/24) and direct free
+    kicks (2 clubs, 2024/25). A PROBLEM would turn the hourly run red for weeks over FPL's own choice.
     Older files have no orders: step 2 leaves them empty."""
     folder = data_dir / "daily"
     files = sorted(folder.glob("????-??-??.csv.gz")) if folder.exists() else []
@@ -208,14 +210,15 @@ def check_set_pieces(data_dir: Path) -> list[tuple[str, str]]:
         cases = ", ".join(f"{day} {_club_names(data_dir, day).get(club, f'club {club}')} {SET_PIECE_NAMES[kind]} "
                           f"({n} players)" for day, club, kind, n in doubles[:3])
         more = f" and {len(doubles) - 3} more" if len(doubles) > 3 else ""
-        out.append(("PROBLEM", f"Set-piece orders: a club has more than one first-choice taker (order 1) "
-                               f"in {len(doubles)} {'case' if len(doubles) == 1 else 'cases'}: {cases}{more}. "
-                               "FPL data error, or a club with no clear taker."))
-    if not bad and not doubles:
+        doubles_line = ("INFO", f"Set-piece orders: a club lists more than one first-choice taker (order 1) "
+                                f"in {len(doubles)} {'case' if len(doubles) == 1 else 'cases'}: {cases}{more}. "
+                                "FPL does this at times (past seasons: corners, free kicks). Step 4.3 decides how to use them.")
+    if not bad:
         files_text = "the daily players file" if len(ordered) == 1 else f"all {len(ordered)} daily players files"
-        verb = "gives" if len(ordered) == 1 else "give"
-        out.append(("OK", f"Set-piece orders: {files_text} from {ordered[0][:10]} on {verb} each club "
-                          "at most one first-choice taker for penalties, corners and free kicks."))
+        verb = "has" if len(ordered) == 1 else "have"
+        out.append(("OK", f"Set-piece orders: {files_text} from {ordered[0][:10]} on {verb} the three order columns."))
+    if doubles:
+        out.append(doubles_line)
     day = ordered[-1][:10]
     missing = {kind: sorted(newest_clubs - set(newest_firsts[kind]), key=lambda c: int(c) if c.isdigit() else 0)
                for kind in SET_PIECE_FIELDS}

@@ -153,17 +153,20 @@ def test_set_pieces_ok_and_old_files_info(tmp_path):
     orders_file("2026-12-02", TWO_CLUBS, tmp_path)
     res = check.check_set_pieces(tmp_path)
     assert statuses(res) == ["OK", "INFO"]
-    assert "all 2 daily players files from 2026-12-01 on give each club at most one first-choice taker" in res[0][1]
+    assert "all 2 daily players files from 2026-12-01 on have the three order columns" in res[0][1]
     assert "1 older daily players file (2026-11-30) has no orders. It is from before step 1.6." in res[1][1]
 
 
-def test_two_first_choice_takers_at_one_club_is_a_problem(tmp_path):
+def test_two_first_choice_takers_at_one_club_is_info(tmp_path):
+    # Review, 30 Nov 2026: FPL lists two first-choice takers at times (past seasons: corners, free kicks). Not a PROBLEM.
     orders_file("2026-12-01", [(1, 1, 1, 1, 1), (2, 1, 1, "", ""), (3, 2, 1, 1, 1)], tmp_path)
     gz(tmp_path / "daily" / "2026-12-01-season.json.gz", {"teams": [{"id": 1, "short_name": "ARS"},
                                                                     {"id": 2, "short_name": "AVL"}]})
     res = check.check_set_pieces(tmp_path)
-    assert res[0] == ("PROBLEM", "Set-piece orders: a club has more than one first-choice taker (order 1) in 1 case: "
-                                 "2026-12-01 ARS penalties (2 players). FPL data error, or a club with no clear taker.")
+    assert statuses(res) == ["OK", "INFO"]
+    assert res[1] == ("INFO", "Set-piece orders: a club lists more than one first-choice taker (order 1) in 1 case: "
+                              "2026-12-01 ARS penalties (2 players). FPL does this at times (past seasons: corners, free kicks). "
+                              "Step 4.3 decides how to use them.")
 
 
 def test_club_with_no_first_choice_taker_is_info(tmp_path):

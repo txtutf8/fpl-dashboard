@@ -111,8 +111,8 @@ Data check (21 cases):
 - After the first file with codes, a file with no code column, an empty code or a code twice is a PROBLEM (3 cases).
 - No daily files gives no player-code line.
 - No daily file with set-piece orders yet is INFO.
-- Files where each club has at most one first-choice taker are OK. Older files with no orders are INFO.
-- Two first-choice takers for one kind at one club is a PROBLEM. The line names the day, the club and the kind.
+- Files with the three order columns are OK. Older files with no orders are INFO.
+- Two first-choice takers for one kind at one club is INFO. The line names the day, the club and the kind. FPL does this at times (past seasons: corners, free kicks).
 - A club with no first-choice taker in the newest file is INFO. FPL may not set one.
 - After the first file with orders, a file with no order columns, or only some of them, is a PROBLEM (2 cases).
 - No daily files gives no set-piece line.
@@ -133,7 +133,7 @@ Collector packages (4 cases):
 | A daily file has no save time | The data check reports PROBLEM and names the file. The run is red. | Ask Claude to fix the collector. At a deadline, the deadline snapshot still gives fresh news. |
 | A daily file has no player codes | After the first file with codes: the data check reports PROBLEM "Player codes" and names the file. The run is red. | Ask Claude to fix the collector. Step 2 still fills the codes from the player ID. |
 | A daily file has no set-piece orders | After the first file with orders: the data check reports PROBLEM "Set-piece orders" and names the file. The run is red. | Ask Claude to fix the collector. That day's orders are lost, but the next deadline copy still holds them. |
-| Two first-choice takers at one club | The data check reports PROBLEM "Set-piece orders" with the day, the club and the kind. The run is red. | Check FPL's site. If FPL really lists two, it is FPL's data. The chat can accept the line in `config/accepted.json` with a short re-test date. |
+| Two first-choice takers at one club | The data check reports INFO "Set-piece orders" with the day, the club and the kind. The run stays green. | Nothing. FPL does this at times. Step 4.3 decides how to use two takers. |
 | FPL renames or removes an order field | The new daily file has empty orders. The data check reports INFO: all 20 clubs have no first-choice taker for that kind. | Ask Claude to fix the collector. Until then, that kind's orders are lost each day. |
 
 ## Step 2: data loader
