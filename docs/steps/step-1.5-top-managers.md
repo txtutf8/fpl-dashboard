@@ -35,11 +35,34 @@
 4. "Proven" group: managers in today's top 10k with good ranks in 2+ past seasons (from `history`).
 5. The collector stays light: standard library and `requests` only. A check counts managers per group and flags missing pages.
 
+## Part B: who is really good? (added 30 Nov 2026)
+Question: do top managers stay on top across seasons, or is a top rank mostly luck?
+
+**What FPL's public data allows**
+- `entry/{id}/history/` lists each manager's past seasons: season, points and final overall rank.
+- FPL keeps no old leaderboards. Last season's top 1,000 cannot be listed directly. Team IDs are new each season.
+- So we start from managers we can reach, and read their past ranks.
+
+**Two runs (once, then once each summer)**
+1. **Persistence study (fair):** a random sample of about 50,000 team IDs (IDs are numbers in a range, so a random sample is easy).
+   Read each one's past ranks. Turn each rank into a percentile, because the number of players changes each season.
+   Measure: of the managers in the top 1% in one season, what share are in the top 1% in the next? The same for the top 10%. And the year-to-year correlation of percentiles.
+   The top 100 is too rare for a random sample (about 1 in 100,000). Use the top 1% and the top 10%.
+2. **The "proven" group:** read the current top 100,000 (2,000 pages), then each one's past ranks.
+   Score each manager on his last 5 seasons (average percentile, with a minimum number of seasons). The best 100 are the "proven top 100"; also keep the best 1,000.
+   This group is chosen from today's top 100k, so it misses good managers who are low this season. Say so in the report.
+- Cross-check: Fantasy Football Scout's Career Hall of Fame publishes ranks per season for its league members. Use it only to compare, after a check of its terms. Do not copy names.
+
+**Privacy:** the same rules as above. Save totals and percentiles, never names. Keep the ID lists out of the repo.
+
+**Report (in the pull request):** the persistence numbers, the share of the "proven top 100" that is in this season's top 10k, and what the proven group owns that the model rates low (and the other way).
+
 ## Done when
 - [ ] After a real deadline, `data/elite/gwNN.json.gz` holds totals for each group. No names or IDs are in the repo (test).
 - [ ] The check reports the number of managers read per group and any missing pages.
 - [ ] The backfilled gameweeks are marked.
 - [ ] A short report on GW1 to now: top-10k ownership against our projections (which players do they own that we rate low, and the other way).
+- [ ] Part B: the persistence study and the "proven top 100" and "proven top 1,000" are saved as totals, with the report in the pull request.
 
 ## Out of scope
 - Using the signal in a model: a later variant, judged by the Track record.
