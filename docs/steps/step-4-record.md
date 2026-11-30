@@ -75,12 +75,24 @@ Points luck is split by part: minutes, finishing, assists, clean sheets and bonu
 3. **Live against back-test.** Step 3d's back-test takes its inputs from the back-test code of steps 3a–3c; the live job uses their normal outputs.
    For the same gameweeks, compare the error of the saved projections with the back-test's error. A large gap means the two paths differ.
 
-## Next: step 4.1, "Why we missed" by part (planned 30 Nov 2026)
+## Next: step 4.1, "Why we missed" by part, and accepted check lines (planned 30 Nov 2026)
+Two small parts in one session.
+
+### Part A: "Why we missed" by part
 - Problem: the reason rules run in order, and "finishing" needs a gap of 1+ between goals and xG. One goal from 0.3 xG is never "finishing".
   Back-test: minutes 37%, injury 9%, finishing 2%, other 52%. "Other" hides goals, clean sheets and bonus.
 - Plan: give each miss the part with the largest gap between real and projected points: minutes, goals, assists, clean sheet, bonus, defensive, deductions.
   The parts are already in step 3d's table and step 4's luck split. Keep the injury reason first (it is a fact, not a gap).
 - Done when: "other" is below 10%, the hand example still matches, and the dashboard card shows the new reasons.
+
+### Part B: accepted check lines
+- Problem: the minutes check reports PROBLEM every run for a line that was accepted on 29 Nov 2026 (players given 80–90% for 0 minutes sat out 91%, limit 90%).
+  A check that is always red cannot show a new problem.
+- Plan: one file, `config/accepted.json`. Each entry: the check, the exact rule, the date accepted, the reason, and a re-test date (or gameweek).
+  An accepted line prints as INFO "accepted until <date>: <reason>". After the re-test date it is PROBLEM again. A different PROBLEM line is never hidden.
+  One small shared helper that every check can use. First entry: the minutes calibration line, re-test after GW15.
+- Done when: the minutes check reports "all checks OK" with one INFO line for the accepted group; a test shows that the line turns PROBLEM after its date,
+  and that a new PROBLEM in the same check still shows.
 
 ## Two kinds of record
 - **Live:** projections saved at real deadlines. This is the true record.
