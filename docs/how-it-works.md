@@ -1257,7 +1257,7 @@ flowchart TD
 | Luck split | Splits each points gap into minutes, goals, assists, clean sheets, bonus and other. | It shows where the points came from. |
 | Tables | Makes the measures per gameweek, per season and overall. | The dashboard shows them. |
 | Variant comparison | Compares each challenger with main on the same rows. | A fair test needs the same players and gameweeks. |
-| Luck table | Gives each player's gap, luck score and the chance of pure luck. | It shows which hot streaks will probably fade. |
+| Luck table | Gives each player's gap, luck score and how rare the gap is. | It shows which hot streaks will probably fade. |
 | Repeat test | Compares the first and second half of past seasons. | Skill repeats. Luck does not. |
 | Check | Prints both records and the rules. | You see in one place that the record is complete and fair. |
 
@@ -1421,6 +1421,7 @@ It shows the numbers of steps 3d and 4. It makes no new numbers of its own, exce
 | Projections | "How the number is built" for one player | Step 3d's columns for the next gameweek, and step 3b's expected minutes. |
 | Track record | Live or back-test, per season | Step 4's eight tables. |
 | Track record | Model comparison (only with 2+ active variants) | Step 4's variant comparison. "Better" = a lower typical error. |
+| Track record | Luck table: "How rare" and the note under it | Step 4's luck table. The note counts the gaps under 10%, and how many luck alone gives (30 Nov 2026). |
 
 ### Flow
 ```mermaid
@@ -1455,6 +1456,14 @@ flowchart TD
 | Track record | Key numbers, calibration, bias, why we missed, luck, biggest misses. | It shows how good past advice was. |
 | Live or back-test | A switch. The live record shows first once it has results. | Step 4 says: label the back-test as a back-test. |
 | Phone layout | Columns stack. Wide tables scroll inside their white box. | The design says it must work on a phone. |
+
+### "How rare" in the luck table (30 Nov 2026)
+The column gives the chance that luck alone gives a gap this big or bigger. It is not the chance that luck explains the gap.
+Many players are checked, so luck alone always makes some gaps rare. The note gives two counts:
+1. Take every gap with 2+ xG (goals) or 2+ expected assists (assists).
+2. For each gap, the Poisson curve gives the share of results under 10%. Add the shares: luck alone gives this many.
+3. Count the gaps in the table under 10%. Show both counts.
+On 30 Nov 2026: 78 gaps, about 9 under 10% by luck alone, 5 seen. So the top rows are the biggest gaps, not the worst finishers.
 
 ### The three explanations
 These numbers are not in step 3d or step 4. Step 5 makes them from step 3d's columns.
