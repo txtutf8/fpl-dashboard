@@ -9,6 +9,7 @@ from html import escape
 import pandas as pd
 
 from . import style as S
+from .freshness import age_text, stamp
 from .projections_view import BUCKET_NOTE
 from .record_view import REASONS
 
@@ -44,11 +45,27 @@ def card(body: str, title: str | None = None, note: str | None = None) -> str:
 
 # ---------- header ----------
 
-def header(updated_after: int | None) -> str:
+def header(updated_after: int | None, saved_at: pd.Timestamp | None = None, now: pd.Timestamp | None = None) -> str:
+    """Title and subtitle. With now: the age of the newest saved data ("Data saved 3 h ago", risk R12)."""
     gw = f"GW{updated_after}" if updated_after else "–"
+    if now is None:
+        saved = ""
+    elif saved_at is None:
+        saved = " · No data saved yet"
+    else:
+        saved = f" · Data saved <b>{age_text(now - saved_at)} ago</b>"
     return ("<div><p class='title'>FPL Projections</p>"
             f"<p class='subtitle'>Projected points for every player, every gameweek · Data updated after "
-            f"<b>{gw}</b></p></div>")
+            f"<b>{gw}</b>{saved}</p></div>")
+
+
+def warning_banner(warnings: list[str], fix: str | None = None) -> str:
+    """The orange banner under the header (risk R12). Empty text when nothing is wrong."""
+    if not warnings:
+        return ""
+    items = "".join(f"<li>{escape(w)}</li>" for w in warnings)
+    foot = f"<p class='note'>{escape(fix)}</p>" if fix else ""
+    return f"<div class='warn' role='alert'><p class='warn-title'>Check the data</p><ul>{items}</ul>{foot}</div>"
 
 
 # ---------- the Projections tab ----------
@@ -409,3 +426,32 @@ def scoreboard_card(live: str, backtest: str) -> str:
                 "FPL's top 20, the season-average top 20 and the real best 20. Captain: real points × 2 of the number 1 "
                 "(0 if he did not play). Typical error: on the same players as FPL's number. Range: the share of real "
                 "points between p10 and p90; points are whole numbers, so about 93% is expected, not 80%.")
+
+
+# ---------- the spot check (risk R7) ----------
+
+def spot_check(rows: list[dict], gameweek: int | None, last_gameweek: int | None,
+               list_saved_at: pd.Timestamp | None) -> str:
+    """The Spot check card: 3 players, with what the FPL site also shows."""
+    nxt = f"Next match · GW{gameweek}" if gameweek else "Next match"
+    last = f"GW{last_gameweek} points" if last_gameweek else "Last points"  # the headers wrap: 5 columns fit a phone
+    head = (f"<tr><th class='sticky'>Player</th><th class='num'>Price</th><th>Flag</th>"
+            f"<th>{nxt}</th><th class='num'>{last}</th></tr>")
+    body = []
+    for r in rows:
+        news = f"<span class='sub'>{escape(r['news'])}</span>" if r["news"] else ""
+        price = f"£{r['price']:.1f}m" if r["price"] is not None else "–"
+        pts = str(r["points"]) if r["points"] is not None else "–"
+        body.append(
+            f"<tr><td class='sticky'><span class='name'>{escape(r['name'])}</span>"
+            f"<span class='sub'>{escape(r['position'])} · {escape(r['club'])}</span></td>"
+            f"<td class='num'>{price}</td><td class='wrap'>{escape(r['flag'])}{news}</td>"
+            f"<td>{escape(r['next'])}</td><td class='num'>{pts}</td></tr>")
+    if not body:
+        return card("<p class='note' style='margin:0'>No player list is saved.</p>", "Spot check")
+    saved = f"The player list was saved {stamp(list_saved_at)}. " if list_saved_at is not None else ""
+    note = ("Compare these 3 players with the FPL site once a week (about 2 minutes). "
+            f"{saved}FPL may have changed a price or a flag since then. Any other difference is a fault in the data.")
+    table = (f"<div class='scroll'><table class='fpl spot'><thead>{head}</thead><tbody>{''.join(body)}</tbody>"
+             "</table></div>")
+    return card(table, "Spot check", note)

@@ -71,6 +71,7 @@ The work is split into standalone steps. See `docs/steps/README.md`. This page e
 - Step 4.1 names each miss by the part of the points that differs most (goals, clean sheets, minutes, ...). Accepted check lines show as INFO until a re-test date.
 - Step 4.2 adds a scoreboard per gameweek: ranges, the error by real points, our top 20 and captain against FPL's and the real best, and pass or fail against the chat's bar.
 - Step 5 shows it all on a web page, also on a phone: projected points per player and gameweek, how each number is built, and the track record.
+- The page says how old the saved data is. It warns when a save is missing or late. It gives 3 players to check against the FPL site (30 Nov 2026).
 
 ## Step 1: data collector (version 1.3)
 
@@ -1589,23 +1590,28 @@ It shows the numbers of steps 3d and 4. It makes no new numbers of its own, exce
 | Part | File | What it does |
 |---|---|---|
 | Page | `app/streamlit_app.py` | Builds the page: the header, the two tabs, the filters, the tap-able table. |
+| Data age and warnings | `app/freshness.py` | Reads the save times of the saved files. Gives the header's data age and the warning lines (risk R12). |
+| Spot check | `app/spot_check.py` | Picks 3 random players and gives what the FPL site also shows (risk R7). |
 | Data | `app/sources.py` | Reads the outputs of steps 2, 3b, 3d and 4. Makes slow tables in the background and keeps them. |
 | Projections tab | `app/projections_view.py` | The table rows, the value labels, the captain lines, and the panel "How the number is built". |
 | Track record tab | `app/record_view.py` | The Scoreboard card (step 4.2), the key numbers, the charts, the luck table, the misses and the model comparison. |
 | Look | `app/render.py`, `app/style.py`, `.streamlit/config.toml` | Turns the numbers into cards, tables and bars, with the colours and fonts of `docs/design.md`. |
 | Packages | `app/requirements.txt` | Everything the model needs, plus Streamlit. The hourly jobs do not install it. |
-| Tests | `tests/app/` | Check every element with a small fake world, and run the whole page. |
+| Tests | `tests/app/` | Check every element with a small fake world, and run the whole page. 74 tests. |
 
 ### What the page shows
 | Tab | Element | Where the number comes from |
 |---|---|---|
 | Header | "Data updated after GWNN" | The newest gameweek with saved results (step 2). |
+| Header | "Data saved 3 h ago" | The newest file the collector saved (see "Data age, warnings and spot check"). |
+| Under the header | "Check the data": an orange banner, only when a save is missing or late | The save times of the saved files (see below). |
 | Projections | Table: price, the next 6 gameweeks, points to GW38, points per extra £m | Step 3d's projections and value table, made from the newest data. |
 | Projections | "How the number is built" for one player | Step 3d's columns for the next gameweek, and step 3b's expected minutes. |
 | Track record | Live or back-test, per season | Step 4's eight tables. |
 | Track record | Scoreboard (step 4.2), at the top | Live first: top 20, captain, typical error, range, the bar, one row per gameweek, the error by real points. Then the back-test, marked in-sample. |
 | Track record | Model comparison (only with 2+ active variants) | Step 4's variant comparison. "Better" = a lower typical error. |
 | Track record | Luck table: "How rare" and the note under it | Step 4's luck table. The note counts the gaps under 10%, and how many luck alone gives (30 Nov 2026). |
+| Track record | Spot check, at the end: 3 random players | Step 2's newest player list, fixtures and last gameweek's points. No model. |
 
 ### Flow
 ```mermaid
@@ -1679,11 +1685,14 @@ These numbers are not in step 3d or step 4. Step 5 makes them from step 3d's col
 - On the web: Streamlit Community Cloud (see the step file, "Hosting"). The app reads the repo, so it shows new data after each collector run.
 
 ### The tests
-32 tests with a small fake world: 7 players at 4 clubs, a double and a blank gameweek, and step 4's fake records with two variants. No test reads the real `data/`.
+74 tests with a small fake world: 7 players at 4 clubs, a double and a blank gameweek, and step 4's fake records with two variants. No test reads the real `data/`.
 - Projections tab (13): sort and filters, double and blank gameweeks, the opponent case, value labels, captain lines, cell colours, the panel adds up, the form factor, names are escaped.
 - Track record tab (9): the comparison needs two variants and counts gameweeks by the typical error, key numbers, the luck order and the 2+ rule, reasons, misses, bias, calibration, the live record before its first result.
 - Data (8): the saved-file rule for the form factor, the fingerprint, the hourly key, the variants, and the background work (no waiting, old tables while new ones are made, errors).
-- Page (2): the whole page runs and shows every element of the design; the search and the back-test switch work.
+- Page (6): the whole page runs and shows every element of the design; the search and the back-test switch work;
+  fresh data shows its age and no banner; old data shows the banner; a failed data check shows a line, and the page still runs;
+  the spot check shows and picks other players.
+- Data age, warnings and spot check (29): see the next section.
 - New code after a merge (4): the fingerprint follows code, not data; modules go only after a change; the page reloads before its imports.
 
 ### What can go wrong
@@ -1693,5 +1702,90 @@ These numbers are not in step 3d or step 4. Step 5 makes them from step 3d's col
 | The app needs too much memory | Streamlit Cloud slows the app or stops it. The back-test needs about 470 MB at its peak. | Reboot the app in Streamlit Cloud. If it repeats, ask Claude to save the back-test tables in a job. |
 | A step's table breaks | A red box: "The projections did not load" or "The track record did not load", with details. The other tab still works. | Run that step's check. Ask Claude to look at it. |
 | The form factor shows "–" | The tile says "shows after the first saved deadline". | Nothing before GW14. After GW14: check that the job saved files in `data/projections/main/`. |
-| New data does not show | The header shows an old gameweek. | Streamlit Cloud reads the repo. Check that the collector ran. Reboot the app if needed. |
+| New data does not show | The header shows an old gameweek, or an old "Data saved" age. After 30 hours the banner warns. | Streamlit Cloud reads the repo. Check that the collector ran. Reboot the app if needed. |
 | Old code after a merge | A red box after a merge, for example "weights.json was made with other settings than model.py". | `app/fresh.py` reloads the code on the next page load. If the box stays: reboot the app at share.streamlit.io (⋮ next to the app, then Reboot). |
+
+## Data age, warnings and spot check (plan item 9, 30 Nov 2026)
+
+**Result:** the page shows how old the saved data is. It warns when a save is missing or late. It gives 3 players to compare with the FPL site.
+
+Why: GitHub skips some timed runs and sends no alert (risk R12). All our checks are self-graded (risk R7). The FPL site is a yardstick that we did not make.
+
+### What the page shows
+| Where | What | Rule |
+|---|---|---|
+| Header | "Data saved 3 h ago" | The newest file the collector saved: a daily file, a deadline copy or a results file. |
+| Under the header | "Check the data": an orange banner, one line per problem | The four rules below. It shows only when a rule is true. |
+| End of the Track record tab | "Spot check": 3 random players | Price, flag, next opponent and last gameweek's points. "Pick 3 other players" gives new ones. |
+
+### The four warning rules
+1. The newest daily player file is older than 30 hours.
+2. A deadline passed, and main has no saved projection file for it. This counts from main's start gameweek (GW13).
+3. The next deadline is less than 24 hours away, and its deadline copy or main's projection file is missing.
+4. The next deadline is less than 2 hours away, and one of the two files is older than 6 hours.
+
+A line from rules 1, 3 or 4 ends with the fix: run Actions › Collect FPL data, then Actions › Save projections, on GitHub.
+Rule 2 has no fix. The deadline file is frozen.
+
+### Why rule 4 starts 2 hours before the deadline
+The request said "older than 6 hours" in all of the last 24 hours. But both jobs save one safety copy, then refresh it only in the last 3 hours.
+So a 6-hour rule over 24 hours warns for about 15 hours before every deadline, also when all runs work. A warning that is usually false teaches people to ignore it.
+The first hour of the refresh is a grace, because GitHub skips runs. From 2 hours before the deadline, a file older than 6 hours was not refreshed.
+The page uses the same two windows as the jobs (24 hours, 3 hours). A test checks that they agree.
+
+### Flow
+```mermaid
+flowchart TD
+    A[Open the page] --> B[Read the save times<br/>of the saved files]
+    B --> C[Header: Data saved N h ago]
+    B --> D{Daily file older<br/>than 30 h?}
+    B --> E{A passed deadline with<br/>no projection file of main?}
+    B --> F{Next deadline<br/>less than 24 h away?}
+    F -- yes --> G{Deadline copy or<br/>projection file missing?}
+    F -- yes --> H{Less than 2 h away, and<br/>a file older than 6 h?}
+    D -- yes --> W[Orange banner:<br/>one line per problem]
+    E -- yes --> W
+    G -- yes --> W
+    H -- yes --> W
+    W --> X[Run the two Actions by hand]
+    A --> S[Spot check: 3 random players<br/>from step 2's tables]
+    S --> T[Compare with the FPL site<br/>once a week]
+```
+
+### Chunks
+| Chunk | What it does | Why it is necessary |
+|---|---|---|
+| Save times | Reads each file's save time: the gzip header, or `saved_at` in the meta file. Daily files use step 2's rule. | The checkout time of a file tells nothing. The header holds the real save time. |
+| Data age | Shows the age of the newest collector file in the header. | `docs/design.md`: "Data age on every page." |
+| Warning rules | Four rules. Each true rule gives one line, with the gameweek and the times. | Risk R12: skipped runs are silent. |
+| Banner | An orange box under the header. It shows before the projections load. | A warning must not wait 15 seconds for the model. |
+| No model | The checks read file headers and the deadline list only. | The warning must work when the model fails. |
+| Spot check | 3 random players from step 2's tables. The same players until you ask for others. | Risk R7: a check by an outside yardstick. A reload must not change the players during a check. |
+
+### How to do the spot check (once a week, about 2 minutes)
+1. Open the Track record tab. Go to "Spot check" at the end.
+2. Find each player on the FPL site.
+3. Compare the price, the flag, the next opponent and last gameweek's points.
+4. A price or a flag can differ when FPL changed it after the save time in the note. That is not a fault.
+5. Write the result in the watch list (`docs/steps/README.md`, line "Spot check").
+
+### The tests
+29 tests with fake files from step 2's fake season. The clock is set in each test. No test reads the real `data/`.
+- Daily file (3): fresh data gives no warning; exactly 30 hours is fine, 30 hours and 1 minute warns; no daily file warns.
+- Passed deadline (4): a missing file warns; gameweeks before main's start need no file; two misses give one line; a meta file alone does not count.
+- Last 24 hours (9): missing files warn; saved files do not; an old safety copy is fine until 2 hours before; a file not refreshed warns;
+  a file younger than 6 hours is fine; no save time counts as missing; an incomplete deadline copy counts as missing; no projection file is needed before main's start; no window check after the last deadline.
+- Header and banner (4): the newest save of three kinds; the age in words; the header; the banner escapes the text.
+- One rule (3): the daily save time equals step 2's; the windows equal the jobs'; the check writes nothing.
+- Spot check (6): random but the same for a seed; the flag in words; home, away, double and blank; the next gameweek; rows from step 2's tables; the card escapes names.
+
+### What can go wrong
+| Problem | How you see it | What to do |
+|---|---|---|
+| GitHub skips the runs near a deadline | The banner: "GW13: the deadline is in 20 h, and the deadline copy is missing." | Run Actions › Collect FPL data, then Actions › Save projections. |
+| A deadline passed with no projection file | The banner keeps the line for the rest of the season. | Nothing saves it now. Step 3e's rebuild can make it again. Then this rule must count a rebuilt file. |
+| A daily file has no time in its header | Step 2's rule gives the next day 00:00. The age looks smaller. | The collector always writes the time. Check the file if an age looks wrong. |
+| FPL moves a deadline | The page uses the deadline in the newest saved season file. A move after the last save shows late. | The collector saves a season file each day and in each deadline window. |
+| The page stays open for hours | The age and the banner change only when the page runs again. | Reload the page, or tap anything. |
+| The deadline list does not load | The banner: "The deadline list did not load …". The daily-file rule still works. | Run the step 2 check. |
+| The spot check differs from the FPL site | A price, a flag or points differ. | Compare with the save time in the note first. Else report a data fault in the chat. |

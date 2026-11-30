@@ -24,6 +24,8 @@ Follow `docs/design.md`, section "Version 1", exactly: labels, columns, colours 
 | Design element | On the page |
 |---|---|
 | Header: title, "… · Data updated after GWNN", tab bar | Yes. NN = the newest gameweek with saved results (GW11 on 29 Nov 2026). |
+| Header: "Data saved N h ago"; the "Check the data" banner (added 30 Nov 2026, plan item 9, risk R12) | Yes. Rules: `docs/how-it-works.md`, "Data age, warnings and spot check". |
+| Track record: Spot check at the end (added 30 Nov 2026, risk R7) | Yes. 3 random players: price, flag, next match, last gameweek's points. |
 | Filters All, GK, DEF, MID, FWD; sort by "To GW38" | Yes. Also a search box and "Show 20 more" (choice 9). |
 | Columns Player (position · club), Price, Next 6 gameweeks (points, opponent; lower-case = easier), To GW38, Pts per extra £m | Yes. |
 | Cell colours below 3.5 / 3.5–5 / 5–7 / 7+ (white text) | Yes. |
@@ -87,8 +89,10 @@ Done once, by hand, on Streamlit's website (a Code session cannot do it). Facts 
 - `app/sources.py`: reads the inputs; background work with one result per state of the data.
 - `app/projections_view.py`, `app/record_view.py`: the numbers of each tab. No Streamlit inside.
 - `app/render.py`, `app/style.py`: HTML and CSS. `.streamlit/config.toml`: theme colours and fonts.
+- `app/freshness.py`: the save times of the saved files, the header's data age and the warning rules (30 Nov 2026, risk R12).
+- `app/spot_check.py`: the spot check's 3 random players (30 Nov 2026, risk R7).
 - `app/requirements.txt`: `requirements.txt` + Streamlit. The tests job installs it; the hourly jobs do not.
-- `tests/app/`: 32 tests (fake world; step 4's fake records with two variants; the whole page with Streamlit's test runner).
+- `tests/app/`: 74 tests (fake world; step 4's fake records with two variants; step 2's fake files for the warnings and the spot check; the whole page with Streamlit's test runner).
 
 ## Out of scope
 The later tabs in `docs/design.md` (My team, Transfer plan, Chips, Other comps, Draft, Emergency fix).
