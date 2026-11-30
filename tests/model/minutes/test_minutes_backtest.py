@@ -93,10 +93,13 @@ def test_past_seasons_and_tuning(monkeypatch):
     w = tune.fit(rows, tune.PARTS, table)
     assert w.shape == (len(model.DESIGN), 3)
     assert tune.fit(rows, (), table).shape == (len(model.ROLE_FEATURES) * 2 + 2, 3)  # step 3b's inputs
-    preds = tune.run_all(rows)
+    both = tune.both_rows(horizons=(0, 2))
+    assert both[True][["key", "gameweek"]].equals(both[False][["key", "gameweek"]])
+    preds = tune.run_all(both)
     assert set(preds) == set(tune.VARIANTS)
     by_h = tune.by_horizon(preds, rows)
-    assert list(by_h["horizon"]) == [0, 2] and (by_h["3b.1"] < by_h["baseline"]).all()
+    assert list(by_h["horizon"]) == [0, 2] and (by_h["3b.2"] < by_h["baseline"]).all()
+    assert len(tune.group_calibration(preds)) == 4 and len(tune.keeper_sum_table(preds)) == 2
     groups = tune.groups(preds, rows)
     assert set(groups["group"]) >= {"All rows", "In an absence at the deadline"}
     assert np.isclose(groups.loc[groups.group == "All rows", "rows"].sum(), len(rows) + (rows.horizon == 0).sum())

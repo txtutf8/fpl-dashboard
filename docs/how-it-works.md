@@ -17,6 +17,7 @@ The work is split into standalone steps. See `docs/steps/README.md`. This page e
 - Step 3b gives each player's chance of 0, 1–59, 60–89 and 90 minutes in each future gameweek. FPL's injury flags cap the chance to play.
 - Step 3c gives each player's rates: his share of his team's xG and xA, his chance of defensive-contribution points, and his bonus, saves and card points per 90 minutes.
 - Step 3b.1 teaches steps 3b and 3c about players back from absence and new signings. Missed matches no longer count as a player's role. New signings start from their price and position.
+- Step 3b.2 fixes two minutes cases. A bench run at a new club is his role, not an injury. A team's keepers share one place in each match.
 - Step 3d turns goals, clean sheets, minutes and rates into projected FPL points for every player in every remaining match. A job saves them before each deadline.
 - Step 4 compares the saved projections with the real points, and with FPL's own projection. It shows where the model was wrong, and how much was luck.
 - Step 4.1 names each miss by the part of the points that differs most (goals, clean sheets, minutes, ...). Accepted check lines show as INFO until a re-test date.
@@ -927,6 +928,95 @@ Rates (7 cases):
 | A player is dropped, not injured | A regular starter who loses his place looks "out". His role still says starter when he plays again. | The "back" inputs and his new matches pull it down within a few matches. |
 | FPL's news has a new format | A return date is not read. He stays "out" and capped. | Ask Claude to look at the news text. The rule is in `flags.py`. |
 | A setting changes | The model refuses the weights: "made with other settings". | Set it back, or run `python -m src.fpl.model.minutes.tune --save` and test the new weights. |
+
+## Step 3b.2: role at his own club, and one keeper per match
+
+Step 3b.2 changes step 3b inside. The table keeps the same columns, so step 3d sees no difference.
+It fixes the case that the dashboard showed on 30 Nov 2026: Arsenal's backup keeper Arrizabalaga had 75% to play, next to Raya's 86%.
+- Cause 1: he started 31 matches for Bournemouth. The absence rule used those starts, so his bench runs at Arsenal counted as injuries.
+- Cause 2: each player's chances were made alone. Two keepers of one team could both get a high chance.
+
+| Part | File | What it changes |
+|---|---|---|
+| Minutes model | `src/fpl/model/minutes/model.py` | Each match has the player's club. The regular-starter test counts only his current club. The keeper rule. |
+| Formula weights | `src/fpl/model/minutes/weights.json` | Fitted again with the club rule. Adds the keepers' limit: 1.0146 keepers play per team and match. |
+| Back-test, tuning | `src/fpl/model/minutes/backtest.py`, `tune.py` | The keeper rule in the back-test. A label for movers' first 10 matches. Variants with and without each part. |
+| Check | `src/fpl/model/minutes/check.py` | Two rules for keepers. A table of each club's keepers. A list of fit players with few minutes and a high chance. |
+| Tests | `tests/model/minutes/test_minutes_club_keepers.py` | 17 new tests. The fake seasons now have club names. |
+
+### Flow
+```mermaid
+flowchart TD
+    A[A player's past matches, with his club] --> B{A run of 0-minute matches?}
+    B -->|no| R[His role]
+    B -->|yes| C{Regular starter at this club,<br/>in his current spell?}
+    C -->|yes| D[An absence: step 3b.1's rules]
+    C -->|no| E{An FPL flag?}
+    E -->|yes| D
+    E -->|no| R
+    D --> F[The formula gives each player's own chances]
+    R --> F
+    F --> G[FPL's flags cap the chance to play]
+    G --> H{A goalkeeper?}
+    H -->|no| Z[minute_probs]
+    H -->|yes| I[Order the team's keepers<br/>by their own chance before the flags]
+    I --> J[The first keeps his chance]
+    J --> K[The others share the rest:<br/>1.0146 minus the first's chance]
+    K --> Z
+```
+
+### Chunks
+| Chunk | What it does | Why it is necessary |
+|---|---|---|
+| Club in the history | Each match gets the club's name. Names stay the same across seasons; team IDs do not. | The club rule must compare clubs across seasons. |
+| Spells | A spell is a run of matches at one club. An unknown club continues the spell. | The regular-starter test needs "his current club". |
+| Same-club test | The regular-starter test counts only matches in his current spell. A 0-minute run stops at a club change. | A former starter elsewhere is not "injured" when he sits on the bench at his new club. |
+| FPL's flag still counts | A run at a new club is an absence when FPL flags him. | A new signing can arrive injured. The flag says so. |
+| Keepers' limit | 1.0146 keepers play per team and match in past seasons (32 keeper substitutions in 2,194 team-matches). | One keeper plays, plus a small chance of a substitution. |
+| One keeper per match | The first keeper keeps his chance. The others share the rest, in proportion to their own chances. Each keeps his split of 1–59, 60–89 and 90 minutes. | A backup cannot be as likely to play as the starter. |
+| Order before the flags | The keepers are ordered by their own chance before FPL's flags. No keeper goes above his flag's cap. | A flagged-out starter stays first with 0%, so his place goes to the backups. |
+| Check: keepers | No team's keepers add up to more than the limit. Keepers' calibration in past seasons. | The rule must hold in every team and gameweek. |
+| Check: few minutes | Fit players with at most 25% of this season's minutes and a 50%+ chance to play, with the reason. | A person can look for other cases like Arrizabalaga. |
+
+### Back-test result (30 Nov 2026)
+Past seasons 2023/24 to 2025/26, each season predicted by a formula fitted on the other two. Ranked probability score, lower is better.
+
+| Group | Step 3b.1 | Step 3b.2 |
+|---|---|---|
+| All player-matches, next gameweek | 0.0859 | 0.0859 |
+| All player-matches, all horizons | 0.1119 | 0.1119 |
+| Keepers, next gameweek | 0.0422 | 0.0424 |
+| Movers, first 10 matches at the new club | 0.1331 | 0.1316 |
+
+- Keepers' totals per team and match: above 110% in 9.6% of team-matches before (highest 220%). Now never (highest 102%).
+- Keepers' calibration: all 32 groups in range. The largest gap falls from 10 to 6 points.
+- Step 3d's points back-test: the typical error is the same (1.9036 both, past seasons).
+- Arsenal, GW13: Raya 86% (the same), Arrizabalaga 11% (was 75%), Meslier 4%. Arrizabalaga's projection: 0.36 points (was 2.8).
+- The step's target for Arrizabalaga was below 10%. Raya's own chance is 86%, so 15% is left for the backups.
+- The club rule alone does not lower the error on past seasons. Past seasons have no FPL flags, so the back-test treats injured new signings as bench players.
+- Another keeper rule was tested: all keepers scaled together. It is better on average, but gives Arsenal's backup 25%. It is a candidate variant.
+
+### The tests
+The tests add 17 cases. All 546 tests pass.
+- A run at a new club is no absence; at his own club it is. A flag still makes one. An unknown club continues the spell.
+- Arrizabalaga's history: no absence with the club rule, absences without it.
+- The club rule uses only earlier matches.
+- Spells, club names (past and this season), and the club in the observations.
+- One keeper per match: the first keeps his chance; the others share the rest; the minutes split stays.
+- A flagged-out first keeper: the backups share his place. A capped backup stays at his cap.
+- Outfield players, a team's only keeper and rows with no team do not change. Teams and gameweeks stay separate.
+- The keepers' limit from real minutes.
+- The full model with two keepers per club: each club adds up to at most the limit; the starter stays above 80%.
+- The check's keeper rules (OK and PROBLEM), the keeper table, and the "few minutes" list with its reasons.
+- The movers' labels in the back-test, and the back-test's keeper rule.
+
+### What can go wrong
+| Problem | How you see it | What to do |
+|---|---|---|
+| A new keeper signing starts | He has a low chance while the old No. 1 keeps his. His projection is too low. | Watch list: the January window and GW1 of 2027/28. Test "all keepers scaled together" as a variant. |
+| A first-choice keeper is fit but the formula is unsure | His backup gets a visible share, for example 11%. | After GW13, compare fit keepers' real play with their chance (watch list). |
+| A club's name changes in FPL | Past and present matches of that club look like two clubs. Players there look like movers. | Step 2b's club names follow FPL's newest name, so this is rare. Check the club names after each summer. |
+| The weights are old | The model refuses them: "made with other settings". | Run `python -m src.fpl.model.minutes.tune --save`. |
 
 ## Step 3d: points engine
 

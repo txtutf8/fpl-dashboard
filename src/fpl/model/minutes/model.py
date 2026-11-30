@@ -14,6 +14,9 @@ Method:
    before it (60+ minutes in REGULAR_STARTS of his last REGULAR_MATCHES role matches). This season also:
    a run with an FPL flag (injured, suspended, doubtful) in the newest saved list before one of its matches,
    or in the newest list now.
+   - Step 3b.2 (SAME_CLUB): the regular-starter test counts only his matches at the club of the run, in his
+     current spell there. A 0-minute run at a new club is not an absence, unless FPL flags him. Else a former
+     starter elsewhere (Arrizabalaga: 31 starts for Bournemouth) had his bench runs at Arsenal taken as injuries.
    - Matches inside an absence of SKIP_MIN_GAP or more matches, or with a flag, do not count as his role
      (29 Nov 2026). A single missed match still counts: it can be rest or rotation.
    - While he is out, every match counts as his role, as in step 3b: the length of the run says most about
@@ -41,6 +44,9 @@ Method:
 6. FPL's flags. FPL's chance of playing caps the chance to play (see flags.py).
 7. Minutes. minutes_1_59 and minutes_60_89: the player's average minutes in that bucket (long-run, pulled
    toward the league average). expected_minutes = sum of chance x minutes.
+8. One keeper per match (step 3b.2, see one_keeper). A team's goalkeepers share one place: the first keeps his chance,
+   the others share the rest, so their chances to play add up to 1 + the share of matches with a keeper substitution
+   (past seasons, weights.json). FPL's caps can make the total lower, never higher.
 
 No look-ahead: the tables come from steps 2 and 2b with as_of. Past seasons count only when they ended
 before this season. The player code and the position are fixed labels (step 2.1), so they may come from any
@@ -85,6 +91,8 @@ BASE_PRICE = {"GK": 4.0, "DEF": 4.0, "MID": 4.5, "FWD": 4.5}  # FPL's lowest pri
 PRICE_BANDS = (0.5, 1.0, 2.5)  # price above the base: below 0.5, 0.5 to 0.9, 1.0 to 2.4, 2.5 or more
 PRICE_BAND_NAMES = ("cheapest", "low", "middle", "high")
 PRIOR_CELL_MATCHES = 10  # each band's shares start with 10 matches of the position's shares
+# Step 3b.2: role at his own club, and one keeper per match.
+SAME_CLUB = True  # the regular-starter test before a 0-minute run counts only matches at the club of that run
 
 WEIGHTS_FILE = Path(__file__).with_name("weights.json")
 BUCKETS = ("0", "1-59", "60-89", "90")
@@ -120,7 +128,7 @@ def settings() -> dict:
             "RIDGE": RIDGE, "REGULAR_MATCHES": REGULAR_MATCHES, "REGULAR_STARTS": REGULAR_STARTS,
             "MIN_GAP": MIN_GAP, "SKIP_MIN_GAP": SKIP_MIN_GAP, "GAP_CLASSES": [list(c[:2]) for c in GAP_CLASSES], "BACK_FADE": BACK_FADE,
             "BACK_MATCHES": BACK_MATCHES, "BASE_PRICE": BASE_PRICE, "PRICE_BANDS": list(PRICE_BANDS),
-            "PRIOR_CELL_MATCHES": PRIOR_CELL_MATCHES}
+            "PRIOR_CELL_MATCHES": PRIOR_CELL_MATCHES, "SAME_CLUB": SAME_CLUB}
 
 
 def _as_of(as_of) -> pd.Timestamp:
@@ -188,16 +196,18 @@ def player_keys(player_ids: pd.Series, codes: dict[int, int]) -> pd.Series:
 
 
 def observations(pg: pd.DataFrame, season: str) -> pd.DataFrame:
-    """One row per player per club match whose bucket is known: key, season, gameweek, bucket, minutes, flagged.
-    pg: player_gameweeks rows (step 2 or step 2b) with a key column, and a flagged column if FPL flagged
-    the player before the gameweek (this season only; else False). A double gameweek gives two rows
-    when both matches have the same bucket for sure (0 minutes, or 90 in each). Else it is left out."""
+    """One row per player per club match whose bucket is known: key, season, gameweek, bucket, minutes, flagged, club.
+    pg: player_gameweeks rows (step 2 or step 2b) with a key column, a flagged column if FPL flagged
+    the player before the gameweek (this season only; else False), and a club column (the stable club name,
+    see club_names; else empty). A double gameweek gives two rows when both matches have the same bucket for
+    sure (0 minutes, or 90 in each). Else it is left out."""
     pg = pg[pg["key"].notna() & pg["minutes"].notna() & (pg["n_fixtures"].fillna(0) >= 1)]
     n = pg["n_fixtures"].astype(int).to_numpy()
     m = pg["minutes"].astype(float).to_numpy()
     known = (n == 1) | (m == 0) | (m == 90 * n)
     flagged = pg["flagged"].fillna(False).astype(bool).to_numpy() if "flagged" in pg else np.zeros(len(pg), bool)
-    pg, n, m, flagged = pg[known], n[known], m[known], flagged[known]
+    club = pg["club"].astype("object").to_numpy() if "club" in pg else np.full(len(pg), None, dtype=object)
+    pg, n, m, flagged, club = pg[known], n[known], m[known], flagged[known], club[known]
     per_match = m / n
     out = pd.DataFrame({
         "key": np.repeat(pg["key"].astype("int64").to_numpy(), n),
@@ -206,11 +216,52 @@ def observations(pg: pd.DataFrame, season: str) -> pd.DataFrame:
         "bucket": np.repeat(bucket_of(per_match), n),
         "minutes": np.repeat(per_match, n),
         "flagged": np.repeat(flagged, n),
+        "club": np.repeat(club, n),
     })
     return out
 
 
-def mark_absences(obs: pd.DataFrame, flagged_now=frozenset()) -> tuple[np.ndarray, np.ndarray]:
+def club_names(teams: pd.DataFrame | None) -> dict[int, str]:
+    """team_id -> a club name that is the same in every season: step 2b's club column (past seasons) or step 2's
+    name (this season; step 2b's club names match it for clubs in the league now). A club's team_id changes
+    between seasons, so the club test of step 3b.2 compares names."""
+    if teams is None or teams.empty:
+        return {}
+    col = "club" if "club" in teams else "name"
+    t = teams.dropna(subset=["team_id", col])
+    return dict(zip(t["team_id"].astype(int), t[col].astype(str)))
+
+
+def with_club(pg: pd.DataFrame, names: dict[int, str]) -> pd.Series:
+    """The stable club name of each player_gameweeks row (empty if the club or its name is unknown)."""
+    ids = pd.to_numeric(pg["team_id"], errors="coerce")
+    return ids.map(lambda t: names.get(int(t)) if pd.notna(t) else None).astype("object")
+
+
+def filled_clubs(obs: pd.DataFrame) -> np.ndarray:
+    """The club of each row of obs (sorted by key, then time). An unknown club takes the club of his match before
+    it (else after it). "" if no match of the player has a known club."""
+    if not len(obs):
+        return np.zeros(0, dtype=object)
+    club = obs["club"] if "club" in obs else pd.Series(None, index=obs.index, dtype="object")
+    club = club.astype("object").where(club.notna(), None)
+    keys = obs["key"].to_numpy()
+    return club.groupby(keys).ffill().groupby(keys).bfill().fillna("").to_numpy(object)
+
+
+def spells(obs: pd.DataFrame) -> np.ndarray:
+    """For each row of obs (sorted by key, then time): the number of his club spell, counted over all rows
+    (0, 1, 2, ...). A new spell starts with a new player or when his club changes. An unknown club continues the
+    spell around it."""
+    if not len(obs):
+        return np.zeros(0, dtype=int)
+    filled = filled_clubs(obs)
+    keys = obs["key"].to_numpy()
+    new = np.r_[True, (keys[1:] != keys[:-1]) | (filled[1:] != filled[:-1])]
+    return np.cumsum(new) - 1
+
+
+def mark_absences(obs: pd.DataFrame, flagged_now=frozenset(), same_club: bool = SAME_CLUB) -> tuple[np.ndarray, np.ndarray]:
     """For each row of obs (sorted by key, then time): absent (the match is inside an absence) and skip (it does
     not count as his role). A run of 0-minute matches is an absence if
     - the player was a regular starter before it (60+ minutes in REGULAR_STARTS of his last REGULAR_MATCHES
@@ -218,9 +269,12 @@ def mark_absences(obs: pd.DataFrame, flagged_now=frozenset()) -> tuple[np.ndarra
     - one of its matches has an FPL flag (the flagged column), or the run is his newest and he is in
       flagged_now (flagged in the newest saved list). A run just before a flag belongs to the same absence.
     skip: an absence with SKIP_MIN_GAP or more matches, or with a flag.
+    same_club (step 3b.2): a run stops at a club change, and the regular-starter test counts only his role matches
+    in his current spell at the club (see spells). So a 0-minute run at a new club is an absence only with a flag.
     Role matches: the matches that are not inside an absence. Only earlier matches decide about a run,
     so the rows up to a deadline get the same marks with or without the later rows (no look-ahead)."""
     keys = obs["key"].to_numpy()
+    spell = spells(obs) if same_club else np.zeros(len(obs), dtype=int)
     zero = (obs["minutes"].to_numpy(float) <= 0).tolist()
     start60 = (obs["minutes"].to_numpy(float) >= 60).tolist()
     flag = obs["flagged"].to_numpy(bool).tolist() if "flagged" in obs else [False] * len(obs)
@@ -233,12 +287,14 @@ def mark_absences(obs: pd.DataFrame, flagged_now=frozenset()) -> tuple[np.ndarra
         key_flagged_now = int(keys[a]) in flagged_now
         i = a
         while i < b:
+            if i > a and spell[i] != spell[i - 1]:
+                recent = []  # a new club: the regular-starter test starts again
             if not zero[i]:
                 recent.append(start60[i])
                 i += 1
                 continue
             j = i
-            while j < b and zero[j]:
+            while j < b and zero[j] and spell[j] == spell[i]:
                 j += 1
             last5 = recent[-REGULAR_MATCHES:]
             regular = len(last5) == REGULAR_MATCHES and sum(last5) >= REGULAR_STARTS
@@ -311,7 +367,7 @@ def _role(role: pd.DataFrame, season: str | None, index: pd.Index, prefix: str =
     return table, weight
 
 
-def summarise(obs: pd.DataFrame, season: str | None, flagged_now=frozenset()) -> History:
+def summarise(obs: pd.DataFrame, season: str | None, flagged_now=frozenset(), same_club: bool = SAME_CLUB) -> History:
     """The rules for each player (key) in obs:
     - recent_c0..3 and recent_w, long_c0..3 and long_w: his weighted bucket counts and their total, over his role
       matches (absences with SKIP_MIN_GAP+ matches or a flag left out). A match counts
@@ -323,14 +379,15 @@ def summarise(obs: pd.DataFrame, season: str | None, flagged_now=frozenset()) ->
     - minutes_1_59, minutes_60_89: his average minutes in these buckets (long-run weights), pulled toward the
       league average with BUCKET_MINUTES_PRIOR matches.
     - out_len, ret_len, since: his absence state (see absence_state).
-    - missed_w: the long-run weight of his matches inside absences that do not count as his role."""
+    - missed_w: the long-run weight of his matches inside absences that do not count as his role.
+    same_club: see mark_absences (step 3b.2)."""
     if obs.empty:
         cols = ROLE_COLUMNS + [f"all_{c}" for c in ROLE_COLUMNS] + ["matches", "minutes_1_59", "minutes_60_89"]
         return History(season, pd.DataFrame(columns=cols + STATE_COLUMNS).rename_axis("key"))
     if "flagged" not in obs:
         obs = obs.assign(flagged=False)
     obs = obs.sort_values(["key", "season", "gameweek"], kind="stable").reset_index(drop=True)
-    absent, skip = mark_absences(obs, flagged_now)
+    absent, skip = mark_absences(obs, flagged_now, same_club)
     matches = obs.groupby("key").size()
     role = obs[~skip]
     table, weight = _role(role, season, matches.index)
@@ -563,6 +620,11 @@ class Formula:
     made_at: str
     settings: dict
     new_player: dict | None = None  # new-player shares by position and price band (see new_player_table)
+    keepers: dict | None = None  # step 3b.2: the keepers' limit from past seasons (see keeper_limit)
+
+    @property
+    def keeper_limit(self) -> float | None:
+        return None if not self.keepers else float(self.keepers["limit"])
 
 
 def load_formula(path: Path = WEIGHTS_FILE) -> Formula:
@@ -577,18 +639,19 @@ def load_formula(path: Path = WEIGHTS_FILE) -> Formula:
                          "Run: python -m src.fpl.model.minutes.tune --save")
     weights = np.array([raw["weights"][c] for c in PROB_COLUMNS[1:]], dtype=float).T
     return Formula(weights=weights, seasons=list(raw["seasons"]), rows=int(raw["rows"]),
-                   made_at=str(raw["made_at"]), settings=raw["settings"], new_player=raw.get("new_player"))
+                   made_at=str(raw["made_at"]), settings=raw["settings"], new_player=raw.get("new_player"),
+                   keepers=raw.get("keepers"))
 
 
 def save_formula(weights: np.ndarray, seasons: list[str], rows: int, new_player: dict | None = None,
-                 path: Path = WEIGHTS_FILE) -> None:
+                 keepers: dict | None = None, path: Path = WEIGHTS_FILE) -> None:
     """Write weights.json (tune.py does this)."""
     payload = {
-        "about": "Steps 3b and 3b.1 minutes formula. Made by: python -m src.fpl.model.minutes.tune --save. "
+        "about": "Steps 3b, 3b.1 and 3b.2 minutes formula. Made by: python -m src.fpl.model.minutes.tune --save. "
                  "Do not edit by hand.",
         "made_at": pd.Timestamp.now(tz="UTC").strftime("%Y-%m-%dT%H:%MZ"),
         "seasons": seasons, "rows": int(rows), "settings": settings(), "inputs": DESIGN,
-        "new_player": new_player,
+        "new_player": new_player, "keepers": keepers,
         "weights": {c: [round(float(v), 6) for v in weights[:, j]] for j, c in enumerate(PROB_COLUMNS[1:])},
     }
     Path(path).write_text(json.dumps(payload, indent=1, ensure_ascii=False) + "\n")
@@ -598,6 +661,79 @@ def chances(formula: Formula, history: History, keys, horizon, priors: np.ndarra
             news: pd.DataFrame | None = None) -> np.ndarray:
     """The four chances for each key, before FPL's flags. horizon: gameweeks ahead (one number or one per key)."""
     return apply_formula(formula.weights, design(features(history, keys, horizon, priors, news), horizon))
+
+
+# ---------- 4b. one keeper per match (step 3b.2) ----------
+
+def keeper_limit(position, minutes, team, match) -> dict:
+    """The keepers' limit from real matches: the average number of goalkeepers who play in a team's match (1 + the
+    share of matches with a keeper substitution). position, minutes, team, match: one value per player-match.
+    Only team-matches with a keeper in the rows count. Returns {"limit", "team_matches", "with_two"}."""
+    t = pd.DataFrame({"gk": pd.Series(position, dtype="object").to_numpy() == "GK",
+                      "played": pd.to_numeric(pd.Series(minutes), errors="coerce").to_numpy(float) > 0,
+                      "team": pd.Series(team, dtype="object").to_numpy(), "match": pd.Series(match, dtype="object").to_numpy()})
+    t = t.dropna(subset=["team", "match"])
+    g = t.groupby(["team", "match"])
+    n = (t["gk"] & t["played"]).groupby([t["team"], t["match"]]).sum()[g["gk"].any()]
+    if n.empty:
+        return {"limit": 1.0, "team_matches": 0, "with_two": 0}
+    return {"limit": round(float(n.mean()), 4), "team_matches": int(len(n)), "with_two": int((n >= 2).sum())}
+
+
+def one_keeper(p: np.ndarray, keeper, group, order, cap=None, limit: float = 1.0) -> np.ndarray:
+    """One keeper per match (step 3b.2). A team's goalkeepers share one place in each match.
+    p: chances (n x 4) after FPL's flags. keeper: yes/no per row. group: the team and gameweek of each row
+    (one label per row). order: each row's own chance to play from the formula, before the flags: it orders the
+    keepers. cap: each row's cap from FPL's flags (default none). limit: the keepers' chances to play add up to
+    this (keeper_limit: 1 + the share of matches with a keeper substitution).
+    For each team and gameweek with two or more keepers, ordered by their own chance:
+    - The first keeps his chance to play (after his flag's cap).
+    - The others share the rest (limit minus the first's chance), in proportion to their own chances, each within
+      his own cap. So a backup cannot be as likely to play as the starter, and when the first keeper is flagged
+      out, the rest goes to the backups.
+    Each keeper's split of 1-59, 60-89 and 90 minutes stays in proportion; p_0 takes the rest.
+    Other rows (outfield players, a team's only keeper, rows with no team) do not change."""
+    p = np.array(p, dtype=float, copy=True)
+    n = len(p)
+    keeper = np.asarray(keeper, dtype=bool)
+    cap = np.ones(n) if cap is None else np.minimum(np.asarray(cap, dtype=float), 1.0)
+    order = np.asarray(order, dtype=float)
+    labels = pd.Series(group, dtype="object").to_numpy()
+    idx = np.flatnonzero(keeper & pd.notna(labels))
+    if not len(idx):
+        return p
+    play = 1 - p[:, 0]
+    target = play.copy()
+    for rows in pd.Series(idx).groupby(labels[idx].astype(str), sort=False).agg(list):
+        if len(rows) < 2:
+            continue
+        rows = np.array(sorted(rows, key=lambda r: (-order[r], r)))
+        first, others = rows[0], rows[1:]
+        target[others] = _share(play[others], cap[others], max(limit - play[first], 0.0))
+    scale = np.where(play > 0, target / np.where(play > 0, play, 1.0), 0.0)
+    p[:, 1:] *= scale[:, None]
+    p[:, 0] = 1 - p[:, 1:].sum(axis=1)
+    return p
+
+
+def _share(own: np.ndarray, bound: np.ndarray, total: float) -> np.ndarray:
+    """total shared in proportion to own, with no share above its bound (the rest goes to the others)."""
+    out = np.zeros(len(own))
+    free = (own > 0) & (bound > 0)
+    left = min(total, float(bound[free].sum()))
+    for _ in range(len(own) + 1):
+        if left <= 1e-12 or not free.any():
+            break
+        share = left * own[free] / own[free].sum()
+        room = bound[free] - out[free]
+        if (share <= room + 1e-12).all():
+            out[free] += share
+            break
+        full = np.flatnonzero(free)[share > room]
+        left -= float(room[share > room].sum())
+        out[full] = bound[full]
+        free[full] = False
+    return out
 
 
 # ---------- 5. this season's history and the public table ----------
@@ -624,7 +760,8 @@ def earlier_seasons(season: str | None, data_dir: Path = load.DATA_DIR) -> pd.Da
         if season is not None and s >= season:
             continue
         pg = past.player_gameweeks(s, data_dir=data_dir)
-        parts.append(observations(pg.assign(key=pg["player_code"]), s))
+        names = club_names(past.teams(s, data_dir=data_dir))
+        parts.append(observations(pg.assign(key=pg["player_code"], club=with_club(pg, names)), s))
     return pd.concat(parts, ignore_index=True) if parts else observations(
         pd.DataFrame(columns=["key", "gameweek", "n_fixtures", "minutes"]), season or "")
 
@@ -652,11 +789,12 @@ def flag_matches(pg: pd.DataFrame, players: pd.DataFrame, gameweeks: pd.DataFram
 
 def this_season_observations(tables: dict[str, pd.DataFrame], codes: dict[int, int]) -> pd.DataFrame:
     """This season's observations (step 2, as of the tables' time), with FPL's flags before each match
-    (tables["players"]: the saved lists; no lists: no flags)."""
+    (tables["players"]: the saved lists; no lists: no flags) and the club names (tables["teams"])."""
     season = season_of(tables["gameweeks"])
     pg = tables["player_gameweeks"]
     players = tables.get("players", pd.DataFrame())
-    pg = pg.assign(key=player_keys(pg["player_id"], codes), flagged=flag_matches(pg, players, tables["gameweeks"]))
+    pg = pg.assign(key=player_keys(pg["player_id"], codes), flagged=flag_matches(pg, players, tables["gameweeks"]),
+                   club=with_club(pg, club_names(tables.get("teams"))))
     return observations(pg, season)
 
 
@@ -765,9 +903,12 @@ def predict(tables: dict[str, pd.DataFrame], history: History, formula: Formula,
     band = price_band(pos, rows["player_id"].map(info["price"]))
     priors = prior_shares(formula.new_player, pos, band)
     news = news_returns(rows, plist, history, keys, tables, when)
-    p = chances(formula, history, keys.astype("int64"), horizon, priors, news)
+    own = chances(formula, history, keys.astype("int64"), horizon, priors, news)
     cap = flags.caps(plist, rows, tables["gameweeks"])
-    p = flags.apply_caps(p, cap)
+    p = flags.apply_caps(own, cap)
+    if formula.keeper_limit is not None:  # step 3b.2: one keeper per match
+        p = one_keeper(p, (pos == "GK").to_numpy(), rows["team_id"].astype(str) + "|" + rows["gameweek"].astype(str),
+                       1 - own[:, 0], cap, formula.keeper_limit)
     minutes = bucket_minutes(history, keys.astype("int64"))
     out = rows[["player_id", "gameweek"]].copy()
     for j, col in enumerate(PROB_COLUMNS):
@@ -778,8 +919,9 @@ def predict(tables: dict[str, pd.DataFrame], history: History, formula: Formula,
 
 
 def load_tables(as_of=None, data_dir: Path = load.DATA_DIR) -> dict[str, pd.DataFrame]:
-    """The four step 2 tables that the model uses, as of one time."""
+    """The five step 2 tables that the model uses, as of one time."""
     return {
+        "teams": load.teams(as_of, data_dir),
         "gameweeks": load.gameweeks(as_of, data_dir),
         "fixtures": load.fixtures(as_of, data_dir),
         "players": load.players(as_of, data_dir),
