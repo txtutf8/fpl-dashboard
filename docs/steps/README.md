@@ -26,7 +26,7 @@ Each step is a standalone package. You can build it, check it and revise it alon
 | 3c | [Player rates](step-3c-rates.md) | Done (29 Nov 2026) | `src/fpl/model/rates/` | `python -m src.fpl.model.rates.check` |
 | 3d | [Points engine](step-3d-points.md) | Built (29 Nov 2026). The check reports "all checks OK". Done after the first saved projections (GW13) | `src/fpl/model/points/`, `config/variants.json` | `python -m src.fpl.model.points.check` |
 | 4 | [Track record](step-4-record.md) | Built (29 Nov 2026). The check reports "all checks OK" on the back-test. Done after the first live gameweek (GW13 results) | `src/fpl/record/` | `python -m src.fpl.record.check` |
-| 4.1 | [Why we missed by part, and accepted check lines](step-4-record.md) | Built (30 Nov 2026). "Other" 0% (was 52%). The minutes check reports "all checks OK" with the accepted line as INFO until GW15's results | `src/fpl/record/`, `src/fpl/accepted.py`, `config/accepted.json`, the checks | Step 4 and step 3b checks |
+| 4.1 | [Why we missed by part, and accepted check lines](step-4-record.md) | Done (30 Nov 2026). "Other" 0% (was 52%). Three changes to the plan accepted 30 Nov 2026. Accepted lines: `config/accepted.json` | `src/fpl/record/`, `src/fpl/accepted.py`, `config/accepted.json`, the checks | Step 4 and step 3b checks |
 | 5 | [Dashboard v1](step-5-dashboard.md) | Done (30 Nov 2026). Live at https://txtutf8-fpl.streamlit.app | `app/` | Open the app; see the step file |
 
 ## Real-world checks (watch list)

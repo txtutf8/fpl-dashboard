@@ -5,7 +5,7 @@
 **Status:** Built (29 Nov 2026). The check reports "all checks OK". The back-test fills every table now.
 The live tables fill after the GW13 results (about 5 Dec 2026): run the check again then (watch list).
 Three changes to the plan, accepted on 30 Nov 2026 (see "Changes from the plan").
-Step 4.1 built (30 Nov 2026): "Why we missed" by part, and accepted check lines. See "Step 4.1".
+Step 4.1 done (30 Nov 2026): "Why we missed" by part, and accepted check lines. Its three changes to the plan were accepted on 30 Nov 2026. See "Step 4.1".
 
 **Depends on:** steps 2 and 3d.
 
