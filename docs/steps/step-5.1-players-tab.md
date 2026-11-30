@@ -2,7 +2,7 @@
 
 **Result:** the dashboard shows only players you can pick in FPL, and the Players list shows how many managers own each one.
 
-**Status:** Built (30 Nov 2026). The first build of the "finished version first" order (`docs/plan.md`). Dashboard only: it merges when its tests pass.
+**Status:** Built (30 Nov 2026, #43). The first build of the "finished version first" order (`docs/plan.md`). Dashboard only: it merges when its tests pass.
 Real data, 30 Nov 2026: the table holds 569 players, and the switch shows the other 106. All tests pass. Eight choices to accept: see the end.
 
 **Depends on:** step 2 (`players`: `status`, `selected_by_percent` from the daily file), step 5 (the dashboard). Only their Outputs.
