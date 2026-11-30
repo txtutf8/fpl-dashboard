@@ -53,13 +53,14 @@ flowchart LR
 | A16 | Cup or European match in midweek before a league match | Not in the model. Cup starters often rest at the weekend; regulars can rest in the cup instead. | ⏳ 9 | Step 9: cup line-ups against the next league line-up. |
 | A17 | International break (travel, injuries on duty) | Injuries reach the model through FPL's flags. Travel and fatigue are not in the model. | 🔴 | Track record: the first gameweek after each break. |
 | A20 | A player is injured with no return date ("Unknown return date") | Step 3d.1: every gameweek's row is "low, absence", with 0 points and a range of 0–0. We know he is out now, not when he plays again. | 🟡 | Tested with a rule test (step 3d.1). The first long injury: when does he return, against his rows? |
+| A21 | First-choice set-piece taker is injured | FPL may not change the order at once, so order 1 can be a player who is out. Step 1.6 saves the order and the flag in the same daily row. The model does not use the order yet. | ⏳ 4.3 | Step 4.3 decides how to use the second choice. |
 | A15 | Goalkeeper change after an injury to the first-choice keeper | Step 3b.2: the keepers share one place. The flagged keeper stays first (his own chance before the flag) and keeps his capped chance; the backups share the rest. Recent form takes over after 1 or 2 matches. The injured keeper is case A1 or A4. | 🟡 | Tested with fake data. The first keeper change (watch list). |
 
 ## B. What he does on the pitch (rates: step 3c)
 
 | # | Case | What the model does now | Status | Test |
 |---|---|---|---|---|
-| B1 | New penalty taker | FPL's xG includes penalties. His share goes up only as he takes them. | 🔴 | Track record. Later: a penalty-taker input. |
+| B1 | New penalty taker | FPL's xG includes penalties. His share goes up only as he takes them. Step 1.6 (30 Nov 2026) saves FPL's order of takers each day, so the change shows on the day it happens. The model does not use the order yet. | 🔴 | Step 4.3: do penalty takers explain the misses? Then a penalty-taker variant. Watch list: the first taker change. |
 | B2 | Player back from injury | Rates do not change. Tested in step 3c: returning players match their own rates (0.96 to 1.10). | ✅ | Done (step 3c, 29 Nov 2026). |
 | B3 | Player gets a new role (a full-back moved to the wing) | Rates follow his matches, but slowly: a match counts half after 20 newer matches. | 🔴 | Track record. |
 | B4 | FPL changes a player's position between seasons | The position average and the defensive-points threshold change with it. | ⏳ 1.4 | Summer 2027: step 1.4 must use the new season's position. |
@@ -117,6 +118,7 @@ flowchart LR
 | F10 | A projected player has no result row (he left the game), or a player with minutes has no projection (a new player, a match added after the deadline) | Step 4 leaves the row out and counts it (INFO). | 🟡 | Tested with fake files (step 4). |
 | F11 | The dashboard opens while new data arrives, or right after the app wakes up | Step 5 makes the slow tables once per state of the data, in the background. Meanwhile it shows the older tables and "Updating …". With no older tables: projections wait about 15 seconds; the back-test shows "loading". | 🟡 | Tested with slow fake work (step 5). Watch list: the dashboard on the web. |
 | F13 | A saved projection file from before step 3d.1 has no range and label columns | It stays as it is (frozen). The step 3d check accepts it and names it in an INFO line. Step 4 reads the columns it has. Step 4.2 must skip such files for its range test. | 🟡 | Tested with a table without the columns (step 3d.1). The first GW13 safety copy (30 Nov 2026) is such a file if it is saved before the merge. |
+| F14 | FPL lists two first-choice takers (order 1) for one kind at one club, or a club with none | Step 1.6: two is a PROBLEM in the step 1 check (FPL data error, or no clear taker). None is INFO: FPL may not set one. | 🟡 | Tested with fake files (step 1.6). Live data on 30 Nov 2026: each of the 20 clubs has exactly one for each kind. |
 | F12 | A projection file of main is missing for a gameweek (the job did not run) | Step 5's form factor compares with the newest saved file at least 4 deadlines back, else the oldest older file. With none, it shows "–". | 🟡 | Tested (step 5). |
 
 ## Can we map every case?

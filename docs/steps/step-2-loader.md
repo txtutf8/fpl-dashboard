@@ -3,6 +3,7 @@
 **Result:** The saved files become clean tables that every later step can use.
 
 **Status:** Done. Step 2.1 adds `player_code` to `players` (see `step-2.1-player-codes.md`).
+Step 1.6 adds three set-piece order columns to `players` (see `step-1.6-set-pieces.md`).
 
 **Depends on:** step 1.
 
@@ -26,7 +27,7 @@ Use: `from src.fpl import load`, then for example `load.player_gameweeks(as_of=l
 | `teams` | club | team_id, name, short_name |
 | `gameweeks` | gameweek | gameweek, deadline_time, finished |
 | `fixtures` | match | fixture_id, gameweek, kickoff_time, home_team_id, away_team_id, home_goals, away_goals, finished |
-| `players` | player in a saved player list (daily file or deadline snapshot) | date, player_id, player_code, name, team_id, position (GK/DEF/MID/FWD), price (£m), status, chance_next (%), news, selected_pct, ep_next, saved_at (UTC), source (`daily` or `deadline`) |
+| `players` | player in a saved player list (daily file or deadline snapshot) | date, player_id, player_code, name, team_id, position (GK/DEF/MID/FWD), price (£m), status, chance_next (%), news, selected_pct, ep_next, penalties_order, corners_and_indirect_freekicks_order, direct_freekicks_order (step 1.6), saved_at (UTC), source (`daily` or `deadline`) |
 | `player_gameweeks` | player in a gameweek | player_id, gameweek, team_id, n_fixtures, minutes, starts, goals, assists, own_goals, xg, xa, xgc, clean_sheets, goals_conceded, cbit, recoveries, tackles, defensive_contribution, saves, penalties_saved, penalties_missed, yellow_cards, red_cards, bonus, bps, total_points |
 | `deadline_snapshots` | saved deadline | gameweek, deadline_time, saved_at, path |
 
@@ -48,6 +49,11 @@ Rules:
 A daily file from before step 2.1 (the first days from 28 Nov 2026) has no code. Its rows get the code of the same `player_id` from another saved list.
 A player's ID does not change within a season. The time limit does not apply to this fill: the code is a fixed label, not news.
 If no saved list gives a code, it stays empty.
+
+`players.penalties_order`, `corners_and_indirect_freekicks_order`, `direct_freekicks_order` (step 1.6): FPL's order of set-piece takers
+at his club in that list (1 = first choice; whole numbers, empty allowed). Deadline rows take them from the copy.
+An order is news: the time limit applies as usual, and a row shows the order saved in its own list.
+Rows from daily files before step 1.6 stay empty. The loader never fills an order from another list.
 
 `players` rows: `date` is the UTC day of `saved_at`. On a deadline day a player can have two rows,
 one `daily` and one `deadline`. Pick by `saved_at` (the newest before your time) or by `source`.

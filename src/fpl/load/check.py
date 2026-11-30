@@ -18,6 +18,7 @@ from src.fpl import accepted
 from . import loader
 
 AS_OF_GAMEWEEK = 8
+SET_PIECE_COLUMNS = ["penalties_order", "corners_and_indirect_freekicks_order", "direct_freekicks_order"]  # step 1.6
 
 
 def _ids(series: pd.Series) -> set[int]:
@@ -83,6 +84,9 @@ def check_tables(t: dict[str, pd.DataFrame]) -> list[tuple[str, str]]:
     # Step 2.1: every players row has a player code, and IDs and codes match one to one.
     out += check_codes(pl)
 
+    # Step 1.6: the three set-piece order columns exist, and each value is empty or a whole number from 1.
+    out += check_set_pieces(pl)
+
     # Minutes are between 0 and 90 x n_fixtures.
     bad = pg[pg["minutes"].isna() | (pg["minutes"] < 0) | (pg["minutes"] > 90 * pg["n_fixtures"])]
     if len(bad):
@@ -116,6 +120,38 @@ def check_codes(pl: pd.DataFrame) -> list[tuple[str, str]]:
                                f"belong to more than one player ID{f' ({_short(two_ids)})' if two_ids else ''}."))
     else:
         out.append(("OK", "Player codes: each player ID has one code, and each code belongs to one player ID."))
+    return out
+
+
+def check_set_pieces(pl: pd.DataFrame) -> list[tuple[str, str]]:
+    """Step 1.6: the players table has the three set-piece order columns. Each value is empty or a whole number
+    from 1. Lists from before step 1.6 have no orders: their rows stay empty."""
+    if pl.empty:
+        return []
+    absent = [c for c in SET_PIECE_COLUMNS if c not in pl]
+    if absent:
+        return [("PROBLEM", f"Set-piece orders: the players table has no column {', '.join(absent)}.")]
+    orders = pl[SET_PIECE_COLUMNS]
+    values = orders.stack().dropna().astype("float64")  # the filled values only (pandas 3's stack keeps empty ones)
+    wrong = int(((values < 1) | (values != values.round())).sum())
+    lists = pl.assign(filled=orders.notna().any(axis=1)).groupby(["saved_at", "source"])["filled"].any()
+    if not lists.any():
+        return [("INFO", "Set-piece orders: no saved player list has set-piece orders yet. "
+                         "The first daily file after step 1.6, or the next deadline copy, adds them.")]
+    out = []
+    if wrong:
+        out.append(("PROBLEM", f"Set-piece orders: {wrong} {'value is' if wrong == 1 else 'values are'} "
+                               "not a whole number from 1."))
+    else:
+        out.append(("OK", f"Set-piece orders: {int(lists.sum())} of {len(lists)} saved player lists have orders. "
+                          "Every value is empty or a whole number from 1."))
+    empty = lists[~lists]
+    if len(empty):
+        days = sorted(empty.index.get_level_values("saved_at").strftime("%Y-%m-%d"))
+        text = (f"1 older player list ({days[0]}) has no orders. It is from before step 1.6. Its rows stay empty."
+                if len(empty) == 1 else f"{len(empty)} older player lists ({days[0]} to {days[-1]}) have no orders. "
+                "They are from before step 1.6. Their rows stay empty.")
+        out.append(("INFO", f"Set-piece orders: {text}"))
     return out
 
 

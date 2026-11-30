@@ -125,3 +125,62 @@ def test_codes_missing_after_the_first_coded_file_is_a_problem(tmp_path, later):
 def test_codes_no_daily_files_gives_no_line(tmp_path):
     assert check.check_codes(tmp_path) == []
 
+
+
+# ---------- step 1.6: set-piece orders ----------
+
+ORDERS = ["penalties_order", "corners_and_indirect_freekicks_order", "direct_freekicks_order"]
+
+
+def orders_file(day, rows, tmp_path, header=("id", "team", "code", *ORDERS)):
+    """A daily players file. rows: (id, team, penalties, corners, direct free kicks); "" = no order."""
+    players_file(tmp_path / "daily" / f"{day}.csv.gz", list(header),
+                 [[str(r[0]), str(r[1]), str(500 + r[0]), *map(str, r[2:])][:len(header)] for r in rows])
+
+
+TWO_CLUBS = [(1, 1, 1, 1, 1), (2, 1, 2, "", ""), (3, 2, 1, 1, 1), (4, 2, "", 2, 2)]  # one taker of each kind per club
+
+
+def test_set_pieces_none_yet_is_info(tmp_path):
+    players_file(tmp_path / "daily" / "2026-11-30.csv.gz", *NEW)
+    res = check.check_set_pieces(tmp_path)
+    assert statuses(res) == ["INFO"] and "no daily players file has set-piece orders yet" in res[0][1]
+
+
+def test_set_pieces_ok_and_old_files_info(tmp_path):
+    players_file(tmp_path / "daily" / "2026-11-30.csv.gz", *NEW)
+    orders_file("2026-12-01", TWO_CLUBS, tmp_path)
+    orders_file("2026-12-02", TWO_CLUBS, tmp_path)
+    res = check.check_set_pieces(tmp_path)
+    assert statuses(res) == ["OK", "INFO"]
+    assert "all 2 daily players files from 2026-12-01 on give each club at most one first-choice taker" in res[0][1]
+    assert "1 older daily players file (2026-11-30) has no orders. It is from before step 1.6." in res[1][1]
+
+
+def test_two_first_choice_takers_at_one_club_is_a_problem(tmp_path):
+    orders_file("2026-12-01", [(1, 1, 1, 1, 1), (2, 1, 1, "", ""), (3, 2, 1, 1, 1)], tmp_path)
+    gz(tmp_path / "daily" / "2026-12-01-season.json.gz", {"teams": [{"id": 1, "short_name": "ARS"},
+                                                                    {"id": 2, "short_name": "AVL"}]})
+    res = check.check_set_pieces(tmp_path)
+    assert res[0] == ("PROBLEM", "Set-piece orders: a club has more than one first-choice taker (order 1) in 1 case: "
+                                 "2026-12-01 ARS penalties (2 players). FPL data error, or a club with no clear taker.")
+
+
+def test_club_with_no_first_choice_taker_is_info(tmp_path):
+    orders_file("2026-12-01", [(1, 1, 1, 1, 1), (3, 2, 2, 1, "")], tmp_path)  # club 2: no penalty or free-kick taker
+    res = check.check_set_pieces(tmp_path)
+    assert statuses(res) == ["OK", "INFO"]
+    assert res[1][1] == ("Set-piece orders: in the newest file (2026-12-01), some clubs have no first-choice taker. "
+                         "penalties: club 2; direct free kicks: club 2. FPL may not set one.")
+
+
+@pytest.mark.parametrize("header", [("id", "team", "code"), ("id", "team", "code", *ORDERS[:2])])
+def test_set_piece_columns_missing_after_the_first_file_with_orders_is_a_problem(tmp_path, header):
+    orders_file("2026-12-01", TWO_CLUBS, tmp_path)
+    orders_file("2026-12-02", TWO_CLUBS, tmp_path, header=header)
+    res = check.check_set_pieces(tmp_path)
+    assert res[0][0] == "PROBLEM" and "2026-12-02.csv.gz" in res[0][1]
+
+
+def test_set_pieces_no_daily_files_gives_no_line(tmp_path):
+    assert check.check_set_pieces(tmp_path) == []

@@ -67,7 +67,9 @@ def test_run_end_to_end(tmp_path, monkeypatch):
             event(13, "2026-11-28T11:00:00Z", is_next=True),
         ],
         "elements": [{"id": 1, "web_name": "Player", "team": 3, "element_type": 4,
-                      "now_cost": 140, "status": "a", "news": "", "ep_next": "6.1", "code": 223094}],
+                      "now_cost": 140, "status": "a", "news": "", "ep_next": "6.1", "code": 223094,
+                      "penalties_order": 1, "corners_and_indirect_freekicks_order": None, "direct_freekicks_order": 2,
+                      "penalties_text": "Takes them all"}],
     }
     calls = []
 
@@ -95,9 +97,12 @@ def test_run_end_to_end(tmp_path, monkeypatch):
         lines = fh.read().splitlines()
     assert lines[0].startswith("id,web_name,team")
     assert lines[1].startswith("1,Player,3,4,140,a")
-    # Step 2.1: FPL's stable player code is the last column, so the older columns keep their place.
-    assert lines[0].endswith(",expected_goals_conceded,code")
-    assert lines[1].endswith(",223094")
+    # Step 2.1: FPL's stable player code comes after the older columns, so they keep their place.
+    # Step 1.6: the three set-piece orders come last, after the code. Empty when FPL gives none.
+    assert lines[0].endswith(",expected_goals_conceded,code,"
+                             "penalties_order,corners_and_indirect_freekicks_order,direct_freekicks_order")
+    assert lines[1].endswith(",223094,1,,2")
+    assert "text" not in lines[0]  # the free-text fields are not saved
     with gzip.open(tmp_path / "daily" / "2026-11-28-season.json.gz", "rt") as fh:
         season = json.load(fh)
     assert [e["id"] for e in season["events"]] == [12, 13]

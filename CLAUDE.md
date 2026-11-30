@@ -148,7 +148,8 @@ The dashboard design (v1 and later tabs) is in `docs/design.md`. Build the dashb
   deadline, refreshed on each run in the last 3 h (GitHub skips many timed runs, so the long window is needed). **Frozen after the deadline: never edit or regenerate these files.** They are the ground truth for the Track record.
 - `data/gameweeks/gwNN.json.gz`: `event/NN/live` per-player stats, saved once the GW is finished and checked.
   The first run backfills every finished GW of the season.
-- `data/daily/YYYY-MM-DD.csv.gz`: one row per player (price, status, news, ownership, ep_next, xG, xA; from step 2.1 also `code`, FPL's stable player code),
+- `data/daily/YYYY-MM-DD.csv.gz`: one row per player (price, status, news, ownership, ep_next, xG, xA; from step 2.1 also `code`, FPL's stable player code;
+  from step 1.6 also `penalties_order`, `corners_and_indirect_freekicks_order`, `direct_freekicks_order`, FPL's order of set-piece takers),
   written once a day after 03:00 UTC. From v1.1 also `YYYY-MM-DD-fixtures.json.gz` and `YYYY-MM-DD-season.json.gz`.
 - Check the data: `python -m src.fpl.collect.check` (also runs at the end of each Action run).
 
@@ -195,5 +196,6 @@ The roadmap is a list of standalone steps. See `docs/steps/README.md` for the st
    accepted check lines in `config/accepted.json` (INFO until a re-test date, then PROBLEM again), used by every check.
    1.5 what top managers do: on hold (30 Nov 2026), find a cheaper way than scraping first.
    3d.1 (built 30 Nov 2026): a range and a confidence label for every projection. Done after the first saved file with ranges.
-   Next: 1.6 set-piece takers in the daily file → 4.4 our own stats (deserved points and four driver stats, 30 Nov 2026) → 4.3 residual check → 4.2 ranges in the Track record → top-end challenger variant → 1.4 → 6.
+   1.6 (built 30 Nov 2026): set-piece takers in the daily file and in step 2's `players` table. Done after the first real daily file with orders.
+   Next: 4.4 our own stats (deserved points and four driver stats, 30 Nov 2026) → 4.3 residual check → 4.2 ranges in the Track record → top-end challenger variant → 1.4 → 6.
 6. Later: optimizer (design rules in `docs/steps/step-6-optimizer.md`), ML minutes model, Polymarket blend, team news and predicted line-ups (step 12), the other tabs in `docs/design.md`.

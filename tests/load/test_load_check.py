@@ -88,3 +88,38 @@ def test_too_many_minutes_is_a_problem(tmp_path):
 def test_missing_season_file_is_a_problem_not_a_crash(tmp_path):
     counts, results = check.run_checks(tmp_path)
     assert counts == {} and statuses(results) == ["PROBLEM"]
+
+
+# ---------- step 1.6: set-piece orders ----------
+
+def set_piece_results(tables):
+    return [(s, t) for s, t in check.check_tables(tables) if t.startswith("Set-piece orders:")]
+
+
+def test_set_piece_orders_ok_and_older_list_info(tmp_path):
+    res = set_piece_results(loader.load_all(data_dir=build(tmp_path)))
+    assert res == [
+        ("OK", "Set-piece orders: 2 of 3 saved player lists have orders. Every value is empty or a whole number from 1."),
+        ("INFO", "Set-piece orders: 1 older player list (2026-08-05) has no orders. "
+                 "It is from before step 1.6. Its rows stay empty."),
+    ]
+
+
+def test_set_piece_order_below_1_is_a_problem(tmp_path):
+    tables = loader.load_all(data_dir=build(tmp_path))
+    pl = tables["players"]
+    pl.loc[(pl.player_id == 20) & (pl.source == "deadline"), "direct_freekicks_order"] = 0
+    res = set_piece_results(tables)
+    assert res[0] == ("PROBLEM", "Set-piece orders: 1 value is not a whole number from 1.")
+
+
+def test_missing_set_piece_column_is_a_problem(tmp_path):
+    tables = loader.load_all(data_dir=build(tmp_path))
+    tables["players"] = tables["players"].drop(columns="penalties_order")
+    assert statuses(set_piece_results(tables)) == ["PROBLEM"]
+
+
+def test_no_set_piece_orders_yet_is_info(tmp_path):
+    tables = loader.load_all(data_dir=build(tmp_path))
+    tables["players"][["penalties_order", "corners_and_indirect_freekicks_order", "direct_freekicks_order"]] = pd.NA
+    assert statuses(set_piece_results(tables)) == ["INFO"]
