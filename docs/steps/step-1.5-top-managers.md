@@ -14,7 +14,7 @@
   3. **A signal to test as a variant:** do top managers' transfers predict minutes or points better than our model? A player sold by many may be injured before FPL flags him.
   4. **Habits:** how often they take hits, when they play chips, how often they captain the favourite.
 - Two traps:
-  - **Luck:** about 11 million managers play. The top 100 now is partly the luckiest 100. Managers with good ranks in several past seasons teach more.
+  - **Luck:** millions of managers play. The top 100 now is partly the luckiest 100. Managers with good ranks in several past seasons teach more.
     FPL's public data has each manager's past season ranks, so a "proven" group can be found.
   - **Timing:** picks for a gameweek show only after its deadline. We can learn from them, not copy them before the deadline.
 
