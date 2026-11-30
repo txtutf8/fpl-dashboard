@@ -163,7 +163,7 @@ The roadmap is a list of standalone steps. See `docs/steps/README.md` for the st
 2. ✅ Data loader: clean tables from `data/` (`src.fpl.load`, with `as_of` to stop look-ahead).
    2b. ✅ Past seasons 2022/23–2025/26 (vaastav): `src.fpl.past`, saved in `data/past/` on 29 Nov 2026.
    2.1. ✅ (30 Nov 2026): FPL's `player_code` in the daily file and in step 2's `players` table, to join this season to past seasons. Gives training data, whole-season back-tests and season-start ratings.
-3. Projection model, in four standalone parts: 3a team strength (✅; 3a.1 ✅ clean sheets and season start), 3b ✅ minutes, 3c ✅ player rates, 3b.1 ✅ players back from absence and new signings (one accepted calibration line; test again after GW15), 3d points engine (built; done after the first saved projections, GW13).
+3. Projection model, in four standalone parts: 3a team strength (✅; 3a.1 ✅ clean sheets and season start), 3b ✅ minutes, 3c ✅ player rates, 3b.1 ✅ players back from absence and new signings (one accepted calibration line; test again after GW15), 3b.2 role at his own club and one keeper per match (planned 30 Nov 2026; merge before the GW13 deadline), 3d points engine (built; done after the first saved projections, GW13).
 4. Track record (built 29 Nov 2026; done after the first live gameweek, GW13): `src.fpl.record`, live and back-test records, eight tables.
 5. ✅ Dashboard v1 (Streamlit, live since 30 Nov 2026 at https://txtutf8-fpl.streamlit.app, follows `main`): `app/`, Projections tab + Track record tab.
    Ten choices accepted 30 Nov 2026 (step file), for example the form factor and projections made now instead of the newest saved file.
