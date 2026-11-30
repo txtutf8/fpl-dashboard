@@ -28,6 +28,8 @@ Each step is a standalone package. You can build it, check it and revise it alon
 | 3d | [Points engine](step-3d-points.md) | Built (29 Nov 2026). The check reports "all checks OK". Done after the first saved projections (GW13) | `src/fpl/model/points/`, `config/variants.json` | `python -m src.fpl.model.points.check` |
 | 4 | [Track record](step-4-record.md) | Built (29 Nov 2026). The check reports "all checks OK" on the back-test. Done after the first live gameweek (GW13 results) | `src/fpl/record/` | `python -m src.fpl.record.check` |
 | 4.1 | [Why we missed by part, and accepted check lines](step-4-record.md) | Done (30 Nov 2026). "Other" 0% (was 52%). Three changes to the plan accepted 30 Nov 2026. Accepted lines: `config/accepted.json` | `src/fpl/record/`, `src/fpl/accepted.py`, `config/accepted.json`, the checks | Step 4 and step 3b checks |
+| 3d.1 | [A range and a confidence label for every projection](step-3d.1-ranges.md) | Planned (30 Nov 2026). Next | `src/fpl/model/points/` | `python -m src.fpl.model.points.check` |
+| 4.2 | Ranges and confidence in the Track record | Planned (30 Nov 2026). After 3d.1 | `src/fpl/record/` | `python -m src.fpl.record.check` |
 | 5 | [Dashboard v1](step-5-dashboard.md) | Done (30 Nov 2026). Live at https://txtutf8-fpl.streamlit.app | `app/` | Open the app; see the step file |
 
 ## Real-world checks (watch list)
@@ -95,7 +97,9 @@ flowchart TD
 
 Steps 3a, 3b and 3c do not depend on each other. You can build them in any order.
 
-**Build order now (updated 30 Nov 2026):** 3b.2 (built; merge before the GW13 deadline, 1 Dec 2026 18:30 UTC) → 1.4 season folders (before 1 Jul 2027) → 6 optimizer.
+**Build order now (updated 30 Nov 2026):** 3d.1 ranges → 4.2 ranges in the Track record → test the top end as a challenger variant → 1.4 season folders (before 1 Jul 2027) → 6 optimizer (design rules in `step-6-optimizer.md`) → 11 dashboard v2.
+The rule behind this order: design for being wrong (`docs/design.md`). Ranges come first, because every later part needs them and the saved deadline files are frozen.
+Earlier order: 3b.2 (built; merge before the GW13 deadline, 1 Dec 2026 18:30 UTC) → 1.4 season folders (before 1 Jul 2027) → 6 optimizer.
 Earlier order (done): ✅ 2b → ✅ 2.1 player codes → ✅ 3a.1 → ✅ 3b → ✅ 3c → ✅ 3b.1 → 3d (built) → 4 (built) → 5 (built) → 4.1 (built) "Why we missed" by part, accepted check lines.
 Step 3b.1 comes before 3d: after 3d saves projections, a change to the minutes model must run as a variant for 6 gameweeks.
 Step 2.1: the daily players file and step 2's `players` table get FPL's stable `player_code`, so this season joins to past seasons.
@@ -126,12 +130,13 @@ Each one gets its own step file before work starts.
 
 | Step | Name | What it adds | Uses |
 |---|---|---|---|
-| 6 | Optimizer | Best 11, captain, transfers and chips within FPL rules | 3d |
+| 6 | [Optimizer](step-6-optimizer.md) | Best 11, captain, transfers and chips within FPL rules. Design rules (30 Nov 2026): simulations, a margin on every move ("hold" below it), decide late, overrides, risk mode, decision journal, season replay as the back-test | 3d, 3d.1, 4 |
 | 7 | Machine-learning minutes | A better method for step 3b. Same Outputs as 3b. | 2 |
 | 8 | Market blend | Polymarket team markets for the next 1–2 gameweeks, blended into step 3a. Weights come from step 4. | 3a, 4 |
 | 9 | Other competitions | All club matches, not only the league (29 Nov 2026: "the EPL is not in a vacuum"). Teams: European and cup xG in EPL terms (ClubElo). Players: cup and European minutes and xG give more data for fringe players' rates (3c); a cup start is a signal for the next league match (3b); midweek matches add rotation risk. Adjust for the opponent's strength and for weaker teammates. Source: FotMob (to check), with past seasons for the back-test. Test as a variant; keep only what lowers the error. See edge cases A16, A17, B7, C6. | 2 |
 | 10 | Double and blank gameweeks | Predicts double and blank gameweeks from cup schedules | 2 |
-| 11 | Dashboard v2 | The later tabs in `docs/design.md`: My team, Transfer plan, Chips & doubles, Other comps, Draft a team, Emergency fix | 6, 9, 10 |
+| 11 | Dashboard v2 | The later tabs in `docs/design.md`: My team, Transfer plan, Chips & doubles, Other comps, Draft a team, Emergency fix. Follows "Design for being wrong" in `docs/design.md`: ranges, confidence labels, "better in N of 10", overrides, risk mode, decision journal, data age | 6, 9, 10 |
+| 12 | Team news and predicted line-ups | Minutes and injuries cause about 30% of the error (step 4.1). Find a source of team news and predicted line-ups, check its terms of use, and test it as a minutes variant | 3b, 4 |
 
 A later step stays only if step 4 shows that it reduces the error. If it does not help within 6 gameweeks, remove it.
 

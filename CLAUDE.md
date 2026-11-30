@@ -98,6 +98,10 @@ The dashboard design (v1 and later tabs) is in `docs/design.md`. Build the dashb
 - **Luck display (30 Nov 2026):** sort the luck table by the chance of pure luck (simulation), not by the luck score.
   Show the luck score only with 2+ xG (or 2+ expected assists): one goal from 0.03 xG gives a score of +5.6 that means nothing.
   Assists luck uses expected assists = xA × the season's FPL assists per xA (1.36 to 1.42 in 2023/24 to 2026/27).
+- **Design for being wrong (30 Nov 2026):** no model is perfect, so every number gets a range and a confidence label (step 3d.1),
+  every move a margin ("better in N of 10 simulations"; below the margin: hold), and only this gameweek's move is fixed.
+  Overrides (lock, ban, mark out), a risk mode and a decision journal come with the optimizer (step 6); the Track record scores them.
+  The page says when it does not know (data age, stale data). Rules: `docs/design.md`. Optimizer rules: `docs/steps/step-6-optimizer.md`.
 - **Finishing and luck:** goals − xG is mostly luck. A player's finishing factor is pulled hard toward 1.0. The Track record shows luck per player.
   Step 3c (29 Nov 2026): the factor is 1.0 for all players. Its gain was within chance (1.1 to 1.3 standard errors; it needs 2), and only 1% of a first-half gap repeats.
 - **Points engine (step 3d, 29 Nov 2026):** per bucket, goals = team goals × 0.96 (own goals score for no player) × xG share × minutes ÷ 90;
@@ -173,4 +177,5 @@ The roadmap is a list of standalone steps. See `docs/steps/README.md` for the st
    Ten choices accepted 30 Nov 2026 (step file), for example the form factor and projections made now instead of the newest saved file.
    4.1 ✅ (30 Nov 2026): "Why we missed" by the part with the biggest gap in the direction of the miss ("other" 52% → 0%);
    accepted check lines in `config/accepted.json` (INFO until a re-test date, then PROBLEM again), used by every check.
-6. Later: optimizer, ML minutes model, Polymarket blend, the other tabs in `docs/design.md`.
+   Next (30 Nov 2026): 3d.1 a range and a confidence label for every projection → 4.2 ranges in the Track record → top-end challenger variant → 1.4 → 6.
+6. Later: optimizer (design rules in `docs/steps/step-6-optimizer.md`), ML minutes model, Polymarket blend, team news and predicted line-ups (step 12), the other tabs in `docs/design.md`.

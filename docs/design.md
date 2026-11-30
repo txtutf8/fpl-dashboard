@@ -94,6 +94,16 @@ Subtitle: "Each projection is saved at the deadline and cannot change later".
 
 ---
 
+## Design for being wrong (30 Nov 2026)
+No model is perfect. Every later tab follows these rules. Sketch: the "Finished · phone" artboard on the design canvas.
+1. **A range and a confidence label on every number** (step 3d.1). Example: "6.2, range 2–11, high". Low confidence names its reason: new signing, back from an absence, rotation.
+2. **A margin on every move** (step 6). Show "better in N of 10 simulations". If the gain is inside the error, the advice is "hold".
+3. **Decide late.** The plan runs to GW38, but only this gameweek's move is fixed. The plan is made again after each update.
+4. **Overrides.** Lock, ban or mark a player out. The Track record scores each override against the model.
+5. **Risk mode.** Expected points (default), chase rank or protect rank (uses ownership).
+6. **Decision journal.** Each move with its gain and how sure it was, then the result: "right call, bad luck" or "wrong call".
+7. **Say when it does not know.** Data age on every page. Stale data or a missing deadline copy shows a warning, not a confident number.
+
 ## Later: the full vision (not in version 1)
 Build these only after version 1 works and the Track record shows good projections.
 
