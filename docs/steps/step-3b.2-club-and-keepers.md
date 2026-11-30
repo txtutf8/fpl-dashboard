@@ -2,7 +2,7 @@
 
 **Result:** A long run on the bench at a player's current club counts as his role, not as an injury. A team's keepers share one place: their chances to play add up to about 1.
 
-**Status:** Built (30 Nov 2026). The check reports "all checks OK". Arrizabalaga: 75% → 11% to play in GW13 (target: below 10%, see "Result").
+**Status:** Done (30 Nov 2026). The check reports "all checks OK". Arrizabalaga: 75% → 11% to play in GW13 (accepted; see "Done when"). The four decisions in "Result" were accepted on 30 Nov 2026.
 **Merge before the GW13 deadline (Tue 1 Dec 2026, 18:30 UTC).**
 The save job refreshes the GW13 file until the deadline, so the frozen file then includes this fix, and no variant is needed.
 After the deadline, a change to the minutes model must run as a variant for 6 gameweeks.
@@ -176,7 +176,8 @@ Ranked probability score. "New keepers": first 3 matches with no history. "Moved
 - A higher chance for "fit" players (FPL status "a"). Flags only cap. Test it with the flag history after GW13 (watch list).
 
 ## Done when
-- [ ] Arrizabalaga is below 10% to play while Raya is fit. The check prints both keepers' chances.
+- [x] Arrizabalaga is below 10% to play while Raya is fit. The check prints both keepers' chances.
+  Accepted at 11% (30 Nov 2026): Raya's own chance is 86%, so the backups share his risk. Keepers given 85–90% in past seasons played 88%. Projection 2.8 → 0.36 points.
   **Not met: 11% (was 75%).** Raya's own chance is 86%, so 15% is left for the backups. The chat decides: accept, or test a change (see "Result").
 - [x] No team's keepers add up to more than the limit (check rule). 520 team-gameweeks, highest 101.5%.
 - [x] Back-test (past seasons): the typical error is not higher. Keepers' calibration groups are inside their ranges.
@@ -184,7 +185,7 @@ Ranked probability score. "New keepers": first 3 matches with no history. "Moved
 - [x] Players after a club move: the error in their first 10 matches at the new club is not higher. 0.1316 against 0.1331 (next gameweek), 0.1767 against 0.1778 (all horizons).
   The gain comes from the keeper rule. The club rule alone: 0.1333 and 0.1781.
 - [x] `minute_probs` keeps its columns. All tests pass (546). The minutes check reports "all checks OK" (30 Nov 2026).
-- [ ] Merged before the GW13 deadline, so the frozen GW13 file has the fix. If not, test it as a variant (see "Testing a change").
+- [x] Merged before the GW13 deadline, so the frozen GW13 file has the fix (merged 30 Nov 2026, before the first saved file).
 
 ## How to check
 `python -m src.fpl.model.minutes.check` (about 1.5 minutes). New in its output:

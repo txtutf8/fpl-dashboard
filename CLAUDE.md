@@ -109,9 +109,9 @@ The dashboard design (v1 and later tabs) is in `docs/design.md`. Build the dashb
   and back-test (step 3d's back-test, one set per active variant). Each deadline's next gameweek is scored. Three changes to the plan, accepted 30 Nov 2026
   (step file): the injury reason comes before the minutes reason (else it is never true); assists luck uses xA × the season's FPL assists per xA (about 1.4);
   "better in a gameweek" uses the typical error (the average error favours low projections).
-- **Own club and one keeper (step 3b.2, built 30 Nov 2026):** the regular-starter test of an absence counts only matches at the club of the 0-minute run
+- **Own club and one keeper (step 3b.2, done 30 Nov 2026):** the regular-starter test of an absence counts only matches at the club of the 0-minute run
   (a bench run at a new club is his role, unless FPL flags him). A team's keepers share one place: the first (by his own chance before the flags) keeps his chance,
-  the others share the rest. They add up to 1.0146 (1 + keeper substitutions, past seasons). Arrizabalaga 75% → 11% (target below 10%: open; Raya's own chance is 86%).
+  the others share the rest. They add up to 1.0146 (1 + keeper substitutions, past seasons). Arrizabalaga 75% → 11% (accepted 30 Nov 2026: Raya's own chance is 86%, the backups share his risk).
   Tested: scaling all keepers together is better on average and for new keepers, but gives Arsenal's backup 25%. A candidate challenger variant.
 - **Player rates (step 3c, 29 Nov 2026):** shares of team xG and xA while on the pitch, and per-90 rates, from matches he played only.
   A match counts half after 20 newer matches. Each rate is shrunk toward its position's average. No return effect on rates: tested, it raised the error.
@@ -167,7 +167,7 @@ The roadmap is a list of standalone steps. See `docs/steps/README.md` for the st
 2. ✅ Data loader: clean tables from `data/` (`src.fpl.load`, with `as_of` to stop look-ahead).
    2b. ✅ Past seasons 2022/23–2025/26 (vaastav): `src.fpl.past`, saved in `data/past/` on 29 Nov 2026.
    2.1. ✅ (30 Nov 2026): FPL's `player_code` in the daily file and in step 2's `players` table, to join this season to past seasons. Gives training data, whole-season back-tests and season-start ratings.
-3. Projection model, in four standalone parts: 3a team strength (✅; 3a.1 ✅ clean sheets and season start), 3b ✅ minutes, 3c ✅ player rates, 3b.1 ✅ players back from absence and new signings (one accepted calibration line; test again after GW15), 3b.2 role at his own club and one keeper per match (built 30 Nov 2026; merge before the GW13 deadline), 3d points engine (built; done after the first saved projections, GW13).
+3. Projection model, in four standalone parts: 3a team strength (✅; 3a.1 ✅ clean sheets and season start), 3b ✅ minutes, 3c ✅ player rates, 3b.1 ✅ players back from absence and new signings (one accepted calibration line; test again after GW15), 3b.2 ✅ role at his own club and one keeper per match, 3d points engine (built; done after the first saved projections, GW13).
 4. Track record (built 29 Nov 2026; done after the first live gameweek, GW13): `src.fpl.record`, live and back-test records, eight tables.
 5. ✅ Dashboard v1 (Streamlit, live since 30 Nov 2026 at https://txtutf8-fpl.streamlit.app, follows `main`): `app/`, Projections tab + Track record tab.
    Ten choices accepted 30 Nov 2026 (step file), for example the form factor and projections made now instead of the newest saved file.
