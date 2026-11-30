@@ -43,7 +43,7 @@ Follow these rules in every explanation, pull request and summary. The reader mu
   In each pull request, fill in the "Risks" section: which items the change touches, and the evidence if it closes one.
   Do not close an item yourself. The risk review closes it before the merge.
 - **Merge check (30 Nov 2026; replaces the time-based deadline freeze):** before each merge, the chat checks what the change can affect.
-  The hourly jobs run `src/fpl/collect/`, `src/fpl/load/`, `src/fpl/model/`, `src/fpl/past/`, `src/fpl/accepted.py`, `config/variants.json`, `config/accepted.json`, `requirements*.txt` and `.github/workflows/`. A change that touches none of these can be merged any time.
+  The hourly jobs run `src/__init__.py`, `src/fpl/__init__.py`, `src/fpl/collect/`, `src/fpl/load/`, `src/fpl/model/`, `src/fpl/past/`, `src/fpl/accepted.py`, `config/variants.json`, `config/accepted.json`, `requirements*.txt` and `.github/workflows/`. A change that touches none of these can be merged any time.
   A change that touches them, with a deadline less than 24 hours away: merge only after a dry run of the save job (a copy of `data/`, the clock inside the window) passes;
   otherwise wait until after the deadline. Reason: the deadline files are frozen, so a broken job in the window loses that gameweek's live test for good.
   Why the change: a clock rule blocked merges that cannot touch the save (the Track record, the dashboard, analysis steps).
@@ -69,10 +69,13 @@ The dashboard (`app/`) shows all three. `src/fpl/accepted.py` is shared: every c
 Rules between the spheres:
 1. **Data never waits for the model.** Sphere 1 imports nothing from spheres 2 and 3. Sphere 2 imports nothing from sphere 3. A test proves it (step 3e).
 2. **The model reads data only through step 2's and step 2b's tables, with `as_of`.** So it can run again for any past moment, with no look-ahead.
-3. **Every saved file records its code version (step 3e).** The frozen data plus that code version can make the file again. Two runs with the same data and code differed by at most 0.00000035 points (30 Nov 2026).
+3. **Every saved file records its code version (step 3e):** the commit of the job's checkout. The code and data of a commit can make the file again. Two runs with the same data and code differed by at most 0.00000035 points (30 Nov 2026).
 4. **Tracking scores; it does not edit.** Main changes only through a challenger that passes its live test.
-5. **Rebuilt files (step 3e, decided 30 Nov 2026):** a rebuilt file counts in the live record only when no saved file exists, it uses the code version that was live at the deadline, and it uses only data saved before the deadline. The Track record marks it "rebuilt".
-   Every other run on old deadlines (new code, a new variant) is a back-test, marked in-sample. Reason: same data and same code give the same numbers; a variant made after the results has seen them.
+5. **Rebuilt files (step 3e; decided 30 Nov 2026, changed the same day after the risk review):** every passed deadline with no saved file is rebuilt, by rule.
+   A rebuild runs the code and the data of the newest commit on `main` before the deadline (from git), with `as_of` = the deadline. It never replaces a saved file.
+   Without a deadline copy it uses the daily files saved before the deadline; the Track record shows "rebuilt, data N h old". A gameweek that cannot be rebuilt counts as a fail in the bar.
+   Every other run on old deadlines (new code, a new variant) is a back-test, marked in-sample.
+   Reasons: same data and same code give the same numbers. A choice made after the results could hide a fail. Older data can only make main look worse. Old code never reads newer files.
 6. **A stat that the model uses moves into sphere 2.** Step 4.4's stats stay in sphere 3 until a challenger uses one.
 
 ## Version 1 scope (build this first)
@@ -191,8 +194,8 @@ The dashboard design (v1 and later tabs) is in `docs/design.md`. Build the dashb
   From step 3d.1 also a range (`xpts_sd`, `xpts_p10/p50/p90`, `p_6plus`) and a confidence label per row. Files saved before it have no ranges.
   A safety copy up to 24 h before each deadline, refreshed on each run in the last 3 h. **Frozen after the deadline: never edit or regenerate these files.**
   They are what the Track record (step 4) scores.
-- From step 3e (planned): both meta files (the deadline copy's and each projection's) hold `code_version`, the commit that made them.
-  `data/rebuilt/<variant>/gwNN.csv.gz` + meta: a live file made again after the deadline, only when the save is missing (rule 5 of "Three spheres"). Written only by `.github/workflows/rebuild.yml`, run by hand. Never overwrites `data/projections/`.
+- From step 3e (planned): both meta files (the deadline copy's and each projection's) hold `code_version`, the commit of the job's checkout.
+  `data/rebuilt/<variant>/gwNN.csv.gz` + meta: a live file made again after the deadline, for every passed deadline with no saved file (rule 5 of "Three spheres"). Written only by `.github/workflows/rebuild.yml`. Never overwrites `data/projections/`.
 
 ### Past seasons (`python -m src.fpl.past.fetch`, run once by hand by `.github/workflows/past.yml`)
 - `data/past/<season>/`: vaastav raw files for 2022-23 to 2025-26, gzip-compressed, with `meta.json` (source commit, save time, SHA-256 per file).
