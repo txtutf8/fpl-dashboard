@@ -7,6 +7,52 @@ Each change to the code also updates this page.
 The system collects FPL data every hour. It saves the data in this repo on GitHub.
 Your computer does not need to be on.
 
+### Three spheres (30 Nov 2026)
+The system has three parts with different jobs. Each part can change without stopping the others. The rules between them are in CLAUDE.md, "Three spheres".
+1. **Data** collects and saves every input. It never stops, and it never edits a saved file.
+2. **Model and optimizer** turns the saved data into projections. It reads the data "as of" a moment, so it can run again for any past deadline.
+3. **Tracking** compares the frozen projections with the real points. It changes the model only through challengers.
+
+```mermaid
+flowchart TD
+    FPL[FPL website] --> C[Collector, 4 times an hour]
+    PAST[Past seasons, saved once] --> L
+    C --> D[(Saved data: daily files, results, deadline copies)]
+    D --> L[Loader: clean tables as of a moment]
+    subgraph S1[1. Data]
+        C
+        D
+        L
+        PAST
+    end
+    L --> M[Model: teams, minutes, rates, points]
+    V[Variants: main + max 3 challengers] --> M
+    M --> S[Save job: frozen file before each deadline]
+    M --> R[Rebuild: only when a save is missing]
+    M --> O[Optimizer, later: step 6]
+    subgraph S2[2. Model and optimizer]
+        V
+        M
+        S
+        R
+        O
+    end
+    S --> T[Track record: live and back-test]
+    R --> T
+    D --> T
+    T --> B[Scoreboard against the bar]
+    B --> W[Why we missed, steps 4.3 and 4.4]
+    W -. challenger ideas .-> V
+    subgraph S3[3. Tracking]
+        T
+        B
+        W
+    end
+    S1 --> APP[Dashboard: shows all three]
+    S2 --> APP
+    S3 --> APP
+```
+
 The work is split into standalone steps. See `docs/steps/README.md`. This page explains the steps that are built:
 - Step 1 saves the data.
 - Step 2 turns the saved files into clean tables.

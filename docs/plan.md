@@ -9,26 +9,29 @@ Made 30 Nov 2026. It replaces the "Build order" line in `docs/steps/README.md`. 
 3. **Measure before you add.** The pass/fail bar and the top-end measure come before new features (R4, R5).
 4. **Merge check** (R1; 30 Nov 2026, replaces the time-based freeze): before each merge, check what the change can affect. Only changes to what the hourly jobs run (collector, loader, model, past seasons, `config/variants.json`, packages, workflows) need care near a deadline: within 24 hours, merge only after a dry run of the save job passes, else after the deadline. Everything else: any time.
 5. **No spend** before the live record passes the bar (R10).
+6. **Three spheres** (30 Nov 2026, CLAUDE.md): 1 data, 2 model and optimizer, 3 tracking. The Sphere column says which one a line changes. Sphere 1 never waits for sphere 2. Sphere 3 changes sphere 2 only through challengers.
 
 ## The order
-| # | When | What | Type | Risks |
-|---|---|---|---|---|
-| 1 | Now, before the GW13 freeze | ✅ Step 1.6 set-piece takers (#23). ✅ Risk register (#24). ✅ Collector timer, four lines per hour (#25). Pin exact package versions (#26). | data, safety | R1, R3, R12 |
-| 2 | GW13 window (Mon 19:30 to Tue 19:30 Oslo) | Three runs by hand: Mon 19:50, Tue 17:00, Tue 18:40 Oslo. Check the files after each. | safety | R1 |
-| 3 | ✅ 30 Nov 2026, before the GW13 freeze | **Decisions, written before the GW13 results:** the pass/fail bar for GW13–GW18 (R4) with the top 20 and the captain (R5), the rule for accepted check lines (R6), the scope rules (R8). In `docs/steps/README.md` and `config/bar.json`. | decision | R4, R5, R6, R8 |
-| 4 | Build in the GW13 window, merge after Tue 19:30 Oslo | **Step 4.2: the live scoreboard.** Ranges and labels in the Track record, the error by outcome band, and top-end pick quality (our top 20 and captain against FPL's and the real best). Built 30 Nov 2026; the merge waits for the deadline. Back-test numbers are marked "in-sample" in the check and on the card (R4, Coder action). | measure | R4, R5 |
-| 5 | After the GW13 deadline, before the GW14 deadline (it touches the save job) | **Safety for the save job:** start the projection job only after a green collector run, and check the data before a refresh overwrites a saved file. | safety | R2 |
-| 6 | When the GW13 results are saved (about Thu 3 Dec) | First live result: score GW13 against the bar. Spot check 3 players on the dashboard against the FPL site (2 minutes). | measure | R1, R7 |
-| 7 | After the GW14 deadline | **Step 4.4 our own stats.** Analysis only: no change to main. | analysis | R8 |
-| 8 | Next | **Step 4.3 the residual check.** It tests the drivers and step 4.4's stats against the misses. Output: a ranked list of challenger ideas. | analysis | R8 |
-| 9 | Any time (`app/` only) | Dashboard warnings: daily data older than 30 hours, a deadline with no saved projection. Label back-test numbers that chose a setting as "in-sample". | safety | R12, R4 |
-| 10 | Before GW20 | **Challengers, max 3, back-test first:** (a) the top end and rotation forwards (9% too low), (b) penalty takers from step 1.6, (c) the best idea from step 4.3. Each runs 6 live gameweeks. | model | R5, R6 |
-| 11 | Re-tests on the watch list | After GW15: the minutes line. After GW20: the forwards line, clean sheets. | measure | R6 |
-| 12 | After GW18, if the bar passes | Step 6 optimizer (it uses selling prices and the −4 rule), step 12 team news (first a paid-source trial only if the bar passes), step 9 other competitions. | build | R10, R11 |
-| 13 | Before 1 Jul 2027 | Step 1.4 season folders. | data | — |
-| — | On hold | Step 1.5 top managers (find a cheaper way). Market blend (step 8) after the bar passes; a back-test with Football-Data.co.uk odds first (check its terms, R13). | — | R10, R13 |
+| # | When | What | Sphere | Type | Risks |
+|---|---|---|---|---|---|
+| 1 | ✅ 30 Nov 2026 | ✅ Step 1.6 set-piece takers (#23). ✅ Risk register (#24). ✅ Collector timer, four lines per hour (#25). ✅ Exact package versions (#26). | 1 | data, safety | R1, R3, R12 |
+| 2 | GW13 window (Mon 19:30 to Tue 19:30 Oslo) | Three runs by hand: Mon 19:50, Tue 17:00, Tue 18:40 Oslo. Check the files after each. | 1, 2 | safety | R1 |
+| 3 | ✅ 30 Nov 2026 | **Decisions, written before the GW13 results:** the pass/fail bar for GW13–GW18 (R4) with the top 20 and the captain (R5), the rule for accepted check lines (R6), the scope rules (R8). In `docs/steps/README.md` and `config/bar.json`. | 3 | decision | R4, R5, R6, R8 |
+| 4 | ✅ 30 Nov 2026 (#28) | **Step 4.2: the live scoreboard.** Ranges and labels in the Track record, the error by outcome band, and top-end pick quality (our top 20 and captain against FPL's and the real best). Back-test numbers are marked "in-sample". | 3 | measure | R4, R5 |
+| 5a | After the GW13 deadline, before the GW14 deadline (it touches the hourly jobs) | **Step 3e: the spheres in code.** A boundary test, the code version in every saved meta, and a rebuild for a missing live save (`docs/steps/step-3e-spheres.md`). | 1, 2, 3 | safety | R1, R2 |
+| 5b | After 5a, before the GW14 deadline | **Safety for the save job:** do not save after a failed "Collect data" step, and check the data before a refresh overwrites a saved file. | 2 | safety | R2 |
+| 6 | When the GW13 results are saved (about Thu 3 Dec) | First live result: score GW13 against the bar. Spot check 3 players on the dashboard against the FPL site (2 minutes). | 3 | measure | R1, R7 |
+| 7 | After the GW14 deadline | **Step 4.4 our own stats.** Analysis only: no change to main. | 3 | analysis | R8 |
+| 8 | Next | **Step 4.3 the residual check.** It tests the drivers and step 4.4's stats against the misses. Output: a ranked list of challenger ideas. | 3 | analysis | R8 |
+| 9 | Any time (`app/` only) | Dashboard warnings: daily data older than 30 hours, a deadline with no saved projection. Label back-test numbers that chose a setting as "in-sample". | 1, 3 (shown in `app/`) | safety | R12, R4 |
+| 10 | Before GW20 | **Challengers, max 3, back-test first:** (a) the top end and rotation forwards (9% too low), (b) penalty takers from step 1.6, (c) the best idea from step 4.3. Each runs 6 live gameweeks. | 2 | model | R5, R6 |
+| 11 | Re-tests on the watch list | After GW15: the minutes line. After GW20: the forwards line, clean sheets. | 3 | measure | R6 |
+| 12 | After GW18, if the bar passes | Step 6 optimizer (it uses selling prices and the −4 rule), step 12 team news (first a paid-source trial only if the bar passes), step 9 other competitions. | 2 (12 and 9 also 1) | build | R10, R11 |
+| 13 | Before 1 Jul 2027 | Step 1.4 season folders. | 1 | data | — |
+| — | On hold | Step 1.5 top managers (find a cheaper way). Market blend (step 8) after the bar passes; a back-test with Football-Data.co.uk odds first (check its terms, R13). | 1, 2 | — | R10, R13 |
 
 ## What changed from the old order
+- 30 Nov 2026: new rule 6 (three spheres) and the Sphere column. New line 5a, step 3e, before the save-job safety (5b): with a rebuild, a failed save no longer loses the gameweek, when the collector's deadline copy exists.
 - Step 4.2 moves up, to number 4. The GW13 result needs the top-end measure (R5) to be judged against the bar (R4).
 - Step 4.4 moves after 4.2. It is analysis and does not change main (R8).
 - New: the save-job safety (R2) and the dashboard warnings (R12).
