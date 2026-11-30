@@ -7,7 +7,7 @@ Made 30 Nov 2026. It replaces the "Build order" line in `docs/steps/README.md`. 
 1. **Data that is lost if not saved comes first.** Build it any time; merge it after the merge check.
 2. **Main is the live test.** Main runs live from GW13. No change to main before GW18 (R8, decided 30 Nov 2026). Every model idea runs as a challenger: max 3, back-test first, then 6 live gameweeks.
 3. **Measure before you add.** The pass/fail bar and the top-end measure come before new features (R4, R5).
-4. **Merge check** (R1; 30 Nov 2026, replaces the time-based freeze): before each merge, check what the change can affect. Only changes to what the hourly jobs run (collector, loader, model, past seasons, `config/variants.json`, packages, workflows) need care near a deadline: within 24 hours, merge only after a dry run of the save job passes, else after the deadline. Everything else: any time.
+4. **Merge check** (R1; 30 Nov 2026, replaces the time-based freeze): before each merge, check what the change can affect. Only changes on the job path (what the hourly jobs run; the list is in `CLAUDE.md`, "Merge check") need care near a deadline: within 24 hours, merge only after a dry run of the save job passes, else after the deadline. Everything else: any time.
 5. **No spend** before the live record passes the bar (R10).
 6. **Three spheres** (30 Nov 2026, CLAUDE.md): 1 data, 2 model and optimizer, 3 tracking. The Sphere column says which one a line changes. Sphere 1 never waits for sphere 2. Sphere 3 changes sphere 2 only through challengers.
 
