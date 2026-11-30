@@ -41,13 +41,17 @@ Colours that must differ also differ in lightness. Use blue against orange, neve
 
 #### Projected points table
 - Filter buttons: **All, GK, DEF, MID, FWD**.
-- Sort: by "To GW38", highest first.
+- Sort: by "To GW38", highest first. A choice "Sort, highest first": **To GW38** | **Owned** (step 5.1, 30 Nov 2026).
+- Only players you can pick in FPL (step 5.1, 30 Nov 2026). FPL hides players with status `u` (they left the club); the FPL app does not list them.
+  A switch under the table, **"Show players FPL hides (N)"**, adds them: grey cells, "Hidden by FPL: <FPL's news>" under the name, "–" for value.
+  A search that finds only hidden players says so: "No player matches. 1 player FPL hides matches: use the switch below to show them."
 - Columns:
 
 | Column | Content |
 |---|---|
 | Player | Name, and below it: position · club |
 | Price | £X.Xm |
+| Owned | The share of managers who own him, from FPL: "61%" from 10%, "4.5%" below (step 5.1). |
 | Next 6 gameweeks | One cell per gameweek: projected points (1 decimal), and opponent below it, for example "ful H". Lower-case opponent = easier fixture. |
 | To GW38 | Total projected points to the end of the season |
 | Pts per extra £m | See "Value" below. Shows "Below floor" in orange if the player scores less than the replacement. |
@@ -55,7 +59,7 @@ Colours that must differ also differ in lightness. Use blue against orange, neve
 - Cell colours for projected points: below 3.5 `#EFF4FF`; 3.5–5 `#BFDBFE`; 5–7 `#60A5FA`; 7 and more `#1E40AF` with white text.
 - A legend above the table: "Low → High" colour scale. Text: "Tap a player to see how the number is built".
 - **Value ("Pts per extra £m")** = (player points − replacement points) ÷ (player price − replacement price).
-  - Replacement = the best cheap player at the same position who starts most games. The data sets it each week.
+  - Replacement = the best cheap player at the same position who starts most games, from the players you can pick in FPL. The data sets it each week.
   - For the 3 midfielders or forwards most likely to be captain, add a second line: "with captain: X".
   - A note under the table explains this and lists the replacement player and points for each position.
 
@@ -100,6 +104,7 @@ Subtitle: "Each projection is saved at the deadline and cannot change later".
 6. **Biggest misses:** the 5 largest errors of the last gameweeks.
    Each row: GW · player · "projected X, scored Y" · reason · miss (+ blue, − orange).
 7. **Spot check** (30 Nov 2026, risk R7), at the end: 3 random players to compare with the FPL site once a week.
+   Only players you can pick in FPL, who played this season or are owned by 0.1% or more of managers (step 5.1): a person must find them on the FPL site.
    Columns: Player (position · club) · Price · Flag (with FPL's news) · Next match · last gameweek's points.
    A note gives the player list's save time. A button "Pick 3 other players".
 

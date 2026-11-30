@@ -1,11 +1,11 @@
 """Step 5: the data for the page. It reads only the Outputs of earlier steps:
 - step 2: players (names, clubs, prices), teams, player_gameweeks (the newest finished gameweek);
 - step 3b: minute_probs (expected minutes, for the "How the number is built" panel);
-- step 3d: projections and value (made now, for main), the saved files in data/projections/ (the form factor),
-  config/variants.json (the variants' roles and start gameweeks);
+- step 3d: projections (made now, for main), its value rule on the players you can pick in FPL (step 5.1),
+  the saved files in data/projections/ (the form factor), config/variants.json (roles and start gameweeks);
 - step 4: record.tables("live") and record.tables("backtest");
 - the saved files' own save times (freshness.py: the header's data age and the warnings, risk R12);
-- step 2 only, for the spot check (risk R7): the newest player list, fixtures and last gameweek's points.
+- step 2 only, for the spot check (risk R7): the newest player list, fixtures, last gameweek's points and who played.
 
 The back-test record takes about 1 minute, and the projections about 15 seconds. The page must not wait for them
 on every load. So a Background object makes them once per state of the data, in a thread, and keeps the newest
@@ -25,7 +25,7 @@ import pandas as pd
 
 from src.fpl import load
 
-from . import freshness
+from . import freshness, selectable
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA_DIR = load.DATA_DIR
@@ -114,8 +114,8 @@ def read_saved(path: Path) -> pd.DataFrame:
 
 @dataclass
 class ProjectionData:
-    projections: pd.DataFrame  # step 3d, main, now: one row per player per match
-    value: pd.DataFrame  # step 3d, main, now
+    projections: pd.DataFrame  # step 3d, main, now: one row per player per match (every player)
+    value: pd.DataFrame  # step 3d's value rule, main, now: only the players you can pick (step 5.1)
     minutes: pd.DataFrame  # step 3b: player_id, gameweek, expected_minutes
     players: pd.DataFrame  # step 2: the newest player list
     teams: pd.DataFrame  # step 2
@@ -140,14 +140,22 @@ def updated_after(player_gameweeks: pd.DataFrame) -> int | None:
     return int(gws.max()) if len(gws) else None
 
 
+def selectable_value(proj: pd.DataFrame, plist: pd.DataFrame) -> pd.DataFrame:
+    """Step 3d's value table (its own rule, value_table) on the players you can pick in FPL (step 5.1).
+    So the replacement in "Pts per extra £m" is a player you can pick. The model keeps every player."""
+    from src.fpl.model.points.engine import value_table
+    gone = selectable.hidden_ids(plist)
+    return value_table(proj[~proj["player_id"].astype("int64").isin(gone)], plist)
+
+
 def projection_data(data_dir: Path = DATA_DIR, variants_file: Path = VARIANTS_FILE) -> ProjectionData:
     """Everything the Projections tab needs, made now with the newest data (about 15 seconds)."""
     from src.fpl.model import minutes, points
     variant = main_variant(variants_file)
     proj = points.projections(variant=variant, data_dir=data_dir, variants_file=variants_file)
-    val = points.value(variant=variant, data_dir=data_dir, variants_file=variants_file)
     mins = minutes.minute_probs(data_dir=data_dir)[["player_id", "gameweek", "expected_minutes"]]
     plist = newest_list(load.players(data_dir=data_dir))
+    val = selectable_value(proj, plist)
     made_for = int(proj["made_for_gameweek"].iloc[0]) if len(proj) else None
     files = saved_files(data_dir, variant)
     ref_gw = reference_gameweek(list(files), made_for)
@@ -217,6 +225,7 @@ class SpotData:
     last_gameweek: int | None  # the newest gameweek with saved results
     last_points: dict  # player_id -> FPL points in last_gameweek
     list_saved_at: pd.Timestamp | None
+    played: set = field(default_factory=set)  # step 5.1: players with minutes this season
 
 
 def spot_key(data_dir: Path | None = None) -> str:
@@ -235,7 +244,13 @@ def spot_data(data_dir: Path | None = None) -> SpotData:
         players=plist, teams=load.teams(data_dir=data_dir), fixtures=load.fixtures(data_dir=data_dir),
         gameweeks=load.gameweeks(data_dir=data_dir), last_gameweek=last,
         last_points={int(p): v for p, v in zip(pts["player_id"], pts["total_points"]) if pd.notna(p)},
-        list_saved_at=plist["saved_at"].max() if len(plist) else None)
+        list_saved_at=plist["saved_at"].max() if len(plist) else None, played=played_ids(pg))
+
+
+def played_ids(player_gameweeks: pd.DataFrame) -> set[int]:
+    """Step 5.1: the players with minutes in this season's saved gameweeks (step 2)."""
+    mins = player_gameweeks.dropna(subset=["player_id"]).groupby("player_id")["minutes"].sum()
+    return {int(p) for p, m in mins.items() if m > 0}
 
 
 # ---------- background work ----------

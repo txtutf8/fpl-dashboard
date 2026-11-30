@@ -1598,12 +1598,13 @@ It shows the numbers of steps 3d and 4. It makes no new numbers of its own, exce
 | Page | `app/streamlit_app.py` | Builds the page: the header, the two tabs, the filters, the tap-able table. |
 | Data age and warnings | `app/freshness.py` | Reads the save times of the saved files. Gives the header's data age and the warning lines (risk R12). |
 | Spot check | `app/spot_check.py` | Picks 3 random players and gives what the FPL site also shows (risk R7). |
+| Players FPL hides | `app/selectable.py` | One rule for the page: FPL hides players with status `u`. Gives the "Owned" text (step 5.1). |
 | Data | `app/sources.py` | Reads the outputs of steps 2, 3b, 3d and 4. Makes slow tables in the background and keeps them. |
 | Projections tab | `app/projections_view.py` | The table rows, the value labels, the captain lines, and the panel "How the number is built". |
 | Track record tab | `app/record_view.py` | The Scoreboard card (step 4.2), the key numbers, the charts, the luck table, the misses and the model comparison. |
 | Look | `app/render.py`, `app/style.py`, `.streamlit/config.toml` | Turns the numbers into cards, tables and bars, with the colours and fonts of `docs/design.md`. |
 | Packages | `app/requirements.txt` | Everything the model needs, plus Streamlit. The hourly jobs do not install it. |
-| Tests | `tests/app/` | Check every element with a small fake world, and run the whole page. 74 tests. |
+| Tests | `tests/app/` | Check every element with a small fake world, and run the whole page. 92 tests. |
 
 ### What the page shows
 | Tab | Element | Where the number comes from |
@@ -1611,13 +1612,13 @@ It shows the numbers of steps 3d and 4. It makes no new numbers of its own, exce
 | Header | "Data updated after GWNN" | The newest gameweek with saved results (step 2). |
 | Header | "Data saved 3 h ago" | The newest file the collector saved (see "Data age, warnings and spot check"). |
 | Under the header | "Check the data": an orange banner, only when a save is missing or late | The save times of the saved files (see below). |
-| Projections | Table: price, the next 6 gameweeks, points to GW38, points per extra £m | Step 3d's projections and value table, made from the newest data. |
+| Projections | Table: price, owned, the next 6 gameweeks, points to GW38, points per extra £m. Only players you can pick in FPL; a switch shows the others (step 5.1) | Step 3d's projections and its value rule, made from the newest data. "Owned": step 2's newest player list. |
 | Projections | "How the number is built" for one player | Step 3d's columns for the next gameweek, and step 3b's expected minutes. |
 | Track record | Live or back-test, per season | Step 4's eight tables. |
 | Track record | Scoreboard (step 4.2), at the top | Live first: top 20, captain, typical error, range, the bar, one row per gameweek, the error by real points. Then the back-test, marked in-sample. |
 | Track record | Model comparison (only with 2+ active variants) | Step 4's variant comparison. "Better" = a lower typical error. |
 | Track record | Luck table: "How rare" and the note under it | Step 4's luck table. The note counts the gaps under 10%, and how many luck alone gives (30 Nov 2026). |
-| Track record | Spot check, at the end: 3 random players | Step 2's newest player list, fixtures and last gameweek's points. No model. |
+| Track record | Spot check, at the end: 3 random players | Step 2's newest player list, fixtures and last gameweek's points. No model. Only players the FPL site lists, who played or are owned (step 5.1). |
 
 ### Flow
 ```mermaid
@@ -1643,7 +1644,7 @@ flowchart TD
 |---|---|---|
 | Projections now | Asks step 3d for the projections and the value table with the newest data. | Before a deadline they equal the saved file. After a deadline they are for the next gameweek. |
 | Background work | Makes the slow tables once per state of the data, in the background. Shows the older tables meanwhile. | The back-test takes about 3 minutes with step 4.2's ranges. A page load must not wait for it. |
-| Table | One row per player: 6 gameweek cells, points to GW38, value. Sorted by points to GW38. | The main view: who scores the most from now to GW38. |
+| Table | One row per player you can pick: owned, 6 gameweek cells, points to GW38, value. Sorted by points to GW38 or by owned (step 5.1). | The main view: who scores the most from now to GW38. |
 | Cell colours | Four blues from light (below 3.5) to dark (7 and more). | You see the good weeks at a glance. |
 | Opponent case | Lower-case when the match is worth more to him than his average match. | One rule for the table and the panel's fixture factor. |
 | Value labels | "Below floor" in orange, "with captain" for the top 3 likely captains. | Shows which expensive players are worth their price. |
@@ -1662,6 +1663,7 @@ After step 3b.2's merge, the old minutes code read the new `weights.json` and re
 3. Same, or a new process: do nothing.
 4. Changed: remove the project's modules from memory. The page's imports then read the new files.
 5. Clear the slow tables. The old code made them.
+6. Make the table again (step 5.1, 30 Nov 2026). It keeps its CSS until then, so a CSS change showed only after a reboot.
 
 ### "How rare" in the luck table (30 Nov 2026)
 The column gives the chance that luck alone gives a gap this big or bigger. It is not the chance that luck explains the gap.
@@ -1691,7 +1693,7 @@ These numbers are not in step 3d or step 4. Step 5 makes them from step 3d's col
 - On the web: Streamlit Community Cloud (see the step file, "Hosting"). The app reads the repo, so it shows new data after each collector run.
 
 ### The tests
-74 tests with a small fake world: 7 players at 4 clubs, a double and a blank gameweek, and step 4's fake records with two variants. No test reads the real `data/`.
+92 tests with a small fake world: 7 players at 4 clubs, a double and a blank gameweek, and step 4's fake records with two variants. No test reads the real `data/`.
 - Projections tab (13): sort and filters, double and blank gameweeks, the opponent case, value labels, captain lines, cell colours, the panel adds up, the form factor, names are escaped.
 - Track record tab (9): the comparison needs two variants and counts gameweeks by the typical error, key numbers, the luck order and the 2+ rule, reasons, misses, bias, calibration, the live record before its first result.
 - Data (8): the saved-file rule for the form factor, the fingerprint, the hourly key, the variants, and the background work (no waiting, old tables while new ones are made, errors).
@@ -1700,6 +1702,7 @@ These numbers are not in step 3d or step 4. Step 5 makes them from step 3d's col
   the spot check shows and picks other players.
 - Data age, warnings and spot check (29): see the next section.
 - New code after a merge (4): the fingerprint follows code, not data; modules go only after a change; the page reloads before its imports.
+- Players FPL hides and ownership (14): see "Step 5.1".
 
 ### What can go wrong
 | Problem | How you see it | What to do |
@@ -1722,7 +1725,7 @@ Why: GitHub skips some timed runs and sends no alert (risk R12). All our checks 
 |---|---|---|
 | Header | "Data saved 3 h ago" | The newest file the collector saved: a daily file, a deadline copy or a results file. |
 | Under the header | "Check the data": an orange banner, one line per problem | The four rules below. It shows only when a rule is true. |
-| End of the Track record tab | "Spot check": 3 random players | Price, flag, next opponent and last gameweek's points. "Pick 3 other players" gives new ones. |
+| End of the Track record tab | "Spot check": 3 random players | Price, flag, next opponent and last gameweek's points. "Pick 3 other players" gives new ones. Only players the FPL site lists, who played this season or are owned by 0.1%+ of managers (step 5.1). |
 
 ### The four warning rules
 1. The newest daily player file is older than 30 hours.
@@ -2126,3 +2129,77 @@ flowchart TD
 | The fixtures in a capture are bad | Not checked: the rule checks the players only. | Open: a fixtures check is a candidate for a later step. |
 | The repo grows | About 0.2 MB a capture, at most about 2.5 MB a gameweek. | Nothing this season. Watch it at the season's end. |
 | A workflow file is not valid YAML | GitHub runs nothing and sends no alert. The Actions page shows a failed run named by the file path, with no jobs. Seen on this step's first push. | The test "no workflow has a value that YAML refuses" now stops it before a merge. |
+
+## Step 5.1: hide players FPL hides, and show ownership (30 Nov 2026)
+
+**Result:** the dashboard shows only players you can pick in FPL. A new column shows how many managers own each player.
+
+Why: on 30 Nov 2026 the spot check showed Uche (Crystal Palace). The FPL app does not list him: he went back to Getafe.
+FPL hides 106 of its 675 players. Each has status `u` ("unavailable"). FPL's own "can be selected" flag is false for exactly these 106.
+
+### What changes on the page
+| Where | Before | Now |
+|---|---|---|
+| Projections table | 675 players | 569 players: those you can pick. A switch under the table, "Show players FPL hides (106)", adds the others. |
+| A hidden player's row | – | Grey cells, "Hidden by FPL" and FPL's news under the name, "–" for value. |
+| A search that finds only hidden players | "No player matches." | "No player matches. 1 player FPL hides matches: use the switch below to show them." |
+| New column "Owned" | – | The share of managers who own him, for example "61%". Next to Price. |
+| Sort | To GW38 only | A choice: To GW38 or Owned, highest first. |
+| Pts per extra £m | The replacement comes from every player | The replacement comes from the players you can pick. |
+| Spot check | Any player | A player you can pick, who played this season or is owned by 0.1% or more. |
+
+The model and the Track record do not change. They keep every player: a player can come back when a loan ends early.
+
+### Flow
+```mermaid
+flowchart TD
+    A[Newest player list<br/>step 2] --> B{Status u?}
+    B -- yes --> C[Hidden by FPL]
+    B -- no --> D[You can pick him]
+    D --> E[Table: 569 rows]
+    D --> F[Value rule of step 3d:<br/>replacement from these players]
+    F --> E
+    C --> G{Switch on?}
+    G -- yes --> H[Add the rows, greyed,<br/>with FPL's news]
+    G -- no --> I[Left out; the switch<br/>shows the count]
+    H --> E
+    D --> J{Played this season, or<br/>owned by 0.1%+?}
+    J -- yes --> K[Spot check can pick him]
+    J -- no --> L[Spot check leaves him out]
+    A --> M[Owned column:<br/>selected by %]
+    M --> E
+```
+
+### Chunks
+| Chunk | What it does | Why it is necessary |
+|---|---|---|
+| One rule | `app/selectable.py`: status `u` = hidden. Every part of the page uses this rule. | One rule for the table, the value column and the spot check. |
+| Table | Leaves out hidden players. The switch adds them, greyed, in their sort place. | The FPL app does not list them, and you cannot pick them. |
+| Value | Runs step 3d's own value rule on the players you can pick. | The replacement must be a player you can pick. The model stays the same. |
+| Owned | Shows `selected_by_percent` from the newest player list. | The design's Players tab shows "Owned". Price and status come from the same list. |
+| Sort | A choice: To GW38 or Owned. Ties by To GW38; no number goes last. | Ownership shows which players most managers have. |
+| Spot check | Picks from players you can pick who played or are owned by 0.1%+. | A person must find the player on the FPL site. |
+
+### Result (30 Nov 2026, the repo's data)
+- 569 rows; with the switch 675, 106 greyed. The replacements are the same as before (Walton, Thomas, Schlager, Delap).
+- Sort by Owned: Haaland 76%, Rogers 54%, De Cuyper 51%, Groß 50%, Calafiori 47%.
+- The spot check picks from 518 players. 38 hidden players are owned by 0.1% or more: ownership alone does not keep them out.
+- The first page load is about 7 seconds faster: one model run less.
+
+### The tests
+14 tests (`tests/app/test_app_players.py`, two in `tests/app/test_app_page.py`). Fake world: one player has left (status `u`).
+- The rule: only status `u` hides; no status column hides no one. The "Owned" text.
+- Table: the hidden player is left out and counted; the switch shows him greyed, with the news escaped and no value; a player back from a loan shows again; the line under an empty search.
+- Value: with the DEF replacement hidden, the next regular DEF becomes the replacement; the other positions stay the same. The model keeps every player.
+- Owned: the order, the text, ties, no number last, the column in the HTML.
+- Spot check: 200 seeds never pick a hidden player, or one with 0 minutes and under 0.1%. Who played comes from step 2's gameweeks.
+- Whole page: the switch's label, the line under an empty search, the switch shows the player; the sort by Owned.
+
+### What can go wrong
+| Problem | How you see it | What to do |
+|---|---|---|
+| FPL hides a player for another reason than status `u` | The table shows a player the FPL app does not list. The switch's number is lower than FPL's count. | Check `can_select` in the newest deadline copy (watch list). If it differs, ask the chat: the rule is in `app/selectable.py`. |
+| A player comes back from a loan | He shows again after the next player list (daily file or deadline copy). Until then he stays hidden. | Nothing. The model kept his data. |
+| Ownership is old | "Owned" comes from the newest list. It can be up to a day old. | Nothing. The header shows the data age. |
+| Hidden players are hard to find with the switch on | They project 0 points, so they come last by To GW38. | Use the search, or sort by Owned. |
+| The table keeps old CSS after a merge | Found in this build: the greyed rows' news did not wrap until the app restarted. | Fixed: after a code change the page makes the table again (see "New code after a merge"). |

@@ -3,6 +3,8 @@
 Once a week, a person compares 3 random players on the page with the FPL site: price, flag, next opponent and
 last gameweek's points (about 2 minutes). The FPL site is a yardstick that this project did not make.
 The players come from step 2's tables only (sources.spot_data), not from the model, so the check tests the data.
+Step 5.1: only players the FPL site lists and that people look up: players you can pick in FPL, who have played
+this season or are owned by at least 0.1% of managers. FPL's app does not list the players it hides.
 Pure functions: tables in, rows out.
 """
 
@@ -12,10 +14,20 @@ import random
 
 import pandas as pd
 
+from . import selectable
+
 N_PLAYERS = 3
 
 # FPL's player status codes. "a" (available) shows as "No flag".
 FLAGS = {"d": "Doubtful", "i": "Injured", "s": "Suspended", "u": "Unavailable", "n": "Not eligible"}
+
+
+def candidates(players: pd.DataFrame, played: set, min_owned: float = selectable.MIN_OWNED) -> list[int]:
+    """Step 5.1: the players the spot check may pick. Not hidden by FPL, and with minutes this season (played) or
+    owned by at least min_owned % of managers. A list with no ownership column counts only minutes."""
+    owned = players["selected_pct"] if "selected_pct" in players.columns else pd.Series(float("nan"), players.index)
+    keep = ~selectable.hidden(players) & (players["player_id"].isin(list(played)) | (owned >= min_owned).fillna(False))
+    return sorted({int(p) for p in players.loc[keep, "player_id"].dropna()})
 
 
 def pick(player_ids, seed: int, n: int = N_PLAYERS) -> list[int]:

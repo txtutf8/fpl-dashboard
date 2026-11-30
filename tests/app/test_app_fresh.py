@@ -61,3 +61,4 @@ def test_the_page_reloads_before_it_imports_the_project():
     assert check < source.index("from app import projections_view")
     assert check < source.index("from app import sources")
     assert "if CODE_CHANGED:" in source and "background.clear()" in source
+    assert "table_component.clear()" in source  # else a CSS change shows only after a reboot

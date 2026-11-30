@@ -49,6 +49,8 @@ SCHEDULE = {
     19: [(1901, 2, 3), (1902, 1, 4)],
     20: [(2001, 4, 1), (2002, 2, 3)],
 }
+# Step 5.1: the share of managers who own each player (%). All 7 can be picked in FPL (status "a").
+OWNED = {11: 12.0, 12: 0.3, 21: 61.3, 22: 4.5, 31: 30.0, 32: 0.0, 41: 20.0}
 SHARES = {"pts_appearance": 0.40, "pts_goals": 0.25, "pts_assists": 0.10, "pts_clean_sheet": 0.10, "pts_saves": 0.05,
           "pts_defensive": 0.05, "pts_bonus": 0.10, "pts_deductions": -0.05}
 EXPECTED_MINUTES = 70.0
@@ -83,7 +85,8 @@ def projections() -> pd.DataFrame:
 def players() -> pd.DataFrame:
     saved = pd.Timestamp("2026-11-29 03:12", tz="UTC")
     return pd.DataFrame([{"player_id": pid, "name": n, "team_id": c, "position": pos, "price": price,
-                          "saved_at": saved} for pid, (n, c, pos, price, _, _) in PLAYERS.items()])
+                          "status": "a", "news": "", "selected_pct": OWNED[pid], "saved_at": saved}
+                         for pid, (n, c, pos, price, _, _) in PLAYERS.items()])
 
 
 def teams() -> pd.DataFrame:
@@ -116,12 +119,18 @@ def value(proj: pd.DataFrame | None = None) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-def projection_data(reference: pd.DataFrame | None = None, reference_gameweek: int | None = None
-                    ) -> sources.ProjectionData:
+def projection_data(reference: pd.DataFrame | None = None, reference_gameweek: int | None = None,
+                    hidden: dict | None = None) -> sources.ProjectionData:
+    """hidden: player_id -> FPL's news, for players FPL hides (status "u", step 5.1). Their value rows go, as in
+    sources.selectable_value; the hand value table above keeps the other players' numbers."""
     proj = projections()
     plist = players()
+    val = value(proj)
+    for pid, news in (hidden or {}).items():
+        plist.loc[plist["player_id"] == pid, ["status", "news"]] = ["u", news]
+        val = val[val["player_id"] != pid]
     return sources.ProjectionData(
-        projections=proj, value=value(proj), minutes=minutes(), players=plist, teams=teams(), made_for=MADE_FOR,
+        projections=proj, value=val, minutes=minutes(), players=plist, teams=teams(), made_for=MADE_FOR,
         updated_after=11, list_saved_at=plist["saved_at"].max(), reference=reference,
         reference_gameweek=reference_gameweek)
 

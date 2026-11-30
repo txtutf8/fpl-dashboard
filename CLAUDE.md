@@ -276,5 +276,7 @@ The roadmap is a list of standalone steps. See `docs/steps/README.md` for the st
    The merge check is now: the tests pass. Three changes to accept (step file): FPL's gameweek flags and the model's clock follow the dry run's clock; the guard runs both jobs.
    1.7 (built 30 Nov 2026): keep every deadline capture in its own folder; only a capture that passes the data check replaces the deadline copy; the collector gets its own run queue; every push tries 3 times.
    Five changes to accept (step file), for example: a failed capture keeps the exit code at 0, and the step 1 check turns the run red.
+   5.1 (built 30 Nov 2026): the dashboard hides the players FPL hides (status `u`, 106 of 675), with a switch to show them, and an "Owned" column with a sort.
+   The value column's replacement and the spot check use only players you can pick. Dashboard only (`app/`). Eight choices to accept (step file).
    Order: `docs/plan.md` (30 Nov 2026), build steps and risks in one list. Next (finished version first): 5.1 Players tab → 1.8 your team → 1.9 transfer counts → 6a best 11, captain, one move → 6b plan to GW38 and chips → 6c risk mode, overrides, decision journal → then 4.4 → 4.3 → challengers.
 6. Later: optimizer (design rules in `docs/steps/step-6-optimizer.md`), ML minutes model, Polymarket blend, team news and predicted line-ups (step 12), the other tabs in `docs/design.md`.
