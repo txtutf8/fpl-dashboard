@@ -220,20 +220,19 @@ def bias_chart(b: pd.DataFrame, text) -> str:
                 "Orange to the left = too low. Blue to the right = too high.")
 
 
-REASON_COLOURS = {"minutes": S.BLUE[3], "finishing": S.BLUE[2], "injury": S.ORANGE, "other": S.BLUE[1]}
-
-
 def reasons_bar(r: pd.DataFrame) -> str:
-    segs = "".join(f"<div title='{escape(x.label)}' style='width:{100 * x.share:.1f}%;"
-                   f"background:{REASON_COLOURS[x.reason]}'></div>" for x in r.itertuples(index=False))
-    keys = "".join(f"<div style='display:flex;gap:6px;align-items:center;font-size:13px;margin-top:4px'>"
-                   f"<span class='sw' style='width:12px;height:12px;border-radius:3px;display:inline-block;"
-                   f"background:{REASON_COLOURS[x.reason]}'></span>{escape(x.label)}: <b>{pct(x.share)}</b></div>"
-                   for x in r.itertuples(index=False))
-    return card(f"<div class='stack'>{segs}</div>{keys}", "Why we missed",
-                "Share of the total error per reason. Minutes and rotation: the real minutes differ from the most "
-                "likely minutes. Finishing luck: goals and assists differ from xG and xA. Injury after the deadline: "
-                "a 75%+ chance to play, then 0 minutes.")
+    """Why we missed (step 4.1): one bar per reason, largest share first. One colour: the label names each bar.
+    Nine reasons are too many for one stacked bar (thin slices, nine colours)."""
+    top = max([float(x) for x in r["share"]] + [1e-9])
+    rows = "".join(f"<div class='reason'><span>{escape(x.label)}</span><div class='bar-track'><div class='bar-fill' "
+                   f"style='width:{100 * x.share / top:.1f}%;background:{S.BLUE[2]}'></div></div>"
+                   f"<b>{pct(x.share)}</b></div>" for x in r.itertuples(index=False))
+    body = rows or "<p class='muted'>No scored gameweeks yet.</p>"
+    return card(body, "Why we missed",
+                "Share of the total error per reason. Injury after the deadline: a 75%+ chance to play, then 0 minutes. "
+                "Minutes and rotation: 0 minutes, or the appearance points differ most. Else the part of the "
+                "points that differs most in the direction of the miss: goals, assists, clean sheets, goals conceded "
+                "and cards, defensive contributions, bonus or saves.")
 
 
 def _luck_cell(gap, score) -> str:

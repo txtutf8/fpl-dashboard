@@ -167,5 +167,6 @@ The roadmap is a list of standalone steps. See `docs/steps/README.md` for the st
 4. Track record (built 29 Nov 2026; done after the first live gameweek, GW13): `src.fpl.record`, live and back-test records, eight tables.
 5. ✅ Dashboard v1 (Streamlit, live since 30 Nov 2026 at https://txtutf8-fpl.streamlit.app, follows `main`): `app/`, Projections tab + Track record tab.
    Ten choices accepted 30 Nov 2026 (step file), for example the form factor and projections made now instead of the newest saved file.
-   4.1 (planned): "Why we missed" by the part with the biggest gap; the rule order puts 52% under "other" and 2% under finishing.
+   4.1 (built 30 Nov 2026): "Why we missed" by the part with the biggest gap in the direction of the miss ("other" 52% → 0%);
+   accepted check lines in `config/accepted.json` (INFO until a re-test date, then PROBLEM again), used by every check.
 6. Later: optimizer, ML minutes model, Polymarket blend, the other tabs in `docs/design.md`.

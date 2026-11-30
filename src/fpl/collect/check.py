@@ -16,6 +16,7 @@ import sys
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
+from src.fpl import accepted
 from .collector import DATA_DIR, parse_time
 
 MIN_PLAYERS = 500
@@ -186,11 +187,7 @@ def run_checks(data_dir: Path = DATA_DIR, today: date | None = None) -> list[tup
 def main() -> int:
     results = run_checks()
     print("Step 1 check: data collector\n")
-    for status, text in results:
-        print(f"- {status}: {text}")
-    problems = sum(1 for s, _ in results if s == "PROBLEM")
-    print(f"\nResult: {'all checks OK' if not problems else f'{problems} problem(s) found'}.")
-    return 1 if problems else 0
+    return accepted.finish(results, "src.fpl.collect.check")  # step 4.1: config/accepted.json
 
 
 if __name__ == "__main__":

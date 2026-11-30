@@ -29,7 +29,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from src.fpl import load, past
+from src.fpl import accepted, load, past
 
 from . import backtest, model
 
@@ -426,11 +426,7 @@ def main() -> int:
     if report["bt"] is not None:
         _print_report(report)
     results = report["results"]
-    for status, text in results:
-        print(f"- {status}: {text}")
-    problems = sum(1 for s, _ in results if s == "PROBLEM")
-    print(f"\nResult: {'all checks OK' if not problems else f'{problems} problem(s) found'}.")
-    return 1 if problems else 0
+    return accepted.finish(results, "src.fpl.model.rates.check")  # step 4.1: config/accepted.json
 
 
 if __name__ == "__main__":

@@ -17,6 +17,7 @@ The step's rules (docs/steps/step-4-record.md, "Done when"):
 - Live and back-test rows never mix.
 - pick_quality fills for each gameweek, for each variant and for the two benchmarks (where FPL's number is saved).
 - The live error and the back-test error for the same gameweeks are close.
+- Step 4.1: "other" holds less than 10% of the error size (each miss is named by a part).
 """
 
 from __future__ import annotations
@@ -26,7 +27,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from src.fpl import load
+from src.fpl import accepted, load
 
 from . import Record, backtest_record, examples, live_record, luck, metrics
 from .metrics import REASONS, TABLES
@@ -34,6 +35,7 @@ from .metrics import REASONS, TABLES
 LIVE_GAP = 0.10  # live and back-test: a gap in average error above 0.10 points per player-gameweek is a PROBLEM
 MIN_SHARED = 1000  # ... judged only with 1,000+ shared player-gameweeks (about 2 gameweeks)
 NORMAL_BEYOND_TWO = 0.0455  # the share of a normal curve beyond 2 standard deviations (points luck scores)
+OTHER_LIMIT = 0.10  # step 4.1: "other" must hold less than 10% of the error size
 
 
 def _variant_names(rec: Record) -> list[str]:
@@ -166,6 +168,27 @@ def check_luck(rec: Record) -> list[tuple[str, str]]:
                    f"{len(names)} variant(s).")]
 
 
+def check_reasons(rec: Record) -> list[tuple[str, str]]:
+    """Step 4.1: each miss has a reason that names a part. "Other" holds less than OTHER_LIMIT of the error size."""
+    label = "live" if rec.kind == "live" else "back-test"
+    err = rec.tables["errors"]
+    if err.empty:
+        return []
+    out, worst = [], []
+    for variant, e in err.groupby("variant", sort=True):
+        size = e["error"].abs()
+        total = size.sum()
+        share = float(size[e["reason"] == "other"].sum() / total) if total else 0.0
+        worst.append(share)
+        if share >= OTHER_LIMIT:
+            out.append(("PROBLEM", f"Why we missed ({label}, {variant}): \"Other\" holds {share:.0%} of the error "
+                                   f"size (limit {OTHER_LIMIT:.0%}). A part of the points has no reason."))
+    if out:
+        return out
+    return [("OK", f"Why we missed ({label}): \"Other\" holds {max(worst):.1%} of the error size (limit "
+                   f"{OTHER_LIMIT:.0%}). Each other miss is named by injury, 0 minutes or the part with the largest gap.")]
+
+
 def check_never_mix(live: Record, bt: Record, active: list[str]) -> list[tuple[str, str]]:
     """Each record's tables hold only its own rows. Live rows come only from saved files with results."""
     bad = []
@@ -273,10 +296,12 @@ def run_checks(data_dir: Path = load.DATA_DIR, variants_file: Path | None = None
     res += check_fills(bt, active)
     res += check_comparison(bt)
     res += check_luck(bt)
+    res += check_reasons(bt)
     res += check_live_files(live, data_dir)
     if len(live.rows):
         res += check_fills(live, _variant_names(live))
         res += check_comparison(live)
+        res += check_reasons(live)
     res += check_luck(live)
     res += check_never_mix(live, bt, active)
     report["live_vs_bt"] = cmp = live_vs_backtest(live, bt)
@@ -361,11 +386,12 @@ def _print_record(rec: Record, variant: str) -> None:
 
     rs = metrics.reason_shares(t["errors"][t["errors"]["variant"] == variant])
     if len(rs):
-        print("\n  Why we missed: share of the error size per reason")
-        piv = rs.pivot(index="season", columns="reason", values="error_share").reindex(columns=list(REASONS))
-        print(f"  {'Season':<9} " + " ".join(f"{REASONS[c]:>26}" for c in piv.columns))
-        for season, r in piv.iterrows():
-            print(f"  {season:<9} " + " ".join(f"{v:>26.0%}" for v in r))
+        print("\n  Why we missed: share of the error size per reason (step 4.1: injury, 0 minutes, else the part with "
+              "the largest gap)")
+        piv = rs.pivot(index="reason", columns="season", values="error_share").reindex(list(REASONS))
+        print(f"  {'Reason':<26} " + " ".join(f"{s:>8}" for s in piv.columns))
+        for reason, r in piv.iterrows():
+            print(f"  {REASONS[reason]:<26} " + " ".join(f"{v:>8.0%}" for v in r))
 
     bm = t["biggest_misses"]
     bm = bm[bm["variant"] == variant]
@@ -435,11 +461,7 @@ def main() -> int:
               f"Bias: live {cmp['live_bias']:+.3f}, back-test {cmp['bt_bias']:+.3f}.")
     results = report["results"]
     print()
-    for status, text in results:
-        print(f"- {status}: {text}")
-    problems = sum(1 for s, _ in results if s == "PROBLEM")
-    print(f"\nResult: {'all checks OK' if not problems else f'{problems} problem(s) found'}.")
-    return 1 if problems else 0
+    return accepted.finish(results, "src.fpl.record.check")  # step 4.1: config/accepted.json
 
 
 if __name__ == "__main__":

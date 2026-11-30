@@ -19,6 +19,7 @@ The work is split into standalone steps. See `docs/steps/README.md`. This page e
 - Step 3b.1 teaches steps 3b and 3c about players back from absence and new signings. Missed matches no longer count as a player's role. New signings start from their price and position.
 - Step 3d turns goals, clean sheets, minutes and rates into projected FPL points for every player in every remaining match. A job saves them before each deadline.
 - Step 4 compares the saved projections with the real points, and with FPL's own projection. It shows where the model was wrong, and how much was luck.
+- Step 4.1 names each miss by the part of the points that differs most (goals, clean sheets, minutes, ...). Accepted check lines show as INFO until a re-test date.
 - Step 5 shows it all on a web page, also on a phone: projected points per player and gameweek, how each number is built, and the track record.
 
 ## Step 1: data collector (version 1.3)
@@ -1085,7 +1086,7 @@ flowchart TD
 | Real schedule | Leaves out a player-gameweek whose match moved after the deadline. | The frozen file has the old schedule. A missing match is not a model error. |
 | Results | Joins each projection to the real points, minutes, goals, xG, assists and xA. | These are the facts to compare with. |
 | Benchmarks | Adds FPL's number from the list before the deadline, and the season average. | A model is only useful if it beats simple rules. |
-| Miss reasons | Gives each row one reason: injury, minutes, finishing or other. | It shows which part of the model to improve. |
+| Miss reasons | Gives each row one reason: injury, minutes, or the part of the points that differs most (step 4.1). | It shows which part of the model to improve. |
 | Luck split | Splits each points gap into minutes, goals, assists, clean sheets, bonus and other. | It shows where the points came from. |
 | Tables | Makes the measures per gameweek, per season and overall. | The dashboard shows them. |
 | Variant comparison | Compares each challenger with main on the same rows. | A fair test needs the same players and gameweeks. |
@@ -1113,7 +1114,7 @@ flowchart TD
 
 - Our top 5 scored about 1 point more per player than FPL's top 5 and the season average's top 5.
 - Top end: players projected 5–6 points scored 6.00 (projected 5.34). The top is a little low.
-- Why we missed: minutes and rotation 36% to 43% of the error, injury after the deadline 6% to 9%, finishing luck 2% to 3%, cards and other about 50%.
+- Why we missed (step 4.1 rules): goals 30% of the error, minutes and rotation 21%, clean sheets 21%, assists 9%, injury after the deadline 9%, goals conceded and cards 7%, the rest 4%. Other 0%.
 - Repeat test: 1% of a goals gap repeats, 13% of an assists gap, 8% of a points gap. Most of it is luck.
 
 ### The tests
@@ -1133,6 +1134,102 @@ The tests use a fake world: 4 clubs, saved files for GW1 to GW4, a double gamewe
 | The live error is much higher than the back-test's | The check shows PROBLEM "the live path and the back-test path differ". | Ask Claude to compare the inputs of the job and of step 3d's back-test. |
 | An input step changes its back-test | The check shows INFO "the projection of N players changed" for the hand example. | Ask Claude to update `examples.py` with the new projected points. The rules still hold. |
 | Step 3d's back-test breaks | The check shows PROBLEM "step 3d's back-test does not run". The live record still works. | Ask Claude to look at step 3d's back-test. |
+
+## Step 4.1: why we missed, and accepted check lines
+
+Step 4.1 makes two small changes. Each miss now names the part of the points that went wrong. And a check can accept a known PROBLEM line until a re-test date.
+
+| Part | File | What it does |
+|---|---|---|
+| Part gaps | `src/fpl/record/metrics.py` | For each part of the points, the real points − the projected points. The parts add up to the miss. |
+| Miss reasons | `src/fpl/record/metrics.py` | Gives each miss one reason: injury, minutes, or the part with the largest gap. |
+| Reasons rule | `src/fpl/record/check.py` | Checks that "other" holds less than 10% of the error. |
+| Dashboard card | `app/record_view.py`, `app/render.py` | Shows one bar per reason, largest first. |
+| Accepted lines | `config/accepted.json` | Lists the PROBLEM lines that are accepted for now, with the reason and a re-test time. |
+| Helper | `src/fpl/accepted.py` | Turns an accepted line into INFO until its re-test time. Every check ends with it. |
+| Tests | `tests/record/`, `tests/app/`, `tests/accepted/` | Check each reason, the card and the accepted lines. |
+
+### Why we missed: the rules
+1. The player had a 75%+ chance to play and played 0 minutes: **Injury after the deadline**.
+2. He played 0 minutes: **Minutes and rotation**. All his parts are 0 because he did not play.
+3. Else the part with the largest gap in the direction of the miss. If we projected too high, the part that fell most short. If too low, the part that gave most extra.
+   The parts: minutes (appearance points), goals, assists, clean sheets, goals conceded and cards, defensive contributions, bonus, saves.
+4. **Other:** a gap that no part explains. In a double gameweek, the appearance, saves, goals-conceded and defensive points cannot be split by match. They go to "other".
+
+Example: Declan Rice, GW20 of 2025/26. Projected 2.68, scored 17 (two goals from 0.53 xG). His goals part gave 9.64 points more than projected. Reason: Goals.
+Before step 4.1 the old rules put 52% of the error under "Cards and other".
+
+### Accepted check lines: the rules
+- An entry names the check, the exact start of the PROBLEM line, the date accepted, the reason, and a re-test date or gameweek.
+- Before the re-test time, the line shows as INFO: "Accepted until ...", with the reason and the original line.
+- After the re-test time, the line is a PROBLEM again. It says that the time has passed.
+- A PROBLEM line that does not start with an accepted rule always shows.
+- An entry whose line no longer shows gives an INFO line. Remove the entry after the re-test.
+- The first entry: the minutes check's 80–90% group (91%, limit 90%). Accepted on 29 Nov 2026, until GW15's results are saved.
+
+### Flow
+```mermaid
+flowchart TD
+    A[A scored player-gameweek] --> B{75%+ chance<br/>and 0 minutes?}
+    B -- yes --> I[Injury after the deadline]
+    B -- no --> C{0 minutes?}
+    C -- yes --> M[Minutes and rotation]
+    C -- no --> D[Gap per part:<br/>real − projected points]
+    D --> E[The largest gap in the<br/>direction of the miss]
+    E --> F[Goals, clean sheets, minutes,<br/>assists, ... or other]
+    I --> G[Track record tables<br/>and dashboard card]
+    M --> G
+    F --> G
+    H[A check's rule lines] --> J{PROBLEM line that starts<br/>with an accepted rule?}
+    J -- no --> K[Unchanged]
+    J -- yes --> L{Re-test time passed?}
+    L -- no --> N[INFO: accepted until ...]
+    L -- yes --> O[PROBLEM again:<br/>re-test it]
+```
+
+### Chunks
+| Chunk | What it does | Why it is necessary |
+|---|---|---|
+| Part gaps | Gives real − projected points for each of step 3d's eight parts. | A miss is the sum of the parts. The largest part explains most of it. |
+| Direction | Uses only parts that push the same way as the miss. | If he scored more than projected, a missed clean sheet is not the reason. |
+| 0 minutes | Always "minutes" (or "injury" with a 75%+ chance). | With 0 minutes, no part could score. The cause is the minutes. |
+| Double gameweeks | Keeps only the parts that add up over two matches. The rest is "other". | The minutes per match are not saved, so some parts cannot be split. |
+| Reasons rule | PROBLEM if "other" holds 10% or more of the error. | A large "other" means the reasons explain too little. |
+| Bar list | One bar per reason, largest first, one colour. | Nine reasons in one stacked bar would give thin slices and nine colours. |
+| Accepted file | One list for all checks, with a reason and a re-test time. | A check that is always red cannot show a new problem. |
+| Helper | Prints the lines and the result for every check. | One rule for every check. The collector's check can use it: it needs no extra package. |
+
+### Result (30 Nov 2026, back-test, main)
+| Reason | Share of the error |
+|---|---|
+| Goals | 30% |
+| Minutes and rotation | 21% |
+| Clean sheets | 21% |
+| Assists | 9% |
+| Injury after the deadline | 9% |
+| Goals conceded and cards | 7% |
+| Defensive contributions | 2% (5% since 2025/26) |
+| Bonus | 1% |
+| Saves | 1% |
+| Other | 0% |
+
+- "Minutes and rotation" fell from 37% to 21%. The old rule named every change of minute bucket "minutes", also 85 minutes instead of 90.
+- The minutes check now reports "all checks OK". The accepted group shows as one INFO line.
+
+### The tests
+- Reasons (19 cases): each part can be the reason, the two fact rules come first, the direction of the miss, equal gaps, no error, double gameweeks, the parts add up, the hand example adds up.
+- Check (1 case): the rule for "other" gives OK and PROBLEM.
+- Dashboard (1 case): the card lists the used reasons, largest first.
+- Accepted lines (24 cases): INFO before the date and PROBLEM after it; the same by gameweek; a new PROBLEM still shows; another check is not touched;
+  an entry whose line is gone; broken files; the exit code; the repo's file; every check ends with the helper.
+
+### What can go wrong
+| Problem | How you see it | What to do |
+|---|---|---|
+| "Other" grows | The record check shows PROBLEM "'Other' holds x% of the error size". | Likely a double gameweek, or FPL changed a scoring rule. Run the step 3d check ("Scoring rules"). |
+| An accepted line passes its re-test time | The check shows PROBLEM with "that time has passed. Re-test it". | Re-test it. Then fix it, or ask the chat to accept it again with a new date. |
+| The text of an accepted line changes | The PROBLEM line shows again, and INFO "Accepted line not seen". | Update the rule in `config/accepted.json` to the new start of the line. |
+| `config/accepted.json` is broken | Every check shows PROBLEM "Accepted lines: config/accepted.json: ...". | Fix the file. The data is safe: the collector saves its files before its check runs. |
 
 ## Step 5: dashboard (version 1)
 
@@ -1205,7 +1302,7 @@ These numbers are not in step 3d or step 4. Step 5 makes them from step 3d's col
 - Likely captains (MID and FWD): Haaland, Tavernier, B.Fernandes.
 - The points-per-minute method is close for the top 100: ours is 0.05 points higher on average (−0.06 to +0.26). Substitutes get 1 appearance point and more chances per minute.
 - Back-test (all seasons, main): average error ±1.00, bias +0.01, 1.6 of our top 10 in the real top 10, ours ±0.98 against FPL's ±1.13 on the same 56,241 player-gameweeks.
-- Why we missed: minutes and rotation 37%, injury after the deadline 9%, finishing luck 2%, cards and other 52%.
+- Why we missed (before step 4.1): minutes and rotation 37%, injury after the deadline 9%, finishing luck 2%, cards and other 52%. Step 4.1: goals 30%, minutes 21%, clean sheets 21%, other 0%.
 
 ### How to open it
 - On a computer: `pip install -r app/requirements.txt`, then `streamlit run app/streamlit_app.py`.

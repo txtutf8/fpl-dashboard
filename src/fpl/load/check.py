@@ -14,6 +14,7 @@ from pathlib import Path
 
 import pandas as pd
 
+from src.fpl import accepted
 from . import loader
 
 AS_OF_GAMEWEEK = 8
@@ -159,11 +160,7 @@ def main() -> int:
     for name, n in counts.items():
         print(f"- {name}: {n} rows")
     print()
-    for status, text in results:
-        print(f"- {status}: {text}")
-    problems = sum(1 for s, _ in results if s == "PROBLEM")
-    print(f"\nResult: {'all checks OK' if not problems else f'{problems} problem(s) found'}.")
-    return 1 if problems else 0
+    return accepted.finish(results, "src.fpl.load.check")  # step 4.1: config/accepted.json
 
 
 if __name__ == "__main__":

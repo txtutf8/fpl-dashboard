@@ -70,6 +70,18 @@ def test_luck_rule(two):
     assert statuses(check.check_luck(live)) == ["PROBLEM"]
 
 
+def test_reasons_rule(two):
+    data, vf = two
+    live = record.live_record(data, vf)
+    assert statuses(check.check_reasons(live)) == ["OK"]
+    e = live.tables["errors"]
+    big = e["error"].abs() >= e["error"].abs().quantile(0.5)  # half of the rows, most of the error size
+    live.tables["errors"] = e.assign(reason=e["reason"].where(~big, "other"))
+    assert statuses(check.check_reasons(live)) == ["PROBLEM", "PROBLEM"]  # main and b
+    live.tables["errors"] = e.iloc[0:0]
+    assert check.check_reasons(live) == []
+
+
 def test_never_mix_rule(two):
     data, vf = two
     live = record.live_record(data, vf)

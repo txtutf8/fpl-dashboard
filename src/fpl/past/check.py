@@ -18,6 +18,7 @@ from pathlib import Path
 
 import pandas as pd
 
+from src.fpl import accepted
 from . import tables
 from .fetch import CLUB_LIST_SEASONS, DATA_DIR, SEASONS, files_for
 
@@ -336,11 +337,7 @@ def main() -> int:
     print("Step 2b check: past seasons\n")
     for lines in blocks.values():
         print("\n".join(lines) + "\n")
-    for status, text in results:
-        print(f"- {status}: {text}")
-    problems = sum(1 for s, _ in results if s == "PROBLEM")
-    print(f"\nResult: {'all checks OK' if not problems else f'{problems} problem(s) found'}.")
-    return 1 if problems else 0
+    return accepted.finish(results, "src.fpl.past.check")  # step 4.1: config/accepted.json
 
 
 if __name__ == "__main__":

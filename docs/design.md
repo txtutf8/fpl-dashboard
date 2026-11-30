@@ -80,11 +80,12 @@ Subtitle: "Each projection is saved at the deadline and cannot change later".
    Two bars per group: average projected (light blue) and average actual (dark blue). The difference shows above each pair.
    Text: "Equal bars = well calibrated."
 3. **Bias by position:** GK, DEF, MID, FWD. A bar from a centre line. Orange to the left = too low. Blue to the right = too high. Text: "Too high by 0.6".
-4. **Why we missed:** one stacked bar with the share of total error per reason:
-   - Minutes and rotation: the actual minute bucket differs from the most likely bucket.
-   - Finishing luck: goals and assists differ from xG and xA.
+4. **Why we missed:** one bar per reason with its share of the total error, largest first (step 4.1, 30 Nov 2026; before: one stacked bar of four reasons).
    - Injury after the deadline: the player had a 75%+ chance at the deadline and played 0 minutes.
-   - Cards and other: the rest.
+   - Minutes and rotation: 0 minutes, or the appearance points differ most.
+   - Else the part of the points that differs most in the direction of the miss: goals, assists, clean sheets, goals conceded and cards,
+     defensive contributions, bonus, saves. "Other" only for what no part explains (double gameweeks).
+   One colour for all bars: the label names each bar. Nine colours in one stacked bar would give thin slices.
 5. **Luck table:** players sorted by the chance of pure luck (lowest first). Columns: goals − xG, assists − expected assists, points − projected points, a luck score for each, and the chance.
    The luck score shows only with 2+ xG (or 2+ expected assists). Below that, one goal gives a big score that means nothing.
    A note: "A big luck score usually does not last. Most players return toward their xG."

@@ -104,8 +104,13 @@ def test_luck_score_threshold_with_hand_rows():
 def test_reasons_misses_bias_and_calibration(two):
     tables, _ = two
     r = RV.reasons(tables, "main", "2026-27")
-    assert list(r["label"]) == [label for _, label in RV.REASONS]
+    from src.fpl.record import REASONS
+    assert set(r["label"]) <= set(REASONS.values()) and (r["rows"] > 0).all()  # step 4's reasons, used ones only
+    assert list(r["share"]) == sorted(r["share"], reverse=True)  # largest share first
     assert r["share"].sum() == pytest.approx(1.0)
+    html = R.reasons_bar(r)
+    assert "Why we missed" in html and all(label in html for label in r["label"])
+    assert "No scored gameweeks yet." in R.reasons_bar(r.iloc[0:0])
     m = RV.misses(tables, "main", "2026-27")
     assert len(m) == 5 and list(m["size"]) == sorted(m["size"], reverse=True)
     assert set(m["gameweek"]) <= {2, 3, 4}  # the last 3 scored gameweeks

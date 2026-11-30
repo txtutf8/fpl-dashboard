@@ -93,7 +93,9 @@ h1, h2, h3, h4, .hd {{ font-family: 'Space Grotesk', sans-serif !important; font
   margin: 4px 0; }}
 .diverge .axis {{ position: relative; height: 14px; background: {BACKGROUND}; border-radius: 4px; }}
 .diverge .mid {{ position: absolute; left: 50%; top: -3px; bottom: -3px; width: 2px; background: {MUTED}; }}
-.stack {{ display: flex; height: 22px; border-radius: 6px; overflow: hidden; }}
-.stack div {{ height: 100%; }}
+.reason {{ display: grid; grid-template-columns: minmax(0, 11.5em) 1fr 3em; gap: 8px; align-items: center;
+  font-size: 13px; margin: 5px 0; }}
+.reason span {{ overflow-wrap: anywhere; }}
+.reason b {{ text-align: right; font-variant-numeric: tabular-nums; }}
 {TABLE_CSS}
 """

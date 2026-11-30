@@ -9,10 +9,11 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
+from src.fpl.record import REASONS as _REASONS
+
 ALL = "all"
 POSITIONS = ("GK", "DEF", "MID", "FWD")
-REASONS = [("minutes", "Minutes and rotation"), ("finishing", "Finishing luck"),
-           ("injury", "Injury after the deadline"), ("other", "Cards and other")]
+REASONS = list(_REASONS.items())  # step 4's miss reasons (code, label), in step 4's order (step 4.1)
 LUCK_MIN_EXPECTED = 2.0  # show a luck score only with 2+ xG (or 2+ expected assists): docs/design.md
 LUCK_ROWS = 10
 MISSES = 5
@@ -93,7 +94,8 @@ def bias_text(value: float) -> str:
 
 
 def reasons(tables: dict, variant: str, season: str) -> pd.DataFrame:
-    """Why we missed: each reason's share of the total error size (step 4's reason per row)."""
+    """Why we missed: each reason's share of the total error size (step 4's reason per row), largest share first.
+    Reasons with no rows are left out (for example defensive contributions before 2025/26)."""
     e = _errors(tables, variant, season)
     total = e["error"].abs().sum()
     out = []
@@ -101,7 +103,10 @@ def reasons(tables: dict, variant: str, season: str) -> pd.DataFrame:
         x = e[e["reason"] == code]
         out.append({"reason": code, "label": label, "rows": len(x),
                     "share": float(x["error"].abs().sum() / total) if total else 0.0})
-    return pd.DataFrame(out)
+    out = pd.DataFrame(out, columns=["reason", "label", "rows", "share"])
+    out["order"] = range(len(out))
+    out = out[out["rows"] > 0].sort_values(["share", "order"], ascending=[False, True])
+    return out.drop(columns="order").reset_index(drop=True)
 
 
 def luck(tables: dict, variant: str, season: str, n: int | None = LUCK_ROWS) -> pd.DataFrame:

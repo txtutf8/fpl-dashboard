@@ -5,20 +5,22 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 ALLOWED = {"requests"}
+# Step 4.1: the check's shared helper for accepted lines. It is scanned too: standard library only.
+LOCAL = {"src.fpl.accepted": ROOT / "src" / "fpl" / "accepted.py"}
 
 
 def test_collector_imports_only_stdlib_and_requests():
-    for path in (ROOT / "src" / "fpl" / "collect").glob("*.py"):
+    for path in [*(ROOT / "src" / "fpl" / "collect").glob("*.py"), *LOCAL.values()]:
         for node in ast.walk(ast.parse(path.read_text())):
             if isinstance(node, ast.Import):
                 names = [a.name for a in node.names]
             elif isinstance(node, ast.ImportFrom) and node.level == 0:
-                names = [node.module]
+                names = [f"{node.module}.{a.name}" if node.module == "src.fpl" else node.module for a in node.names]
             else:
                 continue
             for name in names:
                 top = name.split(".")[0]
-                assert top in sys.stdlib_module_names or top in ALLOWED, f"{path.name} imports {name}"
+                assert top in sys.stdlib_module_names or top in ALLOWED or name in LOCAL, f"{path.name} imports {name}"
 
 
 def test_collector_requirements_hold_only_requests():

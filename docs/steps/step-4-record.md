@@ -5,6 +5,7 @@
 **Status:** Built (29 Nov 2026). The check reports "all checks OK". The back-test fills every table now.
 The live tables fill after the GW13 results (about 5 Dec 2026): run the check again then (watch list).
 Three changes to the plan, accepted on 30 Nov 2026 (see "Changes from the plan").
+Step 4.1 built (30 Nov 2026): "Why we missed" by part, and accepted check lines. See "Step 4.1".
 
 **Depends on:** steps 2 and 3d.
 
@@ -46,16 +47,23 @@ Signs: **error** = projected − actual (+ = too high), as step 3d's bias. A **g
 | `biggest_misses` | gameweek, rank, player_id, name, position, projected, actual, error, reason (10 per gameweek) |
 | `luck` | player_id, name, position, minutes, goals, xg, goals_gap, goals_luck, goals_chance, assists, xa, expected_assists, assists_gap, assists_luck, assists_chance, gameweeks, points, projected, points_gap, points_luck, gap_minutes, gap_finishing, gap_assists, gap_clean_sheet, gap_bonus, gap_other |
 
-- `reason`: `injury`, `minutes`, `finishing` or `other`. Labels: "Injury after the deadline", "Minutes and rotation", "Finishing luck", "Cards and other".
+- `reason` (step 4.1): `injury`, `minutes`, `goals`, `assists`, `clean_sheet`, `deductions`, `defensive`, `bonus`, `saves` or `other`.
+  Labels: "Injury after the deadline", "Minutes and rotation", "Goals", "Assists", "Clean sheets", "Goals conceded and cards",
+  "Defensive contributions", "Bonus", "Saves", "Other". `record.REASONS` holds them in this order. Before step 4.1: `injury`, `minutes`, `finishing`, `other`.
 - `bucket_projected`: the most likely bucket ("0", "1-59", "60-89", "90"). `bucket_actual`: the real one. Both empty in a double gameweek.
 - `gap_*`: actual − projected points per part. They add up to actual − projected. `gap_other` = saves, defensive points, cards and goals conceded.
 - `*_chance`: the chance that luck alone gives a gap this large or larger, on the same side.
 
-Miss reasons (rules, in this order; see "Changes from the plan"):
+Miss reasons (step 4.1, rules in this order):
 1. **Injury after the deadline:** the player had a 75%+ chance at the deadline and played 0 minutes.
-2. **Minutes and rotation:** the actual minute bucket differs from the most likely bucket.
-3. **Finishing luck:** goals and assists differ from xG and xA by 1 or more.
-4. **Cards and other:** everything else.
+2. **Minutes and rotation:** he played 0 minutes. Every part is then 0 because he did not play.
+3. **The part with the largest gap in the direction of the miss.** The gap of a part = real − projected points of that part
+   (step 3d's eight parts). For a projection that was too high, the most negative gap; too low, the most positive gap.
+   Parts: minutes (appearance points), goals, assists, clean sheets, goals conceded and cards, defensive contributions, bonus, saves.
+   Equal gaps: the first in this order. "Other": a gap that no part explains (in a double gameweek: appearance, saves,
+   goals conceded and defensive points, which cannot be summed over two matches), and rows with no error.
+
+The rules before step 4.1 (29 Nov 2026): injury; the real minute bucket differs from the most likely bucket; goals or assists differ from xG or xA by 1 or more; other.
 
 ## How to measure luck (decided 29 Nov 2026)
 1. **The gap:** what happened − what was expected. For example goals − xG.
@@ -75,15 +83,46 @@ Points luck is split by part: minutes, finishing, assists, clean sheets and bonu
 3. **Live against back-test.** Step 3d's back-test takes its inputs from the back-test code of steps 3a–3c; the live job uses their normal outputs.
    For the same gameweeks, compare the error of the saved projections with the back-test's error. A large gap means the two paths differ.
 
-## Next: step 4.1, "Why we missed" by part, and accepted check lines (planned 30 Nov 2026)
+## Step 4.1: "Why we missed" by part, and accepted check lines (planned and built 30 Nov 2026)
 Two small parts in one session.
 
 ### Part A: "Why we missed" by part
-- Problem: the reason rules run in order, and "finishing" needs a gap of 1+ between goals and xG. One goal from 0.3 xG is never "finishing".
-  Back-test: minutes 37%, injury 9%, finishing 2%, other 52%. "Other" hides goals, clean sheets and bonus.
+- Problem: the reason rules ran in order, and "finishing" needed a gap of 1+ between goals and xG. One goal from 0.3 xG was never "finishing".
+  Back-test: minutes 37%, injury 9%, finishing 2%, other 52%. "Other" hid goals, clean sheets and bonus.
 - Plan: give each miss the part with the largest gap between real and projected points: minutes, goals, assists, clean sheet, bonus, defensive, deductions.
   The parts are already in step 3d's table and step 4's luck split. Keep the injury reason first (it is a fact, not a gap).
-- Done when: "other" is below 10%, the hand example still matches, and the dashboard card shows the new reasons.
+- Built: the rules in "Miss reasons" above. `metrics.part_gaps()` gives each part's gap; `metrics.reasons()` picks the reason.
+  The check has a new rule line: "Why we missed: 'Other' holds x% of the error size (limit 10%)".
+  The dashboard card lists each reason with its share, largest first (see "Changes from the plan of step 4.1").
+
+Result (back-test, main, share of the error size):
+
+| Reason | 2023/24 | 2024/25 | 2025/26 | 2026/27 (GW1–11) | All |
+|---|---|---|---|---|---|
+| Goals | 32% | 31% | 28% | 27% | 30% |
+| Minutes and rotation | 22% | 22% | 20% | 21% | 21% |
+| Clean sheets | 19% | 21% | 22% | 23% | 21% |
+| Assists | 10% | 9% | 9% | 8% | 9% |
+| Injury after the deadline | 9% | 9% | 9% | 8% | 9% |
+| Goals conceded and cards | 8% | 7% | 6% | 7% | 7% |
+| Defensive contributions | – | – | 5% | 5% | 2% |
+| Bonus | 1% | 1% | 1% | 1% | 1% |
+| Saves | 1% | 1% | 0% | 0% | 1% |
+| Other | 0% | 0% | 0% | 0% | 0% |
+
+- "Other" fell from 52% to 0%. The back-test has single-match gameweeks only; in a live double gameweek, "other" holds the parts that cannot be split by match.
+- "Minutes and rotation" fell from 37% to 21%. The old rule named every bucket change "minutes", also 85 minutes instead of 90.
+  Now a bucket change is "minutes" only when the appearance points differ most. 29% of the error size has a bucket change and another reason, mostly a goal or a clean sheet.
+- Defensive contributions started in 2025/26, so the older seasons have none.
+
+Changes from the plan of step 4.1 (and why):
+1. **0 minutes is always "Minutes and rotation"** (after the injury rule). With 0 minutes every part is 0 because he did not play.
+   Without this rule 170 of 50,761 such rows (0.2% of the error size) got another part, for example "Goals" for a forward with a large goals part and a 50% chance to play.
+2. **The largest gap in the direction of the miss**, not the largest gap of either sign. Example: a goal (+4), no clean sheet (−4.5) and bonus (+1.5): he scored 1 point more than projected.
+   The reason is "Goals", not "Clean sheets". This changes 3,160 rows (1.2% of the error size).
+3. **Saves is a part too.** The plan listed seven parts; step 3d's table has eight. With saves, every part of step 3d's table is a reason (one rule). Saves hold 1%.
+4. **The dashboard card is a list of bars, not one stacked bar.** Nine reasons in one stacked bar give thin slices and nine colours.
+   A list with one bar per reason, largest first, reads on a phone. Reasons with no rows are left out.
 
 ### Part B: accepted check lines
 - Problem: the minutes check reports PROBLEM every run for a line that was accepted on 29 Nov 2026 (players given 80–90% for 0 minutes sat out 91%, limit 90%).
@@ -91,8 +130,24 @@ Two small parts in one session.
 - Plan: one file, `config/accepted.json`. Each entry: the check, the exact rule, the date accepted, the reason, and a re-test date (or gameweek).
   An accepted line prints as INFO "accepted until <date>: <reason>". After the re-test date it is PROBLEM again. A different PROBLEM line is never hidden.
   One small shared helper that every check can use. First entry: the minutes calibration line, re-test after GW15.
-- Done when: the minutes check reports "all checks OK" with one INFO line for the accepted group; a test shows that the line turns PROBLEM after its date,
-  and that a new PROBLEM in the same check still shows.
+- Built: `src/fpl/accepted.py` and `config/accepted.json`. All eight checks end with the helper (`accepted.finish(results, "<check module>")`).
+  - `check`: the check's module, as you run it. `rule`: the exact start of the PROBLEM line (the numbers after it can change).
+    `accepted_on`, `reason`, and one re-test time: `until` (a date, accepted up to and including that day) or `until_gameweek`
+    (accepted until step 1 saves that gameweek's results: `data/gameweeks/gwNN.json.gz`).
+  - Before the re-test time: INFO "Accepted until GW15's results are saved (accepted on 29 Nov 2026): <reason> The line: <the original line>".
+  - After it: the original PROBLEM line, with "that time has passed. Re-test it, then fix it or accept it again".
+  - Only PROBLEM lines of the same check that start with the exact rule change. The same group in "past seasons" is a different line.
+  - An entry whose line no longer shows gives INFO "Accepted line not seen": remove it after the re-test.
+  - A broken file (bad JSON, a missing field, an unknown check, no or two re-test times) is a PROBLEM line in every check.
+  - Standard library only: the collector's check uses it, and the collector job installs only requests. The collector's dependency test scans it.
+- Result (30 Nov 2026): the minutes check reports "all checks OK". The accepted group shows as one INFO line until GW15's results are saved (about 15 Dec 2026).
+
+### Done when (step 4.1)
+- [x] "Other" is below 10%: 0% in every season of the back-test. The check has a rule line for it.
+- [x] The hand example still matches: the 10 players through the rules, and in the real back-test (the check's two hand-example lines are OK). Its reasons use the new rules (table above).
+- [x] The dashboard card shows the new reasons (one bar per reason, from `record.REASONS`).
+- [x] The minutes check reports "all checks OK" with one INFO line for the accepted group.
+- [x] A test shows that the line turns PROBLEM after its date (and after its gameweek's results), and that a new PROBLEM in the same check still shows.
 
 ## Two kinds of record
 - **Live:** projections saved at real deadlines. This is the true record.
@@ -171,8 +226,9 @@ The order is right. The top is a little low, as the step 3d review found: 5–6 
 
 **Bias by position:** GK −0.005, DEF +0.043, MID −0.016, FWD −0.004. No position is off by more than 0.05 points.
 
-**Why we missed** (share of the error size): minutes and rotation 36% to 43%, injury after the deadline 6% to 9%, finishing luck 2% to 3%, cards and other 49% to 53%.
-"Other" is large because most small errors (a player projected 2.3 who scored 2) have no bigger reason.
+**Why we missed** (share of the error size; step 4.1 rules, all seasons): goals 30%, minutes and rotation 21%, clean sheets 21%, assists 9%,
+injury after the deadline 9%, goals conceded and cards 7%, defensive contributions 2% (5% from 2025/26, when they started), bonus 1%, saves 1%, other 0%.
+Before step 4.1: minutes and rotation 37%, injury 9%, finishing luck 2%, cards and other 52%.
 
 **Luck, 2026/27 (GW1–11, 461 players with minutes):** goals − xG beyond ±2: 11 players (luck alone: about 19). Assists: 26 (about 20). Points: 33 (about 21).
 FPL gave 1.36 assists per xA this season.
@@ -181,23 +237,28 @@ FPL gave 1.36 assists per xA this season.
 
 **Hand example** (2025/26, GW20, main). Worked out by hand from FPL's raw file and step 3d's chances; the `errors` table gives the same values.
 
-| Player | Chance to play | Most likely | Minutes | Real bucket | Goals / xG | Assists / xA | Projected | Real points | Error | Reason |
-|---|---|---|---|---|---|---|---|---|---|---|
-| Ekitiké (FWD) | 95.1% | 60-89 | 0 | 0 | 0 / 0.00 | 0 / 0.00 | 3.96 | 0 | +3.96 | Injury |
-| Ampadu (MID) | 86.4% | 90 | 0 | 0 | 0 / 0.00 | 0 / 0.00 | 3.24 | 0 | +3.24 | Injury |
-| Mateus Mané (FWD) | 84.0% | 90 | 85 | 60-89 | 1 / 0.04 | 1 / 0.03 | 2.61 | 12 | −9.39 | Minutes |
-| Ben Davies (DEF) | 18.6% | 0 | 87 | 60-89 | 1 / 0.49 | 0 / 0.07 | 0.50 | 9 | −8.50 | Minutes |
-| Harrison Reed (MID) | 30.0% | 0 | 1 | 1-59 | 1 / 0.04 | 0 / 0.00 | 0.38 | 8 | −7.62 | Minutes |
-| Declan Rice (MID) | 63.4% | 90 | 90 | 90 | 2 / 0.53 | 0 / 0.06 | 2.68 | 17 | −14.32 | Finishing |
-| Vitaly Janelt (MID) | 87.5% | 90 | 90 | 90 | 0 / 0.01 | 2 / 0.42 | 2.83 | 11 | −8.17 | Finishing |
-| Malick Thiaw (DEF) | 92.4% | 90 | 90 | 90 | 1 / 0.46 | 0 / 0.01 | 3.95 | 17 | −13.05 | Other |
-| Nick Pope (GK) | 89.7% | 90 | 90 | 90 | 0 / 0.00 | 0 / 0.00 | 3.18 | 6 | −2.82 | Other |
-| Bruno Fernandes (MID) | 48.5% | 0 | 0 | 0 | 0 / 0.00 | 0 / 0.00 | 2.22 | 0 | +2.22 | Other |
+The reasons use the step 4.1 rules. Largest gap = the part with the largest gap in the direction of the miss (real − projected points).
+The real points per part were worked out from FPL's raw stats (for example Rice: 90 minutes 2, two goals 10, 14 defensive actions 2, bonus 3 = 17).
 
-- Ekitiké: 95% to play and 0 minutes. Under the planned order the minutes rule would catch him first (his most likely bucket is 60-89).
-- Mané: a goal and an assist from 0.07 xG and xA, but the minutes rule comes first (85 minutes, most likely 90).
-- Thiaw: a goal from 0.46 xG is a gap of 0.54, below 1. His other points are a clean sheet and bonus: "Other".
-- Bruno Fernandes: 0 minutes, but only a 49% chance to play: not "Injury". His most likely bucket was 0, so not "Minutes" either.
+| Player | Chance to play | Most likely | Minutes | Real bucket | Goals / xG | Assists / xA | Projected | Real points | Error | Largest gap | Reason (4.1) | Before 4.1 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Ekitiké (FWD) | 95.1% | 60-89 | 0 | 0 | 0 / 0.00 | 0 / 0.00 | 3.96 | 0 | +3.96 | – | Injury | Injury |
+| Ampadu (MID) | 86.4% | 90 | 0 | 0 | 0 / 0.00 | 0 / 0.00 | 3.24 | 0 | +3.24 | – | Injury | Injury |
+| Mateus Mané (FWD) | 84.0% | 90 | 85 | 60-89 | 1 / 0.04 | 1 / 0.03 | 2.61 | 12 | −9.39 | goals +3.37 | Goals | Minutes |
+| Ben Davies (DEF) | 18.6% | 0 | 87 | 60-89 | 1 / 0.49 | 0 / 0.07 | 0.50 | 9 | −8.50 | goals +5.96 | Goals | Minutes |
+| Harrison Reed (MID) | 30.0% | 0 | 1 | 1-59 | 1 / 0.04 | 0 / 0.00 | 0.38 | 8 | −7.62 | goals +4.98 | Goals | Minutes |
+| Declan Rice (MID) | 63.4% | 90 | 90 | 90 | 2 / 0.53 | 0 / 0.06 | 2.68 | 17 | −14.32 | goals +9.64 | Goals | Finishing |
+| Vitaly Janelt (MID) | 87.5% | 90 | 90 | 90 | 0 / 0.01 | 2 / 0.42 | 2.83 | 11 | −8.17 | assists +5.75 | Assists | Finishing |
+| Malick Thiaw (DEF) | 92.4% | 90 | 90 | 90 | 1 / 0.46 | 0 / 0.01 | 3.95 | 17 | −13.05 | goals +5.58 | Goals | Other |
+| Nick Pope (GK) | 89.7% | 90 | 90 | 90 | 0 / 0.00 | 0 / 0.00 | 3.18 | 6 | −2.82 | clean sheet +2.95 | Clean sheets | Other |
+| Bruno Fernandes (MID) | 48.5% | 0 | 0 | 0 | 0 / 0.00 | 0 / 0.00 | 2.22 | 0 | +2.22 | – | Minutes | Other |
+
+- Ekitiké: 95% to play and 0 minutes. Under the planned order of step 4 the minutes rule would catch him first (his most likely bucket is 60-89).
+- Mané: 85 minutes instead of 90 changed little. A goal and an assist from 0.07 xG and xA gave the gap: goals +3.37, bonus +2.74, assists +2.71.
+- Ben Davies: a 19% chance to play, then 87 minutes and a goal. The goal is worth more (+5.96) than the appearance (+1.74).
+- Thiaw: a goal from 0.46 xG is a gap of 0.54 goals, below the old limit of 1. In points it is +5.58, more than his clean sheet (+2.96).
+- Pope: the clean sheet (+2.95) is the largest gap. His saves gap (−0.58) is in the other direction, so it does not count.
+- Bruno Fernandes: 0 minutes, but only a 49% chance to play: not "Injury". 0 minutes: "Minutes".
 
 ## Done when
 - [x] With two variants, every table fills for both, and `variant_comparison` compares them on the same rows.
@@ -226,15 +287,18 @@ Rule lines (OK, PROBLEM or INFO):
 - Live record: INFO before the first file and while files wait for results; PROBLEM for a file with no proof of a save before its deadline; INFO counts of moved matches, missing results and missing projections.
 - Never mix.
 - Live against back-test: INFO below 1,000 shared player-gameweeks; PROBLEM if the live average error is more than 0.10 points higher.
+- Why we missed (step 4.1): OK if "other" holds less than 10% of the error size, for each record with rows.
+- Accepted lines (step 4.1): a PROBLEM line in `config/accepted.json` prints as INFO until its re-test time. A broken file is a PROBLEM.
 
 ## Package
 - `src/fpl/record/__init__.py`: `tables()`, `live_record()`, `backtest_record()`, `build()`.
 - `src/fpl/record/rows.py`: the scored rows of each record: the saved files, the real schedule, results, names, FPL's number.
-- `src/fpl/record/metrics.py`: `errors` and the per-gameweek and per-season tables, the miss reasons, the luck split.
+- `src/fpl/record/metrics.py`: `errors` and the per-gameweek and per-season tables, the miss reasons (`part_gaps()`, `reasons()`), the luck split.
 - `src/fpl/record/luck.py`: the `luck` table, the Poisson chances and the repeat test.
 - `src/fpl/record/examples.py`: the 10 hand-checked players.
 - `src/fpl/record/check.py`: the check.
-- `tests/record/`: 57 tests with a small fake world (4 clubs, saved files for GW1–4, a double and a blank gameweek, a moved match).
+- `tests/record/`: 57 tests with a small fake world (4 clubs, saved files for GW1–4, a double and a blank gameweek, a moved match). Step 4.1: 68 (11 new).
+- Step 4.1: `src/fpl/accepted.py` (accepted check lines, used by every check), `config/accepted.json`, `tests/accepted/` (24 tests).
 
 ## Out of scope
 Changes to the model. This step only measures.
