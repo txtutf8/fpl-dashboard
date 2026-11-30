@@ -380,7 +380,8 @@ def dc_calibration(bt: pd.DataFrame, bucket: str) -> pd.DataFrame:
         b, chance = b[b["minutes"] >= 90], "dc_prob_90"
     else:
         b, chance = b[(b["minutes"] >= 60) & (b["minutes"] < 90)], "dc_prob_60_89"
-    hit = (b["dc"] >= b["position"].map(model.DC_THRESHOLD)).astype(float)
+    # astype(float): with no rows, map() keeps the text type, and pandas 3.1 with pyarrow cannot compare it.
+    hit = (b["dc"] >= b["position"].map(model.DC_THRESHOLD).astype(float)).astype(float)
     p = b[chance].astype(float)
     t = pd.DataFrame({"g": pd.cut(p.clip(upper=0.999999), CAL_EDGES, right=False), "chance": p, "hit": hit})
     t = t.groupby("g", observed=False).agg(matches=("chance", "size"), predicted=("chance", "mean"),

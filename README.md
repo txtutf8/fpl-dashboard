@@ -23,6 +23,7 @@ pip install -r requirements.txt -r requirements-dev.txt
 python -m pytest -q          # tests, no network needed
 python -m src.fpl.collect    # fetches live data
 python -m src.fpl.load.check # loads the clean tables and checks them
+pip install -r app/requirements.txt && streamlit run app/streamlit_app.py  # the dashboard (step 5)
 ```
 
 ## Work on it from anywhere

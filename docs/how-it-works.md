@@ -19,6 +19,7 @@ The work is split into standalone steps. See `docs/steps/README.md`. This page e
 - Step 3b.1 teaches steps 3b and 3c about players back from absence and new signings. Missed matches no longer count as a player's role. New signings start from their price and position.
 - Step 3d turns goals, clean sheets, minutes and rates into projected FPL points for every player in every remaining match. A job saves them before each deadline.
 - Step 4 compares the saved projections with the real points, and with FPL's own projection. It shows where the model was wrong, and how much was luck.
+- Step 5 shows it all on a web page, also on a phone: projected points per player and gameweek, how each number is built, and the track record.
 
 ## Step 1: data collector (version 1.3)
 
@@ -1132,3 +1133,96 @@ The tests use a fake world: 4 clubs, saved files for GW1 to GW4, a double gamewe
 | The live error is much higher than the back-test's | The check shows PROBLEM "the live path and the back-test path differ". | Ask Claude to compare the inputs of the job and of step 3d's back-test. |
 | An input step changes its back-test | The check shows INFO "the projection of N players changed" for the hand example. | Ask Claude to update `examples.py` with the new projected points. The rules still hold. |
 | Step 3d's back-test breaks | The check shows PROBLEM "step 3d's back-test does not run". The live record still works. | Ask Claude to look at step 3d's back-test. |
+
+## Step 5: dashboard (version 1)
+
+Step 5 is a web page with two tabs: Projections and Track record. It works on a phone.
+It shows the numbers of steps 3d and 4. It makes no new numbers of its own, except three explanations (see "The three explanations").
+
+| Part | File | What it does |
+|---|---|---|
+| Page | `app/streamlit_app.py` | Builds the page: the header, the two tabs, the filters, the tap-able table. |
+| Data | `app/sources.py` | Reads the outputs of steps 2, 3b, 3d and 4. Makes slow tables in the background and keeps them. |
+| Projections tab | `app/projections_view.py` | The table rows, the value labels, the captain lines, and the panel "How the number is built". |
+| Track record tab | `app/record_view.py` | The key numbers, the charts, the luck table, the misses and the model comparison. |
+| Look | `app/render.py`, `app/style.py`, `.streamlit/config.toml` | Turns the numbers into cards, tables and bars, with the colours and fonts of `docs/design.md`. |
+| Packages | `app/requirements.txt` | Everything the model needs, plus Streamlit. The hourly jobs do not install it. |
+| Tests | `tests/app/` | Check every element with a small fake world, and run the whole page. |
+
+### What the page shows
+| Tab | Element | Where the number comes from |
+|---|---|---|
+| Header | "Data updated after GWNN" | The newest gameweek with saved results (step 2). |
+| Projections | Table: price, the next 6 gameweeks, points to GW38, points per extra £m | Step 3d's projections and value table, made from the newest data. |
+| Projections | "How the number is built" for one player | Step 3d's columns for the next gameweek, and step 3b's expected minutes. |
+| Track record | Live or back-test, per season | Step 4's eight tables. |
+| Track record | Model comparison (only with 2+ active variants) | Step 4's variant comparison. "Better" = a lower typical error. |
+
+### Flow
+```mermaid
+flowchart TD
+    A[Open the page] --> B{Projections for this<br/>state of the data?}
+    B -- yes --> C[Show them at once]
+    B -- no, but older ones --> D[Show the older ones<br/>make new ones in the background]
+    B -- none yet --> E[Wait about 15 seconds<br/>once per server start]
+    C --> F[Projections tab]
+    D --> F
+    E --> F
+    F --> G[Tap a player]
+    G --> H[Panel: minutes, buckets,<br/>parts, total, comparison]
+    A --> I{Back-test ready?}
+    I -- yes --> J[Track record tab]
+    I -- no --> K[Show 'loading', make it<br/>in the background, about 1 minute]
+    K --> J
+    L[Live record: saved files<br/>with results, fast] --> J
+```
+
+### Chunks
+| Chunk | What it does | Why it is necessary |
+|---|---|---|
+| Projections now | Asks step 3d for the projections and the value table with the newest data. | Before a deadline they equal the saved file. After a deadline they are for the next gameweek. |
+| Background work | Makes the slow tables once per state of the data, in the background. Shows the older tables meanwhile. | The back-test takes about 1 minute. A page load must not wait for it. |
+| Table | One row per player: 6 gameweek cells, points to GW38, value. Sorted by points to GW38. | The main view: who scores the most from now to GW38. |
+| Cell colours | Four blues from light (below 3.5) to dark (7 and more). | You see the good weeks at a glance. |
+| Opponent case | Lower-case when the match is worth more to him than his average match. | One rule for the table and the panel's fixture factor. |
+| Value labels | "Below floor" in orange, "with captain" for the top 3 likely captains. | Shows which expensive players are worth their price. |
+| Tap a player | The table sends the tapped player to the page. On a phone it scrolls to the panel. | The design asks for "Tap a player". |
+| Panel | Tiles, minute buckets, parts, total, the points-per-minute comparison. | It shows why the number is what it is. |
+| Track record | Key numbers, calibration, bias, why we missed, luck, biggest misses. | It shows how good past advice was. |
+| Live or back-test | A switch. The live record shows first once it has results. | Step 4 says: label the back-test as a back-test. |
+| Phone layout | Columns stack. Wide tables scroll inside their white box. | The design says it must work on a phone. |
+
+### The three explanations
+These numbers are not in step 3d or step 4. Step 5 makes them from step 3d's columns.
+- **Fixture factor.** His points in a full match in this match ÷ his average over all his remaining matches. His rates are the same in every match, so only the fixture changes the number. Above 1 = an easier match for him.
+- **Form factor.** His points in a full match now ÷ in the projection saved about 4 deadlines ago, on the same matches. It shows how his recent matches moved the model. It shows "–" until a saved file from an earlier deadline exists (from GW14).
+- **Points per minute method.** His points in a full match × his expected minutes ÷ 90. It is a straight line. Ours uses minute buckets, because FPL's points jump at 60 minutes.
+
+### What the data showed (29 Nov 2026)
+- The table: 674 players. Top to GW38: Haaland 111.3, Gabriel 110.6, Tavernier 102.8.
+- Replacements: GK Walton (46.2 points, £4.4m), DEF Thomas (71.2, £4.0m), MID Schlager (58.2, £4.9m), FWD Delap (68.9, £5.3m).
+- 81% of players are below the floor. Most are squad players who rarely start.
+- Likely captains (MID and FWD): Haaland, Tavernier, B.Fernandes.
+- The points-per-minute method is close for the top 100: ours is 0.05 points higher on average (−0.06 to +0.26). Substitutes get 1 appearance point and more chances per minute.
+- Back-test (all seasons, main): average error ±1.00, bias +0.01, 1.6 of our top 10 in the real top 10, ours ±0.98 against FPL's ±1.13 on the same 56,241 player-gameweeks.
+- Why we missed: minutes and rotation 37%, injury after the deadline 9%, finishing luck 2%, cards and other 52%.
+
+### How to open it
+- On a computer: `pip install -r app/requirements.txt`, then `streamlit run app/streamlit_app.py`.
+- On the web: Streamlit Community Cloud (see the step file, "Hosting"). The app reads the repo, so it shows new data after each collector run.
+
+### The tests
+32 tests with a small fake world: 7 players at 4 clubs, a double and a blank gameweek, and step 4's fake records with two variants. No test reads the real `data/`.
+- Projections tab (13): sort and filters, double and blank gameweeks, the opponent case, value labels, captain lines, cell colours, the panel adds up, the form factor, names are escaped.
+- Track record tab (9): the comparison needs two variants and counts gameweeks by the typical error, key numbers, the luck order and the 2+ rule, reasons, misses, bias, calibration, the live record before its first result.
+- Data (8): the saved-file rule for the form factor, the fingerprint, the hourly key, the variants, and the background work (no waiting, old tables while new ones are made, errors).
+- Page (2): the whole page runs and shows every element of the design; the search and the back-test switch work.
+
+### What can go wrong
+| Problem | How you see it | What to do |
+|---|---|---|
+| The first visit after the app wakes up | The page waits about 15 seconds ("Making projections …"). The back-test shows "loading" for about 1 minute. | Nothing. Later visits are fast. |
+| The app needs too much memory | Streamlit Cloud slows the app or stops it. The back-test needs about 470 MB at its peak. | Reboot the app in Streamlit Cloud. If it repeats, ask Claude to save the back-test tables in a job. |
+| A step's table breaks | A red box: "The projections did not load" or "The track record did not load", with details. The other tab still works. | Run that step's check. Ask Claude to look at it. |
+| The form factor shows "–" | The tile says "shows after the first saved deadline". | Nothing before GW14. After GW14: check that the job saved files in `data/projections/main/`. |
+| New data does not show | The header shows an old gameweek. | Streamlit Cloud reads the repo. Check that the collector ran. Reboot the app if needed. |

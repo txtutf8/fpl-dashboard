@@ -1,0 +1,197 @@
+"""Step 5: the numbers of the Projections tab. Plain tables in, plain tables and dicts out (no Streamlit here).
+
+The table (docs/design.md, "Projected points table"):
+- one row per player, sorted by "To GW38", highest first; filters All, GK, DEF, MID, FWD;
+- the next 6 gameweeks: projected points (double gameweeks summed) and the opponent below,
+  lower-case when the match is easier for him (see EASIER);
+- "Pts per extra £m" from step 3d's value table; "Below floor" when he scores less than the replacement;
+  "with captain: X" for the 3 midfielders or forwards most likely to be captain.
+
+The panel "How the number is built" (next gameweek, one player):
+- Expected minutes (step 3b), Fixture factor, Form factor;
+- the minute buckets: chance, points if he plays that long, weighted points (they add up to the total);
+- the parts (step 3d's pts_* columns, which add up to the total);
+- the points-per-minute method: his points in a full match x expected minutes / 90.
+"""
+
+from __future__ import annotations
+
+import math
+
+import numpy as np
+import pandas as pd
+
+POSITIONS = ("GK", "DEF", "MID", "FWD")
+FILTERS = ("All",) + POSITIONS
+SHOWN_GAMEWEEKS = 6
+CAPTAINS = 3  # "with captain" for the 3 midfielders or forwards most likely to be captain
+CAPTAIN_POSITIONS = ("MID", "FWD")
+
+BUCKETS = [("0 min", "p_0", None), ("1–59 min", "p_1_59", "pts_1_59"), ("60–89 min", "p_60_89", "pts_60_89"),
+           ("90 min", "p_90", "pts_90")]
+PARTS = [  # step 3d's part columns -> label; Saves only for goalkeepers
+    ("pts_appearance", "Appearance"), ("pts_goals", "Goals"), ("pts_assists", "Assists"),
+    ("pts_clean_sheet", "Clean sheet"), ("pts_saves", "Saves"), ("pts_defensive", "Defensive contributions"),
+    ("pts_bonus", "Bonus"), ("pts_deductions", "Cards and goals conceded"),
+]
+BUCKET_NOTE = ("Clean sheets and 2 appearance points count only at 60+ minutes. Goals conceded cost points at any "
+               "minutes. Bonus and defensive points need most of the match.")
+AGREE = 0.05  # points: below this, the two methods agree
+
+
+# ---------- the table ----------
+
+def fixture_strength(proj: pd.DataFrame) -> pd.DataFrame:
+    """Per row (player, match): fixture_factor = his points in a full match in this match / his average over all
+    his remaining matches. Step 3d's pts_90 changes from match to match only with the fixture (his rates are the
+    same), so this is the fixture's effect on him. EASIER: above 1."""
+    avg = proj.groupby("player_id")["pts_90"].transform("mean")
+    return proj.assign(fixture_factor=np.where(avg > 0, proj["pts_90"] / avg.where(avg > 0), np.nan))
+
+
+def gameweek_cells(proj: pd.DataFrame, teams: pd.DataFrame, gameweeks: list[int]) -> pd.DataFrame:
+    """One row per player and shown gameweek: points (summed in a double gameweek) and the fixtures as text,
+    for example "ful H" (lower-case = easier for him) or "ARS A". A blank gameweek has no row."""
+    short = teams.dropna(subset=["team_id"]).astype({"team_id": "int64"}).set_index("team_id")["short_name"]
+    p = fixture_strength(proj)  # against all his remaining matches, as the panel's fixture factor
+    p = p[p["target_gameweek"].isin(gameweeks)]
+    if p.empty:
+        return pd.DataFrame(columns=["player_id", "target_gameweek", "xpts", "fixtures"])
+    name = p["opponent_team_id"].astype("int64").map(short).fillna("?").astype(str)
+    easier = p["fixture_factor"] > 1.0
+    text = np.where(easier, name.str.lower(), name.str.upper()) + np.where(p["home"] == 1, " H", " A")
+    p = p.assign(fixture=text).sort_values(["player_id", "target_gameweek", "fixture_id"])
+    return p.groupby(["player_id", "target_gameweek"], as_index=False).agg(
+        xpts=("xpts", "sum"), fixtures=("fixture", lambda s: ", ".join(s)))
+
+
+def captains(value: pd.DataFrame, players: pd.DataFrame, n: int = CAPTAINS) -> list[int]:
+    """The n midfielders or forwards with the largest captain share (step 3d's value table). Share 0 = never."""
+    v = value.merge(players[["player_id", "position"]], on="player_id", how="left")
+    v = v[v["position"].isin(CAPTAIN_POSITIONS) & (v["captain_share"] > 0)]
+    v = v.sort_values(["captain_share", "xpts_to_gw38", "player_id"], ascending=[False, False, True])
+    return [int(x) for x in v["player_id"].head(n)]
+
+
+def value_label(row) -> tuple[str, str]:
+    """("text", "kind") for the "Pts per extra £m" cell. kind: "floor" (orange), "none" or "value"."""
+    if pd.notna(row["replacement_xpts"]) and row["xpts_to_gw38"] < row["replacement_xpts"]:
+        return "Below floor", "floor"
+    if pd.isna(row["pts_per_extra_m"]):
+        return "–", "none"
+    return f"{row['pts_per_extra_m']:.1f}", "value"
+
+
+def table(data, position: str = "All", search: str = "") -> pd.DataFrame:
+    """The projected points table: one row per player, sorted by To GW38 (highest first).
+    data: sources.ProjectionData. Columns: player_id, name, position, club, price, to_gw38, value_text,
+    value_kind, captain_text, and gw_<N>_pts / gw_<N>_fix for each shown gameweek."""
+    proj, val, plist = data.projections, data.value, data.players
+    gws = shown_gameweeks(data)
+    info = plist[["player_id", "name", "position", "team_id", "price"]].dropna(subset=["player_id"])
+    info = info.astype({"player_id": "int64"})
+    short = data.teams.dropna(subset=["team_id"]).astype({"team_id": "int64"}).set_index("team_id")["short_name"]
+    out = val.astype({"player_id": "int64"}).merge(info, on="player_id", how="inner")
+    out["club"] = out["team_id"].astype("Int64").map(short).fillna("").astype(str)
+    if position in POSITIONS:
+        out = out[out["position"] == position]
+    if search.strip():
+        out = out[out["name"].str.contains(search.strip(), case=False, regex=False, na=False)]
+    labels = out.apply(value_label, axis=1, result_type="expand") if len(out) else pd.DataFrame(columns=[0, 1])
+    out["value_text"], out["value_kind"] = labels[0], labels[1]
+    caps = set(captains(val, info))
+    out["captain_text"] = [f"with captain: {x:.1f}" if pid in caps and pd.notna(x) else ""
+                           for pid, x in zip(out["player_id"], out["pts_per_extra_m_with_captain"])]
+    out["to_gw38"] = out["xpts_to_gw38"]
+    cells = gameweek_cells(proj, data.teams, gws)
+    for gw in gws:
+        c = cells[cells["target_gameweek"] == gw].set_index("player_id")
+        out[f"gw_{gw}_pts"] = out["player_id"].map(c["xpts"])
+        out[f"gw_{gw}_fix"] = out["player_id"].map(c["fixtures"]).fillna("")
+    out = out.sort_values(["to_gw38", "player_id"], ascending=[False, True]).reset_index(drop=True)
+    keep = ["player_id", "name", "position", "club", "price", "to_gw38", "value_text", "value_kind", "captain_text"]
+    return out[keep + [c for gw in gws for c in (f"gw_{gw}_pts", f"gw_{gw}_fix")]]
+
+
+def shown_gameweeks(data, n: int = SHOWN_GAMEWEEKS) -> list[int]:
+    if data.made_for is None:
+        return []
+    return list(range(data.made_for, min(38, data.made_for + n - 1) + 1))
+
+
+def replacements(data) -> list[dict]:
+    """The replacement player per position, for the note under the table: position, name, points, price."""
+    val = data.value.astype({"player_id": "int64"}).merge(
+        data.players[["player_id", "name", "position", "price"]].dropna(subset=["player_id"]).astype(
+            {"player_id": "int64"}), on="player_id", how="inner")
+    out = []
+    for pos in POSITIONS:
+        v = val[val["position"] == pos].dropna(subset=["replacement_xpts"])
+        if v.empty:
+            continue
+        rx, rp = float(v["replacement_xpts"].iloc[0]), float(v["replacement_price"].iloc[0])
+        who = v[(np.isclose(v["xpts_to_gw38"], rx)) & (np.isclose(v["price"], rp))]
+        out.append({"position": pos, "name": str(who["name"].iloc[0]) if len(who) else "–",
+                    "points": rx, "price": rp})
+    return out
+
+
+# ---------- the panel ----------
+
+def form_factor(pid: int, proj: pd.DataFrame, reference: pd.DataFrame | None) -> float | None:
+    """His points in a full match now / in the saved file of an earlier deadline, on the same matches.
+    The fixtures are the same, so the change comes from the matches played since: his rates, and his team's and
+    the opponents' strength. None without an earlier saved file or with no shared match."""
+    if reference is None or reference.empty:
+        return None
+    now = proj[proj["player_id"] == pid][["fixture_id", "pts_90"]]
+    then = reference[reference["player_id"] == pid][["fixture_id", "pts_90"]]
+    both = now.merge(then, on="fixture_id", suffixes=("_now", "_then"))
+    if both.empty or both["pts_90_then"].mean() <= 0:
+        return None
+    return float(both["pts_90_now"].mean() / both["pts_90_then"].mean())
+
+
+def compare_sentence(diff: float) -> str:
+    """One sentence on why the bucket method and the points-per-minute method differ."""
+    if abs(diff) < AGREE:
+        return "The two methods agree: he mostly plays the full match or not at all."
+    if diff < 0:
+        return ("Ours is lower: clean sheets and the 2nd appearance point need 60+ minutes, "
+                "but a straight line gives him part of them in short games.")
+    return ("Ours is higher: a short game still gives 1 appearance point, and substitutes get more chances "
+            "per minute. A straight line misses both.")
+
+
+def panel(data, pid: int) -> dict | None:
+    """The numbers of "How the number is built" for one player in the next gameweek.
+    None if the player has no projection. {"blank": True, ...} if he has no match in the next gameweek."""
+    proj = data.projections
+    mine = proj[proj["player_id"] == pid]
+    if mine.empty or data.made_for is None:
+        return None
+    info = data.players[data.players["player_id"] == pid]
+    head = {"player_id": pid, "gameweek": data.made_for,
+            "name": str(info["name"].iloc[0]) if len(info) else str(pid),
+            "position": str(info["position"].iloc[0]) if len(info) else ""}
+    rows = mine[mine["target_gameweek"] == data.made_for]
+    if rows.empty:
+        return {**head, "blank": True}
+    p = rows.iloc[0]  # step 3b's chances are the same for each match of a gameweek
+    buckets = []
+    for label, pcol, ptscol in BUCKETS:
+        pts = float(rows[ptscol].sum()) if ptscol else 0.0
+        buckets.append({"bucket": label, "chance": float(p[pcol]), "points": pts, "weighted": float(p[pcol]) * pts})
+    parts = [{"part": label, "points": float(rows[col].sum())} for col, label in PARTS
+             if col != "pts_saves" or head["position"] == "GK"]
+    total = float(rows["xpts"].sum())
+    m = data.minutes[(data.minutes["player_id"] == pid) & (data.minutes["gameweek"] == data.made_for)]
+    exp_min = float(m["expected_minutes"].iloc[0]) if len(m) else float("nan")
+    avg90 = float(mine["pts_90"].mean())
+    fixture = float(rows["pts_90"].mean() / avg90) if avg90 > 0 else float("nan")
+    per_minute = float(rows["pts_90"].sum() * exp_min / 90) if not math.isnan(exp_min) else float("nan")
+    diff = total - per_minute
+    return {**head, "blank": False, "matches": len(rows), "expected_minutes": exp_min, "fixture_factor": fixture,
+            "form_factor": form_factor(pid, proj, data.reference), "form_since": data.reference_gameweek,
+            "buckets": buckets, "parts": parts, "total": total, "per_minute": per_minute, "difference": diff,
+            "sentence": compare_sentence(diff) if not math.isnan(diff) else ""}

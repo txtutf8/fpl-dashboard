@@ -1,4 +1,4 @@
 # Everything the project needs. The collector job installs only requirements-collect.txt.
 -r requirements-collect.txt
-pandas>=3.0
+pandas>=3.0,<4  # pandas 4 removes features we use (lsuffix/rsuffix in join); test before raising
 numpy>=1.26

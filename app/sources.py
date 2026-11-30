@@ -1,0 +1,232 @@
+"""Step 5: the data for the page. It reads only the Outputs of earlier steps:
+- step 2: players (names, clubs, prices), teams, player_gameweeks (the newest finished gameweek);
+- step 3b: minute_probs (expected minutes, for the "How the number is built" panel);
+- step 3d: projections and value (made now, for main), the saved files in data/projections/ (the form factor),
+  config/variants.json (the variants' roles and start gameweeks);
+- step 4: record.tables("live") and record.tables("backtest").
+
+The back-test record takes about 1 minute, and the projections about 15 seconds. The page must not wait for them
+on every load. So a Background object makes them once per state of the data, in a thread, and keeps the newest
+result. While a new result is made, the page shows the previous one.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import threading
+import time
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import pandas as pd
+
+from src.fpl import load
+
+ROOT = Path(__file__).resolve().parents[1]
+DATA_DIR = load.DATA_DIR
+VARIANTS_FILE = ROOT / "config" / "variants.json"
+FORM_GAMEWEEKS = 4  # the form factor compares with the projections saved about 4 deadlines ago
+
+
+# ---------- the state of the data: a new state means new tables ----------
+
+def fingerprint(paths: list[Path]) -> str:
+    """A short hash of the names, sizes and change times of every file under the given folders and files.
+    New or changed data gives a new fingerprint."""
+    h = hashlib.sha1()
+    for base in paths:
+        if not base.exists():
+            h.update(f"{base}:none".encode())
+            continue
+        files = [base] if base.is_file() else sorted(p for p in base.rglob("*") if p.is_file())
+        for p in files:
+            st = p.stat()
+            h.update(f"{p.relative_to(base.parent)}:{st.st_size}:{st.st_mtime_ns}".encode())
+    return h.hexdigest()[:16]
+
+
+def projection_key(data_dir: Path = DATA_DIR, now: pd.Timestamp | None = None) -> str:
+    """Changes with new data, and every hour (a deadline that passes changes the next gameweek)."""
+    now = pd.Timestamp.now(tz="UTC") if now is None else now
+    folders = [data_dir / d for d in ("daily", "deadlines", "gameweeks", "projections")]
+    return f"{fingerprint(folders + [VARIANTS_FILE])}-{now:%Y%m%d%H}"
+
+
+def record_key(kind: str, data_dir: Path = DATA_DIR) -> str:
+    """The live record changes with saved files and results. The back-test changes with results, past seasons
+    and the variants. New daily files do not change past gameweeks."""
+    folders = [data_dir / d for d in ("gameweeks", "deadlines", "projections")]
+    if kind == "backtest":
+        folders.append(data_dir / "past")
+    return f"{kind}-{fingerprint(folders + [VARIANTS_FILE])}"
+
+
+# ---------- variants (config/variants.json, a step 3d Output) ----------
+
+def variants(path: Path = VARIANTS_FILE) -> list[dict]:
+    """The active variants, main first: name, role, start_gameweek, description."""
+    items = json.loads(Path(path).read_text(encoding="utf-8")).get("variants", [])
+    active = [v for v in items if v.get("active") is True]
+    return sorted(active, key=lambda v: (v.get("role") != "main", v.get("name", "")))
+
+
+def main_variant(path: Path = VARIANTS_FILE) -> str:
+    found = [v["name"] for v in variants(path) if v.get("role") == "main"]
+    return found[0] if found else "main"
+
+
+# ---------- saved projection files (step 3d Output) ----------
+
+def saved_files(data_dir: Path = DATA_DIR, variant: str = "main") -> dict[int, Path]:
+    """gameweek -> data/projections/<variant>/gwNN.csv.gz."""
+    folder = data_dir / "projections" / variant
+    out = {}
+    for p in sorted(folder.glob("gw*.csv.gz")) if folder.exists() else []:
+        digits = p.name[2:4]
+        if digits.isdigit():
+            out[int(digits)] = p
+    return out
+
+
+def reference_gameweek(saved: list[int], made_for: int | None, back: int = FORM_GAMEWEEKS) -> int | None:
+    """The saved file the form factor compares with: the newest one at least `back` deadlines ago.
+    If there is none, the oldest saved file before the next gameweek. None if no file is older."""
+    if made_for is None:
+        return None
+    older = sorted(g for g in saved if g < made_for)
+    if not older:
+        return None
+    far = [g for g in older if g <= made_for - back]
+    return far[-1] if far else older[0]
+
+
+def read_saved(path: Path) -> pd.DataFrame:
+    return pd.read_csv(path, compression="gzip")
+
+
+# ---------- the Projections tab ----------
+
+@dataclass
+class ProjectionData:
+    projections: pd.DataFrame  # step 3d, main, now: one row per player per match
+    value: pd.DataFrame  # step 3d, main, now
+    minutes: pd.DataFrame  # step 3b: player_id, gameweek, expected_minutes
+    players: pd.DataFrame  # step 2: the newest player list
+    teams: pd.DataFrame  # step 2
+    made_for: int | None  # the next gameweek
+    updated_after: int | None  # the newest gameweek with saved results
+    list_saved_at: pd.Timestamp | None  # when the newest player list was saved
+    reference: pd.DataFrame | None = None  # a saved file of main from an earlier deadline (the form factor)
+    reference_gameweek: int | None = None
+    made_at: pd.Timestamp = field(default_factory=lambda: pd.Timestamp.now(tz="UTC"))
+
+
+def newest_list(players: pd.DataFrame) -> pd.DataFrame:
+    if players.empty:
+        return players
+    newest = players[players["saved_at"] == players["saved_at"].max()]
+    return newest.drop_duplicates("player_id", keep="last").reset_index(drop=True)
+
+
+def updated_after(player_gameweeks: pd.DataFrame) -> int | None:
+    """The newest gameweek with saved results (step 2)."""
+    gws = player_gameweeks["gameweek"].dropna()
+    return int(gws.max()) if len(gws) else None
+
+
+def projection_data(data_dir: Path = DATA_DIR, variants_file: Path = VARIANTS_FILE) -> ProjectionData:
+    """Everything the Projections tab needs, made now with the newest data (about 15 seconds)."""
+    from src.fpl.model import minutes, points
+    variant = main_variant(variants_file)
+    proj = points.projections(variant=variant, data_dir=data_dir, variants_file=variants_file)
+    val = points.value(variant=variant, data_dir=data_dir, variants_file=variants_file)
+    mins = minutes.minute_probs(data_dir=data_dir)[["player_id", "gameweek", "expected_minutes"]]
+    plist = newest_list(load.players(data_dir=data_dir))
+    made_for = int(proj["made_for_gameweek"].iloc[0]) if len(proj) else None
+    files = saved_files(data_dir, variant)
+    ref_gw = reference_gameweek(list(files), made_for)
+    ref = read_saved(files[ref_gw]) if ref_gw is not None else None
+    return ProjectionData(
+        projections=proj, value=val, minutes=mins, players=plist, teams=load.teams(data_dir=data_dir),
+        made_for=made_for, updated_after=updated_after(load.player_gameweeks(data_dir=data_dir)),
+        list_saved_at=plist["saved_at"].max() if len(plist) else None, reference=ref, reference_gameweek=ref_gw)
+
+
+# ---------- the Track record tab ----------
+
+@dataclass
+class RecordData:
+    kind: str  # "live" or "backtest"
+    tables: dict  # step 4's eight tables
+    variants: list[dict]  # the active variants (config/variants.json)
+    made_at: pd.Timestamp = field(default_factory=lambda: pd.Timestamp.now(tz="UTC"))
+
+
+def record_data(kind: str, data_dir: Path = DATA_DIR, variants_file: Path = VARIANTS_FILE) -> RecordData:
+    """Step 4's tables of one record. The back-test takes about 1 minute."""
+    from src.fpl import record
+    return RecordData(kind, record.tables(kind, data_dir=data_dir, variants_file=variants_file),
+                      variants(variants_file))
+
+
+def newest_gameweek(data_dir: Path = DATA_DIR) -> int | None:
+    """The header's "Data updated after GWNN", without waiting for the projections."""
+    return updated_after(load.player_gameweeks(data_dir=data_dir))
+
+
+# ---------- background work ----------
+
+@dataclass
+class Result:
+    key: str
+    value: object = None
+    error: str | None = None
+    seconds: float = 0.0
+
+
+class Background:
+    """Makes slow tables in a thread, once per key, and keeps the newest result per name.
+    get() never waits, unless wait=True and there is no result yet. While a new key is made, get() gives the
+    previous result (marked stale), so a page load does not wait."""
+
+    def __init__(self):
+        self._lock = threading.Lock()
+        self._done: dict[str, Result] = {}
+        self._running: dict[str, tuple[str, threading.Thread]] = {}
+
+    def _work(self, name: str, key: str, fn):
+        start = time.monotonic()
+        try:
+            res = Result(key, fn(), None)
+        except Exception as exc:  # shown on the page as a plain message
+            res = Result(key, None, f"{type(exc).__name__}: {exc}")
+        res.seconds = time.monotonic() - start
+        with self._lock:
+            self._done[name] = res
+            if self._running.get(name, ("", None))[0] == key:
+                del self._running[name]
+
+    def get(self, name: str, key: str, fn, wait: bool = False) -> tuple[Result | None, bool]:
+        """(the newest result, True if it is for an older key or a new one is being made)."""
+        with self._lock:
+            done = self._done.get(name)
+            if done is not None and done.key == key:
+                return done, False
+            running = self._running.get(name)
+            if running is None or running[0] != key:
+                thread = threading.Thread(target=self._work, args=(name, key, fn), daemon=True,
+                                          name=f"dashboard-{name}")
+                self._running[name] = (key, thread)
+                thread.start()
+                running = self._running[name]
+        if done is None and wait:
+            running[1].join()
+            with self._lock:
+                done = self._done.get(name)
+            return done, False
+        return done, True
+
+    def busy(self, name: str) -> bool:
+        with self._lock:
+            return name in self._running
