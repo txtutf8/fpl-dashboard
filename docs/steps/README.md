@@ -32,7 +32,7 @@ Each step is a standalone package. You can build it, check it and revise it alon
 | 1.5 | [What top managers do](step-1.5-top-managers.md) | On hold (30 Nov 2026): find a cheaper way first, for example sites that already publish top-10k ownership or career ranks. Cost of waiting: each deadline's top-10k list is lost | `src/fpl/collect/`, `data/elite/` | Step 1 check |
 | 1.6 | [Set-piece takers in the daily file](../drivers.md) | Planned (30 Nov 2026). Small, soon: a taker change is lost if not saved | `src/fpl/collect/`, `src/fpl/load/` | Step 1 and step 2 checks |
 | 4.3 | [Residual check: which drivers explain the misses](../drivers.md) | Planned (30 Nov 2026). No new data needed | `src/fpl/record/` | `python -m src.fpl.record.check` |
-| 4.2 | Ranges and confidence in the Track record | Planned (30 Nov 2026). After 3d.1 | `src/fpl/record/` | `python -m src.fpl.record.check` |
+| 4.2 | Ranges and confidence in the Track record. Also the error by outcome band (0 points, 1–2, 3–4, 5+), to compare with OpenFPL (`docs/literature.md`, finding 12) | Planned (30 Nov 2026). After 3d.1 | `src/fpl/record/` | `python -m src.fpl.record.check` |
 | 5 | [Dashboard v1](step-5-dashboard.md) | Done (30 Nov 2026). Live at https://txtutf8-fpl.streamlit.app | `app/` | Open the app; see the step file |
 
 ## Real-world checks (watch list)

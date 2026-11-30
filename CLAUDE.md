@@ -112,6 +112,8 @@ The dashboard design (v1 and later tabs) is in `docs/design.md`. Build the dashb
   Accepted 30 Nov 2026 until GW20: rotation forwards' range holds 87.6% (floor 88.1%); the cause is the mean (9% too low), so the fix is a challenger variant.
 - **Intangibles are drivers (30 Nov 2026):** list every driver of points (`docs/drivers.md`), mark what the model covers, and test the rest against
   the model's misses (step 4.3). A driver that explains the misses becomes a challenger variant; what is left is luck.
+  Research review (`docs/literature.md`, 30 Nov 2026): most findings are covered or too small. Work from it: team news (step 12), penalty takers (1.6, 4.3),
+  the error by outcome band (4.2). FBref lost its xG data in Jan 2026: not an xG source.
 - **Finishing and luck:** goals − xG is mostly luck. A player's finishing factor is pulled hard toward 1.0. The Track record shows luck per player.
   Step 3c (29 Nov 2026): the factor is 1.0 for all players. Its gain was within chance (1.1 to 1.3 standard errors; it needs 2), and only 1% of a first-half gap repeats.
 - **Points engine (step 3d, 29 Nov 2026):** per bucket, goals = team goals × 0.96 (own goals score for no player) × xG share × minutes ÷ 90;
