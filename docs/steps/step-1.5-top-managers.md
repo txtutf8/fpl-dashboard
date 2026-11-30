@@ -53,7 +53,13 @@ Question: do top managers stay on top across seasons, or is a top rank mostly lu
    This group is chosen from today's top 100k, so it misses good managers who are low this season. Say so in the report.
 - Cross-check: Fantasy Football Scout's Career Hall of Fame publishes ranks per season for its league members. Use it only to compare, after a check of its terms. Do not copy names.
 
-**Privacy:** the same rules as above. Save totals and percentiles, never names. Keep the ID lists out of the repo.
+**Season table (added 30 Nov 2026):** one row per manager, one column per season (last 5 seasons and this season so far), each cell rank and percentile.
+- Sortable by any season, to follow one season's best managers forward ("how does it change each time").
+- Two tables: the random sample (for "how ranks change", fair) and today's top 100k (for the proven group). Sorting today's top 100k by an old season is biased: everyone in it is good now.
+- A cohort view: for each season's top 1% and top 10%, the share still there 1, 2 and 3 seasons later (a decay curve).
+- The dashboard shows both later (step 11).
+
+**Privacy:** the same rules as above. Each row gets a random row number, never a name or a team ID. Keep the ID lists out of the repo.
 
 **Report (in the pull request):** the persistence numbers, the share of the "proven top 100" that is in this season's top 10k, and what the proven group owns that the model rates low (and the other way).
 
@@ -63,6 +69,7 @@ Question: do top managers stay on top across seasons, or is a top rank mostly lu
 - [ ] The backfilled gameweeks are marked.
 - [ ] A short report on GW1 to now: top-10k ownership against our projections (which players do they own that we rate low, and the other way).
 - [ ] Part B: the persistence study and the "proven top 100" and "proven top 1,000" are saved as totals, with the report in the pull request.
+- [ ] The season tables (random sample, today's top 100k) and the cohort view are saved, with random row numbers only (test: no IDs, no names).
 
 ## Out of scope
 - Using the signal in a model: a later variant, judged by the Track record.

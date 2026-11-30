@@ -104,6 +104,12 @@ No model is perfect. Every later tab follows these rules. Sketch: the "Finished 
 6. **Decision journal.** Each move with its gain and how sure it was, then the result: "right call, bad luck" or "wrong call".
 7. **Say when it does not know.** Data age on every page. Stale data or a missing deadline copy shows a warning, not a confident number.
 
+## Later: top managers (step 1.5, 30 Nov 2026)
+- **Season table:** one row per manager, one column per season (rank and percentile), sortable by any season. Two tables: a random sample, and today's top 100k.
+- **Cohort view:** for each season's top 1% and top 10%, the share still there 1, 2 and 3 seasons later.
+- **Proven top 100 / 1,000:** what they own and captain, against our projections.
+- No names or team IDs on the page; rows get a random number.
+
 ## Later: the full vision (not in version 1)
 Build these only after version 1 works and the Track record shows good projections.
 
