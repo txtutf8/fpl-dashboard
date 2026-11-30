@@ -23,7 +23,7 @@ Each step is a standalone package. You can build it, check it and revise it alon
 | 3a.1 | [Clean sheets and season start](step-3a.1-teams.md) | Done (29 Nov 2026) | `src/fpl/model/teams/` | `python -m src.fpl.model.teams.check` |
 | 3b | [Minutes](step-3b-minutes.md) | Done (30 Nov 2026). With codes: one accepted PROBLEM line (80–90% group), see the watch list | `src/fpl/model/minutes/` | `python -m src.fpl.model.minutes.check` |
 | 3b.1 | [Players back from absence, and new signings](step-3b.1-returns.md) | Done (30 Nov 2026). With codes: the accepted 80–90% group (91%, limit 90%); test again after GW15 | `src/fpl/model/minutes/`, `src/fpl/model/rates/` | Step 3b and step 3c checks |
-| 3b.2 | [Role at his own club, and one keeper per match](step-3b.2-club-and-keepers.md) | Planned (30 Nov 2026). **Build now: merge before the GW13 deadline** | `src/fpl/model/minutes/` | `python -m src.fpl.model.minutes.check` |
+| 3b.2 | [Role at his own club, and one keeper per match](step-3b.2-club-and-keepers.md) | Built (30 Nov 2026). The check reports "all checks OK". Arrizabalaga 75% → 11% (target below 10%: open, see the step file). **Merge before the GW13 deadline** | `src/fpl/model/minutes/` | `python -m src.fpl.model.minutes.check` |
 | 3c | [Player rates](step-3c-rates.md) | Done (29 Nov 2026) | `src/fpl/model/rates/` | `python -m src.fpl.model.rates.check` |
 | 3d | [Points engine](step-3d-points.md) | Built (29 Nov 2026). The check reports "all checks OK". Done after the first saved projections (GW13) | `src/fpl/model/points/`, `config/variants.json` | `python -m src.fpl.model.points.check` |
 | 4 | [Track record](step-4-record.md) | Built (29 Nov 2026). The check reports "all checks OK" on the back-test. Done after the first live gameweek (GW13 results) | `src/fpl/record/` | `python -m src.fpl.record.check` |
@@ -68,6 +68,9 @@ When an event has happened, run the check, tick the line, and write the result h
 | Dashboard on the web (step 5) | After step 5 is merged: the app is created by hand on Streamlit Community Cloud (step 5 file, "Hosting") | The app opens on a phone. Both tabs show real data. A tap on a player opens the panel. The back-test fills within about 1 minute. | Open the app link on a phone. Then tick the last open line of step 5's "Done when". ✅ 30 Nov 2026: deployed and opened on a phone. |
 | Form factor (step 5) | After the GW13 deadline (the first saved file is older than the next gameweek) | The panel's form factor shows a number "since GW13", not "–". From GW17 it compares with the file 4 deadlines back. | Open the panel for a regular starter. A value far from 1 needs a reason (a big change in his xG share or his team's rating). |
 | Model comparison card (step 5) | When `config/variants.json` gets a second active variant | The card shows at the top of Track record, one row per variant. "Better than main" counts gameweeks by the typical error. | Compare the card with step 4's check output for the same season. |
+| Keepers after GW13 (step 3b.2) | After GW13 is saved, then each gameweek | Each team's keepers add up to 101.5%. Arsenal on 30 Nov 2026: Raya 86%, Arrizabalaga 11%, Meslier 4%. | Who played in goal for each team, against `minute_probs` before the deadline. Also: do fit first-choice keepers play more often than their chance (Raya 86%)? If yes, test a higher chance for fit keepers as a variant. |
+| A keeper change (step 3b.2) | The first time a first-choice keeper is flagged out | The flagged keeper stays first (his own chance before the flag) and keeps his capped chance. The backups share the rest, in proportion to their own chances (edge case A15). | `minute_probs` for that team: the backups add up to about 101.5% minus the flagged keeper's cap. Then: who played? |
+| A new keeper signing (step 3b.2) | The January window, and GW1 of 2027/28 | The old No. 1 keeps his own chance first. A new No. 1 gets only the rest. Past seasons: new keepers' error is 11% higher with the rule (next gameweek). | The new keeper's first 3 matches against `minute_probs`. If he starts, test "all keepers scaled together" as a variant (better on average in past seasons). |
 | A match moves after a deadline (step 4) | The first postponed match after a saved file | The record leaves out those players for that gameweek (edge case D2). | Step 4 check: INFO "player-gameweeks are left out", with the count. |
 
 ## How the steps connect
@@ -92,7 +95,7 @@ flowchart TD
 
 Steps 3a, 3b and 3c do not depend on each other. You can build them in any order.
 
-**Build order now (updated 30 Nov 2026):** 3b.2 (urgent: before the GW13 deadline, 1 Dec 2026 18:30 UTC) → 1.4 season folders (before 1 Jul 2027) → 6 optimizer.
+**Build order now (updated 30 Nov 2026):** 3b.2 (built; merge before the GW13 deadline, 1 Dec 2026 18:30 UTC) → 1.4 season folders (before 1 Jul 2027) → 6 optimizer.
 Earlier order (done): ✅ 2b → ✅ 2.1 player codes → ✅ 3a.1 → ✅ 3b → ✅ 3c → ✅ 3b.1 → 3d (built) → 4 (built) → 5 (built) → 4.1 (built) "Why we missed" by part, accepted check lines.
 Step 3b.1 comes before 3d: after 3d saves projections, a change to the minutes model must run as a variant for 6 gameweeks.
 Step 2.1: the daily players file and step 2's `players` table get FPL's stable `player_code`, so this season joins to past seasons.

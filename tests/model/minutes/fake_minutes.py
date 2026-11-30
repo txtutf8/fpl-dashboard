@@ -11,6 +11,9 @@ are an absence (he was a regular starter before it).
 - injured: 90 minutes until GW6, then 0. The saved player list flags him: injured, 0%, back on BACK_DAY.
 All players are midfielders at £5.0m (the "low" price band), except the reserve: £4.5m ("cheapest").
 
+Step 3b.2: the clubs have names ("Club 1" to "Club 4", short "C1" to "C4"), in step 2's teams table and in step 2b's
+club column, so the club rule can compare clubs across seasons.
+
 FakeLoad gives the tables as step 2 does, with as_of:
 - A score shows from kickoff + 3 hours. A gameweek is finished, and its player stats show, from the next deadline.
 - A player list shows from its save time.
@@ -38,6 +41,7 @@ DTYPES = {
                  "finished": "boolean"},
     "player_gameweeks": {"player_id": "Int64", "gameweek": "Int64", "team_id": "Int64", "n_fixtures": "Int64",
                          "minutes": "Int64"},
+    "teams": {"team_id": "Int64", "name": "string", "short_name": "string"},
     "players": {"date": "datetime64[ns]", "player_id": "Int64", "player_code": "Int64", "name": "string",
                 "team_id": "Int64", "position": "string", "price": "float64", "status": "string",
                 "chance_next": "Int64", "news": "string", "selected_pct": "float64", "ep_next": "float64",
@@ -90,10 +94,17 @@ def build(n_gameweeks: int = N_GAMEWEEKS, start: pd.Timestamp = START, extra_mat
     gameweeks = pd.DataFrame({"gameweek": range(1, n_gameweeks + 1),
                               "deadline_time": [deadline(g, start) for g in range(1, n_gameweeks + 1)],
                               "finished": True})
-    tables = {"gameweeks": gameweeks, "fixtures": pd.DataFrame(fixtures), "player_gameweeks": pd.DataFrame(pg)}
+    tables = {"gameweeks": gameweeks, "fixtures": pd.DataFrame(fixtures), "player_gameweeks": pd.DataFrame(pg),
+              "teams": teams()}
     tables = {name: df.astype(DTYPES[name]) for name, df in tables.items()}
     tables["players"] = player_list(LIST_SAVED, id_offset)
     return tables
+
+
+def teams() -> pd.DataFrame:
+    """Step 2's teams table for the 4 clubs."""
+    return pd.DataFrame({"team_id": CLUBS, "name": [f"Club {c}" for c in CLUBS],
+                         "short_name": [f"C{c}" for c in CLUBS]}).astype(DTYPES["teams"])
 
 
 def price_of(role: str) -> float:
@@ -155,6 +166,9 @@ class FakeLoad:
         p = self.tables["players"].copy()
         return p if as_of is None else p[p["saved_at"] <= as_of].reset_index(drop=True)
 
+    def teams(self, as_of=None, data_dir=None):
+        return self.tables.get("teams", teams()).copy()
+
     def player_gameweeks(self, as_of=None, data_dir=None):
         as_of = self._ts(as_of)
         self.calls.append(("player_gameweeks", as_of))
@@ -175,7 +189,7 @@ def install(monkeypatch, tables):
     """Replace step 2's load functions with FakeLoad. Returns the FakeLoad."""
     from src.fpl import load
     fake = FakeLoad(tables)
-    for name in ("gameweeks", "fixtures", "players", "player_gameweeks", "deadline"):
+    for name in ("gameweeks", "fixtures", "players", "player_gameweeks", "deadline", "teams"):
         monkeypatch.setattr(load, name, getattr(fake, name))
     return fake
 
@@ -194,6 +208,7 @@ def past_season(season: str) -> dict[str, pd.DataFrame]:
     tables["players"] = pd.DataFrame({"gameweek": pg["gameweek"], "player_id": pg["player_id"],
                                       "player_code": pg["player_code"], "position": "MID",
                                       "price": pg["player_id"].map(lambda p: price_of(roles[int(p)])).astype("float64")})
+    tables["teams"] = tables["teams"].assign(club=tables["teams"]["name"])  # step 2b: the stable club name
     return {name: df.assign(season=season) for name, df in tables.items()}
 
 
@@ -235,6 +250,10 @@ class FakePast:
             raise KeyError(f"No gameweek {gameweek} in season {season}.")
         return gws.at[gameweek, "deadline_time"]
 
+    def teams(self, season=None, as_of=None, data_dir=None):
+        """past_teams: one row per club, with the stable club name."""
+        return self._tables(season)["teams"].copy()
+
     def players(self, season=None, as_of=None, data_dir=None):
         """past_players: a gameweek's rows show from its deadline."""
         p = self._tables(season)["players"].copy()
@@ -249,6 +268,6 @@ def install_past(monkeypatch, seasons):
     """Replace step 2b's table functions with FakePast. seasons: season -> tables (from past_season)."""
     from src.fpl import past
     fake = FakePast(seasons)
-    for name in ("saved_seasons", "gameweeks", "player_gameweeks", "players", "deadline"):
+    for name in ("saved_seasons", "gameweeks", "player_gameweeks", "players", "deadline", "teams"):
         monkeypatch.setattr(past, name, getattr(fake, name))
     return fake

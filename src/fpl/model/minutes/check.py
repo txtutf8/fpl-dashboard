@@ -1,4 +1,4 @@
-"""Steps 3b and 3b.1 check: do the minute-bucket chances fit what happened?
+"""Steps 3b, 3b.1 and 3b.2 check: do the minute-bucket chances fit what happened?
 
 Run: python -m src.fpl.model.minutes.check
 
@@ -18,6 +18,13 @@ Step 3b.1's rules (past seasons, with the saved formula: they taught it, so the 
   of returning players for each absence length (1, 2-3, 4-7, 8+ matches).
 - New players: the error in their first 3 matches is lower with the price-and-position start than with the
   average new player's shares.
+Step 3b.2's rules:
+- Keepers: in the current table, no team's keepers add up to more than the keepers' limit (weights.json), in any
+  gameweek. Past seasons: the keepers' calibration groups are inside their ranges. The report prints each club's
+  keepers for the next gameweek.
+- INFO: movers' first 10 matches at a new club (past seasons): error and calibration.
+- INFO: fit players with at most LOW_SHARE of this season's possible minutes and a 50%+ chance to play, with the
+  reason the model uses. The report lists them, so a person can look.
 """
 
 from __future__ import annotations
@@ -35,6 +42,8 @@ from . import backtest, flags, model, tune
 MIN_GROUP = 50  # calibration groups with fewer player-matches are too small to judge
 FAR_HORIZONS = (1, 3, 10)  # past seasons: also judged this many gameweeks ahead
 MIN_CODE_SHARE = 0.9  # below this share of players with a code, past seasons barely join this season
+LOW_SHARE = 0.25  # step 3b.2: "few minutes this season" = at most 25% of the possible minutes
+LOW_PLAY = 0.5  # ... and a chance to play of 50% or more in the next gameweek
 
 
 def _calibration_rules(bt: pd.DataFrame, label: str, status_off: str = "PROBLEM") -> list[tuple[str, str]]:
@@ -176,6 +185,121 @@ def check_new_players(e: dict) -> list[tuple[str, str]]:
         [("PROBLEM", f"{text}. Price and position must lower the error.")]
 
 
+def check_keepers(table: pd.DataFrame, rows: pd.DataFrame, positions: pd.Series, formula: model.Formula,
+                  past_bt: pd.DataFrame | None = None) -> list[tuple[str, str]]:
+    """Step 3b.2: one keeper per match. The current table: no team's keepers add up to more than the limit.
+    Past seasons (next gameweek): the keepers' calibration groups are inside their ranges.
+    rows: model.target_rows() for the table (their team_id). positions: player_id -> position."""
+    limit = formula.keeper_limit
+    if limit is None:
+        return [("PROBLEM", "Keepers: weights.json has no keepers' limit. Run: python -m src.fpl.model.minutes.tune --save")]
+    out = []
+    sums = keeper_table(table, rows, positions)
+    if sums.empty:
+        out.append(("INFO", "Keepers: the current table has no goalkeepers."))
+    else:
+        over = sums[sums["sum"] > limit + 1e-9]
+        top = sums.loc[sums["sum"].idxmax()]
+        if len(over):
+            worst = over.loc[over["sum"].idxmax()]
+            out.append(("PROBLEM", f"Keepers: in {len(over)} team-gameweeks the keepers add up to more than {limit:.1%}. "
+                                   f"Highest: team {int(worst['team_id'])} in GW{int(worst['gameweek'])}, {worst['sum']:.0%}."))
+        else:
+            out.append(("OK", f"Keepers: in each of {len(sums):,} team-gameweeks the keepers' chances to play add up to "
+                              f"at most {limit:.1%} (one keeper, plus keeper substitutions in past seasons). "
+                              f"Highest: {top['sum']:.1%}."))
+    if past_bt is not None and not past_bt.empty and "club" in past_bt:
+        h0 = past_bt[past_bt["horizon"] == 0]
+        for status, text in _calibration_rules(backtest.keeper_rows(h0), "keepers, past seasons, next gameweek"):
+            out.append((status, text.replace("Calibration (keepers", "Keepers (calibration", 1)))
+    return out
+
+
+def keeper_table(table: pd.DataFrame, rows: pd.DataFrame, positions: pd.Series) -> pd.DataFrame:
+    """The keepers' chances to play added up per team and gameweek: team_id, gameweek, keepers, sum."""
+    t = table.assign(team_id=rows["team_id"].to_numpy(), position=table["player_id"].map(positions).to_numpy())
+    k = t[t["position"] == "GK"]
+    if k.empty:
+        return pd.DataFrame(columns=["team_id", "gameweek", "keepers", "sum"])
+    return k.assign(play=1 - k["p_0"]).groupby(["team_id", "gameweek"], as_index=False).agg(
+        keepers=("player_id", "size"), sum=("play", "sum"))
+
+
+def check_movers(past_bt: pd.DataFrame | None) -> list[tuple[str, str]]:
+    """Step 3b.2 (INFO): movers' first 10 matches at a new club, past seasons, next gameweek."""
+    if past_bt is None or past_bt.empty or "club_t" not in past_bt:
+        return []
+    m = backtest.mover_rows(past_bt[past_bt["horizon"] == 0])
+    if m.empty:
+        return [("INFO", "Movers (past seasons): no player moved between clubs in the back-test.")]
+    err = float(backtest.rps(m[model.PROB_COLUMNS].to_numpy(float), m["bucket"].to_numpy(int)).mean())
+    worst, outside, judged = tune.worst_gap(m, MIN_GROUP)
+    return [("INFO", f"Movers (past seasons, first {backtest.CLUB_MATCHES} matches at the new club, next gameweek): "
+                     f"error {err:.4f} ({len(m):,} player-matches). {outside} of {judged} calibration groups are outside "
+                     f"their range (largest gap {worst:.0%}). Movers are hard to predict; step 3b.1 had groups outside too. "
+                     f"The fair test is the tune script (seasons left out).")]
+
+
+def low_minutes(plist: pd.DataFrame, pg: pd.DataFrame, table: pd.DataFrame, history: model.History,
+                codes: dict, teams: pd.DataFrame | None = None) -> pd.DataFrame:
+    """Step 3b.2: fit players (no FPL flag) with at most LOW_SHARE of this season's possible minutes and a chance to
+    play of LOW_PLAY or more in the next gameweek, with the reason the model uses.
+    pg: this season's player_gameweeks. Possible minutes: 90 per club match he had this season.
+    Reasons, the first that fits: "new player" (fewer than 3 matches in the history), "back from an absence"
+    (step 3b.1: he came back from an absence, or he is in one), "substitute role" (most of his chance to play is
+    1-59 minutes), else "role before this season" (his long-run role comes from earlier matches).
+    Columns: player_id, name, club, minutes_share, play, play_60, reason."""
+    cols = ["player_id", "name", "club", "minutes_share", "play", "play_60", "reason"]
+    if table.empty or plist.empty:
+        return pd.DataFrame(columns=cols)
+    nxt = table[table["gameweek"] == table["gameweek"].min()].set_index("player_id")
+    fit = plist[~model.is_flagged(plist["status"], plist["chance_next"]) & (plist["status"].fillna("a") == "a")]
+    season = pg.groupby("player_id").agg(m=("minutes", "sum"), n=("n_fixtures", "sum"))
+    share = (season["m"] / (90.0 * season["n"].where(season["n"] > 0))).fillna(0.0)
+    p = fit.drop_duplicates("player_id").set_index("player_id")
+    p = p[p.index.isin(nxt.index)]
+    p = p.assign(minutes_share=share.reindex(p.index).fillna(0.0).to_numpy(),
+                 play=(1 - nxt.loc[p.index, "p_0"]).to_numpy(),
+                 play_60=(nxt.loc[p.index, "p_60_89"] + nxt.loc[p.index, "p_90"]).to_numpy(),
+                 sub=nxt.loc[p.index, "p_1_59"].to_numpy())
+    p = p[(p["minutes_share"] <= LOW_SHARE) & (p["play"] >= LOW_PLAY)]
+    if p.empty:
+        return pd.DataFrame(columns=cols)
+    keys = model.player_keys(pd.Series(p.index), codes).astype("int64").to_numpy()
+    h = history.table.reindex(pd.Index(keys))
+    reason = np.select(
+        [h["matches"].fillna(0).to_numpy() < backtest.NEW_MATCHES,
+         (h["ret_len"].fillna(0).to_numpy() > 0) | (h["out_len"].fillna(0).to_numpy() > 0),
+         p["sub"].to_numpy() >= p["play_60"].to_numpy()],
+        ["new player", "back from an absence", "substitute role"], "role before this season")
+    short = short_names(teams)
+    club = p["team_id"].map(lambda t: short.get(int(t), str(t)) if pd.notna(t) else "")
+    out = pd.DataFrame({"player_id": p.index, "name": p["name"].to_numpy(), "club": club.to_numpy(),
+                        "minutes_share": p["minutes_share"].to_numpy(), "play": p["play"].to_numpy(),
+                        "play_60": p["play_60"].to_numpy(), "reason": reason})
+    return out.sort_values(["reason", "play"], ascending=[True, False]).reset_index(drop=True)
+
+
+def short_names(teams: pd.DataFrame | None) -> dict[int, str]:
+    """team_id -> the club's short name (for example "ARS"). Empty if unknown."""
+    if teams is None or teams.empty or "short_name" not in teams:
+        return {}
+    t = teams.dropna(subset=["team_id", "short_name"])
+    return dict(zip(t["team_id"].astype(int), t["short_name"].astype(str)))
+
+
+def check_low_minutes(low: pd.DataFrame) -> list[tuple[str, str]]:
+    """Step 3b.2 (INFO): the count of fit players with few minutes this season and a 50%+ chance to play, by reason."""
+    if low.empty:
+        return [("INFO", f"Few minutes, high chance: no fit player has at most {LOW_SHARE:.0%} of this season's possible "
+                         f"minutes and a {LOW_PLAY:.0%}+ chance to play.")]
+    counts = low["reason"].value_counts()
+    parts = ", ".join(f"{n} {r}" for r, n in counts.items())
+    return [("INFO", f"Few minutes, high chance: {len(low)} fit players have at most {LOW_SHARE:.0%} of this season's "
+                     f"possible minutes and a {LOW_PLAY:.0%}+ chance to play in the next gameweek ({parts}). "
+                     f"The report lists them: look at each one.")]
+
+
 def check_formula(formula: model.Formula | None, error: str | None, training: list[str]) -> list[tuple[str, str]]:
     """The formula's weights load, and they come from the past seasons that are saved now."""
     if formula is None:
@@ -226,7 +350,8 @@ def check_current(table: pd.DataFrame, rows: pd.DataFrame, plist: pd.DataFrame,
 def run_checks(data_dir: Path = load.DATA_DIR) -> dict:
     """Returns a dict: bt (this season's back-test), past_bt, errors, formula, table (current minute_probs),
     results."""
-    report = {"bt": None, "past_bt": None, "errors": None, "formula": None, "table": None, "new_players": None}
+    report = {"bt": None, "past_bt": None, "errors": None, "formula": None, "table": None, "new_players": None,
+              "keepers": None, "low": None}
     try:
         formula, error = model.load_formula(), None
     except (FileNotFoundError, ValueError, KeyError) as err:
@@ -249,14 +374,41 @@ def run_checks(data_dir: Path = load.DATA_DIR) -> dict:
         news = model.news_returns(rows, plist, history, model.player_keys(rows["player_id"], codes), tables, now) \
             if len(rows) else pd.DataFrame({"ret_len": []})
         new_players = new_player_errors(past_bt, formula)
+        positions = pd.Series(model.player_positions(data_dir), dtype="object")
+        low = low_minutes(plist, tables["player_gameweeks"], table, history, codes, tables.get("teams"))
+        keepers = keeper_report(table, rows, positions, plist, tables.get("teams"))
     except Exception as err:  # the check must report, not crash
         return {**report, "formula": formula,
                 "results": [("PROBLEM", f"The model does not run: {type(err).__name__}: {err}")]}
     results = check_formula(formula, None, training) + check_backtest(bt) + check_past(past_bt) + \
         check_returns(past_bt, bt) + check_new_players(new_players) + check_current(table, rows, plist, tables["gameweeks"])
-    results += info_lines(plist, codes, history, table, news)
+    results += check_keepers(table, rows, positions, formula, past_bt) + check_movers(past_bt)
+    results += info_lines(plist, codes, history, table, news) + check_low_minutes(low)
     return {**report, "bt": bt, "past_bt": past_bt, "errors": backtest.errors(bt) if not bt.empty else None,
-            "formula": formula, "table": table, "new_players": new_players, "results": results}
+            "formula": formula, "table": table, "new_players": new_players, "keepers": keepers, "low": low,
+            "results": results}
+
+
+def keeper_report(table: pd.DataFrame, rows: pd.DataFrame, positions: pd.Series, plist: pd.DataFrame,
+                  teams: pd.DataFrame | None) -> pd.DataFrame:
+    """Each club's keepers in the next gameweek: club, keepers ("Raya 93%, Arrizabalaga 5%"), sum. FPL's flags show
+    after the name (for example "(i 0%)")."""
+    if table.empty:
+        return pd.DataFrame(columns=["club", "keepers", "sum"])
+    t = table.assign(team_id=rows["team_id"].to_numpy(), position=table["player_id"].map(positions).to_numpy())
+    t = t[(t["position"] == "GK") & (t["gameweek"] == t["gameweek"].min())]
+    info = plist.drop_duplicates("player_id").set_index("player_id")
+    short = short_names(teams)
+    out = []
+    for team, g in t.assign(play=1 - t["p_0"]).sort_values("play", ascending=False).groupby("team_id", sort=True):
+        names = []
+        for pid, play in zip(g["player_id"], g["play"]):
+            name = str(info.at[pid, "name"]) if pid in info.index else str(pid)
+            status = str(info.at[pid, "status"]) if pid in info.index and pd.notna(info.at[pid, "status"]) else "a"
+            flag = "" if status == "a" else f" ({status} {info.at[pid, 'chance_next'] if pd.notna(info.at[pid, 'chance_next']) else ''}%)"
+            names.append(f"{name}{flag} {play:.0%}")
+        out.append({"club": short.get(int(team), str(team)), "keepers": ", ".join(names), "sum": float(g["play"].sum())})
+    return pd.DataFrame(out)
 
 
 def info_lines(plist: pd.DataFrame, codes: dict, history: model.History, table: pd.DataFrame,
@@ -315,6 +467,9 @@ def _print_report(r: dict) -> None:
           f"matches with 60+ minutes) who misses matches, or a player with an FPL flag. Absences of "
           f"{model.SKIP_MIN_GAP}+ matches (or flagged) do not count as his role once he is back. The return inputs "
           f"fade {1 - model.BACK_FADE:.0%} per match back. New players start from their price band and position.")
+    print(f"Step 3b.2: the regular-starter test of an absence counts only matches at the club of the 0-minute run. "
+          f"A team's keepers share one place: their chances to play add up to at most "
+          f"{f.keeper_limit if f.keeper_limit is not None else float('nan'):.1%} per match.")
     print(f"Formula: fitted on {', '.join(f.seasons)} ({f.rows:,} player-matches, {f.made_at}).\n")
     bt, e = r["bt"], r["errors"]
     if e is not None and not e.empty:
@@ -354,11 +509,32 @@ def _print_report(r: dict) -> None:
         print()
 
 
+def _print_now(r: dict) -> None:
+    """Step 3b.2: each club's keepers in the next gameweek, and the fit players with few minutes and a high chance."""
+    k = r.get("keepers")
+    if k is not None and len(k):
+        print("Keepers in the next gameweek (step 3b.2): chance to play. One keeper per match.\n")
+        print("| Club | Keepers | Added up |\n|---|---|---|")
+        for _, row in k.iterrows():
+            print(f"| {row['club']} | {row['keepers']} | {row['sum']:.0%} |")
+        print()
+    low = r.get("low")
+    if low is not None and len(low):
+        print(f"Fit players with at most {LOW_SHARE:.0%} of this season's possible minutes and a {LOW_PLAY:.0%}+ chance "
+              f"to play in the next gameweek (step 3b.2). Look at each one.\n")
+        print("| Player | Club | Minutes this season | Chance to play | 60+ minutes | Reason |\n|---|---|---|---|---|---|")
+        for _, row in low.iterrows():
+            print(f"| {row['name']} | {row['club']} | {row['minutes_share']:.0%} | {row['play']:.0%} | "
+                  f"{row['play_60']:.0%} | {row['reason']} |")
+        print()
+
+
 def main() -> int:
     report = run_checks()
-    print("Steps 3b and 3b.1 check: minutes\n")
+    print("Steps 3b, 3b.1 and 3b.2 check: minutes\n")
     if report["bt"] is not None:
         _print_report(report)
+        _print_now(report)
     results = report["results"]
     return accepted.finish(results, "src.fpl.model.minutes.check")  # step 4.1: config/accepted.json
 
