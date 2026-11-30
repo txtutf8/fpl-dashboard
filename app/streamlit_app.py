@@ -15,6 +15,12 @@ if str(ROOT) not in sys.path:
 
 import streamlit as st  # noqa: E402
 
+from app import fresh  # noqa: E402
+
+# After a merge, Streamlit reloads app/ only. This removes the old project modules from memory first (fresh.py),
+# so the imports below read the new files.
+CODE_CHANGED = fresh.reload_if_code_changed()
+
 from app import projections_view as PV  # noqa: E402
 from app import record_view as RV  # noqa: E402
 from app import render as R  # noqa: E402
@@ -51,6 +57,10 @@ export default function (component) {
 @st.cache_resource
 def background() -> sources.Background:
     return sources.Background()
+
+
+if CODE_CHANGED:  # the slow tables in memory were made with the old code
+    background.clear()
 
 
 @st.cache_resource

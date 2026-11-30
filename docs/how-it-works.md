@@ -1457,6 +1457,16 @@ flowchart TD
 | Live or back-test | A switch. The live record shows first once it has results. | Step 4 says: label the back-test as a back-test. |
 | Phone layout | Columns stack. Wide tables scroll inside their white box. | The design says it must work on a phone. |
 
+### New code after a merge (30 Nov 2026)
+Streamlit Cloud pulls each commit into the running app. It reloads only the files in `app/`. The modules in `src/` stayed old.
+After step 3b.2's merge, the old minutes code read the new `weights.json` and refused it. Both tabs showed a red box.
+`app/fresh.py` fixes this on each page load:
+1. Make a fingerprint of the code: the .py and .json files in `src/`, `app/` and `config/`. Data files do not count.
+2. Compare it with the fingerprint of the last page load in this process.
+3. Same, or a new process: do nothing.
+4. Changed: remove the project's modules from memory. The page's imports then read the new files.
+5. Clear the slow tables. The old code made them.
+
 ### "How rare" in the luck table (30 Nov 2026)
 The column gives the chance that luck alone gives a gap this big or bigger. It is not the chance that luck explains the gap.
 Many players are checked, so luck alone always makes some gaps rare. The note gives two counts:
@@ -1490,6 +1500,7 @@ These numbers are not in step 3d or step 4. Step 5 makes them from step 3d's col
 - Track record tab (9): the comparison needs two variants and counts gameweeks by the typical error, key numbers, the luck order and the 2+ rule, reasons, misses, bias, calibration, the live record before its first result.
 - Data (8): the saved-file rule for the form factor, the fingerprint, the hourly key, the variants, and the background work (no waiting, old tables while new ones are made, errors).
 - Page (2): the whole page runs and shows every element of the design; the search and the back-test switch work.
+- New code after a merge (4): the fingerprint follows code, not data; modules go only after a change; the page reloads before its imports.
 
 ### What can go wrong
 | Problem | How you see it | What to do |
@@ -1499,3 +1510,4 @@ These numbers are not in step 3d or step 4. Step 5 makes them from step 3d's col
 | A step's table breaks | A red box: "The projections did not load" or "The track record did not load", with details. The other tab still works. | Run that step's check. Ask Claude to look at it. |
 | The form factor shows "–" | The tile says "shows after the first saved deadline". | Nothing before GW14. After GW14: check that the job saved files in `data/projections/main/`. |
 | New data does not show | The header shows an old gameweek. | Streamlit Cloud reads the repo. Check that the collector ran. Reboot the app if needed. |
+| Old code after a merge | A red box after a merge, for example "weights.json was made with other settings than model.py". | `app/fresh.py` reloads the code on the next page load. If the box stays: reboot the app at share.streamlit.io (⋮ next to the app, then Reboot). |
