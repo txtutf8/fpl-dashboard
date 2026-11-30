@@ -93,9 +93,9 @@ def test_luck_score_threshold_with_hand_rows():
     ])
     tables = {"luck": luck, "summary": pd.DataFrame({"season": ["2026-27"]})}
     lk = RV.luck(tables, "main", "2026-27")
-    assert list(lk["player_id"]) == [1, 2]  # sorted by chance, not by score
-    assert pd.isna(lk.loc[0, "goals_score"]) and lk.loc[1, "goals_score"] == 1.8
-    assert pd.isna(lk.loc[0, "assists_score"]) and lk.loc[1, "assists_score"] == -0.07
+    assert list(lk["player_id"]) == [2, 1]  # sorted by chance with 2+ xG; 0.03 xG sorts last
+    assert lk.loc[0, "goals_score"] == 1.8 and pd.isna(lk.loc[1, "goals_score"])
+    assert lk.loc[0, "assists_score"] == -0.07 and pd.isna(lk.loc[1, "assists_score"])
     html = R.luck_table(lk, "2026/27")
     assert "+5.6" not in html and "+1.8" in html and "Luck · 2026/27" in html
     assert "usually does not last" in html

@@ -107,7 +107,9 @@ def reasons(tables: dict, variant: str, season: str) -> pd.DataFrame:
 def luck(tables: dict, variant: str, season: str, n: int | None = LUCK_ROWS) -> pd.DataFrame:
     """The luck table: players sorted by the chance of pure luck, lowest first. The chance is the smaller of the
     goals chance and the assists chance (step 4: the chance that luck alone gives a gap this large or larger).
-    A luck score shows only with 2+ xG (goals) or 2+ expected assists (assists); else it is empty."""
+    A luck score shows only with 2+ xG (goals) or 2+ expected assists (assists); else it is empty.
+    The same 2+ rule applies to the sort (review, 30 Nov 2026): one goal from 0.03 xG has a small chance too,
+    so without it the top rows are players with almost no xG. Their chance stays in the table; they sort last."""
     lk = tables["luck"]
     s = season if season != ALL else newest_season(tables)
     lk = lk[(lk["variant"] == variant) & (lk["season"].astype(str) == str(s))].copy()
@@ -115,7 +117,8 @@ def luck(tables: dict, variant: str, season: str, n: int | None = LUCK_ROWS) -> 
         return lk
     lk["goals_score"] = lk["goals_luck"].where(lk["xg"] >= LUCK_MIN_EXPECTED)
     lk["assists_score"] = lk["assists_luck"].where(lk["expected_assists"] >= LUCK_MIN_EXPECTED)
-    gc, ac = lk["goals_chance"].fillna(1.0), lk["assists_chance"].fillna(1.0)
+    gc = lk["goals_chance"].where(lk["xg"] >= LUCK_MIN_EXPECTED).fillna(1.0)
+    ac = lk["assists_chance"].where(lk["expected_assists"] >= LUCK_MIN_EXPECTED).fillna(1.0)
     lk["chance"] = np.minimum(gc, ac)
     lk["chance_of"] = np.where(gc <= ac, "goals", "assists")
     lk = lk.sort_values(["chance", "player_id"]).reset_index(drop=True)
