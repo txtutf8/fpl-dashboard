@@ -6,6 +6,6 @@ Use:
     from src.fpl.model import minutes
     minutes.minute_probs(as_of=load.deadline(13))   # every player, GW13 on, with data up to GW12
 """
-from .model import COLUMNS, PROB_COLUMNS, minute_probs
+from .model import COLUMNS, LABEL_COLUMNS, PROB_COLUMNS, minute_probs
 
-__all__ = ["COLUMNS", "PROB_COLUMNS", "minute_probs"]
+__all__ = ["COLUMNS", "LABEL_COLUMNS", "PROB_COLUMNS", "minute_probs"]

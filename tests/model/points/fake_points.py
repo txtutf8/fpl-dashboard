@@ -31,6 +31,9 @@ RATES = {
     4: dict(xg_share=0.35, xa_share=0.12, dc_prob_90=0.02, dc_prob_60_89=0.01, bonus_90=0.50, saves_90=0.0, cards_90=0.10),
     5: dict(xg_share=0.08, xa_share=0.10, dc_prob_90=0.08, dc_prob_60_89=0.05, bonus_90=0.15, saves_90=0.0, cards_90=0.20),
 }
+# Step 3d.1's label inputs: player -> (history_matches, absence_len, match_back in the first future gameweek).
+# 14 (club 1's forward) is a new player; 22 (club 2's defender) came back from a 3-match absence (his 1st match back).
+LABELS = {14: (0, 0, 0), 22: (30, 3, 1)}
 # gameweek -> matches (home, away). GW5: club 1 twice, club 2 blank.
 MATCHES = {3: [(1, 2), (3, 4)], 4: [(2, 3), (4, 1)], 5: [(1, 3), (4, 1)], 6: [(3, 1), (2, 4)]}
 
@@ -97,11 +100,14 @@ def minute_probs(first_gameweek: int = 3) -> pd.DataFrame:
     for club, gws in club_gameweeks(first_gameweek).items():
         for role in ROLES:
             p = CHANCES[role]
-            for gw in sorted(gws):
+            matches, gap, back = LABELS.get(club * 10 + role, (30, 0, 0))
+            for i, gw in enumerate(sorted(gws)):
                 rows.append({"player_id": club * 10 + role, "gameweek": gw, "p_0": p[0], "p_1_59": p[1],
                              "p_60_89": p[2], "p_90": p[3], "expected_minutes": p[1] * 25 + p[2] * 75 + p[3] * 90,
-                             "minutes_1_59": 25.0, "minutes_60_89": 75.0})
-    return pd.DataFrame(rows).astype({"player_id": "Int64", "gameweek": "Int64"})
+                             "minutes_1_59": 25.0, "minutes_60_89": 75.0, "history_matches": matches,
+                             "absence_len": gap if back + i <= 11 else 0, "match_back": back + i if gap else 0})
+    return pd.DataFrame(rows).astype({"player_id": "Int64", "gameweek": "Int64", "history_matches": "Int64",
+                                      "absence_len": "Int64", "match_back": "Int64"})
 
 
 def player_rates(as_of_gameweek: int = 3) -> pd.DataFrame:

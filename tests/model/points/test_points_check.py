@@ -142,3 +142,59 @@ def test_a_broken_input_step_is_a_problem_line(monkeypatch, tmp_path):
     monkeypatch.setattr(backtest, "deadline_rules", lambda data_dir=None: None)
     report = check.run_checks(tmp_path, fake.variants_file(tmp_path), with_backtest=False)
     assert ("PROBLEM", "Current table: the engine does not run: ValueError: no weights") in report["results"]
+
+
+# ---------- step 3d.1: ranges and labels ----------
+
+def range_bt(n=1200, shift=0, seed=11):
+    """Back-test rows whose real points are drawn from the model itself (shift: points added to reality)."""
+    from src.fpl.model.points import backtest, ranges
+    rng = np.random.default_rng(seed)
+    pos = np.array(["DEF", "MID", "FWD", "GK"])[np.arange(n) % 4]
+    rows = pd.DataFrame({
+        "player_id": np.arange(n), "gameweek": 5, "fixture_id": np.arange(n) // 10, "team_id": np.arange(n) // 10,
+        "opponent_team_id": 1000 + np.arange(n) // 10, "position": pos,
+        "p_0": 0.1, "p_1_59": 0.1, "p_60_89": 0.3, "p_90": 0.5, "minutes_1_59": 30.0, "minutes_60_89": 75.0,
+        "goals_pred": np.repeat(rng.uniform(0.8, 2.2, n // 10 + 1), 10)[:n],
+        "conceded_pred": np.repeat(rng.uniform(0.8, 2.0, n // 10 + 1), 10)[:n],
+        "xg_share": np.where(pos == "GK", 0.0, rng.uniform(0.02, 0.3, n)), "xa_share": rng.uniform(0.02, 0.25, n),
+        "finishing_factor": 1.0, "dc_prob_90": 0.1, "dc_prob_60_89": 0.06, "bonus_90": 0.3,
+        "saves_90": np.where(pos == "GK", 3.0, 0.0), "cards_90": 0.1,
+        "history_matches": 40, "absence_len": 0, "match_back": 0, "minutes_sample": 3000.0})
+    rows.loc[rows.index % 3 == 0, "history_matches"] = 0  # a third are "new players": low
+    rows = engine.points(rows)
+    sides, own, opp = ranges.team_goals(rows, 1, rng)
+    real = ranges.draw_points(rows, sides[own], sides[opp], engine.SETTINGS, rng)[:, 0]
+    rows["real_points"] = real + shift
+    return backtest.add_ranges(rows)
+
+
+def line(lines, start):
+    return [s for s, text in lines if text.startswith(start)]
+
+
+def test_range_rules_are_ok_when_reality_follows_the_model():
+    lines = check.check_ranges(range_bt())
+    assert line(lines, "Ranges: the mean") == ["OK"]
+    assert line(lines, "Ranges (back-test)") == ["OK"]  # no group line, and the summary is OK
+    assert line(lines, "Hauls") == ["OK"]
+
+
+def test_range_rules_find_a_shift():
+    lines = check.check_ranges(range_bt(shift=3))
+    assert set(line(lines, "Ranges (back-test),")) == {"PROBLEM"}  # one line per group
+    assert len(line(lines, "Ranges (back-test),")) == 8  # 4 positions x 2 labels
+    assert line(lines, "Ranges (back-test):") == ["INFO"]
+    assert line(lines, "Hauls") == ["PROBLEM"]
+    bt = range_bt()
+    bt["sim_mean"] = bt["sim_mean"] + 0.5
+    assert line(check.check_ranges(bt), "Ranges: the mean") == ["PROBLEM"]
+
+
+def test_label_rule():
+    bt = range_bt()
+    low = bt["confidence"] == "low"
+    bt.loc[low, "real_points"] = bt.loc[low, "xpts"].round() + np.where(bt.index[low] % 2, 6, -2)  # big misses
+    assert line(check.check_ranges(bt), "Confidence labels") == ["OK"]
+    bt.loc[low, "real_points"] = bt.loc[low, "xpts"]  # no error at all
+    assert line(check.check_ranges(bt), "Confidence labels") == ["PROBLEM"]

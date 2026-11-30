@@ -19,6 +19,7 @@ The work is split into standalone steps. See `docs/steps/README.md`. This page e
 - Step 3b.1 teaches steps 3b and 3c about players back from absence and new signings. Missed matches no longer count as a player's role. New signings start from their price and position.
 - Step 3b.2 fixes two minutes cases. A bench run at a new club is his role, not an injury. A team's keepers share one place in each match.
 - Step 3d turns goals, clean sheets, minutes and rates into projected FPL points for every player in every remaining match. A job saves them before each deadline.
+- Step 3d.1 gives each projection a range (from 2,000 simulated matches) and a confidence label (high, medium or low, with a reason). The projected points do not change.
 - Step 4 compares the saved projections with the real points, and with FPL's own projection. It shows where the model was wrong, and how much was luck.
 - Step 4.1 names each miss by the part of the points that differs most (goals, clean sheets, minutes, ...). Accepted check lines show as INFO until a re-test date.
 - Step 5 shows it all on a web page, also on a phone: projected points per player and gameweek, how each number is built, and the track record.
@@ -615,7 +616,7 @@ Step 3d (the points engine) will use them for appearance points, clean sheets an
 ### The table
 | Table | One row per | What it shows |
 |---|---|---|
-| minute_probs | player and future gameweek in which his club plays | The chance of 0, 1–59, 60–89 and 90 minutes in one match. Expected minutes. His usual minutes in 1–59 and in 60–89. |
+| minute_probs | player and future gameweek in which his club plays | The chance of 0, 1–59, 60–89 and 90 minutes in one match. Expected minutes. His usual minutes in 1–59 and in 60–89. From step 3d.1: his matches in the history, and his absence (length, and which match back). |
 
 Example (29 Nov 2026, GW13): a regular starter gets about 78% for 90 minutes and 8% for 0 minutes.
 A player who is "Expected back 20 Dec" gets 0% to play until his club's first match on or after 20 Dec.
@@ -1116,6 +1117,82 @@ The tests use a fake world with 4 clubs, a double gameweek, a blank gameweek and
 | A step 3a, 3b or 3c back-test changes | The check shows PROBLEM "Back-test: it does not run". The job still works. | Ask Claude to update `backtest.py` (see "Exception to the contract rule" in the step file). |
 | Someone edits main's settings | The projections change without a new name. | Never edit a running variant. Add a new variant instead (`config/variants.json`). |
 | FPL's `ep_next` beats the engine | From GW13: the check's line "Back-test against FPL" turns to INFO "FPL's projection is better". | Wait 3 to 6 gameweeks. Then review with the Track record (step 4). |
+
+## Step 3d.1: ranges and confidence labels
+
+Step 3d.1 adds a range and a confidence label to every projected match. The projected points (xpts) do not change.
+No model is perfect: even a perfect model knows only the average. The range shows the luck. The label shows how much data the number stands on.
+
+| Part | File | What it does |
+|---|---|---|
+| Simulation | `src/fpl/model/points/ranges.py` | Plays each match 2,000 times. Gives the spread, the 10th, 50th and 90th percentile, and the chance of 6+ points. |
+| Bonus table | `src/fpl/model/points/bonus.json` | How often a player gets bonus after a goal, an assist or a clean sheet, by position. From past seasons. |
+| Labels | `src/fpl/model/points/confidence.py` | Gives high, medium or low, and the reason. |
+| Label inputs | `src/fpl/model/minutes/model.py` | Step 3b's table now also says: his matches in the history, and his absence. |
+| Engine and job | `engine.py`, `save.py` | Add the new columns. The job saves them. Files saved before stay as they are. |
+| Check | `check.py`, `backtest.py` | Test the ranges and labels on past gameweeks. |
+
+### Flow
+```mermaid
+flowchart TD
+    A[Projected match<br/>step 3d] --> B[Draw each club's goals<br/>one draw per club per match]
+    B --> C[Draw his minutes bucket]
+    C --> D[Draw his goals and assists<br/>from his team's goals]
+    C --> E[Draw goals conceded<br/>while he is on the pitch]
+    D --> F[Draw bonus:<br/>goals bring bonus most]
+    E --> F
+    F --> G[Add saves, defensive points, cards]
+    G --> H[2,000 draws]
+    H --> I[Spread, p10, p50, p90,<br/>chance of 6+ points]
+    H --> J{Mean of draws<br/>= xpts?}
+    J -- no --> K[Check: PROBLEM]
+    A --> L[Label rules]
+    L --> M[high, medium or low,<br/>and the reason]
+```
+
+### Chunks
+| Chunk | What it does | Why it is necessary |
+|---|---|---|
+| Team first | Draws each club's goals once per match. All its players use the same draws. | A clean sheet helps a whole defence. The optimizer needs this for team totals. |
+| Player draws | Draws minutes, goals, assists, conceded goals, saves, defensive points and cards with the engine's chances. | The mean of the draws stays the engine's number. |
+| Bonus follows returns | A goal brings bonus most often. Each player's chances are fitted to his own bonus rate. | Without it, the spread was 9% too small. |
+| Summary | Spread, 10th, 50th and 90th percentile, chance of 6+ points. | The dashboard and the optimizer need them. |
+| Labels | Low: new player, out or just back, or few minutes. Medium: rotation. Else high. | A low number deserves less trust. |
+| Old files | Files saved before this step have no ranges. They stay valid. | Saved files never change. |
+
+### The labels
+| Label | Reason | When |
+|---|---|---|
+| low | new player | He has no match in the history. |
+| low | absence | He is out now, or this is one of his first 3 matches back. |
+| low | few minutes | Fewer than 450 minutes in the history, and a 20%+ chance to play. |
+| medium | rotation | A 30% to 70% chance of 60+ minutes. |
+| high | – | Everything else. |
+
+Example (30 Nov 2026, GW13): Haaland 5.2 points, range 1–13, 42% chance of 6+, high.
+Saka (back on 20 Dec): GW16 4.6 points, range 0–12, low (absence).
+
+### What the back-test showed (90,460 past player-matches)
+- The mean of the draws equals xpts (gap 0.0002 points).
+- Points are whole numbers, so the range holds about 93% of outcomes, not 80%. Real points fell inside it 93.4% of the time.
+- 11 of 12 groups (position × label) match. Rotation forwards do not: 87.6% inside, floor 88.1%. The engine projects them 9% too low.
+- The chance of 6+ points: 7.2% predicted, 7.0% real. Every group matches.
+- Low has more error than high at the same projected points (1.96 against 1.87).
+- Top players (3+ points) score above the range more often than the model says. That is the planned top-end challenger variant.
+
+### The tests
+New tests use fake rows. They check: the mean of many draws is xpts (four hand examples); bonus follows goals; teammates share clean sheets;
+a player scores only his team's goals; a player who does not play gets 0–0; the ranges repeat with the same inputs; every label rule;
+the new columns in the table and the job's files; old files stay valid; each check rule gives OK or PROBLEM in the right cases; step 3b's label columns.
+
+### What can go wrong
+| Problem | How you see it | What to do |
+|---|---|---|
+| A part is drawn wrong | The check shows PROBLEM "Ranges: the mean of the draws". | Ask Claude to look at `ranges.py`. |
+| The ranges are too narrow or too wide for a group | The check shows PROBLEM "Ranges (back-test), <group>". | Find the cause: often the engine's mean, not the range (as for rotation forwards). |
+| The labels stop meaning anything | The check shows PROBLEM "Confidence labels". | Change the limits in `confidence.py`. |
+| New past seasons are saved | The check shows INFO "Bonus table". | Run `python -m src.fpl.model.points.tune --bonus`. |
+| The job is slower | The save job takes about 7 seconds more. The dashboard's first load too. | Nothing, unless the job nears its 15-minute limit. |
 
 ## Step 4: track record
 

@@ -18,7 +18,7 @@ Two changes to the planned Outputs, accepted on 29 Nov 2026 (see "Change of outp
 ## Outputs (contract)
 | Output | Content |
 |---|---|
-| `projections` table | variant, player_id, made_for_gameweek, target_gameweek, fixture_id, opponent_team_id, home, p_0, p_1_59, p_60_89, p_90, pts_appearance, pts_goals, pts_assists, pts_clean_sheet, **pts_saves**, pts_defensive, pts_bonus, pts_deductions, **pts_1_59, pts_60_89, pts_90**, xpts |
+| `projections` table | variant, player_id, made_for_gameweek, target_gameweek, fixture_id, opponent_team_id, home, p_0, p_1_59, p_60_89, p_90, pts_appearance, pts_goals, pts_assists, pts_clean_sheet, **pts_saves**, pts_defensive, pts_bonus, pts_deductions, **pts_1_59, pts_60_89, pts_90**, xpts, and from step 3d.1: xpts_sd, xpts_p10, xpts_p50, xpts_p90, p_6plus, confidence, confidence_reason (see `step-3d.1-ranges.md`) |
 | `data/projections/<variant>/gwNN.csv.gz` | The `projections` table for one variant, saved before the GW**NN** deadline. Frozen after the deadline. |
 | `data/projections/<variant>/gwNN.meta.json` | Save time, deadline, gameweek, variant, role, its settings, row count. The check uses the save time. |
 | `config/variants.json` | The variants: name, role (main or challenger), start gameweek, one-line description, active, settings. Max 4 active: 1 main, 3 challengers. |

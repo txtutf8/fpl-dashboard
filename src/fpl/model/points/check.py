@@ -17,6 +17,12 @@ The step's rules:
 - The saved projections were saved before their deadline.
 - Back-test: our error is lower than the baseline's (his season average), and it is shown next to FPL's.
 - Calibration: in each projection group (0-2, 2-4, ...), the real average is inside the group's range.
+Step 3d.1 (ranges and confidence labels, back-test):
+- The mean of the simulation's draws equals xpts (within chance).
+- For each position and each label, the share of real points inside the range (xpts_p10 to xpts_p90) is the share
+  that the simulation expects, within 2 points (plus chance). Points are whole numbers, so that share is above 80%.
+- p_6plus is calibrated in groups (as in step 3b).
+- The low label has a larger typical error than the high label at the same projected points.
 """
 
 from __future__ import annotations
@@ -28,11 +34,13 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from src.fpl import accepted, load
+from src.fpl import accepted, load, past
 
-from . import backtest, engine, examples, save, scoring, variants
+from . import backtest, confidence, engine, examples, ranges, save, scoring, variants
 
 CS_TOLERANCE = 1e-6  # step 3a's clean-sheet chance must equal exp(-opponent's expected goals) (plain Poisson)
+MEAN_SE = 4  # step 3d.1: the average gap between the mean of the draws and xpts, in chance errors
+MEAN_WORST = 6  # step 3d.1: the largest gap in one row, in chance errors (+ 0.01 points)
 
 
 # ---------- rules ----------
@@ -92,9 +100,12 @@ def check_current(table: pd.DataFrame, inputs: engine.Inputs, minute_rows: int) 
     if bad:
         return [("PROBLEM", f"Current table: {'; '.join(bad)}.")]
     doubles = int(table.duplicated(["player_id", "target_gameweek"]).sum())
+    shares = table["confidence"].value_counts(normalize=True)
+    labels = ", ".join(f"{shares.get(level, 0):.0%} {level}" for level in confidence.LEVELS)
     return [("OK", f"Current table: {len(table):,} rows, {table['player_id'].nunique()} players, GW{inputs.made_for} "
                    f"to GW{int(table['target_gameweek'].max())}. The parts add up to xpts in every row. "
-                   f"{minute_rows:,} player-gameweeks from step 3b, {doubles} second matches of double gameweeks.")]
+                   f"{minute_rows:,} player-gameweeks from step 3b, {doubles} second matches of double gameweeks. "
+                   f"Every row has a range and a label ({labels}).")]
 
 
 def check_clean_sheets(mp: pd.DataFrame) -> list[tuple[str, str]]:
@@ -125,7 +136,7 @@ def saved_files(data_dir: Path = load.DATA_DIR) -> pd.DataFrame:
         header = pd.Timestamp(int.from_bytes(head[4:8], "little"), unit="s", tz="UTC") if len(head) == 8 else pd.NaT
         table = pd.read_csv(path)
         table = table.astype({c: t for c, t in engine.COLUMNS["projections"].items() if c in table})
-        problems = save.table_problems(table)
+        problems = save.table_problems(table, old_ok=True)
         if len(table) and (table["made_for_gameweek"] != gw).any():
             problems.append(f"made_for_gameweek is not {gw}")
         if len(table) and (table["variant"] != variant).any():
@@ -133,9 +144,9 @@ def saved_files(data_dir: Path = load.DATA_DIR) -> pd.DataFrame:
         out.append({"variant": variant, "gameweek": gw, "path": str(path),
                     "saved_at": pd.Timestamp(meta["saved_at"]) if "saved_at" in meta else pd.NaT,
                     "header_time": header, "deadline": deadlines.get(gw, pd.NaT), "rows": len(table),
-                    "problems": problems})
+                    "ranges": save.has_ranges(table), "problems": problems})
     return pd.DataFrame(out, columns=["variant", "gameweek", "path", "saved_at", "header_time", "deadline", "rows",
-                                      "problems"])
+                                      "ranges", "problems"])
 
 
 def check_saved(files: pd.DataFrame, data_dir: Path = load.DATA_DIR) -> list[tuple[str, str]]:
@@ -156,6 +167,11 @@ def check_saved(files: pd.DataFrame, data_dir: Path = load.DATA_DIR) -> list[tup
         gws = sorted(set(files["gameweek"]))
         out.append(("OK", f"Saved projections: {len(files)} files ({', '.join(sorted(set(files['variant'])))}; "
                           f"GW{gws[0]} to GW{gws[-1]}), each saved before its deadline."))
+    old = files[~files["ranges"].astype(bool)]
+    if len(old):
+        names = ", ".join(f"{r.variant}/gw{r.gameweek:02d}" for r in old.itertuples())
+        out.append(("INFO", f"Saved projections without ranges (saved before step 3d.1): {names}. They stay as they "
+                            "are; step 4.2 can test ranges only on later files."))
     return out
 
 
@@ -201,6 +217,76 @@ def check_backtest(bt: pd.DataFrame) -> list[tuple[str, str]]:
     return out
 
 
+def check_ranges(bt: pd.DataFrame) -> list[tuple[str, str]]:
+    """Step 3d.1's rules on the back-test rows with ranges (backtest.add_ranges)."""
+    out = []
+    m = backtest.mean_test(bt)
+    text = (f"Ranges: the mean of the draws against xpts ({m['rows']:,} back-test rows, {ranges.DRAWS:,} draws each): "
+            f"{m['difference']:+.4f} points on average (chance error {m['se']:.4f}); largest gap in a row "
+            f"{m['worst']:.1f} chance errors")
+    good = abs(m["difference"]) <= max(MEAN_SE * m["se"], 0.002) and m["worst"] <= MEAN_WORST
+    out.append(("OK", f"{text}. The simulation keeps xpts.") if good else
+               ("PROBLEM", f"{text}. Limits: {MEAN_SE} chance errors on average, {MEAN_WORST} in a row. "
+                           "The simulation does not keep xpts: a part is drawn wrong."))
+    table = backtest.range_table(bt, ["position", "confidence"])
+    judged = table[table["ok"].notna()]
+    bad = table[table["ok"] == False]  # noqa: E712 (None = not judged)
+    for r in bad.itertuples():  # one line per group, so that one group can be accepted alone (config/accepted.json)
+        out.append(("PROBLEM", f"Ranges (back-test), {' '.join(r.group)}: real points inside the range in {r.real:.1%} "
+                               f"of {r.rows:,} rows; expected {r.low:.1%} to {r.high:.1%}."))
+    every = backtest.range_table(bt.assign(all="all"), ["all"]).iloc[0]
+    text = (f"Ranges (back-test): real points inside xpts_p10 to xpts_p90 in {every['real']:.1%} of "
+            f"{int(every['rows']):,} rows; the simulation expects {every['model']:.1%} (whole points, so above 80%). "
+            f"{len(judged) - len(bad)} of {len(judged)} groups (position x label) are within "
+            f"{backtest.RANGE_TOLERANCE:.0%} points of the expected share (plus chance)")
+    out.append(("OK", f"{text}.") if bad.empty else ("INFO", f"{text}; the others have their own lines."))
+    bands = backtest.range_table(bt.assign(band=backtest.xpts_band(bt)), ["band"])
+    top = bands[bands["group"].map(lambda g: g[0]).isin(backtest.XPTS_BAND_NAMES[-2:]) & (bands["ok"] == False)]  # noqa: E712
+    if len(top):
+        text = "; ".join(f"projected {r.group[0]}: {r.real:.1%} inside, expected {r.low:.1%} to {r.high:.1%} "
+                         f"({r.rows:,} rows)" for r in top.itertuples())
+        out.append(("INFO", f"Ranges at the top end: {text}. Top players score more, and more often above the range, "
+                            "than the model says: the planned top-end challenger variant."))
+    cal = backtest.haul_calibration(bt)
+    bad = cal[cal["ok"] == False]  # noqa: E712
+    real, model = float(bt["haul"].mean()), float(bt["p_6plus"].mean())
+    head = f"Hauls (back-test): p_6plus {model:.1%} on average, real 6+ points {real:.1%}"
+    if len(bad):
+        text = "; ".join(f"{r.group}: predicted {r.predicted:.1%}, real {r.real:.1%}" for r in bad.itertuples())
+        out.append(("PROBLEM", f"{head}. Outside the range: {text}."))
+    else:
+        out.append(("OK", f"{head}. All {int((cal['rows'] > 0).sum())} groups are calibrated (as in step 3b)."))
+    le = backtest.label_errors(bt).set_index("confidence")
+    if confidence.LOW not in le.index or confidence.HIGH not in le.index:
+        out.append(("PROBLEM", "Confidence labels (back-test): no low or no high rows."))
+        return out
+    low, high = le.loc[confidence.LOW], le.loc[confidence.HIGH]
+    text = (f"Confidence labels (back-test): low {low['share']:.0%} of rows, typical error {low['rmse']:.2f}; high rows "
+            f"at the same projected points {low['same_as_high']:.2f} ({low['ratio'] - 1:+.0%}). All high rows: "
+            f"{high['rmse']:.2f}")
+    if low["ratio"] > 1:
+        out.append(("OK", f"{text}. Low means more error than high."))
+    else:
+        out.append(("PROBLEM", f"{text}. Low must mean more error than high: change the rules (confidence.py)."))
+    return out
+
+
+def check_bonus_table(data_dir: Path = load.DATA_DIR) -> list[tuple[str, str]]:
+    """Step 3d.1: the bonus table of the ranges (bonus.json) is made from the saved past seasons."""
+    try:
+        table = ranges.load_bonus()
+    except (OSError, KeyError, ValueError) as err:
+        return [("PROBLEM", f"Bonus table (ranges): {ranges.BONUS_FILE.name} cannot be read ({err}). "
+                            "Run python -m src.fpl.model.points.tune --bonus.")]
+    saved = past.saved_seasons(data_dir)
+    if list(table["seasons"]) == list(saved):
+        return [("OK", f"Bonus table (ranges): made from the saved past seasons {', '.join(saved)} "
+                       f"({table['rows']:,} player-matches).")]
+    return [("INFO", f"Bonus table (ranges): made from {', '.join(table['seasons'])}, but the saved past seasons are now "
+                     f"{', '.join(saved)}. To use them: python -m src.fpl.model.points.tune --bonus. It changes only "
+                     "the ranges of later files, not xpts.")]
+
+
 def check_look_ahead(la: dict) -> list[tuple[str, str]]:
     if not la:
         return []
@@ -229,6 +315,7 @@ def run_checks(data_dir: Path = load.DATA_DIR, variants_file: Path | None = None
     report["examples"] = ex = examples.results()
     res += check_examples(ex)
     res += check_variants(variants_file)
+    res += check_bonus_table(data_dir)
     try:
         from src.fpl.model import minutes, teams
         inputs = engine.live_inputs(as_of, data_dir)
@@ -252,9 +339,10 @@ def run_checks(data_dir: Path = load.DATA_DIR, variants_file: Path | None = None
     if with_backtest:
         try:
             settings = [v for v in variants.active(variants_file) if v.role == "main"][0].settings
-            bt = backtest.add_projection(backtest.backtest(data_dir), settings)
+            bt = backtest.add_ranges(backtest.add_projection(backtest.backtest(data_dir), settings), settings)
             report["bt"] = bt
             res += check_backtest(bt)
+            res += check_ranges(bt)
             report["look_ahead"] = la = backtest.look_ahead(bt)
             res += check_look_ahead(la)
         except Exception as err:  # noqa: BLE001 - see the exception note in backtest.py
@@ -332,14 +420,17 @@ def _print_current(report: dict, data_dir: Path = load.DATA_DIR) -> None:
     plist = inputs.players.set_index("player_id")
     clubs = load.teams(data_dir=data_dir).set_index("team_id")["short_name"]
     nxt = table[table["target_gameweek"] == inputs.made_for]
-    top = nxt.groupby("player_id", as_index=False)["xpts"].sum().nlargest(10, "xpts")
+    top = nxt.groupby("player_id", as_index=False).agg(xpts=("xpts", "sum"), p10=("xpts_p10", "first"),
+                                                       p90=("xpts_p90", "first"), conf=("confidence", "first"),
+                                                       why=("confidence_reason", "first")).nlargest(10, "xpts")
     print(f"\nCurrent table (main): top 10 for GW{inputs.made_for}")
     for r in top.itertuples():
         p = plist.loc[r.player_id]
         opp = nxt[nxt["player_id"] == r.player_id]
         opp_text = ", ".join(f"{clubs.get(o, '?')} {'H' if h else 'A'}" for o, h in zip(opp["opponent_team_id"], opp["home"]))
+        why = f", {r.why}" if isinstance(r.why, str) and r.why else ""
         print(f"  {str(p['name']):<16} {p['position']:<4} {clubs.get(p['team_id'], '?'):<4} £{p['price']:.1f}m"
-              f"  {r.xpts:5.2f}  ({opp_text})")
+              f"  {r.xpts:5.2f}  range {r.p10:.0f}–{r.p90:.0f}, {r.conf}{why}  ({opp_text})")
     val = report.get("value")
     if val is None or val.empty:
         return
@@ -357,6 +448,35 @@ def _print_current(report: dict, data_dir: Path = load.DATA_DIR) -> None:
     for r in caps.itertuples():
         print(f"  Captain {r.name:<16} top projection in {r.captain_share:.0%} of the gameweeks; points per extra £m "
               f"{r.pts_per_extra_m:.1f}, with captain {r.pts_per_extra_m_with_captain:.1f}")
+
+
+def _print_ranges(bt: pd.DataFrame) -> None:
+    spread = float(np.sqrt((bt["xpts_sd"] ** 2).mean()))
+    real = float(np.sqrt(((bt["real_points"].astype(float) - bt["xpts"]) ** 2).mean()))
+    print(f"\nSpread (step 3d.1, back-test): the simulation's spread {spread:.3f} points, the real typical error {real:.3f}")
+    print("\nRanges (step 3d.1, back-test): the share of real points inside xpts_p10 to xpts_p90")
+    print("  Points are whole numbers, so the range holds more than 80%. Expected: the simulation's own share.")
+    print(f"  {'Group':<16} {'Rows':>7} {'Expected':>9} {'Real':>7} {'Allowed':>15}")
+    for by, label in ((["position", "confidence"], None), (["band"], "projected ")):
+        rows = bt.assign(band=backtest.xpts_band(bt)) if label else bt
+        for r in backtest.range_table(rows, by).itertuples():
+            name = (label or "") + " ".join(str(g) for g in r.group)
+            flag = "" if r.ok is None or r.ok else "  outside"
+            print(f"  {name:<16} {r.rows:>7,} {r.model:>9.1%} {r.real:>7.1%} {r.low:>7.1%}–{r.high:<7.1%}{flag}")
+    print("\nHauls: p_6plus (the chance of 6+ points) against real 6+ points, in groups (as in step 3b)")
+    print(f"  {'Group':<9} {'Rows':>7} {'Predicted':>10} {'Real':>7}")
+    for r in backtest.haul_calibration(bt).itertuples():
+        if r.rows:
+            print(f"  {r.group:<9} {r.rows:>7,} {r.predicted:>10.1%} {r.real:>7.1%}")
+    print("  By position:", ", ".join(f"{pos} {g['p_6plus'].mean():.1%} predicted, {g['haul'].mean():.1%} real"
+                                       for pos, g in bt.groupby("position")))
+    print("\nConfidence labels: typical error, and high rows' typical error at the same projected points")
+    print(f"  {'Label':<8} {'Rows':>7} {'Share':>6} {'Avg xpts':>9} {'Error':>6} {'High at same':>13} {'Ratio':>6}")
+    for r in backtest.label_errors(bt).itertuples():
+        print(f"  {r.confidence:<8} {r.rows:>7,} {r.share:>6.0%} {r.xpts:>9.2f} {r.rmse:>6.2f} {r.same_as_high:>13.2f}"
+              f" {r.ratio:>6.2f}")
+    print("  By reason:", "; ".join(f"{r.reason} {r.rows:,} rows, projected {r.xpts:.2f}, real {r.real:.2f}, "
+                                     f"error {r.rmse:.2f}" for r in backtest.reason_table(bt).itertuples()))
 
 
 def _print_saved(files: pd.DataFrame) -> None:
@@ -380,6 +500,7 @@ def main() -> int:
     _print_examples(report["examples"])
     if report.get("bt") is not None and len(report["bt"]):
         _print_backtest(report["bt"])
+        _print_ranges(report["bt"])
     _print_current(report)
     _print_saved(report["saved"])
     results = report["results"]
