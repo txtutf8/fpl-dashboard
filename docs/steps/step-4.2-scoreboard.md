@@ -2,7 +2,7 @@
 
 **Result:** each scored gameweek gets four measures (ranges, error by outcome band, top-end picks, captain) and, once the bar is written, a pass or fail against the bar.
 
-**Status:** Built (30 Nov 2026). The check reports "all checks OK". Merge after the GW13 deadline (Tue 1 Dec 18:30 UTC), before the GW13 results (deadline freeze).
+**Status:** Built and merged (30 Nov 2026, #28). The check reports "all checks OK". Done after the GW13 results.
 Nine changes from the plan, to accept in the pull request (see "Changes from the plan"). Done after the GW13 results (watch list).
 
 **Depends on:** steps 3d.1 (ranges and labels in the saved files) and 4 (the Track record). Risk items R4 and R5 (`docs/risks.md`).
