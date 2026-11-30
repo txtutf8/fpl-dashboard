@@ -170,3 +170,46 @@ def test_seasons_put_all_first_and_label_them():
     s = pd.DataFrame({"season": ["2025-26", "2026-27", "all"]})
     assert RV.seasons({"summary": s}) == ["all", "2026-27", "2025-26"]
     assert RV.season_label("all") == "All seasons" and RV.season_label("2026-27") == "2026/27"
+
+
+# ---------- step 4.2: the scoreboard ----------
+
+def test_scoreboard_totals_and_gameweeks_come_from_step_4_2s_tables(monkeypatch, tmp_path):
+    tables, _ = fake.record_tables(monkeypatch, tmp_path, ("main",), kind="live")
+    season = RV.scoreboard_season(tables, "live")
+    assert season == "2026-27"
+    s = RV.scoreboard_totals(tables, "main", season)
+    te = tables["top_end"]
+    tot = te[te["gameweek"].isna() & (te["season"] == season)].iloc[0]
+    assert s["top20"]["ours"] == pytest.approx(tot["ours_top20"]) and s["gameweeks"] == tot["gameweeks"]
+    assert s["range"] is not None and 0 < s["range"]["inside"] <= 1
+    g = RV.scoreboard_gameweeks(tables, "main", season)
+    assert list(g["gameweek"]) == [4, 3, 2, 1]  # newest first
+    html = R.scoreboard_card(R.scoreboard_part("Live · 2026/27", s, "", gameweeks=R.scoreboard_gameweeks(g),
+                                               bands=R.bands_table(RV.outcome_bands(tables, "main", season))), "")
+    for text in ("Scoreboard", "Our top 20", "Our captain", "Typical error", "Range p10–p90", "GW4", "Did not play",
+                 "5+ points", "about 93% is expected"):
+        assert text in html, text
+
+
+def test_scoreboard_back_test_shows_all_seasons_and_in_sample(monkeypatch, tmp_path):
+    from src.fpl.record.scoreboard import IN_SAMPLE
+    tables, _ = fake.record_tables(monkeypatch, tmp_path, ("main",))
+    season = RV.scoreboard_season(tables, "backtest")  # one season in the fake world
+    s = RV.scoreboard_totals(tables, "main", season)
+    html = R.scoreboard_part("Back-test · in-sample", s, "", note=IN_SAMPLE)
+    assert "in-sample" in html.lower() and "clean test" in html
+
+
+def test_scoreboard_without_a_scored_live_gameweek_says_so():
+    html = R.scoreboard_part("Live", None, "No live gameweek is scored yet.")
+    assert "No live gameweek is scored yet." in html and "tile" not in html
+
+
+def test_bar_line():
+    bar = {"first_gameweek": 13, "last_gameweek": 18}
+    assert "no pass/fail bar yet" in R.bar_line(None, None)
+    assert "cannot be used" in R.bar_line(None, None, ["rules must be a list"])
+    assert "no scored gameweek of the bar yet" in R.bar_line(bar, None)
+    line = R.bar_line(bar, {"result": "open", "gameweeks_passed": 1, "gameweeks_needed": 4, "gameweeks_left": 4})
+    assert "GW13–GW18" in line and "OPEN" in line and "1 of 4 needed passes" in line

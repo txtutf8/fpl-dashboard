@@ -26,6 +26,7 @@ from app import record_view as RV  # noqa: E402
 from app import render as R  # noqa: E402
 from app import sources  # noqa: E402
 from app import style as S  # noqa: E402
+from src.fpl.record.scoreboard import IN_SAMPLE  # noqa: E402
 
 PAGE_ROWS = 20  # rows of the table at first; "Show more" adds this many
 
@@ -117,13 +118,47 @@ def wait_for_backtest(bg: sources.Background, key: str):
     res, _ = bg.get("backtest", key, lambda: sources.record_data("backtest"))
     if res is not None and res.key == key:
         st.rerun()
-    st.info("The back-test is loading (about 1 minute). This box updates by itself.")
+    st.info("The back-test is loading (about 3 minutes). This box updates by itself.")
+
+
+def scoreboard(live: sources.Result | None, bt: sources.Result | None) -> str:
+    """Step 4.2: the Scoreboard card. The live record first, the back-test below it, marked in-sample."""
+    variant = sources.main_variant()
+    parts = []
+    for kind, res in (("live", live), ("backtest", bt)):
+        rec = res.value if res is not None and not res.error else None
+        if kind == "live":
+            start = next((v.get("start_gameweek") for v in rec.variants if v.get("role") == "main"), None) if rec else None
+            empty = (f"No live gameweek is scored yet. The live scoreboard starts when GW{start}'s results are saved."
+                     if start else "No live gameweek is scored yet.")
+        else:
+            empty = "The back-test part is loading." if res is None else "The back-test did not load."
+        if rec is None:
+            parts.append(R.scoreboard_part("Live" if kind == "live" else "Back-test · in-sample", None, empty))
+            continue
+        t = rec.tables
+        season = RV.scoreboard_season(t, kind)
+        totals = RV.scoreboard_totals(t, variant, season) if season else None
+        bands = R.bands_table(RV.outcome_bands(t, variant, season)) if totals else ""
+        if kind == "live":
+            parts.append(R.scoreboard_part(
+                f"Live · {RV.season_label(season)}" if season else "Live", totals, empty,
+                bar=R.bar_line(rec.bar, RV.bar_total(t, variant), rec.bar_problems),
+                gameweeks=R.scoreboard_gameweeks(RV.scoreboard_gameweeks(t, variant, season)) if totals else "",
+                bands=bands))
+        else:
+            parts.append(R.scoreboard_part(f"Back-test · {RV.season_label(season or '')} · in-sample", totals, empty,
+                                           note=IN_SAMPLE, bands=bands))
+    return R.scoreboard_card(*parts)
 
 
 def record_tab(bg: sources.Background):
     live, _ = bg.get("live", sources.record_key("live"), lambda: sources.record_data("live"), wait=True)
     bt_key = sources.record_key("backtest")
     bt, bt_stale = bg.get("backtest", bt_key, lambda: sources.record_data("backtest"))
+    st.html(scoreboard(live, bt))
+    if bt is None:  # one box for the whole tab; it reruns the page when the back-test is ready
+        wait_for_backtest(bg, bt_key)
     live_ok = live is not None and live.value is not None and RV.has_rows(live.value.tables)
     kinds = ["Live", "Back-test"]
     kind = st.segmented_control("Record", kinds, default="Live" if live_ok else "Back-test", key="record_kind",
@@ -133,8 +168,7 @@ def record_tab(bg: sources.Background):
         st.caption("Back-test: projections made afterwards for past gameweeks, with only the data from before "
                    "each deadline.")
         if bt is None:
-            wait_for_backtest(bg, bt_key)
-            return
+            return  # the box above updates by itself
         if bt_stale and bg.busy("backtest"):
             st.caption("Updating the back-test with new data…")
         res = bt

@@ -18,6 +18,10 @@ The step's rules (docs/steps/step-4-record.md, "Done when"):
 - pick_quality fills for each gameweek, for each variant and for the two benchmarks (where FPL's number is saved).
 - The live error and the back-test error for the same gameweeks are close.
 - Step 4.1: "other" holds less than 10% of the error size (each miss is named by a part).
+- Step 4.2 (the scoreboard): the four measures fill for each variant and scored gameweek; our top 20 is step 4's
+  top 20; the expected-share table matches the simulation; the live ranges hold their expected share; the bar
+  (config/bar.json) is valid, and its pass or fail per gameweek prints as INFO (a decision for the chat, not a fault).
+  The back-test is marked in-sample (risk R4).
 """
 
 from __future__ import annotations
@@ -29,13 +33,16 @@ import pandas as pd
 
 from src.fpl import accepted, load
 
-from . import Record, backtest_record, examples, live_record, luck, metrics
+from . import Record, backtest_record, examples, live_record, luck, metrics, scoreboard, shares
 from .metrics import REASONS, TABLES
 
 LIVE_GAP = 0.10  # live and back-test: a gap in average error above 0.10 points per player-gameweek is a PROBLEM
 MIN_SHARED = 1000  # ... judged only with 1,000+ shared player-gameweeks (about 2 gameweeks)
 NORMAL_BEYOND_TWO = 0.0455  # the share of a normal curve beyond 2 standard deviations (points luck scores)
 OTHER_LIMIT = 0.10  # step 4.1: "other" must hold less than 10% of the error size
+SHARE_GAP = 0.015  # step 4.2: the expected-share table within 1.5 points of the exact share (groups of 200+ rows)
+SHARE_GAP_ALL = 0.005  # ... and within 0.5 points over all rows
+SHARE_ROWS = 200
 
 
 def _variant_names(rec: Record) -> list[str]:
@@ -274,10 +281,137 @@ def check_live_vs_backtest(cmp: dict | None) -> list[tuple[str, str]]:
     return [("OK", f"{text}. The two paths agree (limit: live at most {LIVE_GAP} higher).")]
 
 
+# ---------- step 4.2: the scoreboard ----------
+
+def check_scoreboard(rec: Record) -> list[tuple[str, str]]:
+    """The four measures have rows for each variant and each scored gameweek (ranges: each gameweek with a range)."""
+    label = "live" if rec.kind == "live" else "back-test, in-sample"
+    if rec.rows.empty:
+        return []
+    t = rec.tables
+    scored = rec.rows[["variant", "season", "gameweek"]].drop_duplicates()
+    ranged = rec.rows.dropna(subset=["xpts_p10", "xpts_p90", "expected_share"])
+    ranged = ranged[["variant", "season", "gameweek"]].drop_duplicates()
+    gaps = []
+    for name, want in (("ranges", ranged), ("outcome_bands", scored), ("top_end", scored), ("captain", scored)):
+        have = t[name][["variant", "season", "gameweek"]].dropna().astype({"gameweek": "int64"}).drop_duplicates()
+        missing = want.merge(have, how="left", indicator=True)
+        missing = missing[missing["_merge"] == "left_only"]
+        if len(missing):
+            gaps.append(f"{name}: {len(missing)} gameweeks with no rows")
+    if gaps:
+        return [("PROBLEM", f"Scoreboard ({label}): {'; '.join(gaps)}.")]
+    return [("OK", f"Scoreboard ({label}): the four measures fill for each of {len(scored)} variant-gameweeks; "
+                   f"ranges for the {len(ranged)} with a range.")]
+
+
+def check_top_end(rec: Record) -> list[tuple[str, str]]:
+    """Measure 3's top 20 is step 4's pick_quality top 20 (the same pool and sort), in every gameweek."""
+    label = "live" if rec.kind == "live" else "back-test"
+    te, pq = rec.tables["top_end"], rec.tables["pick_quality"]
+    if te.empty:
+        return []
+    keys = ["variant", "season", "gameweek"]
+    a = te[te["gameweek"].notna()][keys + ["ours_top20"]]
+    b = pq[pq["ranked_by"] == "variant"][keys + ["top_20"]]
+    j = a.merge(b, on=keys, how="outer")
+    bad = j[~((j["ours_top20"] - j["top_20"]).abs() < 1e-9) & ~(j["ours_top20"].isna() & j["top_20"].isna())]
+    if len(bad):
+        return [("PROBLEM", f"Top end ({label}): our top 20 differs from step 4's pick quality in {len(bad)} of "
+                            f"{len(j)} gameweeks.")]
+    return [("OK", f"Top end ({label}): our top 20 is step 4's top 20 in all {len(j)} variant-gameweeks.")]
+
+
+def check_shares(bt: Record) -> list[tuple[str, str]]:
+    """The expected-share table (shares.py) against the simulation's exact share in the back-test (main)."""
+    rows = bt.rows[bt.rows["variant"] == bt.main].dropna(subset=["xpts_p10", "xpts_p90", "expected_share"]) \
+        if len(bt.rows) else bt.rows
+    if rows.empty:
+        return [("INFO", "Expected-share table: the back-test has no ranges, so the table is not compared.")]
+    c = shares.compare(rows.rename(columns={"expected_share": "inside_share"}))
+    overall = c[c["position"] == shares.ALL_POSITIONS].iloc[0]
+    groups = c[(c["position"] != shares.ALL_POSITIONS) & (c["rows"] >= SHARE_ROWS)]
+    worst = groups.loc[groups["gap"].abs().idxmax()] if len(groups) else None
+    text = (f"over all {int(overall['rows']):,} rows {overall['table']:.1%} against {overall['exact']:.1%}"
+            + (f"; largest gap {worst['gap']:+.1%} ({worst['position']} {worst['confidence']}, "
+               f"{int(worst['rows']):,} rows)" if worst is not None else ""))
+    if abs(overall["gap"]) > SHARE_GAP_ALL or (worst is not None and abs(worst["gap"]) > SHARE_GAP):
+        return [("PROBLEM", f"Expected-share table: it differs from the simulation's own share ({text}; limits "
+                            f"{SHARE_GAP_ALL:.1%} and {SHARE_GAP:.1%}). Make it again: python -m src.fpl.record.shares")]
+    return [("OK", f"Expected-share table: it matches the simulation's own share in the back-test ({text}).")]
+
+
+def check_ranges_live(live: Record) -> list[tuple[str, str]]:
+    """Measure 1 on live data: each position and label (season totals) against its expected share, with step 3d.1's
+    rule (expected +- max(2 points, 3 standard errors); groups of 50+ rows). The back-test's groups are judged by the
+    step 3d check, so they are not judged twice here."""
+    if live.rows.empty:
+        return []
+    r = live.tables["ranges"]
+    no_range = int(live.rows[["xpts_p10", "xpts_p90", "expected_share"]].isna().any(axis=1).sum())
+    note = (f" {no_range:,} scored player-gameweeks have no range (a file saved before step 3d.1, or a double "
+            "gameweek)." if no_range else "")
+    if r.empty:
+        return [("INFO", f"Ranges (live): no scored gameweek with ranges yet.{note}")]
+    tot = r[r["gameweek"].isna()]
+    out = []
+    for x in tot[tot["ok"].eq(False).fillna(False)].itertuples():
+        out.append(("PROBLEM", f"Ranges (live, {x.variant}, {x.season}), {x.position} {x.label}: {x.inside:.1%} of real "
+                               f"points inside the range, expected {x.expected:.1%} (range {x.low:.1%} to "
+                               f"{x.high:.1%}, {int(x.rows):,} rows)."))
+    if out:
+        return out
+    a = tot[(tot["position"] == metrics.ALL) & (tot["label"] == metrics.ALL)]
+    text = "; ".join(f"{x.variant}: {x.inside:.1%} inside, expected {x.expected:.1%} ({int(x.rows):,} rows)"
+                     for x in a.itertuples())
+    judged = int(tot["ok"].notna().sum())
+    return [("OK" if judged else "INFO",
+             f"Ranges (live): {text}. {judged} groups of 50+ rows judged, all inside their range.{note}")]
+
+
+def _bar_rules(bs: pd.DataFrame, rec: Record, variant: str, gw: int) -> str:
+    x = bs[(bs["variant"] == variant) & (bs["gameweek"] == gw) & ~bs["rule"].isin(["gameweek"])]
+    return "; ".join(f"{r.rule}: {r.result} ({r.ours:.2f} against {r.benchmark:.2f})" if r.result != scoreboard.NO_DATA
+                     else f"{r.rule}: no data" for r in x.itertuples())
+
+
+def check_bar(live: Record, bt: Record) -> list[tuple[str, str]]:
+    """The bar (config/bar.json). A broken file is a PROBLEM. Pass or fail is INFO: it is a decision for the chat
+    (docs/plan.md), not a fault of the system, and it must never be hidden in config/accepted.json."""
+    if live.bar_problems:
+        return [("PROBLEM", f"Bar (config/bar.json): the file cannot be used: {'; '.join(live.bar_problems)}.")]
+    bar = live.bar
+    if bar is None:
+        return [("INFO", "Bar: no bar yet (config/bar.json). The scoreboard shows the measures without pass or fail.")]
+    out = []
+    window = f"GW{bar['first_gameweek']} to GW{bar['last_gameweek']} of {bar['season']}"
+    bs = live.tables["bar_status"]
+    main = bs[bs["variant"] == live.main]
+    per = main[main["rule"] == "gameweek"]
+    for r in per.itertuples():
+        out.append(("INFO", f"Bar, GW{int(r.gameweek)} of {r.season} (live, {live.main}): {r.result.upper()}. "
+                            f"{_bar_rules(bs, live, live.main, int(r.gameweek))}."))
+    total = main[main["rule"] == "bar"]
+    if len(total):
+        t = total.iloc[0]
+        out.append(("INFO", f"Bar, {window} (live, {live.main}): {t.result.upper()}. {int(t.gameweeks_passed)} of "
+                            f"{int(t.gameweeks_needed)} needed passes, {int(t.gameweeks_scored)} gameweeks scored, "
+                            f"{int(t.gameweeks_left)} left. On a fail: {bar.get('on_fail', 'see docs/plan.md')}"))
+    else:
+        out.append(("INFO", f"Bar, {window} (live): no scored gameweek of the bar yet."))
+    bb = bt.tables["bar_status"]
+    seasons = bb[(bb["variant"] == bt.main) & (bb["rule"] == "season")]
+    if len(seasons):
+        text = "; ".join(f"{r.season}: {int(r.gameweeks_passed)} of {int(r.gameweeks_scored)}" for r in seasons.itertuples())
+        out.append(("INFO", f"Bar rules on the back-test (in-sample, {bt.main}): a gameweek passes every rule in "
+                            f"{text} (gameweeks with FPL's number)."))
+    return out
+
+
 # ---------- the run ----------
 
-def run_checks(data_dir: Path = load.DATA_DIR, variants_file: Path | None = None, bt_rows: pd.DataFrame | None = None
-               ) -> dict:
+def run_checks(data_dir: Path = load.DATA_DIR, variants_file: Path | None = None, bt_rows: pd.DataFrame | None = None,
+               bar_file: Path | None = None) -> dict:
     """All the checks. Returns the records and the rule lines ("results")."""
     from src.fpl.model.points import variants
     report: dict = {"results": []}
@@ -285,9 +419,9 @@ def run_checks(data_dir: Path = load.DATA_DIR, variants_file: Path | None = None
     active = [v.name for v in variants.active(variants_file)]
     report["active"] = active
     res += check_example_rules()
-    report["live"] = live = live_record(data_dir, variants_file)
+    report["live"] = live = live_record(data_dir, variants_file, bar_file)
     try:
-        report["bt"] = bt = backtest_record(data_dir, variants_file, bt_rows)
+        report["bt"] = bt = backtest_record(data_dir, variants_file, bt_rows, bar_file)
     except Exception as err:  # noqa: BLE001 - step 3d's back-test uses the back-test code of steps 3a to 3c
         res.append(("PROBLEM", f"Back-test record: step 3d's back-test does not run: {type(err).__name__}: {err}"))
         report["bt"] = bt = Record("backtest", pd.DataFrame(columns=live.rows.columns), main=live.main)
@@ -297,15 +431,22 @@ def run_checks(data_dir: Path = load.DATA_DIR, variants_file: Path | None = None
     res += check_comparison(bt)
     res += check_luck(bt)
     res += check_reasons(bt)
+    res += check_scoreboard(bt)
+    res += check_top_end(bt)
+    res += check_shares(bt)
     res += check_live_files(live, data_dir)
     if len(live.rows):
         res += check_fills(live, _variant_names(live))
         res += check_comparison(live)
         res += check_reasons(live)
+        res += check_scoreboard(live)
+        res += check_top_end(live)
+        res += check_ranges_live(live)
     res += check_luck(live)
     res += check_never_mix(live, bt, active)
     report["live_vs_bt"] = cmp = live_vs_backtest(live, bt)
     res += check_live_vs_backtest(cmp)
+    res += check_bar(live, bt)
     return report
 
 
@@ -435,6 +576,57 @@ def _print_record(rec: Record, variant: str) -> None:
             print("  0% = pure luck. 100% = it all repeats (skill, or something the model misses).")
 
 
+def _print_scoreboard(rec: Record, variant: str) -> None:
+    """Step 4.2: the four measures per season (and the bar per gameweek in the live record)."""
+    t = rec.tables
+    te, cp, ob, rg = (t[n][(t[n]["variant"] == variant) & t[n]["gameweek"].isna()]
+                      for n in ("top_end", "captain", "outcome_bands", "ranges"))
+    if te.empty:
+        return
+    tag = " (in-sample)" if rec.kind == "backtest" else ""
+    print(f"\n  Scoreboard{tag} (step 4.2). Totals use the gameweeks with FPL's number, where a season has any.")
+    print("  Top 20: average real points per player of the top 20 by each ranking, and the real best 20")
+    print(f"  {'Season':<9} {'GWs':>4} {'Ours':>6} {'FPL':>6} {'Avg':>6} {'Best':>6} {'Ours/best':>10} {'FPL/best':>9}")
+    for r in te.itertuples():
+        print(f"  {r.season:<9} {r.gameweeks:>4} {r.ours_top20:>6.2f} {_n(r.fpl_top20):>6} {r.average_top20:>6.2f}"
+              f" {r.best_top20:>6.2f} {r.ours_share_of_best:>10.0%} {_p(r.fpl_share_of_best):>9}")
+    print("  Captain: real points x 2 of each ranking's number 1, per gameweek")
+    print(f"  {'Season':<9} {'GWs':>4} {'Ours':>6} {'FPL':>6} {'Avg':>6} {'Best':>6}")
+    for r in cp.itertuples():
+        print(f"  {r.season:<9} {r.gameweeks:>4} {r.ours_points:>6.2f} {_n(r.fpl_points):>6} {r.average_points:>6.2f}"
+              f" {r.best_points:>6.2f}")
+    scope = metrics.ALL if (ob["season"] == metrics.ALL).any() else ob["season"].max()
+    o = ob[ob["season"] == scope]
+    print(f"  Typical error by outcome band ({scope}, {int(o['gameweeks'].iloc[0])} gameweeks; average error in brackets)")
+    print(f"  {'Band':<20} {'Rows':>7} {'Ours':>14} {'FPL':>14} {'Season avg':>14}")
+    for r in o.itertuples():
+        print(f"  {scoreboard.BANDS[r.band]:<20} {r.rows:>7,} {_e(r.rmse, r.mae):>14} {_e(r.rmse_fpl, r.mae_fpl):>14}"
+              f" {_e(r.rmse_season_average, r.mae_season_average):>14}")
+    g = rg[rg["season"] == (metrics.ALL if (rg["season"] == metrics.ALL).any() else rg["season"].max())]
+    if len(g):
+        print(f"  Ranges ({g['season'].iloc[0]}): real points inside p10-p90 against the expected share; typical error "
+              "against high's at the same projected points")
+        for r in g[g["position"] == metrics.ALL].itertuples():
+            print(f"  {'all ' + r.label:<12} {r.rows:>7,} rows  inside {r.inside:.1%}, expected {r.expected:.1%}  "
+                  f"typical error {r.rmse:.2f} (high at the same points {r.rmse_high_same:.2f})")
+    bs = t["bar_status"]
+    per = bs[(bs["variant"] == variant) & (bs["rule"] == "gameweek")] if len(bs) else bs
+    if rec.kind == "live" and len(per):
+        print("  Bar: " + ", ".join(f"GW{int(r.gameweek)} {r.result}" for r in per.itertuples()))
+
+
+def _n(x) -> str:
+    return "–" if pd.isna(x) else f"{x:.2f}"
+
+
+def _p(x) -> str:
+    return "–" if pd.isna(x) else f"{x:.0%}"
+
+
+def _e(rmse, mae) -> str:
+    return "–" if pd.isna(rmse) else f"{rmse:.2f} ({mae:.2f})"
+
+
 def main() -> int:
     report = run_checks()
     print("Step 4 check: track record\n")
@@ -443,7 +635,9 @@ def main() -> int:
     print(f"Active variants: {', '.join(active)}. Main: {bt.main}.")
     for v in _variant_names(bt):
         print(f"\nBack-test record, {v} (projections made afterwards, with only the data from before each deadline)")
+        print(f"  {scoreboard.IN_SAMPLE}")
         _print_record(bt, v)
+        _print_scoreboard(bt, v)
     print("\nLive record (projections saved at real deadlines)")
     n = live.notes
     if n and n.files:
@@ -451,6 +645,7 @@ def main() -> int:
         for v in _variant_names(live):
             print(f"\n  Live record, {v}")
             _print_record(live, v)
+            _print_scoreboard(live, v)
     else:
         print("  No saved projections yet.")
     cmp = report["live_vs_bt"]

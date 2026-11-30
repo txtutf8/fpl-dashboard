@@ -6,9 +6,11 @@ Use:
     t = record.tables("backtest")     # step 3d's back-test: past gameweeks, made afterwards (about 1 minute)
     t["summary"], t["errors"], t["calibration"], ...
 
-Each call gives one dict with the tables errors, summary, variant_comparison, calibration, pick_quality,
-bias_by_position, biggest_misses and luck. Every table has the columns record ("live" or "backtest"),
-variant and season. Live and back-test rows never mix: each record is built alone.
+Each call gives one dict with step 4's eight tables (TABLES): errors, summary, variant_comparison, calibration,
+pick_quality, bias_by_position, biggest_misses and luck. And step 4.2's five scoreboard tables (SCOREBOARD): ranges,
+outcome_bands, top_end, captain and bar_status (scoreboard.py). Every table has the columns record ("live" or
+"backtest"), variant and season. Live and back-test rows never mix: each record is built alone.
+The back-test is in-sample: main's settings were chosen on its rows (risk R4). The live record is the clean test.
 
 The check: python -m src.fpl.record.check
 """
@@ -25,11 +27,15 @@ from src.fpl import load
 from . import luck as _luck
 from . import rows as _rows
 from . import metrics as _metrics
+from . import scoreboard as _scoreboard
 from .luck import COLUMNS as LUCK_COLUMNS
 from .metrics import COLUMNS, REASONS, TABLES
+from .scoreboard import BAR_FILE, IN_SAMPLE
+from .scoreboard import COLUMNS as SCOREBOARD_COLUMNS
+from .scoreboard import TABLES as SCOREBOARD
 
-__all__ = ["COLUMNS", "LUCK_COLUMNS", "REASONS", "TABLES", "Record", "backtest_record", "build", "live_record",
-           "tables"]
+__all__ = ["BAR_FILE", "COLUMNS", "IN_SAMPLE", "LUCK_COLUMNS", "REASONS", "SCOREBOARD", "SCOREBOARD_COLUMNS", "TABLES",
+           "Record", "backtest_record", "build", "live_record", "tables"]
 
 
 @dataclass
@@ -41,11 +47,13 @@ class Record:
     notes: _rows.Notes | None = None
     main: str = "main"
     stats: dict = field(default_factory=dict)  # season -> player stats (for the luck table and the repeat test)
+    bar: dict | None = None  # step 4.2: config/bar.json, if it exists and is valid
+    bar_problems: list = field(default_factory=list)  # step 4.2: what is wrong with config/bar.json
 
 
 def build(rows: pd.DataFrame, kind: str, main: str, stats: dict, variant_names: list[str],
-          info: dict | None = None) -> dict[str, pd.DataFrame]:
-    """The eight tables of one record from its scored rows."""
+          info: dict | None = None, bar: dict | None = None) -> dict[str, pd.DataFrame]:
+    """The thirteen tables of one record from its scored rows: step 4's eight and step 4.2's five."""
     if len(rows) and set(rows["record"]) != {kind}:
         raise ValueError(f"The {kind} record got rows of another record: {sorted(set(rows['record']))}.")
     err = _metrics.errors(rows)
@@ -58,11 +66,15 @@ def build(rows: pd.DataFrame, kind: str, main: str, stats: dict, variant_names: 
         "bias_by_position": _metrics.bias_by_position(err),
         "biggest_misses": _metrics.biggest_misses(err),
         "luck": _luck.table(err, stats, kind, variant_names, info),
+        **_scoreboard.build(rows, err, bar),
     }
 
 
-def live_record(data_dir: Path = load.DATA_DIR, variants_file: Path | None = None) -> Record:
-    """The live record: the projections saved before real deadlines, against the results."""
+def live_record(data_dir: Path = load.DATA_DIR, variants_file: Path | None = None, bar_file: Path | None = None
+                ) -> Record:
+    """The live record: the projections saved before real deadlines, against the results.
+    bar_file: the bar (step 4.2); default config/bar.json. No file: no bar_status rows."""
+    bar, problems = _scoreboard.load_bar(bar_file)
     rows, notes = _rows.live_rows(data_dir)
     main = _rows.main_variant(variants_file)
     names = sorted(set(rows["variant"]) | {v.name for v in _rows.active_variants(variants_file)})
@@ -70,31 +82,33 @@ def live_record(data_dir: Path = load.DATA_DIR, variants_file: Path | None = Non
     pg = load.player_gameweeks(data_dir=data_dir)
     stats = {season: pg} if len(pg) else {}
     info = {k: v for k, v in _rows.player_info(data_dir, past_seasons=False).items() if k == season}
-    return Record("live", rows, build(rows, "live", main, stats, names, info), notes, main, stats)
+    return Record("live", rows, build(rows, "live", main, stats, names, info, bar), notes, main, stats, bar, problems)
 
 
 def backtest_record(data_dir: Path = load.DATA_DIR, variants_file: Path | None = None,
-                    bt: pd.DataFrame | None = None) -> Record:
+                    bt: pd.DataFrame | None = None, bar_file: Path | None = None, ranges: bool = True) -> Record:
     """The back-test record: step 3d's back-test, one set of rows per active variant.
-    bt: step 3d's back-test rows, if already made (src.fpl.model.points.backtest.backtest()); it takes about 1 minute."""
+    bt: step 3d's back-test rows, if already made (src.fpl.model.points.backtest.backtest()); it takes about 1 minute.
+    ranges: step 3d.1's ranges for the scoreboard (about 40 seconds more per variant). bar_file: as live_record."""
     if bt is None:
         from src.fpl.model.points import backtest
         bt = backtest.backtest(data_dir)
+    bar, problems = _scoreboard.load_bar(bar_file)
     active = _rows.active_variants(variants_file)
     info = _rows.player_info(data_dir)
-    rows = _rows.backtest_rows(bt, active, info)
+    rows = _rows.backtest_rows(bt, active, info, ranges)
     seasons = set(rows["season"]) if len(rows) else set()
     stats = {s: t for s, t in _rows.stats_by_season(data_dir).items() if s in seasons}
     main = _rows.main_variant(variants_file)
-    return Record("backtest", rows, build(rows, "backtest", main, stats, [v.name for v in active], info), None,
-                  main, stats)
+    return Record("backtest", rows, build(rows, "backtest", main, stats, [v.name for v in active], info, bar), None,
+                  main, stats, bar, problems)
 
 
 def tables(kind: str = "live", data_dir: Path = load.DATA_DIR, variants_file: Path | None = None,
-           bt: pd.DataFrame | None = None) -> dict[str, pd.DataFrame]:
-    """The eight tables of one record: kind "live" or "backtest"."""
+           bt: pd.DataFrame | None = None, bar_file: Path | None = None) -> dict[str, pd.DataFrame]:
+    """The thirteen tables of one record (TABLES and SCOREBOARD): kind "live" or "backtest"."""
     if kind == "live":
-        return live_record(data_dir, variants_file).tables
+        return live_record(data_dir, variants_file, bar_file).tables
     if kind == "backtest":
-        return backtest_record(data_dir, variants_file, bt).tables
+        return backtest_record(data_dir, variants_file, bt, bar_file).tables
     raise ValueError(f"kind must be one of {_rows.RECORDS}, not {kind!r}.")

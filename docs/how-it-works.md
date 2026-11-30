@@ -23,6 +23,7 @@ The work is split into standalone steps. See `docs/steps/README.md`. This page e
 - Step 3d.1 gives each projection a range (from 2,000 simulated matches) and a confidence label (high, medium or low, with a reason). The projected points do not change.
 - Step 4 compares the saved projections with the real points, and with FPL's own projection. It shows where the model was wrong, and how much was luck.
 - Step 4.1 names each miss by the part of the points that differs most (goals, clean sheets, minutes, ...). Accepted check lines show as INFO until a re-test date.
+- Step 4.2 adds a scoreboard per gameweek: ranges, the error by real points, our top 20 and captain against FPL's and the real best, and pass or fail against the chat's bar.
 - Step 5 shows it all on a web page, also on a phone: projected points per player and gameweek, how each number is built, and the track record.
 
 ## Step 1: data collector (version 1.3)
@@ -1425,6 +1426,115 @@ flowchart TD
 | The text of an accepted line changes | The PROBLEM line shows again, and INFO "Accepted line not seen". | Update the rule in `config/accepted.json` to the new start of the line. |
 | `config/accepted.json` is broken | Every check shows PROBLEM "Accepted lines: config/accepted.json: ...". | Fix the file. The data is safe: the collector saves its files before its check runs. |
 
+## Step 4.2: the live scoreboard
+
+Step 4.2 gives each scored gameweek four measures: ranges, the error by outcome band, top-20 picks and the captain.
+With a bar (`config/bar.json`), it also gives pass or fail. GW13 is the first live gameweek: the first clean test (risk R4).
+
+| Part | File | What it does |
+|---|---|---|
+| Scoreboard | `src/fpl/record/scoreboard.py` | Makes the five tables from step 4's rows and errors. Reads the bar. |
+| Expected share | `src/fpl/record/shares.py`, `range_shares.json` | Gives the share of the simulation inside each range, for rows that do not have it. |
+| Rows | `src/fpl/record/rows.py` | Carries each row's range, label and expected share. |
+| Check | `src/fpl/record/check.py` | Six new rule lines, and the scoreboard in the report. |
+| Card | `app/record_view.py`, `app/render.py`, `app/streamlit_app.py` | The Scoreboard card at the top of the Track record tab. |
+| Tests | `tests/record/test_record_scoreboard.py`, `tests/app/` | Hand-made gameweeks with a known top 20, captain, range and bar. |
+
+### The four measures
+| # | Measure | What it shows | Compared with |
+|---|---|---|---|
+| 1 | Ranges | The share of real points between p10 and p90, by position and label. The typical error of each label against "high" at the same projected points. | The simulation's own share (about 93%) |
+| 2 | Outcome bands | The typical error for players who did not play, played and scored 2 or less, scored 3–4, and 5+. | FPL's number, the season average |
+| 3 | Top 20 | The average real points per player of our 20 highest projections. Also as a share of the real best 20. | FPL's top 20, the season-average top 20, the real best 20 |
+| 4 | Captain | Real points × 2 of our number 1. 0 if he did not play. | FPL's number 1, the season-average number 1, the best player |
+
+### Rules
+- **One pool per gameweek.** In a gameweek where half of the players or more have FPL's number, only those players count. Else all players, and no FPL column. Every ranking and every error uses the same pool.
+- **Totals.** A season total uses the gameweeks with FPL's number, if the season has any. Else all its gameweeks. So ours, FPL's and the season average are on the same gameweeks.
+- **Ties.** The lower player ID comes first, as in step 4.
+- **Ranges** need a range: a file saved before step 3d.1 has none, and a double gameweek's sum has none. Those rows are left out of measure 1 only.
+- **Expected share.** The back-test has the exact share for each row. A saved file does not. The live record reads it from a table: the simulation's average share per position and range, made once from the back-test.
+- **The bar** is the chat's decision. Pass or fail is an INFO line, not a PROBLEM: it is a decision, not a fault. A broken bar file is a PROBLEM.
+- **In-sample.** Main's settings were chosen on the back-test rows. So the check and the card mark the back-test "in-sample". The live record is the clean test.
+
+### Flow
+```mermaid
+flowchart TD
+    A[Step 4's scored rows<br/>live or back-test] --> B[Pool per gameweek:<br/>players with FPL's number]
+    A --> C{Row has a range?}
+    C -- no --> X[Left out of<br/>measure 1 only]
+    C -- yes --> D[Expected share:<br/>exact, or the table]
+    D --> M1[1 Ranges]
+    B --> M2[2 Outcome bands]
+    B --> M3[3 Top 20]
+    B --> M4[4 Captain]
+    M2 --> T[Totals: gameweeks<br/>with FPL's number]
+    M3 --> T
+    M4 --> T
+    F{config/bar.json?} -- no --> I[INFO: no bar yet]
+    F -- yes --> G[Each rule per gameweek:<br/>pass, fail or no data]
+    M2 --> G
+    M3 --> G
+    M4 --> G
+    G --> H[Bar total:<br/>pass, fail or open]
+    M1 --> K[Check and the<br/>Scoreboard card]
+    T --> K
+    H --> K
+```
+
+### Chunks
+| Chunk | What it does | Why it is necessary |
+|---|---|---|
+| Pool | One set of players per gameweek for every ranking and error. | A fair comparison needs the same players. |
+| Ranges | The real share inside p10–p90 per position and label, against the expected share. | Step 3d.1's ranges are only useful if they hold on new data. |
+| Expected-share table | The simulation's share per position and range, from the back-test. | A saved file has the range, but not the share inside it. Points are whole numbers, so the share is 82% to 97%, not 80%. |
+| Outcome bands | The error in OpenFPL's four groups. | Then we can compare with OpenFPL's paper in its own terms. |
+| Top 20 | Our top 20 against FPL's, the season average's and the real best. | FPL is decided by about 30 players. The average error is mostly players who score 0–2 (risk R5). |
+| Captain | Our number 1's points × 2 against the others' and the best. | The captain is the biggest single choice each week. |
+| Bar | Each rule of `config/bar.json` per gameweek, then the total. | The chat decides before the results what counts as a pass (risk R4). |
+| Card | Live first, back-test below it, marked in-sample. | The phone shows the deciding numbers first. |
+
+### Back-test result (30 Nov 2026, main, in-sample)
+Totals over the 79 gameweeks with FPL's number (past seasons: FPL's number saved for the previous gameweek, a weak benchmark).
+
+| Measure | Ours | FPL | Season average | Best |
+|---|---|---|---|---|
+| Top 20 (points per player) | 4.73 | 3.95 | 4.14 | 10.77 |
+| Captain (points per gameweek) | 15.5 | 12.2 | 13.0 | 34.7 |
+| Typical error, all players | 1.91 | 2.18 | 2.06 | – |
+
+| Real points | Players | Ours | FPL | Season average |
+|---|---|---|---|---|
+| Did not play | 33,232 | 0.75 | 0.91 | 0.90 |
+| Played, 2 or less | 15,923 | 1.38 | 2.12 | 1.71 |
+| 3–4 | 2,076 | 1.42 | 2.22 | 1.83 |
+| 5+ | 4,666 | 5.67 | 5.78 | 5.78 |
+
+- Our lead is in the low bands. For 5+ points we are only 0.11 better, and the average error is the same as FPL's (4.91). This is the top-end problem of risk R5.
+- Our top 20 gets 44% of the best 20's points. FPL's past number gets 37%.
+- Ranges (all 90,460 rows): 93.4% inside, 93.3% expected. Rotation forwards: 87.6%, below their floor (accepted in step 3d's check until GW20).
+- Labels at the same projected points: low 1.96 against high 1.87; medium 2.72 against 2.67.
+- OpenFPL's paper (one gameweek ahead, typical error): 0.82 for did not play, 1.29 for 2 or less, 1.52 for 3–4, 5.14 for 5+. Its seasons and players differ from ours, so this is a rough guide only.
+
+### The tests
+39 new cases with hand-made gameweeks (no real data), and 4 for the card:
+- Top 20 and captain: a known order, FPL's reverse order, ties by player ID, a captain who did not play, the pool rule, totals with and without FPL's number, season "all".
+- Outcome bands: OpenFPL's groups (0 minutes; −1 and 2 in "2 or less"), errors by hand.
+- Ranges: a known share against the expected share, step 3d.1's limits, fewer than 50 rows, rows without a range, low against high at the same points.
+- Expected-share table: the look-up and its fall-backs, the saved table, making it and comparing it.
+- Bar: a missing, broken or wrong file; each rule test with margins; gameweek and total results (pass, fail, open; "no data" is not a pass); the table from hand-made gameweeks.
+- Records and check: GW2's file without ranges and the double gameweek are left out of ranges; the back-test has the exact share; each check rule gives OK, PROBLEM or INFO in the right cases.
+
+### What can go wrong
+| Problem | How you see it | What to do |
+|---|---|---|
+| Live ranges miss their share | The record check shows PROBLEM "Ranges (live, ...), FWD medium: x% inside". | Look at the group's errors. Usually the mean is off (step 3d.1). Fix it as a challenger, or ask the chat to accept the line with a re-test date. |
+| Step 3d.1's simulation changes | The check shows PROBLEM "Expected-share table: it differs from the simulation's own share". | Run `python -m src.fpl.record.shares` (about 2.5 minutes) and commit the new table. |
+| `config/bar.json` is broken | The check shows PROBLEM "Bar (config/bar.json): the file cannot be used". The card says the same. | Fix the file. The format is in `docs/steps/step-4.2-scoreboard.md`. |
+| The bar fails | INFO "Bar, GW13 to GW18 ... FAIL". The card shows FAIL in orange. | Follow the bar's "on_fail" text: no new features; find the cause with step 4.3. |
+| FPL's number is missing for a gameweek | The bar's rules show "no data". The gameweek counts as scored, not passed. | Check the collector's daily files for that gameweek. |
+| The back-test tab is slow | The card says "loading" for about 3 minutes after new data. | Nothing. The ranges add about 40 seconds per variant. |
+
 ## Step 5: dashboard (version 1)
 
 Step 5 is a web page with two tabs: Projections and Track record. It works on a phone.
@@ -1435,7 +1545,7 @@ It shows the numbers of steps 3d and 4. It makes no new numbers of its own, exce
 | Page | `app/streamlit_app.py` | Builds the page: the header, the two tabs, the filters, the tap-able table. |
 | Data | `app/sources.py` | Reads the outputs of steps 2, 3b, 3d and 4. Makes slow tables in the background and keeps them. |
 | Projections tab | `app/projections_view.py` | The table rows, the value labels, the captain lines, and the panel "How the number is built". |
-| Track record tab | `app/record_view.py` | The key numbers, the charts, the luck table, the misses and the model comparison. |
+| Track record tab | `app/record_view.py` | The Scoreboard card (step 4.2), the key numbers, the charts, the luck table, the misses and the model comparison. |
 | Look | `app/render.py`, `app/style.py`, `.streamlit/config.toml` | Turns the numbers into cards, tables and bars, with the colours and fonts of `docs/design.md`. |
 | Packages | `app/requirements.txt` | Everything the model needs, plus Streamlit. The hourly jobs do not install it. |
 | Tests | `tests/app/` | Check every element with a small fake world, and run the whole page. |
@@ -1447,6 +1557,7 @@ It shows the numbers of steps 3d and 4. It makes no new numbers of its own, exce
 | Projections | Table: price, the next 6 gameweeks, points to GW38, points per extra £m | Step 3d's projections and value table, made from the newest data. |
 | Projections | "How the number is built" for one player | Step 3d's columns for the next gameweek, and step 3b's expected minutes. |
 | Track record | Live or back-test, per season | Step 4's eight tables. |
+| Track record | Scoreboard (step 4.2), at the top | Live first: top 20, captain, typical error, range, the bar, one row per gameweek, the error by real points. Then the back-test, marked in-sample. |
 | Track record | Model comparison (only with 2+ active variants) | Step 4's variant comparison. "Better" = a lower typical error. |
 | Track record | Luck table: "How rare" and the note under it | Step 4's luck table. The note counts the gaps under 10%, and how many luck alone gives (30 Nov 2026). |
 
@@ -1464,7 +1575,7 @@ flowchart TD
     G --> H[Panel: minutes, buckets,<br/>parts, total, comparison]
     A --> I{Back-test ready?}
     I -- yes --> J[Track record tab]
-    I -- no --> K[Show 'loading', make it<br/>in the background, about 1 minute]
+    I -- no --> K[Show 'loading', make it<br/>in the background, about 3 minutes]
     K --> J
     L[Live record: saved files<br/>with results, fast] --> J
 ```
@@ -1473,7 +1584,7 @@ flowchart TD
 | Chunk | What it does | Why it is necessary |
 |---|---|---|
 | Projections now | Asks step 3d for the projections and the value table with the newest data. | Before a deadline they equal the saved file. After a deadline they are for the next gameweek. |
-| Background work | Makes the slow tables once per state of the data, in the background. Shows the older tables meanwhile. | The back-test takes about 1 minute. A page load must not wait for it. |
+| Background work | Makes the slow tables once per state of the data, in the background. Shows the older tables meanwhile. | The back-test takes about 3 minutes with step 4.2's ranges. A page load must not wait for it. |
 | Table | One row per player: 6 gameweek cells, points to GW38, value. Sorted by points to GW38. | The main view: who scores the most from now to GW38. |
 | Cell colours | Four blues from light (below 3.5) to dark (7 and more). | You see the good weeks at a glance. |
 | Opponent case | Lower-case when the match is worth more to him than his average match. | One rule for the table and the panel's fixture factor. |
@@ -1532,7 +1643,7 @@ These numbers are not in step 3d or step 4. Step 5 makes them from step 3d's col
 ### What can go wrong
 | Problem | How you see it | What to do |
 |---|---|---|
-| The first visit after the app wakes up | The page waits about 15 seconds ("Making projections …"). The back-test shows "loading" for about 1 minute. | Nothing. Later visits are fast. |
+| The first visit after the app wakes up | The page waits about 15 seconds ("Making projections …"). The back-test shows "loading" for about 3 minutes. | Nothing. Later visits are fast. |
 | The app needs too much memory | Streamlit Cloud slows the app or stops it. The back-test needs about 470 MB at its peak. | Reboot the app in Streamlit Cloud. If it repeats, ask Claude to save the back-test tables in a job. |
 | A step's table breaks | A red box: "The projections did not load" or "The track record did not load", with details. The other tab still works. | Run that step's check. Ask Claude to look at it. |
 | The form factor shows "–" | The tile says "shows after the first saved deadline". | Nothing before GW14. After GW14: check that the job saved files in `data/projections/main/`. |

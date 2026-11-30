@@ -30,7 +30,8 @@ come before its deadline (1 Dec 2026), and its results after its last match. Tes
 | `luck` | One row per player, for the season so far: goals − xG, assists − xA, points − projected points, and for each gap a luck score (see below) |
 
 Use: `from src.fpl import record`, then `record.tables("live")` or `record.tables("backtest")`. Each gives a dict with the eight tables.
-The back-test takes about 1 minute (step 3d's back-test). The dashboard (step 5) should cache it.
+Step 4.2 (30 Nov 2026) adds five scoreboard tables to the same dict (`record.SCOREBOARD`): see `step-4.2-scoreboard.md`. The eight tables keep their columns.
+The back-test takes about 1 minute (step 3d's back-test), and about 40 seconds more per variant for step 4.2's ranges. The dashboard (step 5) caches it.
 
 ### The columns (built 29 Nov 2026)
 Every table starts with `record` ("live" or "backtest"), `variant` and `season` (for example "2026-27"; "all" = all seasons of the record).
@@ -274,7 +275,7 @@ The real points per part were worked out from FPL's raw stats (for example Rice:
 - [x] All tests pass. The check reports "all checks OK". Tests: 462 pass (57 new).
 
 ## How to check
-`python -m src.fpl.record.check` (about 70 seconds). It prints the summary in plain English, for example "Average error: ±1.00 points. FPL's error: ±1.13."
+`python -m src.fpl.record.check` (about 70 seconds; about 3 minutes with step 4.2's ranges). It prints the summary in plain English, for example "Average error: ±1.00 points. FPL's error: ±1.13."
 For each record and variant: the summary per season, pick quality, the calibration (2-point and 1-point groups), bias by position, why we missed,
 the biggest misses of the newest gameweek, luck (players beyond ±2 against luck alone) and the repeat test. Then the live error against the back-test error.
 

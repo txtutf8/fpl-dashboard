@@ -64,7 +64,7 @@ Local run with the repo's data. Projections for GW13 to GW38, team news from 29 
 - [x] Every element in `docs/design.md` version 1 is on the page. See "Design". The form factor shows "–" until GW14 (choice 4).
 - [x] The luck table sorts by the chance of pure luck, and shows the luck score only with 2+ xG or 2+ expected assists. Tests with step 4's tables and hand rows.
 - [x] The model comparison card judges "better" by the typical error. A test recounts the gameweeks from the errors table.
-- [x] The back-test record is cached: a page load does not wait for it (it takes about 1 minute). Background work; a test proves `get` returns at once.
+- [x] The back-test record is cached: a page load does not wait for it (it takes about 1 minute; about 3 minutes with step 4.2's ranges). Background work; a test proves `get` returns at once.
 - [x] The page works at phone width. Wide tables scroll inside their box.
 - [x] The page opens on a phone and works. Live on Streamlit Community Cloud since 30 Nov 2026: https://txtutf8-fpl.streamlit.app
 - [x] All tests pass. 494 pass (32 new).
@@ -72,7 +72,7 @@ Local run with the repo's data. Projections for GW13 to GW38, team news from 29 
 ## How to check
 1. On a computer: `pip install -r app/requirements.txt`, then `streamlit run app/streamlit_app.py`. Open the address it prints.
 2. Compare each element with `docs/design.md` (the table in "Design" above lists them).
-3. On the web: open the app link on a phone. Tap a player: the panel opens below the table. Open Track record, then Back-test: it fills within about 1 minute.
+3. On the web: open the app link on a phone. Tap a player: the panel opens below the table. Open Track record, then Back-test: it fills within about 3 minutes (step 4.2).
 
 ## Hosting (Streamlit Community Cloud)
 Done once, by hand, on Streamlit's website (a Code session cannot do it). Facts from Streamlit's docs (checked 29 Nov 2026; they can change):

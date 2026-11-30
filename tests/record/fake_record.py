@@ -107,10 +107,20 @@ SHARES = {"pts_appearance": 0.4, "pts_goals": 0.2, "pts_assists": 0.1, "pts_clea
           "pts_defensive": 0.05, "pts_bonus": 0.1, "pts_deductions": 0.0}
 
 
-def projections(variant: str, gw: int, players=PLAYERS, scale: float = 1.0, schedule: dict | None = None
-                ) -> pd.DataFrame:
+def label(pid: int) -> tuple[str, str]:
+    """Step 3d.1's confidence label: club 4's forward is a new player (low), every rotation player (role 5) is medium."""
+    if pid == 46:
+        return "low", "new player"
+    if pid % 10 == 5:
+        return "medium", "rotation"
+    return "high", ""
+
+
+def projections(variant: str, gw: int, players=PLAYERS, scale: float = 1.0, schedule: dict | None = None,
+                ranges: bool = True) -> pd.DataFrame:
     """Step 3d's projections table for one deadline (made_for_gameweek = gw): rows for GW gw and GW gw + 1.
-    scale: multiplies every projection (a second variant). schedule: fixture_id -> gameweek at the deadline."""
+    scale: multiplies every projection (a second variant). schedule: fixture_id -> gameweek at the deadline.
+    ranges: step 3d.1's range and label columns (False: a file saved before step 3d.1)."""
     rows = []
     for g in (gw, gw + 1):
         for pid in players:
@@ -127,8 +137,14 @@ def projections(variant: str, gw: int, players=PLAYERS, scale: float = 1.0, sche
                 row["xpts"] = sum(row[c] for c in engine.PART_COLUMNS)
                 for b in engine.BUCKET_POINT_COLUMNS:
                     row[b] = row["xpts"] / (1 - p[0])
+                row.update({"xpts_sd": 0.8 * x, "xpts_p10": 0.0 if p[0] > 0.04 else 1.0, "xpts_p50": float(round(x)),
+                            "xpts_p90": float(np.ceil(2.5 * x)), "p_6plus": min(0.5, x / 14)})
+                row["confidence"], row["confidence_reason"] = label(pid)
                 rows.append(row)
-    return pd.DataFrame(rows).reindex(columns=list(engine.COLUMNS["projections"]))
+    cols = list(engine.COLUMNS["projections"])
+    if not ranges:
+        cols = [c for c in cols if c not in engine.RANGE_COLUMNS + engine.LABEL_COLUMNS]
+    return pd.DataFrame(rows).reindex(columns=cols)
 
 
 def write_file(data_dir: Path, table: pd.DataFrame, variant: str, gw: int, saved_at: pd.Timestamp | None = None,
@@ -227,7 +243,12 @@ def backtest_frame(season: str = "2026-27", pg: pd.DataFrame | None = None) -> p
     rows = []
     for r in pg.itertuples():
         p = chances(r.player_id)
+        fid = club_matches(r.gameweek, club(r.player_id))[0]
+        _, h, a = FIXTURES[fid]
         rows.append({"season": season, "gameweek": r.gameweek, "player_id": r.player_id, "position": position(r.player_id),
+                     "fixture_id": fid, "team_id": club(r.player_id), "opponent_team_id": a if club(r.player_id) == h else h,
+                     "history_matches": 0 if r.player_id == 46 else 20, "absence_len": 0, "match_back": np.nan,
+                     "minutes_sample": 300.0 if r.player_id % 10 == 5 else 1500.0,
                      "p_0": p[0], "p_1_59": p[1], "p_60_89": p[2], "p_90": p[3], "minutes_1_59": 30.0,
                      "minutes_60_89": 75.0, "goals_pred": 1.4, "conceded_pred": 1.2, "xg_share": 0.04 * (r.player_id % 10),
                      "xa_share": 0.03 * (r.player_id % 10), "finishing_factor": 1.0, "dc_prob_90": 0.1,

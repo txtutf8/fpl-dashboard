@@ -321,3 +321,91 @@ def comparison_card(c: pd.DataFrame | None) -> str:
                 "\"Better\" = a lower typical error in that gameweek, on the same players. Not the average error: "
                 "it favours projections that are too low, because most players score 0 or 1. "
                 "All other cards show main.")
+
+
+# ---------- step 4.2: the scoreboard ----------
+
+def _vs(parts: list[tuple[str, object]], d: int = 2) -> str:
+    return " · ".join(f"{label} {num(v, d)}" for label, v in parts if v is not None and not pd.isna(v))
+
+
+def scoreboard_tiles(s: dict) -> str:
+    """Four tiles: top 20, captain, typical error and range, each with its benchmarks."""
+    t, c, e, r = s["top20"], s["captain"], s["rmse"], s["range"]
+    share = "" if pd.isna(s["share_of_best"]) else f" ({pct(s['share_of_best'])} of best)"
+    rng = (tile("Range p10–p90", pct(r["inside"], 1), f"of real points inside · expected {pct(r['expected'], 1)}")
+           if r else tile("Range p10–p90", "–", "no saved file with ranges yet"))
+    return ("<div class='tiles'>"
+            + tile("Our top 20", num(t["ours"], 2), "points per player · " + _vs([("FPL", t["fpl"]), ("avg", t["average"]),
+                                                                                ("best", t["best"])]) + share)
+            + tile("Our captain", num(c["ours"], 1), "points per gameweek · " + _vs([("FPL", c["fpl"]), ("avg", c["average"]),
+                                                                                    ("best", c["best"])], 1))
+            + tile("Typical error", num(e["ours"], 2), _vs([("FPL", e["fpl"]), ("season avg", e["average"])]) or "–")
+            + rng + "</div>")
+
+
+def bar_line(bar: dict | None, total: dict | None, problems: list | None = None) -> str:
+    """The bar's verdict in one line, or why there is none."""
+    if problems:
+        return f"<p class='note'><b>Bar:</b> config/bar.json cannot be used: {escape('; '.join(problems))}.</p>"
+    if bar is None:
+        return "<p class='note'><b>Bar:</b> no pass/fail bar yet. The measures show without pass or fail.</p>"
+    window = f"GW{bar['first_gameweek']}–GW{bar['last_gameweek']}"
+    if total is None:
+        return f"<p class='note'><b>Bar {window}:</b> no scored gameweek of the bar yet.</p>"
+    cls = {"pass": "good", "fail": "bad"}.get(total["result"], "muted")
+    return (f"<p class='note'><b>Bar {window}:</b> <span class='{cls}' style='font-weight:700'>"
+            f"{escape(str(total['result']).upper())}</span> · {int(total['gameweeks_passed'])} of "
+            f"{int(total['gameweeks_needed'])} needed passes · {int(total['gameweeks_left'])} gameweeks left</p>")
+
+
+def scoreboard_gameweeks(g: pd.DataFrame) -> str:
+    """One row per scored gameweek: top 20, captain, typical error, range and the bar's result."""
+    if g.empty:
+        return ""
+    head = ("<tr><th class='sticky'>GW</th><th class='num'>Top 20</th><th>Captain</th>"
+            "<th class='num'>Typical error</th><th class='num'>Range</th><th>Bar</th></tr>")
+    rows = []
+    for r in g.itertuples(index=False):
+        bar_ = "" if pd.isna(r.bar) else str(r.bar)
+        cls = {"pass": "good", "fail": "bad"}.get(bar_, "muted")
+        cap = "–" if pd.isna(r.ours_points) else f"{escape(str(r.ours_name))} {num(r.ours_points, 0)}"
+        rows.append(
+            f"<tr><td class='sticky'><b>GW{int(r.gameweek)}</b></td>"
+            f"<td class='num plain'>{num(r.ours_top20, 2)}<span class='sub'>{_vs([('FPL', r.fpl_top20), ('best', r.best_top20)])}</span></td>"
+            f"<td class='plain'>{cap}<span class='sub'>{_vs([('FPL', r.fpl_points), ('best', r.best_points)], 0)}"
+            f"{' (' + escape(str(r.best_name)) + ')' if not pd.isna(r.best_name) else ''}</span></td>"
+            f"<td class='num plain'>{num(r.rmse, 2)}<span class='sub'>{_vs([('FPL', r.rmse_fpl)])}</span></td>"
+            f"<td class='num plain'>{pct(r.inside)}<span class='sub'>{'expected ' + pct(r.expected) if not pd.isna(r.expected) else ''}</span></td>"
+            f"<td class='plain'><span class='{cls}'>{escape(bar_) or '–'}</span></td></tr>")
+    return f"<div class='scroll'><table class='fpl'><thead>{head}</thead><tbody>{''.join(rows)}</tbody></table></div>"
+
+
+def bands_table(b: pd.DataFrame) -> str:
+    """The typical error by outcome band (OpenFPL's groups)."""
+    if b.empty:
+        return ""
+    head = ("<tr><th class='sticky'>Real points</th><th class='num'>Players</th><th class='num'>Ours</th>"
+            "<th class='num'>FPL</th><th class='num'>Season avg</th></tr>")
+    rows = "".join(f"<tr><td class='sticky'>{escape(str(r.label))}</td><td class='num plain'>{int(r.rows):,}</td>"
+                   f"<td class='num plain'><b>{num(r.rmse, 2)}</b></td><td class='num plain'>{num(r.rmse_fpl, 2)}</td>"
+                   f"<td class='num plain'>{num(r.rmse_season_average, 2)}</td></tr>" for r in b.itertuples(index=False))
+    return ("<h4 class='hd' style='margin:12px 0 4px 0;font-size:14px'>Typical error by real points</h4>"
+            f"<div class='scroll'><table class='fpl'><thead>{head}</thead><tbody>{rows}</tbody></table></div>")
+
+
+def scoreboard_part(title: str, totals: dict | None, empty: str, *, note: str = "", bar: str = "",
+                    gameweeks: str = "", bands: str = "") -> str:
+    head = f"<h4 class='hd' style='margin:10px 0 6px 0;font-size:15px'>{escape(title)}</h4>"
+    if totals is None:
+        return f"{head}<p class='muted' style='margin:0'>{escape(empty)}</p>{bar}"
+    lead = f"<p class='note' style='margin:0 0 6px 0'>{escape(note)}</p>" if note else ""
+    return f"{head}{lead}{scoreboard_tiles(totals)}{bar}{gameweeks}{bands}"
+
+
+def scoreboard_card(live: str, backtest: str) -> str:
+    return card(live + backtest, "Scoreboard",
+                "Top 20: the average real points per player of the 20 players with the highest projection, against "
+                "FPL's top 20, the season-average top 20 and the real best 20. Captain: real points × 2 of the number 1 "
+                "(0 if he did not play). Typical error: on the same players as FPL's number. Range: the share of real "
+                "points between p10 and p90; points are whole numbers, so about 93% is expected, not 80%.")
