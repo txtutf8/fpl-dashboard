@@ -33,7 +33,7 @@ Each step is a standalone package. You can build it, check it and revise it alon
 | 1.6 | [Set-piece takers in the daily file](step-1.6-set-pieces.md) | Built (30 Nov 2026). Scratch run: 675 of 675 players match FPL. Done after the first real daily file with orders (watch list) | `src/fpl/collect/`, `src/fpl/load/` | Step 1 and step 2 checks |
 | 4.4 | [Our own stats](step-4.4-own-stats.md) | Planned (30 Nov 2026). After 1.6: deserved points, defence factor per club, threat trend, with or without a teammate, early substitutions | `src/fpl/stats/` | `python -m src.fpl.stats.check` |
 | 4.3 | [Residual check: which drivers explain the misses](../drivers.md) | Planned (30 Nov 2026). After 4.4: it tests 4.4's stats too. No new data source. Step file to write before the build | `src/fpl/record/` | `python -m src.fpl.record.check` |
-| 4.2 | Ranges and confidence in the Track record. Also the error by outcome band (0 points, 1–2, 3–4, 5+), to compare with OpenFPL (`docs/literature.md`, finding 12) | Planned (30 Nov 2026). After 3d.1 | `src/fpl/record/` | `python -m src.fpl.record.check` |
+| 4.2 | [The live scoreboard](step-4.2-scoreboard.md): ranges and confidence in the Track record, the error by outcome band (0 points, 1–2, 3–4, 5+; `docs/literature.md`, finding 12), and top-end pick quality (our top 20 and captain against FPL's and the real best; risk R5) | Planned (30 Nov 2026). **Next build** (`docs/plan.md`, number 4) | `src/fpl/record/` | `python -m src.fpl.record.check` |
 | 5 | [Dashboard v1](step-5-dashboard.md) | Done (30 Nov 2026). Live at https://txtutf8-fpl.streamlit.app | `app/` | Open the app; see the step file |
 
 ## Real-world checks (watch list)
@@ -106,7 +106,7 @@ flowchart TD
 
 Steps 3a, 3b and 3c do not depend on each other. You can build them in any order.
 
-**Build order now (updated 30 Nov 2026):** 3d.1 ranges (built 30 Nov 2026; merge before the GW13 deadline, Tue 1 Dec 18:30 UTC, so GW13's last refreshes have ranges) → 1.6 set-piece takers (built 30 Nov 2026; each day before the merge loses that day's orders) → 4.4 our own stats (added 30 Nov 2026: step 4.3 needs them to test drivers A6, B6, C2) → 4.3 residual check (driver map: `docs/drivers.md`) → (1.5 top managers: on hold, find a cheaper way) → 4.2 ranges in the Track record → test the top end as a challenger variant → 1.4 season folders (before 1 Jul 2027) → 6 optimizer (design rules in `step-6-optimizer.md`) → 11 dashboard v2.
+**Build order:** see `docs/plan.md` (30 Nov 2026). It puts the build steps and the risk items (`docs/risks.md`) in one order. Next: step 4.2, then the save-job safety (R2), then 4.4 and 4.3.
 The rule behind this order: design for being wrong (`docs/design.md`). Ranges come first, because every later part needs them and the saved deadline files are frozen.
 Earlier order: 3b.2 (built; merge before the GW13 deadline, 1 Dec 2026 18:30 UTC) → 1.4 season folders (before 1 Jul 2027) → 6 optimizer.
 Earlier order (done): ✅ 2b → ✅ 2.1 player codes → ✅ 3a.1 → ✅ 3b → ✅ 3c → ✅ 3b.1 → 3d (built) → 4 (built) → 5 (built) → 4.1 (built) "Why we missed" by part, accepted check lines.
