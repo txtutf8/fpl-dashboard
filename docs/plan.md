@@ -11,6 +11,22 @@ Made 30 Nov 2026. It replaces the "Build order" line in `docs/steps/README.md`. 
 5. **No spend** before the live record passes the bar (R10).
 6. **Three spheres** (30 Nov 2026, CLAUDE.md): 1 data, 2 model and optimizer, 3 tracking. The Sphere column says which one a line changes. Sphere 1 never waits for sphere 2. Sphere 3 changes sphere 2 only through challengers.
 
+## Finished version first (30 Nov 2026, PM decision)
+Build every block of the dashboard sketch that real data can feed now. Then run it, and optimize after. One step at a time:
+| # | Step | What it adds | Sphere | Tab |
+|---|---|---|---|---|
+| 1 | 5.1 | Hide players FPL hides (106 of 675); show ownership | Dashboard | Players |
+| 2 | 1.8 | Your team: squad, bank, free transfers, chips used. Your team ID stays out of the public repo | Data | Team, This week |
+| 3 | 1.9 | Save FPL's transfer counts on every run (data lost if not saved), and a simple price-rise rule from them. Tuned later on the saved counts | Data, Model | This week |
+| 4 | 6a | Best 11, bench order, captain, and the best move with its margin ("better in N of 10"). Alerts when FPL flags one of your players | Model | This week, Team |
+| 5 | 6b | Plan to GW38: transfers, free transfers, chips, double and blank gameweeks | Model | Plan |
+| 6 | 6c | Risk mode, lock/ban/mark-out overrides, decision journal | Model, Tracking | This week, Players, Record |
+| 7 | 9 | Other competitions in a simple form: cup and European matches from ClubElo (free) | Data, Model | Players |
+| 8 | Tuning: 4.4, 4.3, challengers, markets (8) | After the finished version has run for a while | Tracking, Model | Record |
+Words (30 Nov 2026): optimizing = picking the best teams over 38 gameweeks (step 6); tuning = making the model and the optimizer's settings better from results.
+Build every part now in a simple form, and tune it later. Waits for data we do not have: predicted line-ups (12, no free source) and the top 10k's picks (1.5, cost).
+This moves step 6 before the bar (line 12 below). The bar still judges main; the optimizer's advice is scored in the decision journal. Risk R8 (scope before evidence) is touched: the risk review weighs in.
+
 ## The order
 | # | When | What | Sphere | Type | Risks |
 |---|---|---|---|---|---|
