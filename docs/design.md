@@ -86,9 +86,11 @@ Subtitle: "Each projection is saved at the deadline and cannot change later".
    - Else the part of the points that differs most in the direction of the miss: goals, assists, clean sheets, goals conceded and cards,
      defensive contributions, bonus, saves. "Other" only for what no part explains (double gameweeks).
    One colour for all bars: the label names each bar. Nine colours in one stacked bar would give thin slices.
-5. **Luck table:** players sorted by the chance of pure luck (lowest first). Columns: goals − xG, assists − expected assists, points − projected points, a luck score for each, and the chance.
+5. **Luck table:** players sorted by how rare the gap is (rarest first). Columns: goals − xG, assists − expected assists, points − projected points, a luck score for each, and "How rare":
+   the chance that luck alone gives a gap this big or bigger. Not "the chance of pure luck" (30 Nov 2026): 8.8% does not mean "91% skill".
+   With many players, luck alone always makes some gaps rare. A note gives both counts: "Of 78 gaps with 2+ xG or 2+ expected assists, luck alone puts about 9 under 10%. Here: 5."
    The luck score shows only with 2+ xG (or 2+ expected assists). Below that, one goal gives a big score that means nothing.
-   A note: "A big luck score usually does not last. Most players return toward their xG."
+   The note ends: "A big luck score usually does not last. Most players return toward their xG."
 6. **Biggest misses:** the 5 largest errors of the last gameweeks.
    Each row: GW · player · "projected X, scored Y" · reason · miss (+ blue, − orange).
 

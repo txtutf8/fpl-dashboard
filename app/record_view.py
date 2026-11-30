@@ -10,12 +10,14 @@ import numpy as np
 import pandas as pd
 
 from src.fpl.record import REASONS as _REASONS
+from src.fpl.record import luck as _luck
 
 ALL = "all"
 POSITIONS = ("GK", "DEF", "MID", "FWD")
 REASONS = list(_REASONS.items())  # step 4's miss reasons (code, label), in step 4's order (step 4.1)
 LUCK_MIN_EXPECTED = 2.0  # show a luck score only with 2+ xG (or 2+ expected assists): docs/design.md
 LUCK_ROWS = 10
+LUCK_RARE = 0.10  # the luck table's note: gaps rarer than 10% (review, 30 Nov 2026)
 MISSES = 5
 MISS_GAMEWEEKS = 3  # "the 5 largest errors of the last gameweeks": the last 3 scored gameweeks
 
@@ -109,15 +111,47 @@ def reasons(tables: dict, variant: str, season: str) -> pd.DataFrame:
     return out.drop(columns="order").reset_index(drop=True)
 
 
+def _luck_rows(tables: dict, variant: str, season: str) -> pd.DataFrame:
+    """Step 4's luck rows of one variant and one season (the newest season for "all")."""
+    lk = tables["luck"]
+    s = season if season != ALL else newest_season(tables)
+    return lk[(lk["variant"] == variant) & (lk["season"].astype(str) == str(s))].copy()
+
+
+def luck_rarity(tables: dict, variant: str, season: str, cut: float = LUCK_RARE) -> dict | None:
+    """The note under the luck table (review, 30 Nov 2026): a rare gap is not proof of skill.
+    With many players, luck alone always makes some gaps rare. The note compares two counts:
+    - rare: the gaps in the table with a chance below `cut`;
+    - expected: how many luck alone gives. For each gap, the Poisson curve with his expected count gives the share of
+      results whose chance is below `cut`. The sum over the gaps is the expected count (exact, no simulation).
+    A gap counts only with 2+ expected (goals: 2+ xG; assists: 2+ expected assists), as the scores and the sort."""
+    lk = _luck_rows(tables, variant, season)
+    if lk.empty:
+        return None
+    lams, chances = [], []
+    for expected, chance in (("xg", "goals_chance"), ("expected_assists", "assists_chance")):
+        ok = lk[expected] >= LUCK_MIN_EXPECTED
+        lams.append(lk.loc[ok, expected].to_numpy(float))
+        chances.append(lk.loc[ok, chance].to_numpy(float))
+    lam, chance = np.concatenate(lams), np.concatenate(chances)
+    if not len(lam):
+        return {"gaps": 0, "expected": 0.0, "rare": 0, "cut": cut}
+    k = np.arange(int(np.ceil(lam.max() * 4)) + 30)[None, :]  # every count with a share that matters
+    lam2 = np.broadcast_to(lam[:, None], (len(lam), k.shape[1]))
+    k2 = np.broadcast_to(k, lam2.shape)
+    cdf = _luck.poisson_cdf(k2, lam2)
+    share = np.diff(cdf, axis=1, prepend=0.0)  # P(N = k)
+    expected = float((share * (_luck.luck_chance(k2, lam2) < cut)).sum())
+    return {"gaps": int(len(lam)), "expected": expected, "rare": int((chance < cut).sum()), "cut": cut}
+
+
 def luck(tables: dict, variant: str, season: str, n: int | None = LUCK_ROWS) -> pd.DataFrame:
-    """The luck table: players sorted by the chance of pure luck, lowest first. The chance is the smaller of the
+    """The luck table: players sorted by how rare the gap is, rarest first. The chance is the smaller of the
     goals chance and the assists chance (step 4: the chance that luck alone gives a gap this large or larger).
     A luck score shows only with 2+ xG (goals) or 2+ expected assists (assists); else it is empty.
     The same 2+ rule applies to the sort (review, 30 Nov 2026): one goal from 0.03 xG has a small chance too,
     so without it the top rows are players with almost no xG. Their chance stays in the table; they sort last."""
-    lk = tables["luck"]
-    s = season if season != ALL else newest_season(tables)
-    lk = lk[(lk["variant"] == variant) & (lk["season"].astype(str) == str(s))].copy()
+    lk = _luck_rows(tables, variant, season)
     if lk.empty:
         return lk
     lk["goals_score"] = lk["goals_luck"].where(lk["xg"] >= LUCK_MIN_EXPECTED)

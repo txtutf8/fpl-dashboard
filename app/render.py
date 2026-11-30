@@ -242,13 +242,13 @@ def _luck_cell(gap, score) -> str:
             f"<td class='num plain'><span class='{cls}'>{s or '–'}</span></td>")
 
 
-def luck_table(lk: pd.DataFrame, season: str = "") -> str:
+def luck_table(lk: pd.DataFrame, season: str = "", rarity: dict | None = None) -> str:
     title = f"Luck · {season}" if season else "Luck"
     if lk.empty:
         return card("<p class='muted'>No players with minutes yet.</p>", title)
     head = ("<tr><th class='sticky'>Player</th><th class='num'>Goals − xG</th><th class='num'>Score</th>"
             "<th class='num'>Assists − exp. assists</th><th class='num'>Score</th>"
-            "<th class='num'>Points − projected</th><th class='num'>Score</th><th class='num'>Chance of pure luck</th></tr>")
+            "<th class='num'>Points − projected</th><th class='num'>Score</th><th class='num'>How rare</th></tr>")
     rows = []
     for r in lk.itertuples(index=False):
         chance = f"{100 * r.chance:.1f}%" if r.chance >= 0.001 else "<0.1%"
@@ -261,9 +261,20 @@ def luck_table(lk: pd.DataFrame, season: str = "") -> str:
             + f"<td class='num plain'>{chance}<span class='sub'>{r.chance_of}</span></td></tr>")
     return card(f"<div class='scroll'><table class='fpl'><thead>{head}</thead><tbody>{''.join(rows)}</tbody>"
                 "</table></div>", title,
-                "Sorted by the chance that luck alone explains the gap, lowest first. The score shows only with 2+ xG "
-                "(or 2+ expected assists). A big luck score usually does not last. Most players return toward "
-                "their xG.")
+                "How rare: the chance that luck alone gives a gap this big or bigger. Rarest first. "
+                + _rarity_note(rarity)
+                + "The score shows only with 2+ xG (or 2+ expected assists). A big luck score usually does not last. "
+                "Most players return toward their xG.")
+
+
+def _rarity_note(rarity: dict | None) -> str:
+    """A rare gap is not proof of skill: luck alone always makes some gaps rare (review, 30 Nov 2026)."""
+    if not rarity or not rarity.get("gaps"):
+        return ""
+    e = rarity["expected"]
+    about = f"{e:.0f}" if e >= 1 else f"{e:.1f}"
+    return (f"A rare gap is not proof of skill. Of {rarity['gaps']} gaps with 2+ xG or 2+ expected assists, "
+            f"luck alone puts about {about} under {100 * rarity['cut']:.0f}%. Here: {rarity['rare']}. ")
 
 
 def misses_list(m: pd.DataFrame, season: str = "") -> str:

@@ -95,7 +95,8 @@ The dashboard design (v1 and later tabs) is in `docs/design.md`. Build the dashb
   Formula inputs: out (length class), back (fades 30% per match), missed-before share. After a news return date he counts as back (2nd match back).
   Price bands (above the position's lowest price): <£0.5m, £0.5–0.9m, £1.0–2.4m, £2.5m+. New players' minutes start from new players at their band
   and position; new signings' xG, xA, bonus and defensive actions start from the position's average × the band's factor.
-- **Luck display (30 Nov 2026):** sort the luck table by the chance of pure luck (simulation), not by the luck score.
+- **Luck display (30 Nov 2026):** sort the luck table by how rare the gap is (the chance that luck alone gives a gap this big), not by the luck score.
+  The column says "How rare", not "Chance of pure luck": a rare gap is not proof of skill. A note compares the rare gaps with the count luck alone gives (78 gaps: about 9 under 10%, 5 seen).
   Show the luck score only with 2+ xG (or 2+ expected assists): one goal from 0.03 xG gives a score of +5.6 that means nothing.
   Assists luck uses expected assists = xA × the season's FPL assists per xA (1.36 to 1.42 in 2023/24 to 2026/27).
 - **Design for being wrong (30 Nov 2026):** no model is perfect, so every number gets a range and a confidence label (step 3d.1),

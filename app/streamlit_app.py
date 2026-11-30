@@ -141,7 +141,8 @@ def record_tab(bg: sources.Background):
         st.info(f"The live record starts when GW{start}'s results are saved. Until then, see the back-test. "
                 "The luck table below already uses this season's goals and assists.")
         newest = RV.newest_season(t) or ""
-        st.html(R.luck_table(RV.luck(t, variant, newest), RV.season_label(newest)))
+        st.html(R.luck_table(RV.luck(t, variant, newest), RV.season_label(newest),
+                             RV.luck_rarity(t, variant, newest)))
         return
     options = RV.seasons(t)
     season = st.selectbox("Season", options, format_func=RV.season_label, key=f"season_{kind}") \
@@ -158,7 +159,7 @@ def record_tab(bg: sources.Background):
         st.html(R.bias_chart(RV.bias(t, variant, season), RV.bias_text))
         st.html(R.reasons_bar(RV.reasons(t, variant, season)))
     shown = RV.season_label(season if season != RV.ALL else RV.newest_season(t) or "")
-    st.html(R.luck_table(RV.luck(t, variant, season), shown))
+    st.html(R.luck_table(RV.luck(t, variant, season), shown, RV.luck_rarity(t, variant, season)))
     st.html(R.misses_list(RV.misses(t, variant, season), shown))
 
 

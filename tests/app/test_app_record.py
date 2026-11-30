@@ -99,6 +99,37 @@ def test_luck_score_threshold_with_hand_rows():
     html = R.luck_table(lk, "2026/27")
     assert "+5.6" not in html and "+1.8" in html and "Luck · 2026/27" in html
     assert "usually does not last" in html
+    # Review, 30 Nov 2026: the column says "How rare", never "Chance of pure luck" (a rare gap is not proof of skill).
+    assert "How rare" in html and "pure luck" not in html and "explains the gap" not in html
+    assert "not proof of skill" not in html  # no note without the counts
+    # The note: 2 gaps with 2+ expected (B's goals, 5.0 xG; B's assists, 2.1), 1 under 10% (B's goals, 7%).
+    r = RV.luck_rarity(tables, "main", "2026-27")
+    assert (r["gaps"], r["rare"], r["cut"]) == (2, 1, 0.10)
+    assert r["expected"] == pytest.approx(_luck_alone_under(5.0) + _luck_alone_under(2.1), abs=1e-9)
+    html = R.luck_table(lk, "2026/27", r)
+    assert "A rare gap is not proof of skill. Of 2 gaps" in html and "about 0.2 under 10%. Here: 1." in html
+
+
+def _luck_alone_under(lam: float, cut: float = 0.10) -> float:
+    """By hand, for the test: the share of Poisson(lam) results whose one-sided chance is below cut."""
+    from math import exp, factorial
+    p = [exp(-lam) * lam ** k / factorial(k) for k in range(80)]
+    total = 0.0
+    for k in range(80):
+        chance = sum(p[k:]) if k >= lam else sum(p[:k + 1])
+        total += p[k] if chance < cut else 0.0
+    return total
+
+
+def test_luck_rarity_by_hand():
+    # One forward with 4.0 xG: luck alone gives 1 goal or fewer in 9.2%, 8 or more in 5.1%: 14.3% in all.
+    assert _luck_alone_under(4.0) == pytest.approx(0.0916 + 0.0511, abs=1e-4)
+    luck = pd.DataFrame([{"variant": "main", "season": "2026-27", "player_id": 1, "xg": 4.0, "goals_chance": 0.09,
+                          "expected_assists": 1.0, "assists_chance": 0.01}])
+    r = RV.luck_rarity({"luck": luck}, "main", "2026-27")
+    assert (r["gaps"], r["rare"]) == (1, 1)  # the assists chance (1.0 expected) does not count
+    assert r["expected"] == pytest.approx(_luck_alone_under(4.0), abs=1e-9)
+    assert RV.luck_rarity({"luck": luck.iloc[0:0]}, "main", "2026-27") is None
 
 
 def test_reasons_misses_bias_and_calibration(two):
