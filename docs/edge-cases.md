@@ -107,6 +107,7 @@ flowchart LR
 | F4 | New season: player and club IDs restart | Step 1.4, before 1 Jul 2027. | ⏳ 1.4 | Step 1.4's check. |
 | F5 | A club's name changes | The step 3a check reports PROBLEM. | 🟡 | Summer 2027. |
 | F6 | Missing xG in some matches | Left out, not read as 0 (2022/23 before GW16). | ✅ | Done (step 3a.1). |
+| F8 | A new package version changes behaviour (the jobs install fresh on each run) | pandas is capped below 4. pandas 3.1 with pyarrow broke one comparison in step 3c's calibration on an empty group; fixed 30 Nov 2026. | ✅ | GitHub's test run installs the newest allowed versions on each push. |
 | F7 | Duplicate or wrong rows in past data | Removed in step 2b (10 duplicates, 322 assistant-manager rows). | ✅ | Done (step 2b). |
 | F8 | The past-season source saved FPL's projection (xP) after each gameweek | Its number for a gameweek knows that gameweek's result. The step 3d back-test uses the number saved for the previous gameweek instead. The source also saved 0 for every player in gameweeks it missed (2025/26: 27 of 38): those are ignored. | ✅ | Step 3d check: INFO line with the evidence (29 Nov 2026). |
 | F9 | A saved projection file with no proof of a save before its deadline (no meta file, or a later save time) | Step 4 leaves the file out of the live record. The check shows PROBLEM. | 🟡 | Tested with fake files (step 4). |

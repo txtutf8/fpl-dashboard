@@ -85,7 +85,7 @@ def main() -> int:
                  & dc_bt["position"].isin(list(model.DC_THRESHOLD))].dropna(subset=["dc"])
     print(f"3. Defensive contributions ({', '.join(with_dc + [this.name])}, next gameweek): log loss of the chance "
           f"to reach the threshold. Lower is better.\n")
-    hit = (rows["dc"] >= rows["position"].map(model.DC_THRESHOLD)).to_numpy(float)
+    hit = (rows["dc"] >= rows["position"].map(model.DC_THRESHOLD).astype(float)).to_numpy(float)
     full, part = rows["minutes"].to_numpy() >= 90, (rows["minutes"].to_numpy() >= 60) & (rows["minutes"].to_numpy() < 90)
     print("| Spread | 90 minutes | " + " | ".join(f"60–89 as {m:g} minutes" for m in DC_MINUTES) + " |")
     print("|---|---|" + "---|" * len(DC_MINUTES))
