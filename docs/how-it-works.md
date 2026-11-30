@@ -74,6 +74,7 @@ The work is split into standalone steps. See `docs/steps/README.md`. This page e
 - The page says how old the saved data is. It warns when a save is missing or late. It gives 3 players to check against the FPL site (30 Nov 2026).
 - Step 3e puts the three spheres into code. A test keeps the imports apart. Every saved file records its code version. A missing live save is made again from the code and data of its time.
 - Step 5b keeps bad data out of the frozen files. A failed collector run starts no save. A refresh must pass a sanity rule, or the older file stays. The same rule checks each new daily file.
+- Step 5c runs both hourly jobs on a copy of the real data in every test run, inside the next deadline's window. A change merges when the tests pass.
 
 ## Step 1: data collector (version 1.3)
 
@@ -1860,6 +1861,7 @@ On a copy of `data/`, with the clock inside a deadline window:
 3. Run the save job with the same `--now` and `--data-dir`.
 4. Check: a new deadline copy, a saved or refreshed projection file, and `code_version` in both metas.
 `--now` sets the job's clock: what to save, the save time and the deadline guard. The model still reads every file in the folder. The data still comes from FPL now.
+Since step 5c the tests run this dry run on every pull request, with no network. See "Step 5c". The commands stay for a look at a chosen time.
 
 ### Results (30 Nov 2026)
 - Dry run (job packages, a copy of `data/`): at 1 Dec 17:00 UTC the collector saved a GW13 deadline copy and the save job saved main's GW13 file (17,550 rows). At 18:00 it refreshed it. Step 1 and step 3d checks on the copy: OK.
@@ -1969,3 +1971,78 @@ The gate's real test needs a failed collector run on `main`. That costs a run an
 | FPL renames a field | The step 1 check: PROBLEM "Player data: ... is empty in every row". The collector run is red, but saves go on. A refresh is refused. | Ask Claude to fix the collector and the loader. The deadline copy keeps FPL's raw answer, with the new name. |
 | A real fall of more than 10% in a day | PROBLEM "the player count fell". | Check the FPL site. If real (FPL removed players), accept the line once in `config/accepted.json`. |
 | The queue fills up | More than 100 waiting runs: GitHub cancels the newest. | Not expected: a run takes under a minute. Look for a stuck run. |
+
+
+## Step 5c: the dry run in the tests (30 Nov 2026; risks R1, R2)
+
+Step 5c runs both hourly jobs on a copy of the real data in every test run, inside the next deadline's window. A change merges when the tests pass.
+
+| Part | File | What it does |
+|---|---|---|
+| Dry run | `tests/test_dry_run.py` | Copies the job folders of `data/`, then runs the collector and the save job before and after the next deadline. |
+| Break tests | `tests/test_dry_run.py` | Break the model on purpose. The dry run must fail with a clear message. |
+| Merge rule | `CLAUDE.md` ("Merge check"), `.github/pull_request_template.md` | A change merges when the tests pass. Collector and workflow changes also get one real run by hand. |
+
+### Flow
+```mermaid
+flowchart TD
+    A[Pull request or push] --> B[Tests start]
+    B --> C[Copy the job folders of data/<br/>to a temporary folder]
+    C --> D[Find the next deadline in the copy]
+    D --> E[Collector at deadline − 2 h.<br/>FPL answer replayed, no network]
+    E --> F[Remove the gameweek's<br/>projection files from the copy]
+    F --> G[Save job at deadline − 2 h:<br/>first save]
+    G --> H{Deadline copy and file<br/>meet the contract?}
+    H -- no --> X[Test fails: the part,<br/>the clock and the reason]
+    H -- yes --> I[Collector, then save job,<br/>at deadline − 1 h: refresh]
+    I --> J{Sanity rule passed and<br/>the contract met?}
+    J -- no --> X
+    J -- yes --> K[Both jobs at deadline + 1 min]
+    K --> L{The gameweek's frozen<br/>files unchanged?}
+    L -- no --> X
+    L -- yes --> M{Under 2 minutes, no network call,<br/>the real data/ unchanged?}
+    M -- no --> X
+    M -- yes --> OK[Test passes: merge at any time]
+```
+
+### Chunks
+| Chunk | What it does | Why it is necessary |
+|---|---|---|
+| Copy | Copies the five folders that the jobs read: daily, deadlines, gameweeks, past, projections. | The real `data/` never changes. A small copy keeps the test fast. |
+| Folder test | Every folder in `data/` must be on one of two lists: copied, or not copied with a reason. | The loader skips a missing folder in silence. The model would change with no failure. |
+| Target | Finds the next deadline in step 2's gameweeks table. After the last deadline: the last one, with INFO. | The test checks the window that comes next. |
+| Saved FPL answer | Gives the collector the newest deadline copy's answer. Sets FPL's gameweek flags for the clock. Refuses any other request. | The test needs no network. The flags tell the collector which deadline is next. |
+| Network guard | Blocks name lookups and connections, and records each try. | It proves that no call leaves the test. |
+| Model clock | Sets the model's "now" to the job's clock. | Team ratings decay with time. The model finds its gameweek from its own "now". |
+| First save | Collector, then save job, at 2 hours before the deadline. | The safety copy is the first file of each window. |
+| Contract check | Checks columns, values, ranges, labels, every player in FPL's list, and one row per match. Also the meta: save time, rows, code version. | It catches a wrong file that the save job writes without an error, for example a dropped player. |
+| Refresh | Collector, then save job, at 1 hour before the deadline. The refresh must pass step 5b's sanity rule. | The last refresh is the file that freezes. |
+| Guard | Both jobs at 1 minute after the deadline. The gameweek's deadline copy and projection files must not change. | A frozen file must never change. |
+| Break tests | Make the points engine raise. Make the engine return an empty table. | They prove that the dry run finds a broken model. |
+| Merge rule | Merge when the tests pass. A collector or workflow change gets one real run by hand after the merge. | The dry run replays a saved answer and starts no workflow. A real run tests what the copy cannot. |
+
+### What the dry run does not test
+- FPL's live answer. The test replays the newest deadline copy. Prices, flags and results can be days old. Only the gameweek flags follow the clock.
+- GitHub: the timer, the gate between the collector and the save job, the push. The workflow tests and a real run by hand cover them.
+- The data's quality on deadline day. Step 5b's sanity rule and the step 1 check cover it.
+
+### Results (30 Nov 2026)
+- Real data, next deadline GW13 (Tue 1 Dec 18:30 UTC): first save at 16:30 (17,550 rows, 675 players), refresh at 17:30, guard at 18:31. 23 seconds on GitHub, 31 seconds local. FPL answers replayed: 3 + 3. Network calls: 0.
+- The same data with the clock after GW13 (target GW14): pass, 30 seconds. After the last deadline (target GW38, INFO): pass, 10 seconds.
+- Scratch copy with a double gameweek (one GW15 match moved into GW14): 58 players with 2 rows in GW14. The contract holds.
+- Scratch break: the engine drops one player. The save job writes the file without an error. The dry run fails: "1 players do not have one row per match …".
+
+### The tests
+- The dry run on the real data: every part passes, under 2 minutes, no network call, the real `data/` unchanged (size and change time of every file).
+- Two break tests: a raising engine, and an empty table. Each fails in part 4 with the clock and the reason.
+- The parts: the network guard (a real request, a connection, a name lookup), the saved answer (newest copy, no other request), the gameweek flags at 5 clocks, the target and the last deadline, the folder lists, the copy, one row per match with a double and a blank gameweek.
+
+### What can go wrong
+| Problem | How you see it | What to do |
+|---|---|---|
+| A change breaks a job | The tests fail: "Dry run failed in part N (clock …): …". | Fix the change. Do not merge until the tests pass. |
+| A new folder in `data/` | The test "every folder of the real data is copied or named" fails, with the folder's name. | Add it to the copied list if the jobs read it. Else add it to the other list, with the reason. |
+| The collector asks FPL for results | "The collector asked FPL for 'event/N/live'". A finished gameweek has no file in `data/gameweeks/`. | Run the step 1 check. The next real collector run saves the file. |
+| No deadline copy in `data/` | "no complete deadline copy". Possible at a season start (step 1.4). | Wait for the first deadline copy of the season. |
+| The test takes longer than 2 minutes | "The dry run took N s. The limit is 120 s." | Look for a slow part in the model. The data grows each week: check the copy's size in the report. |
+| The real run by hand fails after a merge | The run is red on the Actions page. | Revert the merge, or push a fix. Then run again. If a deadline passes with no saved file, the rebuild (step 3e) makes it. |
