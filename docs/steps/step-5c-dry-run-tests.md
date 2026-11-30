@@ -3,7 +3,7 @@
 **Result:** every pull request runs the collector and the save job on a copy of the real data, with the clock inside a deadline window. A green test run then means the change is safe to merge at any time, also just before a deadline.
 
 **Status:** Built (30 Nov 2026). Planned the same day: building must never stop for a deadline. This season is for building and testing for 2027/28, so a breakage is a lesson, not a loss.
-The dry run passes on the real data in 31 seconds (local, the job packages). Done after the pull request's test run on GitHub passes in under 2 minutes.
+The dry run passes on the real data: 23 seconds on GitHub (#39, run 46500839134), 31 seconds local. Every "Done when" line is met.
 Three changes to accept: see the end. It touches no file on the job path: merge at any time.
 
 **Depends on:** step 1 (`collector.run`), step 3d and step 5b (`save.run`, the gate, the sanity rule), step 3e (`--now`, `--data-dir`). Only their Outputs.
@@ -40,8 +40,9 @@ A second test breaks the model on purpose (monkeypatch one engine function to ra
 - No new code on the job path. No new files in `data/`. The real `data/` is never written.
 
 ## Done when
-- [ ] The dry-run test passes on the real data in CI, in under 2 minutes, and never writes to the real `data/`.
-  Local, with the job packages (Python 3.12): 31 seconds for GW13; the real `data/` unchanged (size and change time of every file). CI: the pull request's test run.
+- [x] The dry-run test passes on the real data in CI, in under 2 minutes, and never writes to the real `data/`.
+  GitHub (#39, run 46500839134, the pull request's merge commit): 23 seconds for GW13; all 768 tests pass in 3 min 4 s. Local, with the job packages: 31 seconds.
+  The test checks that the real `data/` is unchanged (size and change time of every file).
 - [x] The two break tests fail as expected (proved by the test itself). A raising points engine and an empty table: each stops part 4 with the clock and the reason.
 - [x] The test makes no network call (a test proves it). A guard blocks name lookups and connections and records each try; a test shows that it blocks a real request.
   The dry run ends with 0 blocked calls, and FPL's replayed answer saw only `bootstrap-static` and `fixtures`.

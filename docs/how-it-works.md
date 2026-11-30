@@ -2027,7 +2027,7 @@ flowchart TD
 - The data's quality on deadline day. Step 5b's sanity rule and the step 1 check cover it.
 
 ### Results (30 Nov 2026)
-- Real data, next deadline GW13 (Tue 1 Dec 18:30 UTC): first save at 16:30 (17,550 rows, 675 players), refresh at 17:30, guard at 18:31. 31 seconds. FPL answers replayed: 3 + 3. Network calls: 0.
+- Real data, next deadline GW13 (Tue 1 Dec 18:30 UTC): first save at 16:30 (17,550 rows, 675 players), refresh at 17:30, guard at 18:31. 23 seconds on GitHub, 31 seconds local. FPL answers replayed: 3 + 3. Network calls: 0.
 - The same data with the clock after GW13 (target GW14): pass, 30 seconds. After the last deadline (target GW38, INFO): pass, 10 seconds.
 - Scratch copy with a double gameweek (one GW15 match moved into GW14): 58 players with 2 rows in GW14. The contract holds.
 - Scratch break: the engine drops one player. The save job writes the file without an error. The dry run fails: "1 players do not have one row per match …".
