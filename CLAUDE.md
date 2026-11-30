@@ -235,6 +235,7 @@ The roadmap is a list of standalone steps. See `docs/steps/README.md` for the st
    1.6 (built 30 Nov 2026): set-piece takers in the daily file and in step 2's `players` table. Done after the first real daily file with orders.
    4.2 (built 30 Nov 2026): the live scoreboard in `src.fpl.record.scoreboard` (ranges, error by real points, top 20, captain; pass or fail against `config/bar.json`, which the chat writes).
    The back-test is marked in-sample. Done after the GW13 results.
+   Plan item 9 (built 30 Nov 2026, #32): data age in the header, a "Check the data" banner (R12), and a spot check of 3 players (R7). The 6-hour age rule starts 2 hours before a deadline (accepted 30 Nov 2026).
    3e (planned 30 Nov 2026): the spheres in code. A boundary test, the code version in every saved meta, and a rebuild for a missing live save.
    Order: `docs/plan.md` (30 Nov 2026), build steps and risks in one list. Next: 3e spheres → save-job safety (R2) → 4.4 → 4.3 → challengers (max 3) → 6.
 6. Later: optimizer (design rules in `docs/steps/step-6-optimizer.md`), ML minutes model, Polymarket blend, team news and predicted line-ups (step 12), the other tabs in `docs/design.md`.
