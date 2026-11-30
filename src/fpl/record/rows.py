@@ -16,6 +16,9 @@ the chances of his first match (p_0 to p_90), projected (xpts, summed over his m
 the real stats (minutes, goals, xg, assists, xa), actual (FPL's real points) and its parts (real_pts_*),
 fpl (FPL's own projection before the deadline, empty where none is saved) and season_average (his average points
 per match this season before the gameweek: the simple rule that every model must beat).
+Step 4.2: the range (xpts_p10, xpts_p90), the confidence label and expected_share (the share of the simulation's draws
+inside the range: exact in the back-test, from shares.py in the live record). Empty for a file saved before step 3d.1
+and in a double gameweek (each match has its own range; the gameweek's sum has none).
 """
 
 from __future__ import annotations
@@ -24,19 +27,23 @@ import json
 from dataclasses import dataclass, field
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 
 from src.fpl import load, past
 from src.fpl.model.points import backtest, engine, scoring, variants
+
+from . import shares
 
 RECORDS = ("live", "backtest")
 PROB_COLUMNS = engine.PROB_COLUMNS
 PART_COLUMNS = engine.PART_COLUMNS
 REAL_PART_COLUMNS = [f"real_{c}" for c in PART_COLUMNS]
 STAT_COLUMNS = ["minutes", "goals", "xg", "assists", "xa"]
+RANGE_COLUMNS = ["xpts_p10", "xpts_p90", "confidence", "expected_share"]  # step 4.2 (measure 1)
 ROW_COLUMNS = (["record", "variant", "season", "gameweek", "player_id", "name", "position", "n_fixtures"]
                + PROB_COLUMNS + ["projected"] + PART_COLUMNS + STAT_COLUMNS + ["actual"] + REAL_PART_COLUMNS
-               + ["fpl", "season_average"])
+               + ["fpl", "season_average"] + RANGE_COLUMNS)
 # The stats that scoring.actual_parts() needs.
 SCORING_STATS = ["minutes", "goals", "assists", "clean_sheets", "goals_conceded", "saves", "penalties_saved",
                  "penalties_missed", "yellow_cards", "red_cards", "own_goals", "bonus", "defensive_contribution"]
@@ -70,10 +77,12 @@ def _empty() -> pd.DataFrame:
 def _finish(rows: pd.DataFrame) -> pd.DataFrame:
     """The scored rows with ROW_COLUMNS in order and fixed types."""
     out = rows.reindex(columns=ROW_COLUMNS)
+    out["confidence"] = out["confidence"].astype("object").where(out["confidence"].notna(), None)
     out = out.astype({"record": "string", "variant": "string", "season": "string", "gameweek": "int64",
-                      "player_id": "int64", "name": "string", "position": "string", "n_fixtures": "int64"})
-    num = PROB_COLUMNS + ["projected"] + PART_COLUMNS + STAT_COLUMNS + ["actual"] + REAL_PART_COLUMNS + ["fpl",
-                                                                                                         "season_average"]
+                      "player_id": "int64", "name": "string", "position": "string", "n_fixtures": "int64",
+                      "confidence": "string"})
+    num = (PROB_COLUMNS + ["projected"] + PART_COLUMNS + STAT_COLUMNS + ["actual"] + REAL_PART_COLUMNS
+           + ["fpl", "season_average", "xpts_p10", "xpts_p90", "expected_share"])
     out[num] = out[num].apply(pd.to_numeric, errors="coerce").astype("float64")
     return out.sort_values(["variant", "season", "gameweek", "player_id"]).reset_index(drop=True)
 
@@ -149,7 +158,8 @@ def live_rows(data_dir: Path = load.DATA_DIR) -> tuple[pd.DataFrame, Notes]:
     proj["moved"] = proj["real_gameweek"].isna() | (proj["real_gameweek"] != proj["target_gameweek"])
     proj = proj.sort_values(["variant", "player_id", "target_gameweek", "kickoff", "fixture_id"], kind="stable")
     keys = ["variant", "player_id", "target_gameweek"]
-    first = proj.drop_duplicates(keys)[keys + PROB_COLUMNS]
+    ranged = [c for c in ("xpts_p10", "xpts_p90", "confidence") if c in proj]  # step 3d.1's files only
+    first = proj.drop_duplicates(keys)[keys + PROB_COLUMNS + ranged]
     sums = proj.groupby(keys, as_index=False).agg(
         projected=("xpts", "sum"), n_projected=("fixture_id", "size"), moved=("moved", "any"),
         **{c: (c, "sum") for c in PART_COLUMNS})
@@ -185,6 +195,11 @@ def live_rows(data_dir: Path = load.DATA_DIR) -> tuple[pd.DataFrame, Notes]:
     rows = rows.join(pd.concat(info))
     rows = rows.dropna(subset=["position"]).reset_index(drop=True)
 
+    # Step 4.2: the range of a single match. A double gameweek's sum has no range (each match has its own).
+    for c in ("xpts_p10", "xpts_p90", "confidence"):
+        rows[c] = rows[c].where(rows["n_projected"] == 1) if c in rows else np.nan
+    rows["expected_share"] = shares.expected(rows)
+
     real = scoring.actual_parts(rows[SCORING_STATS + ["position"]])
     for c in PART_COLUMNS:
         rows[f"real_{c}"] = real[c].to_numpy()
@@ -212,14 +227,19 @@ def player_info(data_dir: Path = load.DATA_DIR, past_seasons: bool = True) -> di
     return out
 
 
-def backtest_rows(bt: pd.DataFrame, variant_list, info: dict[str, pd.DataFrame] | None = None) -> pd.DataFrame:
+def backtest_rows(bt: pd.DataFrame, variant_list, info: dict[str, pd.DataFrame] | None = None,
+                  ranges: bool = True) -> pd.DataFrame:
     """The back-test record's scored rows. bt: step 3d's back-test rows (backtest.backtest()), made once.
-    variant_list: the variants to project (step 3d's Variant objects). info: player_info() for the names."""
+    variant_list: the variants to project (step 3d's Variant objects). info: player_info() for the names.
+    ranges: step 3d.1's range and label for each row (about 40 seconds per variant), with the exact expected share."""
     if bt is None or bt.empty or not variant_list:
         return _empty()
     parts = []
     for v in variant_list:
         r = backtest.add_projection(bt, v.settings)
+        if ranges:
+            r = backtest.add_ranges(r, v.settings)
+            r["expected_share"] = r["inside_share"]
         r = r.assign(record="backtest", variant=v.name, projected=r["xpts"], actual=r["real_points"],
                      season_average=r["baseline"])
         parts.append(r)

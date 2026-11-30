@@ -11,6 +11,7 @@ import pandas as pd
 
 from src.fpl.record import REASONS as _REASONS
 from src.fpl.record import luck as _luck
+from src.fpl.record.scoreboard import BANDS
 
 ALL = "all"
 POSITIONS = ("GK", "DEF", "MID", "FWD")
@@ -214,3 +215,82 @@ def comparison(tables: dict, variants: list[dict], season: str) -> pd.DataFrame 
                            rmse_difference=float(c["rmse_difference"]))
         out.append(row)
     return pd.DataFrame(out)
+
+
+# ---------- step 4.2: the scoreboard ----------
+
+def _total(df: pd.DataFrame, variant: str, season: str) -> pd.DataFrame:
+    d = df[(df["variant"] == variant) & (df["season"].astype(str) == str(season))]
+    return d[d["gameweek"].isna()]
+
+
+def scoreboard_season(tables: dict, kind: str) -> str | None:
+    """The season the scoreboard shows: the newest season of the live record; all seasons of the back-test."""
+    te = tables["top_end"]
+    found = {str(x) for x in te["season"].dropna()}
+    if not found:
+        return None
+    if kind == "backtest" and ALL in found:
+        return ALL
+    return max(found - {ALL})
+
+
+def scoreboard_totals(tables: dict, variant: str, season: str) -> dict | None:
+    """The four measures over the season: our top 20, captain, typical error and range, each with its benchmarks.
+    The totals use the gameweeks with FPL's number, where the season has any (step 4.2's rule)."""
+    te = _total(tables["top_end"], variant, season)
+    if te.empty:
+        return None
+    t, c = te.iloc[0], _total(tables["captain"], variant, season)
+    ob = _total(tables["outcome_bands"], variant, season)
+    ob = ob[ob["band"] == "all"]
+    rg = _total(tables["ranges"], variant, season)
+    rg = rg[(rg["position"] == ALL) & (rg["label"] == ALL)]
+    out = {"season": season, "gameweeks": int(t["gameweeks"]),
+           "top20": {k: t[f"{k}_top20"] for k in ("ours", "fpl", "average", "best")},
+           "share_of_best": t["ours_share_of_best"],
+           "captain": {k: (c.iloc[0][f"{k}_points"] if len(c) else np.nan) for k in ("ours", "fpl", "average", "best")},
+           "rmse": {k: (ob.iloc[0][col] if len(ob) else np.nan)
+                    for k, col in (("ours", "rmse"), ("fpl", "rmse_fpl"), ("average", "rmse_season_average"))},
+           "range": ({"inside": rg.iloc[0]["inside"], "expected": rg.iloc[0]["expected"], "rows": int(rg.iloc[0]["rows"])}
+                     if len(rg) else None)}
+    return out
+
+
+def scoreboard_gameweeks(tables: dict, variant: str, season: str) -> pd.DataFrame:
+    """One row per scored gameweek of the season, newest first: top 20, captain, typical error, range, bar result."""
+    keys = ["gameweek"]
+
+    def per(name: str) -> pd.DataFrame:
+        d = tables[name]
+        d = d[(d["variant"] == variant) & (d["season"].astype(str) == str(season)) & d["gameweek"].notna()]
+        return d.drop(columns=["record", "variant", "season"])
+
+    te = per("top_end")[keys + ["ours_top20", "fpl_top20", "best_top20"]]
+    cp = per("captain")[keys + ["ours_name", "ours_points", "fpl_points", "best_name", "best_points"]]
+    ob = per("outcome_bands")
+    ob = ob[ob["band"] == "all"][keys + ["rmse", "rmse_fpl"]]
+    rg = per("ranges")
+    rg = rg[(rg["position"] == ALL) & (rg["label"] == ALL)][keys + ["inside", "expected"]]
+    bs = tables["bar_status"]
+    bs = per("bar_status") if len(bs) else pd.DataFrame(columns=keys + ["rule", "result"])
+    bs = bs[bs["rule"] == "gameweek"][keys + ["result"]].rename(columns={"result": "bar"})
+    out = te.merge(cp, on=keys, how="left").merge(ob, on=keys, how="left").merge(rg, on=keys, how="left")
+    out = out.merge(bs, on=keys, how="left")
+    return out.sort_values("gameweek", ascending=False).reset_index(drop=True)
+
+
+def outcome_bands(tables: dict, variant: str, season: str) -> pd.DataFrame:
+    """The typical error by outcome band over the season: ours, FPL's and the season average's."""
+    ob = _total(tables["outcome_bands"], variant, season)
+    ob = ob.assign(label=ob["band"].map(BANDS))
+    return ob[["band", "label", "rows", "rmse", "rmse_fpl", "rmse_season_average"]].reset_index(drop=True)
+
+
+def bar_total(tables: dict, variant: str) -> dict | None:
+    """The bar's verdict over its gameweeks (rule "bar"), or None without a bar or before its season."""
+    bs = tables["bar_status"]
+    if bs.empty:
+        return None
+    b = bs[(bs["variant"] == variant) & (bs["rule"] == "bar")]
+    return b.iloc[0].to_dict() if len(b) else None

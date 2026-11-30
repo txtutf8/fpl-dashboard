@@ -57,7 +57,9 @@ def test_page_shows_both_tabs_with_every_element(page):
                  "Points per minute method"):
         assert text in page_text, text
     # Track record tab: the live record has scored gameweeks, so it shows first
-    for text in ("Each projection is saved at the deadline and cannot change later", "Model comparison",
+    for text in ("Scoreboard", "Live · 2026/27", "Our top 20", "Our captain", "Typical error by real points",
+                 "Back-test · 2026/27 · in-sample", "no pass/fail bar yet",
+                 "Each projection is saved at the deadline and cannot change later", "Model comparison",
                  "Average error per player", "Overall bias", "Top-10 hit rate", "Our error vs FPL's projection",
                  "Calibration", "Equal bars = well calibrated.", "Bias by position", "Why we missed", "Luck",
                  "usually does not last", "Biggest misses"):

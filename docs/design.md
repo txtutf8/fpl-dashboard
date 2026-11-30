@@ -68,7 +68,10 @@ Shows for the selected player. On a phone, it shows below the table.
 5. **Comparison box:** "Points per minute method: X · difference: ±Y", and one sentence on why they differ.
 
 ### Tab 2: Track record
-If more than one variant is active: a **Model comparison** card at the top. One row per variant: role, start gameweek, typical error, average error, bias, top-5 pick quality, and "better than main in X of Y gameweeks" (by typical error). All other cards show `main`.
+**Scoreboard** card at the very top (step 4.2, 30 Nov 2026). Live first: four tiles (our top 20 against FPL's, the season average's and the best; our captain; typical error; range share),
+the bar's verdict, one row per scored gameweek, and the typical error by real points (did not play; played, 2 or less; 3–4; 5+). Then the back-test, marked "in-sample".
+Before the first live result: "No live gameweek is scored yet."
+If more than one variant is active: a **Model comparison** card below it. One row per variant: role, start gameweek, typical error, average error, bias, top-5 pick quality, and "better than main in X of Y gameweeks" (by typical error). All other cards show `main`.
 Subtitle: "Each projection is saved at the deadline and cannot change later".
 
 1. **Four key numbers:**

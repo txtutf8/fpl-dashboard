@@ -33,7 +33,7 @@ Each step is a standalone package. You can build it, check it and revise it alon
 | 1.6 | [Set-piece takers in the daily file](step-1.6-set-pieces.md) | Built (30 Nov 2026). Scratch run: 675 of 675 players match FPL. Done after the first real daily file with orders (watch list) | `src/fpl/collect/`, `src/fpl/load/` | Step 1 and step 2 checks |
 | 4.4 | [Our own stats](step-4.4-own-stats.md) | Planned (30 Nov 2026). After 1.6: deserved points, defence factor per club, threat trend, with or without a teammate, early substitutions | `src/fpl/stats/` | `python -m src.fpl.stats.check` |
 | 4.3 | [Residual check: which drivers explain the misses](../drivers.md) | Planned (30 Nov 2026). After 4.4: it tests 4.4's stats too. No new data source. Step file to write before the build | `src/fpl/record/` | `python -m src.fpl.record.check` |
-| 4.2 | [The live scoreboard](step-4.2-scoreboard.md): ranges and confidence in the Track record, the error by outcome band (0 points, 1–2, 3–4, 5+; `docs/literature.md`, finding 12), and top-end pick quality (our top 20 and captain against FPL's and the real best; risk R5) | Planned (30 Nov 2026). **Next build** (`docs/plan.md`, number 4) | `src/fpl/record/` | `python -m src.fpl.record.check` |
+| 4.2 | [The live scoreboard](step-4.2-scoreboard.md): ranges and confidence in the Track record, the error by outcome band (OpenFPL's groups; `docs/literature.md`, finding 12), and top-end pick quality (our top 20 and captain against FPL's and the real best; risk R5), with pass or fail against `config/bar.json` | Built (30 Nov 2026). The check reports "all checks OK". Merge after the GW13 deadline. Back-test (in-sample): our top 20 4.73 points per player (FPL 3.95, best 10.77); 5+ band: our error equals FPL's. Done after the GW13 results | `src/fpl/record/`, `app/` | `python -m src.fpl.record.check` |
 | 5 | [Dashboard v1](step-5-dashboard.md) | Done (30 Nov 2026). Live at https://txtutf8-fpl.streamlit.app | `app/` | Open the app; see the step file |
 
 ## Real-world checks (watch list)
@@ -78,7 +78,9 @@ When an event has happened, run the check, tick the line, and write the result h
 | A keeper change (step 3b.2) | The first time a first-choice keeper is flagged out | The flagged keeper stays first (his own chance before the flag) and keeps his capped chance. The backups share the rest, in proportion to their own chances (edge case A15). | `minute_probs` for that team: the backups add up to about 101.5% minus the flagged keeper's cap. Then: who played? |
 | A new keeper signing (step 3b.2) | The January window, and GW1 of 2027/28 | The old No. 1 keeps his own chance first. A new No. 1 gets only the rest. Past seasons: new keepers' error is 11% higher with the rule (next gameweek). | The new keeper's first 3 matches against `minute_probs`. If he starts, test "all keepers scaled together" as a variant (better on average in past seasons). |
 | First saved file with ranges (step 3d.1) | The first job run in a deadline window after step 3d.1 is merged (GW13's last 3 hours, or GW14) | The file has the 7 new columns. Its meta file has "ranges" and "confidence". GW13 files saved before the merge have no ranges: they stay as they are. | Step 3d check: "Saved projections" OK, and the INFO line "without ranges" names only the older files. Then tick the 5th line of step 3d.1's "Done when". |
-| Ranges on live data (step 3d.1, then 4.2) | After the first gameweek with a saved file with ranges, then each gameweek | The share of real points inside p10–p90 is near the file's own share (about 93%). Low has more error than high at the same projections. | By hand until step 4.2: the saved file against the gameweek's points. Step 4.2 adds it to the Track record. |
+| Ranges on live data (step 3d.1, then 4.2) | After the first gameweek with a saved file with ranges, then each gameweek | The share of real points inside p10–p90 is near the file's own share (about 93%). Low has more error than high at the same projections. | Step 4 check: the line "Ranges (live)" (step 4.2). OK or INFO; PROBLEM names the group outside its range. The Scoreboard card shows the share per gameweek. |
+| First live scoreboard (step 4.2) | After GW13's results are saved (about 3–5 Dec 2026) | The Scoreboard card shows GW13: our top 20 and captain against FPL's and the real best, the typical error by real points, the range share. | Step 4 check: "Scoreboard (live)" and "Top end (live)" OK. Write our top 20, FPL's and the best here. Then tick the last line of step 4.2's "Done when". |
+| The bar (step 4.2) | When the chat writes `config/bar.json` (before the GW13 results), then each gameweek to GW18 | The check prints PASS or FAIL per gameweek, and the total (pass, fail or open). | Step 4 check: the INFO lines "Bar, GW13 ...". A PROBLEM "Bar (config/bar.json)" means the file is broken: see the format in step 4.2's file. |
 | Rotation forwards' range (step 3d.1) | After GW20's results are saved | The accepted line turns PROBLEM again by itself. Real points of rotation forwards (FWD, medium) fall inside the range in 87.6% of back-test rows (floor 88.1%), because the engine projects them 9% too low. | `python -m src.fpl.model.points.check`. Re-test with GW13–GW20 included. If still outside: fix the mean as a challenger variant (with the top-end challenger), or renew the entry. |
 | First daily file with set-piece orders (step 1.6) | The first collector run after 03:00 UTC after step 1.6 is merged | The daily players file has the three order columns after `code`. Each club has one first-choice taker for each kind (scratch run, 30 Nov 2026: all 20 clubs). The older daily files stay without orders. | Step 1 check: "Set-piece orders" OK, and INFO for the older files. Step 2 check: "Set-piece orders" OK. Then tick the last line of step 1.6's "Done when". |
 | A set-piece taker changes (step 1.6) | The first time FPL changes a club's first-choice taker | The daily file of that day shows the new order 1. The rows of the day before keep the old one. | `load.players()`: the player's `penalties_order` (or another order) by `date`. Write the date and the player here: step 4.3 needs real changes. |
@@ -100,13 +102,15 @@ flowchart TD
     S3c --> S3d
     S3d --> S4[4 Track record]
     S2 --> S4
+    S4 --> S42[4.2 Live scoreboard]
+    S42 --> S5
     S3d --> S5[5 Dashboard v1]
     S4 --> S5
 ```
 
 Steps 3a, 3b and 3c do not depend on each other. You can build them in any order.
 
-**Build order:** see `docs/plan.md` (30 Nov 2026). It puts the build steps and the risk items (`docs/risks.md`) in one order. Next: step 4.2, then the save-job safety (R2), then 4.4 and 4.3.
+**Build order:** see `docs/plan.md` (30 Nov 2026). It puts the build steps and the risk items (`docs/risks.md`) in one order. Next: the save-job safety (R2), then 4.4 and 4.3. Step 4.2 is built (30 Nov 2026).
 The rule behind this order: design for being wrong (`docs/design.md`). Ranges come first, because every later part needs them and the saved deadline files are frozen.
 Earlier order: 3b.2 (built; merge before the GW13 deadline, 1 Dec 2026 18:30 UTC) → 1.4 season folders (before 1 Jul 2027) → 6 optimizer.
 Earlier order (done): ✅ 2b → ✅ 2.1 player codes → ✅ 3a.1 → ✅ 3b → ✅ 3c → ✅ 3b.1 → 3d (built) → 4 (built) → 5 (built) → 4.1 (built) "Why we missed" by part, accepted check lines.

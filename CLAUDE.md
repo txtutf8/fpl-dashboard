@@ -127,6 +127,9 @@ The dashboard design (v1 and later tabs) is in `docs/design.md`. Build the dashb
   for his minutes on the pitch; step 3c's bucket factors. Rules in `scoring.py`, from FPL's own settings. Value: replacement = the best regular starter
   (50%+ chance of 60+ minutes on average) in the cheapest price band that has one; captain share = gameweeks with the top projection.
   Back-test (past seasons): average error 0.99 points per player per gameweek (his season average: 1.05). Where FPL's number is saved: ours 0.99, FPL's 1.13.
+- **Scoreboard (step 4.2, built 30 Nov 2026; nine changes to accept in the pull request):** outcome bands are OpenFPL's groups (did not play; played, 2 or less; 3–4; 5+).
+  One pool per gameweek (step 4's FPL rule); a season total uses the gameweeks with FPL's number. The live expected range share comes from `range_shares.json`
+  (saved files do not hold it). Pass or fail against the bar is INFO, not PROBLEM: a decision, not a fault. Back-test: our error for 5+ equals FPL's (R5).
 - **Track record (step 4, built 29 Nov 2026):** two records that never mix: live (files saved before a real deadline, scored on the real schedule)
   and back-test (step 3d's back-test, one set per active variant). Each deadline's next gameweek is scored. Three changes to the plan, accepted 30 Nov 2026
   (step file): the injury reason comes before the minutes reason (else it is never true); assists luck uses xA × the season's FPL assists per xA (about 1.4);
@@ -204,5 +207,7 @@ The roadmap is a list of standalone steps. See `docs/steps/README.md` for the st
    1.5 what top managers do: on hold (30 Nov 2026), find a cheaper way than scraping first.
    3d.1 (built 30 Nov 2026): a range and a confidence label for every projection. Done after the first saved file with ranges.
    1.6 (built 30 Nov 2026): set-piece takers in the daily file and in step 2's `players` table. Done after the first real daily file with orders.
-   Order: `docs/plan.md` (30 Nov 2026), build steps and risks in one list. Next: 4.2 the live scoreboard (with the top-end measure, R5) → save-job safety (R2) → 4.4 → 4.3 → challengers (max 3) → 6.
+   4.2 (built 30 Nov 2026): the live scoreboard in `src.fpl.record.scoreboard` (ranges, error by real points, top 20, captain; pass or fail against `config/bar.json`, which the chat writes).
+   The back-test is marked in-sample. Done after the GW13 results.
+   Order: `docs/plan.md` (30 Nov 2026), build steps and risks in one list. Next: save-job safety (R2) → 4.4 → 4.3 → challengers (max 3) → 6.
 6. Later: optimizer (design rules in `docs/steps/step-6-optimizer.md`), ML minutes model, Polymarket blend, team news and predicted line-ups (step 12), the other tabs in `docs/design.md`.

@@ -161,6 +161,6 @@ def test_live_and_backtest_never_mix(world, tmp_path):
 def test_tables_function(world, tmp_path):
     data, _ = world
     t = record.tables("live", data, fake.variants_file(tmp_path))
-    assert set(t) == set(record.TABLES)
+    assert set(t) == set(record.TABLES) | set(record.SCOREBOARD)
     with pytest.raises(ValueError):
         record.tables("other", data)

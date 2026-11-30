@@ -26,6 +26,7 @@ from src.fpl import load
 ROOT = Path(__file__).resolve().parents[1]
 DATA_DIR = load.DATA_DIR
 VARIANTS_FILE = ROOT / "config" / "variants.json"
+BAR_FILE = ROOT / "config" / "bar.json"  # step 4.2: the pass/fail bar (written by the chat)
 FORM_GAMEWEEKS = 4  # the form factor compares with the projections saved about 4 deadlines ago
 
 
@@ -59,7 +60,7 @@ def record_key(kind: str, data_dir: Path = DATA_DIR) -> str:
     folders = [data_dir / d for d in ("gameweeks", "deadlines", "projections")]
     if kind == "backtest":
         folders.append(data_dir / "past")
-    return f"{kind}-{fingerprint(folders + [VARIANTS_FILE])}"
+    return f"{kind}-{fingerprint(folders + [VARIANTS_FILE, BAR_FILE])}"
 
 
 # ---------- variants (config/variants.json, a step 3d Output) ----------
@@ -158,16 +159,20 @@ def projection_data(data_dir: Path = DATA_DIR, variants_file: Path = VARIANTS_FI
 @dataclass
 class RecordData:
     kind: str  # "live" or "backtest"
-    tables: dict  # step 4's eight tables
+    tables: dict  # step 4's eight tables and step 4.2's five scoreboard tables
     variants: list[dict]  # the active variants (config/variants.json)
     made_at: pd.Timestamp = field(default_factory=lambda: pd.Timestamp.now(tz="UTC"))
+    bar: dict | None = None  # step 4.2: config/bar.json, if it exists and is valid
+    bar_problems: list = field(default_factory=list)  # what is wrong with config/bar.json
 
 
 def record_data(kind: str, data_dir: Path = DATA_DIR, variants_file: Path = VARIANTS_FILE) -> RecordData:
-    """Step 4's tables of one record. The back-test takes about 1 minute."""
+    """Step 4's tables of one record. The back-test takes about 2 to 3 minutes (with step 3d.1's ranges)."""
     from src.fpl import record
+    from src.fpl.record import scoreboard
+    bar, problems = scoreboard.load_bar()
     return RecordData(kind, record.tables(kind, data_dir=data_dir, variants_file=variants_file),
-                      variants(variants_file))
+                      variants(variants_file), bar=bar, bar_problems=problems)
 
 
 def newest_gameweek(data_dir: Path = DATA_DIR) -> int | None:
