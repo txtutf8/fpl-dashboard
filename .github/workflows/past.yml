@@ -44,7 +44,8 @@ jobs:
         run: python -m src.fpl.past.fetch --commit "$COMMIT"
 
       - name: Commit new data
-        run: bash .github/scripts/push.sh "data: save past seasons" data/past
+        run: |
+          bash .github/scripts/push.sh "data: save past seasons" data/past
 
       - name: Install packages for the check
         run: pip install -r requirements.txt

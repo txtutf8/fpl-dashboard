@@ -51,7 +51,8 @@ jobs:
 
       # Step 1.7: up to 3 tries, each after "git pull --rebase". A failed capture is pushed too: it stays in captures/.
       - name: Commit new data
-        run: bash .github/scripts/push.sh "data: collect $(date -u +%Y-%m-%dT%H:%MZ)" data
+        run: |
+          bash .github/scripts/push.sh "data: collect $(date -u +%Y-%m-%dT%H:%MZ)" data
 
       - name: Check the data (step 1 check)
         run: python -m src.fpl.collect.check | tee -a "$GITHUB_STEP_SUMMARY"

@@ -4,7 +4,7 @@
 
 **Status:** Built (30 Nov 2026). PM decision: data gathering is its own sphere. It gets the data and saves it; everything else works from the saved copy.
 It touches the collector and the workflows: the tests (with step 5c's dry run) must pass, and the chat watches one real run by hand after the merge.
-All tests pass (808). The dry run writes and checks a capture at 2 hours and 1 hour before GW13's deadline. A scratch run with FPL's real answer: see "Results".
+All tests pass (811 here; on GitHub one is skipped: no YAML package). The dry run writes and checks a capture at 2 hours and 1 hour before GW13's deadline. A scratch run with FPL's real answer: see "Results".
 Five changes to accept: see the end.
 
 **Depends on:** step 1 (the collector and its check), step 5b (`src/fpl/sanity.py`), step 5c (the dry run). Only their Outputs.
@@ -44,7 +44,7 @@ the collector and its check, `src/fpl/load/loader.py`, `src/fpl/past/`, the mode
       The step 1, 2, 3d and 4 checks report "all checks OK" on the real data with three captures (scratch run, see "Results").
 - [x] The collector has its own run group, and each push step retries. `tests/test_workflows.py` proves both, and runs the push script against a real race in local git repos.
 - [x] Step 5c's dry run also checks that the refresh at 1 hour before wrote a capture folder (and the save at 2 hours before), and that the deadline copy equals it. The guard after the deadline covers the captures.
-- [ ] All tests pass (808, done). After the merge, one real collector run by hand (the chat watches it).
+- [ ] All tests pass (811, done). After the merge, one real collector run by hand (the chat watches it).
 - [x] CLAUDE.md's data section, `docs/how-it-works.md` and the status table are updated.
 
 ## Outputs (contract)
@@ -68,7 +68,9 @@ the collector and its check, `src/fpl/load/loader.py`, `src/fpl/past/`, the mode
 - Two captures in the same minute: add the seconds to the folder name. Built and tested (a third in the same second gets `-2`).
 - A capture after the deadline: nothing is written, as today. Tested (the collector tests and the dry run's guard).
 - Repo size: a capture is about 0.2 MB. At most about 12 captures per gameweek (the first copy and the runs in the last 3 hours): about 2.5 MB a gameweek.
-- New in `docs/edge-cases.md`: F23 to F26.
+- New in `docs/edge-cases.md`: F23 to F27.
+- Found on the first push (F27): the four push calls were one-line values with "data: …" inside. YAML refuses that, so GitHub refused all four data workflows, with no alert.
+  The text tests of the workflow files did not see it. Fixed (block style), and a new test checks every workflow file for it.
 
 ## Changes to accept
 1. **A failed capture keeps the exit code at 0.** The step says "the run prints PROBLEM". Built: the collector prints the PROBLEM line, and the step 1 check (the last step of the run) turns the run red.

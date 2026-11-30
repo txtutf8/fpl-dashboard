@@ -71,4 +71,5 @@ jobs:
 
       - name: Commit rebuilt files
         if: ${{ inputs.mode == 'fill' && !cancelled() }}
-        run: bash .github/scripts/push.sh "data: rebuilt projections $(date -u +%Y-%m-%dT%H:%MZ)" data/rebuilt
+        run: |
+          bash .github/scripts/push.sh "data: rebuilt projections $(date -u +%Y-%m-%dT%H:%MZ)" data/rebuilt

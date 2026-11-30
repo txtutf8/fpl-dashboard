@@ -74,4 +74,5 @@ jobs:
       # Also after a red save step: another variant's good file still gets pushed.
       - name: Commit new projections
         if: ${{ !cancelled() && steps.gate.outputs.save == 'true' }}
-        run: bash .github/scripts/push.sh "data: projections $(date -u +%Y-%m-%dT%H:%MZ)" data/projections
+        run: |
+          bash .github/scripts/push.sh "data: projections $(date -u +%Y-%m-%dT%H:%MZ)" data/projections

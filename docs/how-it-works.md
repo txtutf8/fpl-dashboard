@@ -2111,7 +2111,8 @@ flowchart TD
 - Collector (14 cases): three captures and the old ones unchanged; the copy equals the newest capture; the copy keeps its form; two and three captures in one minute; a bad capture kept out for 4 faults and for 2 together; a good capture after a bad one; more players (saved, with a note); the first copy unchecked; a copy from before this step; an unreadable copy; nothing after the deadline.
 - Step 1 check (8 cases): no captures; a good archive; a failed newest capture before and after the deadline; an older failed capture; a changed copy; a missing capture; a missing file and a late save.
 - Readers (10 cases): a scan of every file that opens `data/deadlines/`; step 2's six tables at four times; the step 1 check of the copies; the collector's check; the rebuild; the page; the dry run's replay. A loader that read captures fails the test.
-- Workflows (10 cases): the two run groups; `queue: max`; every push through the script; a real race in local git repos with 1, 2 and 3 lost races; no change, no commit; only the named folder.
+- Workflows (13 cases): the two run groups; `queue: max`; every push through the script; a real race in local git repos with 1, 2 and 3 lost races; no change, no commit; only the named folder.
+  Every workflow file is valid YAML: a rule with no extra package (no unquoted value with ": " in it), and a full parse where PyYAML exists.
 - Dry run: one capture per collector run, the copy equals it, nothing after the deadline. A break test: a collector with no capture fails in part 3.
 
 ### What can go wrong
@@ -2124,3 +2125,4 @@ flowchart TD
 | A copy differs from its capture | The step 1 check: PROBLEM "the deadline copy of GWnn differs from that capture". | Someone changed a saved file. Find the commit in git and revert it. |
 | The fixtures in a capture are bad | Not checked: the rule checks the players only. | Open: a fixtures check is a candidate for a later step. |
 | The repo grows | About 0.2 MB a capture, at most about 2.5 MB a gameweek. | Nothing this season. Watch it at the season's end. |
+| A workflow file is not valid YAML | GitHub runs nothing and sends no alert. The Actions page shows a failed run named by the file path, with no jobs. Seen on this step's first push. | The test "no workflow has a value that YAML refuses" now stops it before a merge. |

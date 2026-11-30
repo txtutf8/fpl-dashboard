@@ -76,6 +76,51 @@ def test_the_script_tries_3_times_after_a_pull():
     assert "set -uo pipefail" in text and 'exit 1' in text.rsplit("PROBLEM", 1)[1]
 
 
+# ---------- every workflow file is valid YAML ----------
+
+def plain_values_with_colons(text: str) -> list[str]:
+    """One-line values that YAML refuses: an unquoted value with ": " inside (for example run: x "a: b").
+    GitHub then rejects the whole file ("Invalid workflow file") and never runs it: no error in the tests, no run.
+    Standard library only (the tests job has no YAML package). Block scalars (| and >) and quoted values are skipped."""
+    out, block = [], None  # block: the indent of a | or > key; deeper lines are its text
+    for n, line in enumerate(text.splitlines(), 1):
+        indent = len(line) - len(line.lstrip())
+        if block is not None:
+            if not line.strip() or indent > block:
+                continue
+            block = None
+        m = re.match(r"^(\s*)(?:- )?[A-Za-z0-9_.-]+: (.+)$", line)
+        if not m or line.lstrip().startswith("#"):
+            continue
+        value = m.group(2).split(" #")[0].strip()
+        if re.match(r"^[|>][-+]?\d*$", value):
+            block = indent
+        elif value[0] not in "\"'[{" and ": " in value:
+            out.append(f"line {n}: {line.strip()}")
+    return out
+
+
+def test_no_workflow_has_a_value_that_yaml_refuses():
+    """Step 1.7's first push failed this way: run: bash push.sh "data: collect ..." on one line. All four data
+    workflows were rejected by GitHub. Each push call now sits in a block (run: |)."""
+    for path in WORKFLOWS:
+        assert plain_values_with_colons(path.read_text()) == [], path.name
+
+
+def test_the_rule_sees_the_step_1_7_mistake():
+    bad = 'jobs:\n  a:\n    steps:\n      - name: Commit\n        run: bash x.sh "data: collect" data\n'
+    good = 'jobs:\n  a:\n    steps:\n      - name: Commit\n        run: |\n          bash x.sh "data: collect" data\n'
+    assert plain_values_with_colons(bad) == ['line 5: run: bash x.sh "data: collect" data']
+    assert plain_values_with_colons(good) == []
+
+
+def test_every_workflow_parses_where_a_yaml_package_exists():
+    """A full parse, where PyYAML is installed (not in the tests job: there the rule above stands in)."""
+    yaml = pytest.importorskip("yaml")
+    for path in WORKFLOWS:
+        assert isinstance(yaml.safe_load(path.read_text()), dict), path.name
+
+
 # ---------- the script against a real race (local git repos, no network) ----------
 
 def git(cwd: Path, *args: str) -> str:
