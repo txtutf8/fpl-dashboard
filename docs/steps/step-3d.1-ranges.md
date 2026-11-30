@@ -3,7 +3,7 @@
 **Result:** Each projected match gets a range (10th to 90th percentile), a spread, a chance of 6+ points and a confidence label with its reason.
 The expected points (`xpts`) do not change.
 
-**Status:** Built (30 Nov 2026). The check has one PROBLEM line: the range of rotation forwards (87.6%, floor 88.1%). The chat accepts it or asks for a fix (see "Open point").
+**Status:** Built (30 Nov 2026). The three changes from the plan and the rotation forwards' range line were accepted on 30 Nov 2026 (see "Open point").
 Done after the first saved deadline file with ranges. Three changes from the plan, to accept in the pull request (see "Changes from the plan").
 
 **Depends on:** steps 3a, 3b, 3b.2, 3c and 3d.
@@ -150,21 +150,24 @@ Over all gameweeks to GW38: 47% high, 31% medium, 22% low. Far ahead, the minute
 - The labels mean something, but not much: low has 5% more error than high at the same projections. Most doubt is already in the range:
   a returning player's minutes chances are spread, so his range is wide.
 
-## Open point: rotation forwards' range (to decide in the chat)
+## Open point: rotation forwards' range (accepted 30 Nov 2026, until GW20)
 The check reports PROBLEM "Ranges (back-test), FWD medium": 87.6% inside, floor 88.1% (1,342 rows). Two choices:
 1. **Accept the line** until a re-test. The cause is the engine's mean, not the range. Proposed entry for `config/accepted.json`:
    check `src.fpl.model.points.check`, rule `Ranges (back-test), FWD medium`, reason "The engine projects rotation forwards 9% too low
    (2.50 against 2.73 real), so their points pass the range more often. A fix of the mean is a variant.", until GW20.
 2. **Fix the mean** as a challenger variant (for example more goals for forwards in 1–59 minutes). This changes `xpts`, so it is not step 3d.1.
 
+**Decision (30 Nov 2026):** choice 1. The line is in `config/accepted.json` until GW20's results are saved. The miss is 0.5 points and its cause is the mean.
+Test the mean fix together with the top-end challenger. After GW20 the line is a PROBLEM again: re-test, then fix it or renew the entry.
+
 ## Done when
 - [ ] Back-test (past seasons, next gameweek): about 80% of real points fall between `xpts_p10` and `xpts_p90`, for each position and each confidence label (inside a range the check prints).
-  Built: the share is the simulation's own share (about 93%, change 1). 11 of 12 groups are inside. Open: FWD medium (87.6%, floor 88.1%).
+  Built: the share is the simulation's own share (about 93%, change 1). 11 of 12 groups are inside. FWD medium (87.6%, floor 88.1%): accepted until GW20.
 - [x] `p_6plus` is calibrated in groups (as in step 3b). All 7 groups.
 - [x] The error is larger for `low` than for `high`. Low 1.96 against high 1.87 at the same projections (+5%); raw 1.96 against 1.77.
 - [x] `xpts` is unchanged (test). The parts still add up to `xpts`. The hand examples still match to 0.0001.
 - [ ] The next saved deadline file has the new columns. After the merge: the next refresh before the GW13 deadline, or the GW14 file.
-- [ ] All tests pass. The step 3d check reports "all checks OK", with the new rules. Tests: 576 pass (30 new). The check: one PROBLEM line (FWD medium).
+- [ ] All tests pass. The step 3d check reports "all checks OK", with the new rules. Tests: 576 pass (30 new). The check: all checks OK, with FWD medium as an accepted INFO line until GW20.
 
 ## How to check
 `python -m src.fpl.model.points.check` (about 2.5 minutes). New lines:

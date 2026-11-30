@@ -7,6 +7,13 @@
       "accepted_on": "2026-11-29",
       "reason": "This group sat out 91% of the time (limit 90%), just outside its range. These players earn almost no points. If the group is still outside after GW15, test a fix as a variant.",
       "until_gameweek": 15
+    },
+    {
+      "check": "src.fpl.model.points.check",
+      "rule": "Ranges (back-test), FWD medium",
+      "accepted_on": "2026-11-30",
+      "reason": "Real points fall inside the range in 87.6% of rotation forwards' rows (floor 88.1%). The cause is the mean, not the range: the engine projects them 9% too low (2.50 against 2.73 real). A fix of the mean changes xpts, so it is a challenger variant, tested with the top-end challenger.",
+      "until_gameweek": 20
     }
   ]
 }

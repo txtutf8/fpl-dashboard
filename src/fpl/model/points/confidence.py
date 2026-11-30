@@ -13,7 +13,7 @@ Rules, in this order (the first that applies gives the reason):
 
 The limits come from the plan. One change, from the back-test (30 Nov 2026): "few minutes" needs a 20%+ chance to play.
 Without it, 40% of all rows were "few minutes", mostly bench players whose small projections had small errors, and
-the low label had less error than the high label (0.88 against 2.40 points). See the step file.
+the low label had less error than the high label (1.25 against 2.40 points). See the step file.
 """
 
 from __future__ import annotations

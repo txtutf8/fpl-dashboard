@@ -117,15 +117,25 @@ def test_finish_prints_the_lines_and_gives_the_exit_code(capsys):
     assert "Result: 1 problem(s) found." in capsys.readouterr().out
 
 
-def test_the_repos_file_is_valid_and_holds_the_minutes_line(tmp_path):
+POINTS = "src.fpl.model.points.check"
+FWD_RULE = "Ranges (back-test), FWD medium"
+FWD_LINE = "Ranges (back-test), FWD medium: real points inside the range in 87.6% of 1,342 rows; expected 88.1% to 92.9%."
+
+
+def test_the_repos_file_is_valid_and_holds_the_accepted_lines(tmp_path):
     entries, problems = accepted.read()
     assert problems == []
-    assert [(e.check, e.rule, e.until_gameweek) for e in entries] == [(MINUTES, RULE, 15)]
+    assert [(e.check, e.rule, e.until_gameweek) for e in entries] == [(MINUTES, RULE, 15), (POINTS, FWD_RULE, 20)]
     raw = json.loads(accepted.ACCEPTED_FILE.read_text(encoding="utf-8"))
-    assert raw["accepted"][0]["accepted_on"] == "2026-11-29"
+    assert [e["accepted_on"] for e in raw["accepted"]] == ["2026-11-29", "2026-11-30"]
     # Before GW15's results: the minutes check's line is INFO. After them: PROBLEM again.
     assert statuses(accepted.apply([("PROBLEM", LINE)], MINUTES, entries=entries, problems=[],
                                    data_dir=tmp_path)) == ["INFO"]
+    # Step 3d.1 (accepted 30 Nov 2026): rotation forwards' range line is INFO until GW20's results, in its own check only.
+    assert statuses(accepted.apply([("PROBLEM", FWD_LINE)], POINTS, entries=entries, problems=[],
+                                   data_dir=tmp_path)) == ["INFO"]
+    assert statuses(accepted.apply([("PROBLEM", FWD_LINE)], MINUTES, entries=entries, problems=[],
+                                   data_dir=tmp_path))[0] == "PROBLEM"
 
 
 @pytest.mark.parametrize("name", accepted.CHECKS)

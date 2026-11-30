@@ -108,6 +108,7 @@ The dashboard design (v1 and later tabs) is in `docs/design.md`. Build the dashb
   the check compares the real share with the simulation's own share. Labels: low = new player, out or first 3 matches back, or under 450 minutes
   with a 20%+ chance to play (the plan had no play condition: 40% of rows became low, with less error than high); medium = 30–70% chance of 60+ minutes.
   Step 3b's `minute_probs` gives the label inputs (`history_matches`, `absence_len`, `match_back`).
+  Accepted 30 Nov 2026 until GW20: rotation forwards' range holds 87.6% (floor 88.1%); the cause is the mean (9% too low), so the fix is a challenger variant.
 - **Intangibles are drivers (30 Nov 2026):** list every driver of points (`docs/drivers.md`), mark what the model covers, and test the rest against
   the model's misses (step 4.3). A driver that explains the misses becomes a challenger variant; what is left is luck.
 - **Finishing and luck:** goals − xG is mostly luck. A player's finishing factor is pulled hard toward 1.0. The Track record shows luck per player.
