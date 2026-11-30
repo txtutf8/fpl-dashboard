@@ -29,7 +29,7 @@ Each step is a standalone package. You can build it, check it and revise it alon
 | 4 | [Track record](step-4-record.md) | Built (29 Nov 2026). The check reports "all checks OK" on the back-test. Done after the first live gameweek (GW13 results) | `src/fpl/record/` | `python -m src.fpl.record.check` |
 | 4.1 | [Why we missed by part, and accepted check lines](step-4-record.md) | Done (30 Nov 2026). "Other" 0% (was 52%). Three changes to the plan accepted 30 Nov 2026. Accepted lines: `config/accepted.json` | `src/fpl/record/`, `src/fpl/accepted.py`, `config/accepted.json`, the checks | Step 4 and step 3b checks |
 | 3d.1 | [A range and a confidence label for every projection](step-3d.1-ranges.md) | Planned (30 Nov 2026). Next | `src/fpl/model/points/` | `python -m src.fpl.model.points.check` |
-| 1.5 | [What top managers do](step-1.5-top-managers.md) | Planned (30 Nov 2026). Next, with 3d.1: who is top 10k at a deadline cannot be rebuilt later | `src/fpl/collect/`, `data/elite/` | Step 1 check |
+| 1.5 | [What top managers do](step-1.5-top-managers.md) | On hold (30 Nov 2026): find a cheaper way first, for example sites that already publish top-10k ownership or career ranks. Cost of waiting: each deadline's top-10k list is lost | `src/fpl/collect/`, `data/elite/` | Step 1 check |
 | 4.2 | Ranges and confidence in the Track record | Planned (30 Nov 2026). After 3d.1 | `src/fpl/record/` | `python -m src.fpl.record.check` |
 | 5 | [Dashboard v1](step-5-dashboard.md) | Done (30 Nov 2026). Live at https://txtutf8-fpl.streamlit.app | `app/` | Open the app; see the step file |
 
@@ -98,7 +98,7 @@ flowchart TD
 
 Steps 3a, 3b and 3c do not depend on each other. You can build them in any order.
 
-**Build order now (updated 30 Nov 2026):** 3d.1 ranges and 1.5 top managers (both soon: frozen or lost data; separate packages, either order) → 4.2 ranges in the Track record → test the top end as a challenger variant → 1.4 season folders (before 1 Jul 2027) → 6 optimizer (design rules in `step-6-optimizer.md`) → 11 dashboard v2.
+**Build order now (updated 30 Nov 2026):** 3d.1 ranges (soon: saved deadline files are frozen) → (1.5 top managers: on hold, find a cheaper way) → 4.2 ranges in the Track record → test the top end as a challenger variant → 1.4 season folders (before 1 Jul 2027) → 6 optimizer (design rules in `step-6-optimizer.md`) → 11 dashboard v2.
 The rule behind this order: design for being wrong (`docs/design.md`). Ranges come first, because every later part needs them and the saved deadline files are frozen.
 Earlier order: 3b.2 (built; merge before the GW13 deadline, 1 Dec 2026 18:30 UTC) → 1.4 season folders (before 1 Jul 2027) → 6 optimizer.
 Earlier order (done): ✅ 2b → ✅ 2.1 player codes → ✅ 3a.1 → ✅ 3b → ✅ 3c → ✅ 3b.1 → 3d (built) → 4 (built) → 5 (built) → 4.1 (built) "Why we missed" by part, accepted check lines.

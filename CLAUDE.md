@@ -178,5 +178,6 @@ The roadmap is a list of standalone steps. See `docs/steps/README.md` for the st
    Ten choices accepted 30 Nov 2026 (step file), for example the form factor and projections made now instead of the newest saved file.
    4.1 ✅ (30 Nov 2026): "Why we missed" by the part with the biggest gap in the direction of the miss ("other" 52% → 0%);
    accepted check lines in `config/accepted.json` (INFO until a re-test date, then PROBLEM again), used by every check.
-   Next (30 Nov 2026): 3d.1 a range and a confidence label for every projection, and 1.5 what top managers do (totals for top 100/1k/10k and a "proven" group; the top-10k list cannot be rebuilt later) → 4.2 ranges in the Track record → top-end challenger variant → 1.4 → 6.
+   1.5 what top managers do: on hold (30 Nov 2026), find a cheaper way than scraping first.
+   Next (30 Nov 2026): 3d.1 a range and a confidence label for every projection → 4.2 ranges in the Track record → top-end challenger variant → 1.4 → 6.
 6. Later: optimizer (design rules in `docs/steps/step-6-optimizer.md`), ML minutes model, Polymarket blend, team news and predicted line-ups (step 12), the other tabs in `docs/design.md`.

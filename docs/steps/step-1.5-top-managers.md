@@ -2,7 +2,7 @@
 
 **Result:** After each deadline, the collector saves what the best FPL managers picked: ownership, captains, transfers, chips and hits, as totals for the top 100, 1,000 and 10,000.
 
-**Status:** Planned (30 Nov 2026). Build soon: **the list of who is in the top 10k at each deadline cannot be rebuilt later.** Each deadline we skip is lost.
+**Status:** On hold (30 Nov 2026): the request counts are too high. Find a cheaper way first (sites that already publish top-10k ownership, career ranks or Hall of Fame lists), then decide. Earlier note: **the list of who is in the top 10k at each deadline cannot be rebuilt later.** Each deadline we skip is lost.
 
 **Depends on:** step 1 (the collector).
 
