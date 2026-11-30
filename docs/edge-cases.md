@@ -87,6 +87,7 @@ flowchart LR
 | D2 | A match moves after a deadline | The frozen copy has the old schedule. Step 4 scores against the real schedule: a player-gameweek counts only if its projected matches are the matches he really played then. Otherwise it is left out, and the check counts it (INFO). Step 4.2's measures use the same rows, so they leave it out too. | 🟡 | Tested with fake files (step 4, 29 Nov 2026). Watch list: the first postponed match after a saved file. |
 | D3 | Match abandoned (replayed, or the result stands) | FPL's handling is not known to us. | 🔴 | When it happens: read FPL's rule, then add the case. |
 | D4 | League Cup final weekend | The two finalists have a blank gameweek: no row, 0 points (step 3d). | 🟡 | Watch list: blank gameweeks. |
+| D5 | A double or blank gameweek at the next deadline: the saved file | Step 3d gives one row per match. From step 5c, every test run checks the saved file: one row per match of the player's club in FPL's fixtures. | 🟡 | Test with a double and a blank. Scratch dry run with a GW15 match moved into GW14: 58 players with 2 rows, contract OK (30 Nov 2026). Watch list: the first real double gameweek. |
 
 ## E. FPL rules
 
@@ -126,6 +127,8 @@ flowchart LR
 | F18 | The collector fails part-way in a deadline window (partial data) | From step 5b: the save job reads the collector run's steps and saves nothing when "Collect data" did not pass. A red data check alone does not stop it. | 🟡 | Tests with GitHub's answer; a run on GitHub with a fake failed step (30 Nov 2026). Watch list: the first real failure. |
 | F19 | A refresh from bad or old data would overwrite a good safety copy | From step 5b: the refresh must pass the sanity rule (players fell 5% at most, 20 clubs, no empty field or `xpts`, data under 6 hours old), or the old file stays. A rise in players is saved, with a note. | 🟡 | Tests for each part; dry run with 21.5-hour-old data (30 Nov 2026). |
 | F20 | A new run cancels a waiting save (GitHub keeps one waiting run per group) | From step 5b: `queue: max` on the shared group. Up to 100 runs wait in order. | 🟡 | A test keeps the key in all four data jobs. GitHub accepted it (run 46485631833). |
+| F21 | A code change breaks the collector or the save job, also just before a deadline | From step 5c: every test run runs both jobs on a copy of the real data, inside the next deadline's window: first save, refresh, and no change to a frozen file after the deadline. A break fails the tests before the merge. Collector and workflow changes also get one real run by hand after the merge. | 🟡 | `tests/test_dry_run.py` (30 Nov 2026): real data, a raising engine, an empty table. Scratch: a dropped player is found. |
+| F22 | The dry run replays an old FPL answer (the newest deadline copy can be days old) | Step 5c sets only FPL's gameweek flags for the clock. Prices, flags and results stay as saved: the dry run tests the jobs, not the data's age. | 🟡 | Flags at 5 clocks; the real data with the clock after GW13 (target GW14) and after GW38. |
 
 ## Can we map every case?
 - **FPL's rules: yes.** They are a finite list. Step 3d tests them with hand-calculated examples.

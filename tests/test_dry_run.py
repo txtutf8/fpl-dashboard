@@ -1,0 +1,552 @@
+"""Step 5c: the dry run in the tests (docs/steps/step-5c-dry-run-tests.md).
+
+Every test run, so every pull request, runs the two hourly jobs on a copy of the real data/, with the clock inside the
+window of the next deadline. A green run means the change does not break the save, also just before a deadline.
+
+1. Copy the folders of data/ that the jobs read (JOB_FOLDERS) to a temporary folder. The real data/ is never touched.
+2. The target: the next deadline in the copy (step 2's gameweeks table). With none left: the last one, and INFO.
+3. Collector at deadline - 2 h. FPL's answers are replayed from the newest deadline copy in the folder, with FPL's
+   gameweek flags for the clock (is_previous, is_current, is_next). No other network call: a guard blocks sockets.
+   It must write a deadline copy for that gameweek, with code_version.
+4. Save job at deadline - 2 h, after the target's files are removed: a first save. Each active variant's file must
+   pass step 3d's contract: columns, values, ranges and labels, every player in FPL's list, and one row per match of
+   the player's club.
+5. Collector, then save job, at deadline - 1 h: a refresh. It must pass step 5b's sanity rule and write the file.
+6. The guard: both jobs at deadline + 1 min. The target's frozen files must not change.
+In each part the model's clock (pd.Timestamp.now) is the job's clock.
+
+Run it alone, with its report:  python -m pytest -q -s tests/test_dry_run.py
+"""
+
+from __future__ import annotations
+
+import copy as copying
+import gzip
+import hashlib
+import json
+import shutil
+import socket
+import time
+from collections import Counter
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+import pandas as pd
+import pytest
+import requests
+
+from src.fpl import load, version
+from src.fpl.collect import collector
+from src.fpl.model.points import engine, save, variants
+
+REAL_DATA = load.DATA_DIR
+# The folders of data/ that the hourly jobs read. Only these are copied (step 5c: keep the copy fast).
+JOB_FOLDERS = {
+    "daily": "players, fixtures and season files: the collector writes them, the model reads them",
+    "deadlines": "deadline copies: the collector writes them, the model reads them, the dry run replays the newest",
+    "gameweeks": "results: the collector writes them, the model reads them",
+    "past": "past seasons: the model reads them (season-start ratings, rates)",
+    "projections": "saved projections: the save job writes them and reads the target's file",
+}
+# Folders of data/ that the hourly jobs do not read. A new folder must go in one of the two lists (a test checks it).
+NOT_COPIED = {
+    "rebuilt": "the rebuild job writes it by hand; the Track record reads it; the hourly jobs never do",
+}
+FIRST = timedelta(hours=-2)  # the first save (a safety copy)
+REFRESH = timedelta(hours=-1)  # the refresh, inside the last 3 hours
+AFTER = timedelta(minutes=1)  # the guard: after the deadline nothing may change
+TIME_LIMIT = 120  # seconds, in CI (step 5c)
+
+
+class DryRunFailed(AssertionError):
+    """The dry run found a break. The message says where, at what clock, and why."""
+
+
+class NetworkBlocked(RuntimeError):
+    """A network call during the dry run. Not an OSError on purpose: no library treats it as a short outage and
+    retries."""
+
+
+# ---------- the clock ----------
+
+def at_text(when: datetime) -> str:
+    return f"{when:%a %d %b %Y %H:%M} UTC"
+
+
+def offset_text(delta: timedelta) -> str:
+    minutes = int(delta.total_seconds() // 60)
+    sign = "-" if minutes < 0 else "+"
+    hours, rest = divmod(abs(minutes), 60)
+    return f"deadline {sign} {hours} h" if not rest else f"deadline {sign} {abs(minutes)} min"
+
+
+def set_model_clock(mp: pytest.MonkeyPatch, when: datetime) -> None:
+    """The model's "now" (pd.Timestamp.now) is the job's clock, as in step 3e's compare mode."""
+    fixed = pd.Timestamp(when).tz_convert("UTC")
+
+    def now(cls, tz=None):
+        return fixed.tz_convert(tz) if tz is not None else fixed.tz_localize(None)
+
+    mp.setattr(pd.Timestamp, "now", classmethod(now))
+
+
+def pick_target(gameweeks: pd.DataFrame, today: datetime) -> tuple[int, datetime, list[str]]:
+    """The next deadline after today in step 2's gameweeks table. With none left: the last one, with an INFO line."""
+    known = gameweeks.dropna(subset=["deadline_time"]).sort_values("deadline_time")
+    if known.empty:
+        raise DryRunFailed("Dry run: step 2's gameweeks table has no deadline. Nothing to test.")
+    later = known[known["deadline_time"] > pd.Timestamp(today)]
+    row = later.iloc[0] if len(later) else known.iloc[-1]
+    gameweek, deadline = int(row["gameweek"]), row["deadline_time"].to_pydatetime()
+    lines = [] if len(later) else [f"INFO: no deadline is left this season. The dry run uses the last one, "
+                                   f"GW{gameweek} ({at_text(deadline)})."]
+    return gameweek, deadline, lines
+
+
+# ---------- FPL's answers, replayed ----------
+
+def flags_at(events: list[dict], now: datetime) -> list[dict]:
+    """FPL's gameweek flags at a time: current = the newest passed deadline, previous = the one before it,
+    next = the first deadline after now. The rest of each event stays as saved."""
+    timed = sorted((collector.parse_time(e["deadline_time"]), e["id"]) for e in events if e.get("deadline_time"))
+    passed = [gw for when, gw in timed if when <= now]
+    upcoming = [gw for when, gw in timed if when > now]
+    current = passed[-1] if passed else None
+    previous = passed[-2] if len(passed) > 1 else None
+    nxt = upcoming[0] if upcoming else None
+    return [{**e, "is_previous": e["id"] == previous, "is_current": e["id"] == current, "is_next": e["id"] == nxt}
+            for e in events]
+
+
+class Reply:
+    """The part of a requests response that the collector uses."""
+
+    def __init__(self, body):
+        self.status_code = 200
+        self._body = body
+
+    def json(self):
+        return self._body
+
+    def raise_for_status(self):
+        return None
+
+
+class SavedFPL:
+    """FPL's answers from the newest deadline copy in a data folder. get() stands in for requests.get.
+    Only bootstrap-static and fixtures have a saved answer. Any other request stops the dry run with a clear message."""
+
+    def __init__(self, data_dir: Path):
+        found = []
+        for meta_path in sorted((Path(data_dir) / "deadlines").glob("gw*/meta.json")):
+            folder = meta_path.parent
+            if (folder / "bootstrap.json.gz").exists() and (folder / "fixtures.json.gz").exists():
+                meta = json.loads(meta_path.read_text(encoding="utf-8"))
+                found.append((collector.parse_time(meta["saved_at"]), folder))
+        if not found:
+            raise DryRunFailed(f"Dry run: no complete deadline copy in {Path(data_dir) / 'deadlines'}. "
+                               "There is no saved FPL answer to replay.")
+        self.saved_at, self.source = max(found)
+        self.bootstrap = _read_gz(self.source / "bootstrap.json.gz")
+        self.fixtures = _read_gz(self.source / "fixtures.json.gz")
+        self.now: datetime | None = None
+        self.asked: list[str] = []
+
+    def answer(self, path: str):
+        if path == "bootstrap-static":
+            body = copying.deepcopy(self.bootstrap)
+            body["events"] = flags_at(body.get("events") or [], self.now)
+            return body
+        if path == "fixtures":
+            return copying.deepcopy(self.fixtures)
+        raise DryRunFailed(f"The collector asked FPL for '{path}'. The dry run has a saved answer only for "
+                           "bootstrap-static and fixtures (the newest deadline copy). "
+                           "A results request means a finished gameweek has no file in data/gameweeks.")
+
+    def get(self, url, *args, **kwargs):
+        base = collector.BASE_URL.rstrip("/") + "/"
+        if not str(url).startswith(base):
+            raise DryRunFailed(f"The collector asked for {url}, which is not FPL's API ({collector.BASE_URL}).")
+        path = str(url)[len(base):].strip("/")
+        self.asked.append(path)
+        return Reply(self.answer(path))
+
+
+def _read_gz(path: Path):
+    with gzip.open(path, "rt", encoding="utf-8") as fh:
+        return json.load(fh)
+
+
+# ---------- no network ----------
+
+@dataclass
+class NetworkGuard:
+    attempts: list[str] = field(default_factory=list)
+
+    def install(self, mp: pytest.MonkeyPatch) -> "NetworkGuard":
+        """Block every way out: name lookups and socket connections."""
+        def blocked(what):
+            def refuse(*args, **kwargs):
+                target = next((a for a in args if isinstance(a, (str, tuple))), "?")
+                self.attempts.append(f"{what} {target!r}")
+                raise NetworkBlocked(f"The dry run must not use the network: {what} {target!r} was blocked.")
+            return refuse
+
+        mp.setattr(socket, "getaddrinfo", blocked("name lookup"))
+        mp.setattr(socket, "create_connection", blocked("connection to"))
+        mp.setattr(socket.socket, "connect", blocked("connection to"))
+        mp.setattr(socket.socket, "connect_ex", blocked("connection to"))
+        return self
+
+
+# ---------- the copy ----------
+
+def copy_data(source: Path, dest: Path) -> tuple[Path, int, int]:
+    """Copy the job folders of source to dest. Returns (dest, files, bytes).
+    Refuses a destination inside the real data/."""
+    dest, real = Path(dest).resolve(), REAL_DATA.resolve()
+    if dest == real or real in dest.parents:
+        raise DryRunFailed(f"Dry run: the copy must not be inside the real data folder ({real}).")
+    dest.mkdir(parents=True, exist_ok=True)
+    for name in JOB_FOLDERS:
+        if (Path(source) / name).is_dir():
+            shutil.copytree(Path(source) / name, dest / name)
+    files = [p for p in dest.rglob("*") if p.is_file()]
+    return dest, len(files), sum(p.stat().st_size for p in files)
+
+
+def fingerprint(paths) -> dict[str, str]:
+    """SHA-256 of each file."""
+    return {str(p): hashlib.sha256(Path(p).read_bytes()).hexdigest() for p in sorted(paths) if Path(p).is_file()}
+
+
+def stat_print(folder: Path) -> dict[str, tuple[int, int]]:
+    """Size and change time of every file under a folder. Any write changes it."""
+    return {str(p.relative_to(folder)): (p.stat().st_size, p.stat().st_mtime_ns)
+            for p in sorted(Path(folder).rglob("*")) if p.is_file()}
+
+
+def frozen_files(data_dir: Path, gameweek: int) -> list[Path]:
+    """The files of one gameweek that are frozen after its deadline: the deadline copy and each variant's
+    projections."""
+    out = list((Path(data_dir) / "deadlines" / f"gw{gameweek:02d}").glob("*"))
+    out += list((Path(data_dir) / "projections").glob(f"*/gw{gameweek:02d}.*"))
+    return out
+
+
+# ---------- step 3d's contract for a saved file ----------
+
+def expected_rows(elements: list[dict], fixtures: list[dict], gameweek: int) -> pd.Series:
+    """player_id -> the number of matches of the player's club from the gameweek on: one row per match (a double
+    gameweek gives two, a blank none; a match with no gameweek gives none)."""
+    matches = Counter()
+    for f in fixtures:
+        if f.get("event") is not None and int(f["event"]) >= gameweek:
+            matches[f["team_h"]] += 1
+            matches[f["team_a"]] += 1
+    return pd.Series({int(e["id"]): matches[e["team"]] for e in elements}, dtype="int64")
+
+
+def read_saved(path: Path) -> pd.DataFrame:
+    """A saved projections file with the contract's types (as step 3d's check reads it)."""
+    table = pd.read_csv(path)
+    return table.astype({c: t for c, t in engine.COLUMNS["projections"].items() if c in table})
+
+
+def contract_problems(table: pd.DataFrame, variant: str, gameweek: int, want_rows: pd.Series) -> list[str]:
+    """Step 3d's contract: columns, values, ranges and labels (save.table_problems, ranges required), plus the
+    variant, the gameweek, every player in FPL's list and one row per match of the player's club."""
+    out = list(save.table_problems(table)) if set(engine.COLUMNS["projections"]) <= set(table.columns) else [
+        "the columns differ from the contract"]
+    if table.empty:
+        return out + ["no rows"]
+    if "variant" in table and (table["variant"] != variant).any():
+        out.append(f"variant is not {variant}")
+    if "made_for_gameweek" in table and (table["made_for_gameweek"] != gameweek).any():
+        out.append(f"made_for_gameweek is not {gameweek}")
+    got = table.groupby("player_id").size()
+    extra = got.index.difference(want_rows.index)
+    if len(extra):
+        out.append(f"{len(extra)} players are not in FPL's list (for example player {extra[0]})")
+    have = got.reindex(want_rows.index, fill_value=0)
+    wrong = want_rows.index[have != want_rows]
+    if len(wrong):
+        p = wrong[0]
+        out.append(f"{len(wrong)} players do not have one row per match of their club from GW{gameweek} "
+                   f"(for example player {p}: {have[p]} rows, {want_rows[p]} matches)")
+    return out
+
+
+# ---------- the dry run ----------
+
+@dataclass
+class Report:
+    lines: list[str]
+    seconds: float
+    asked: list[str]
+    blocked: list[str]
+    gameweek: int
+
+
+def dry_run(work: Path, source: Path = REAL_DATA, today: datetime | None = None,
+            variants_file: Path | None = None) -> Report:
+    """Steps 1 to 6 of the module text. Returns the report. Raises DryRunFailed with a clear message on any break."""
+    started = time.monotonic()
+    data, n_files, n_bytes = copy_data(source, Path(work) / "data")
+    lines = [f"Copy: {', '.join(n for n in JOB_FOLDERS if (data / n).is_dir())} ({n_files} files, "
+             f"{n_bytes / 1e6:.1f} MB) to a temporary folder. The real data/ is not touched."]
+    gameweek, deadline, notes = pick_target(load.gameweeks(data_dir=data), today or datetime.now(timezone.utc))
+    lines += notes + [f"Target: GW{gameweek}, deadline {at_text(deadline)}."]
+    fpl = SavedFPL(data)
+    lines.append(f"FPL's answers: replayed from {fpl.source.name}'s deadline copy (saved {at_text(fpl.saved_at)}), "
+                 "with the gameweek flags of each clock. No network.")
+    active = [v for v in variants.active(variants_file) if v.start_gameweek <= gameweek]
+    if not active:
+        lines.append(f"INFO: no active variant saves GW{gameweek}. The save job is tested only for its guard.")
+    me = version.code_version()
+    # FPL's list and fixtures at every clock of the dry run: the replayed answer (only the flags change).
+    want_rows = expected_rows(fpl.bootstrap.get("elements") or [], fpl.fixtures, gameweek)
+    guard = NetworkGuard()
+
+    with pytest.MonkeyPatch.context() as mp:
+        guard.install(mp)
+        mp.setattr(collector.requests, "get", fpl.get)
+
+        def run(part: str, when: datetime, job):
+            set_model_clock(mp, when)
+            fpl.now = when
+            try:
+                out = job()
+            except Exception as exc:  # any crash of a job is a break
+                raise DryRunFailed(f"Dry run failed in {part} (clock {at_text(when)}, {offset_text(when - deadline)}): "
+                                   f"{type(exc).__name__}: {exc}") from exc
+            bad = [line for line in out if str(line).startswith("PROBLEM")]
+            if bad:
+                raise DryRunFailed(f"Dry run failed in {part} (clock {at_text(when)}): {' '.join(bad)}")
+            return out
+
+        def fail(part: str, when: datetime, text: str):
+            raise DryRunFailed(f"Dry run failed in {part} (clock {at_text(when)}, {offset_text(when - deadline)}): "
+                               f"{text}")
+
+        def collect(part: str, when: datetime) -> str:
+            saved = run(part, when, lambda: collector.run(now=when, data_dir=data))
+            folder = data / "deadlines" / f"gw{gameweek:02d}"
+            missing = [n for n in ("bootstrap.json.gz", "fixtures.json.gz", "meta.json") if not (folder / n).exists()]
+            if missing or f"deadline snapshot GW{gameweek}" not in saved:
+                fail(part, when, f"no deadline copy for GW{gameweek} was written (saved: {saved or 'nothing'}; "
+                                 f"missing: {missing or 'none'}).")
+            meta = json.loads((folder / "meta.json").read_text(encoding="utf-8"))
+            want = {"gameweek": gameweek, "saved_at": when.isoformat(timespec="seconds"), "code_version": me}
+            wrong = {k: meta.get(k) for k, v in want.items() if meta.get(k) != v}
+            if wrong:
+                fail(part, when, f"the deadline copy's meta.json is wrong: {wrong} (want {want}).")
+            return f"saved {', '.join(saved)}; code version {str(meta['code_version'])[:7]}"
+
+        def save_job(part: str, when: datetime, kind: str) -> str:
+            out = run(part, when, lambda: save.run(now=when, data_dir=data, variants_file=variants_file,
+                                                   clock=lambda: when))
+            done = []
+            for v in active:
+                csv_path, meta_path = save.file_paths(v.name, gameweek, data)
+                if not any(line.startswith(f"{v.name}: {kind} ") for line in out) or not csv_path.exists():
+                    fail(part, when, f"{v.name} did not report '{kind}' for GW{gameweek}. "
+                                     f"The job said: {' '.join(out)}")
+                table = read_saved(csv_path)
+                found = contract_problems(table, v.name, gameweek, want_rows)
+                meta = json.loads(meta_path.read_text(encoding="utf-8")) if meta_path.exists() else {}
+                stamp = when.isoformat(timespec="seconds").replace("+00:00", "Z")
+                want = {"variant": v.name, "gameweek": gameweek, "saved_at": stamp, "rows": len(table),
+                        "code_version": me}
+                found += [f"meta {k} is {meta.get(k)!r}, not {w!r}" for k, w in want.items() if meta.get(k) != w]
+                if found:
+                    fail(part, when, f"{v.name}'s {csv_path.name} breaks step 3d's contract: {'; '.join(found)}.")
+                done.append(f"{v.name} {kind} {csv_path.name} ({len(table):,} rows, {table['player_id'].nunique()} "
+                            f"players, GW{table['target_gameweek'].min()} to GW{table['target_gameweek'].max()})")
+            notes = [line for line in out if line.startswith("INFO")]
+            return "; ".join(done or ["no variant saves this gameweek"]) + "; contract OK" + (
+                f" ({' '.join(notes)})" if notes else "")
+
+        # 3. Collector at deadline - 2 h.
+        when = deadline + FIRST
+        text = collect("part 3, the collector", when)
+        lines.append(f"Part 3, collector at {at_text(when)} ({offset_text(FIRST)}): {text}.")
+        # 4. Save job, first save: the target's files go first.
+        for v in active:
+            for path in save.file_paths(v.name, gameweek, data):
+                path.unlink(missing_ok=True)
+        lines.append(f"Part 4, save job at {at_text(when)} ({offset_text(FIRST)}), first save: "
+                     f"{save_job('part 4, the first save', when, 'saved')}.")
+        # 5. Collector, then the save job's refresh, at deadline - 1 h.
+        when = deadline + REFRESH
+        text = collect("part 5, the collector", when)
+        lines.append(f"Part 5, collector at {at_text(when)} ({offset_text(REFRESH)}): {text}. Save job, refresh "
+                     f"(sanity rule passed): {save_job('part 5, the refresh', when, 'refreshed')}.")
+        # 6. The guard: after the deadline, nothing of the target changes.
+        when = deadline + AFTER
+        files = frozen_files(data, gameweek)
+        before = fingerprint(files)
+        run("part 6, the collector after the deadline", when, lambda: collector.run(now=when, data_dir=data))
+        run("part 6, the save job after the deadline", when,
+            lambda: save.run(now=when, data_dir=data, variants_file=variants_file, clock=lambda: when))
+        after = fingerprint(frozen_files(data, gameweek))
+        if after != before:
+            changed = sorted(Path(p).name for p in set(before) | set(after) if before.get(p) != after.get(p))
+            fail("part 6, the guard", when, f"GW{gameweek}'s frozen files changed after the deadline: {changed}.")
+        lines.append(f"Part 6, guard at {at_text(when)} ({offset_text(AFTER)}): both jobs ran; GW{gameweek}'s "
+                     f"{len(before)} frozen files are unchanged.")
+
+    if guard.attempts:
+        raise DryRunFailed(f"Dry run: {len(guard.attempts)} network calls were blocked: {guard.attempts[:3]}.")
+    seconds = time.monotonic() - started
+    asked = ", ".join(f"{p} x{n}" for p, n in Counter(fpl.asked).items())
+    lines.append(f"Dry run OK in {seconds:.0f} s (limit {TIME_LIMIT} s). FPL answers replayed: {asked}. "
+                 "Network calls: 0.")
+    return Report(lines, seconds, list(fpl.asked), list(guard.attempts), gameweek)
+
+
+# ---------- the tests on the real data ----------
+
+def test_the_dry_run_passes_on_the_real_data(tmp_path, capsys):
+    """Step 5c's test: the collector and the save job on a copy of the real data/, inside the next deadline's window."""
+    real_before = stat_print(REAL_DATA)
+    report = dry_run(tmp_path)
+    with capsys.disabled():  # the report shows in the test log, also when the test passes
+        print("\nStep 5c dry run:\n  " + "\n  ".join(report.lines))
+    assert report.seconds < TIME_LIMIT, f"The dry run took {report.seconds:.0f} s. The limit is {TIME_LIMIT} s."
+    assert report.blocked == []
+    assert report.asked and set(report.asked) <= {"bootstrap-static", "fixtures"}
+    assert stat_print(REAL_DATA) == real_before, "The dry run changed the real data/."
+
+
+def test_the_dry_run_fails_when_the_engine_raises(tmp_path, monkeypatch):
+    """Break the model on purpose: the points engine raises. The dry run must fail and say where and why."""
+    def broken(*args, **kwargs):
+        raise RuntimeError("the points engine is broken on purpose (step 5c test)")
+
+    monkeypatch.setattr(engine, "points", broken)
+    with pytest.raises(DryRunFailed) as caught:
+        dry_run(tmp_path)
+    text = str(caught.value)
+    assert "Dry run failed in part 4, the first save" in text
+    assert "deadline - 2 h" in text
+    assert "RuntimeError: the points engine is broken on purpose" in text
+
+
+def test_the_dry_run_fails_when_the_engine_returns_an_empty_table(tmp_path, monkeypatch):
+    """Break the model on purpose: the engine returns an empty projections table. The dry run must fail."""
+    empty = engine.project(engine.Inputs(1, pd.DataFrame(), pd.DataFrame()))  # the engine's own empty table
+    assert empty.empty and list(empty.columns) == list(engine.COLUMNS["projections"])
+    monkeypatch.setattr(engine, "project", lambda *args, **kwargs: empty.copy())
+    with pytest.raises(DryRunFailed) as caught:
+        dry_run(tmp_path)
+    text = str(caught.value)
+    assert "Dry run failed in part 4, the first save" in text
+    assert "the table breaks the contract: no rows" in text
+
+
+# ---------- the tests of the parts (no real model run) ----------
+
+def test_no_network_call_gets_through_the_guard():
+    """The guard blocks a real request to FPL, a raw connection and a name lookup, and records each one."""
+    with pytest.MonkeyPatch.context() as mp:
+        guard = NetworkGuard().install(mp)
+        with pytest.raises(NetworkBlocked):
+            requests.get(f"{collector.BASE_URL}/bootstrap-static/", timeout=5)
+        with pytest.raises(NetworkBlocked):
+            socket.create_connection(("fantasy.premierleague.com", 443), timeout=5)
+        with pytest.raises(NetworkBlocked):
+            socket.getaddrinfo("fantasy.premierleague.com", 443)
+        with socket.socket() as sock, pytest.raises(NetworkBlocked):
+            sock.connect(("127.0.0.1", 9))
+    assert len(guard.attempts) >= 4
+    socket.getaddrinfo("localhost", None)  # the guard is gone after the dry run
+
+
+def write_copy(folder: Path, gameweek: int, saved_at: str, events: list[dict], fixtures: list[dict]) -> None:
+    d = folder / "deadlines" / f"gw{gameweek:02d}"
+    collector.write_json_gz(d / "bootstrap.json.gz", {"events": events, "elements": [], "teams": []})
+    collector.write_json_gz(d / "fixtures.json.gz", fixtures)
+    (d / "meta.json").write_text(json.dumps({"gameweek": gameweek, "saved_at": saved_at}))
+
+
+EVENTS = [{"id": i, "deadline_time": f"2026-12-{d:02d}T18:30:00Z", "is_previous": False, "is_current": False,
+           "is_next": i == 13, "finished": i < 13, "data_checked": i < 13} for i, d in ((12, 1), (13, 5), (14, 9))]
+
+
+def test_the_saved_answer_is_the_newest_copy_and_nothing_else(tmp_path):
+    write_copy(tmp_path, 12, "2026-11-30T18:00:00+00:00", EVENTS, [{"id": 1}])
+    write_copy(tmp_path, 13, "2026-12-04T19:00:00+00:00", EVENTS, [{"id": 2}])
+    fpl = SavedFPL(tmp_path)
+    fpl.now = datetime(2026, 12, 9, 16, 30, tzinfo=timezone.utc)
+    assert fpl.source.name == "gw13"
+    assert fpl.get(f"{collector.BASE_URL}/fixtures/").json() == [{"id": 2}]
+    events = fpl.get(f"{collector.BASE_URL}/bootstrap-static/").json()["events"]
+    assert [e["id"] for e in events if e["is_next"]] == [14]
+    with pytest.raises(DryRunFailed, match="asked FPL for 'event/13/live'"):
+        fpl.get(f"{collector.BASE_URL}/event/13/live/")
+    with pytest.raises(DryRunFailed, match="not FPL's API"):
+        fpl.get("https://example.com/api/fixtures/")
+    assert fpl.asked == ["fixtures", "bootstrap-static", "event/13/live"]
+    with pytest.raises(DryRunFailed, match="no complete deadline copy"):
+        SavedFPL(tmp_path / "empty")
+
+
+@pytest.mark.parametrize("now,previous,current,nxt", [
+    (datetime(2026, 11, 30, 12, 0, tzinfo=timezone.utc), None, None, 12),
+    (datetime(2026, 12, 1, 18, 30, tzinfo=timezone.utc), None, 12, 13),  # at the deadline: it has passed
+    (datetime(2026, 12, 5, 16, 30, tzinfo=timezone.utc), None, 12, 13),
+    (datetime(2026, 12, 5, 18, 31, tzinfo=timezone.utc), 12, 13, 14),
+    (datetime(2026, 12, 10, 0, 0, tzinfo=timezone.utc), 13, 14, None),
+])
+def test_the_gameweek_flags_follow_the_clock(now, previous, current, nxt):
+    events = flags_at(EVENTS, now)
+    pick = lambda flag: next((e["id"] for e in events if e[flag]), None)  # noqa: E731
+    assert (pick("is_previous"), pick("is_current"), pick("is_next")) == (previous, current, nxt)
+    assert [e["finished"] for e in events] == [e["finished"] for e in EVENTS]  # the rest stays as saved
+
+
+def test_the_target_is_the_next_deadline_or_the_last_one():
+    gws = pd.DataFrame({"gameweek": [12, 13, 14], "deadline_time": pd.to_datetime(
+        ["2026-12-01 18:30", "2026-12-05 11:00", "2026-12-12 13:30"], utc=True)})
+    gw, deadline, notes = pick_target(gws, datetime(2026, 12, 1, 19, 0, tzinfo=timezone.utc))
+    assert (gw, deadline, notes) == (13, datetime(2026, 12, 5, 11, 0, tzinfo=timezone.utc), [])
+    gw, _, notes = pick_target(gws, datetime(2027, 6, 1, tzinfo=timezone.utc))
+    assert gw == 14 and notes and notes[0].startswith("INFO: no deadline is left this season")
+
+
+def test_every_folder_of_the_real_data_is_copied_or_named():
+    """A new folder in data/ must be named: copied (the jobs read it) or not copied (they never do). Without this,
+    the dry run would quietly run without data the jobs read."""
+    unknown = sorted(p.name for p in REAL_DATA.iterdir()
+                     if p.is_dir() and p.name not in JOB_FOLDERS and p.name not in NOT_COPIED)
+    assert unknown == [], f"New in data/: {unknown}. Add each to JOB_FOLDERS or NOT_COPIED in tests/test_dry_run.py."
+    assert not set(JOB_FOLDERS) & set(NOT_COPIED)
+
+
+def test_the_copy_holds_only_the_job_folders(tmp_path):
+    source = tmp_path / "source"
+    for name in ("daily", "rebuilt"):
+        (source / name).mkdir(parents=True)
+        (source / name / "a.txt").write_text("x")
+    data, files, size = copy_data(source, tmp_path / "copy")
+    assert sorted(p.name for p in data.iterdir()) == ["daily"] and (files, size) == (1, 1)
+    with pytest.raises(DryRunFailed, match="must not be inside the real data folder"):
+        copy_data(source, REAL_DATA / "dry-run")
+    assert not (REAL_DATA / "dry-run").exists()
+
+
+def test_one_row_per_match_counts_a_double_and_a_blank_gameweek():
+    elements = [{"id": 1, "team": 1}, {"id": 2, "team": 2}, {"id": 3, "team": 3}]
+    fixtures = [{"event": 12, "team_h": 1, "team_a": 2},  # before the gameweek: no row
+                {"event": 13, "team_h": 1, "team_a": 3}, {"event": 13, "team_h": 3, "team_a": 1},  # club 1 and 3 twice
+                {"event": 14, "team_h": 2, "team_a": 1}, {"event": None, "team_h": 2, "team_a": 3}]  # postponed
+    want = expected_rows(elements, fixtures, 13)
+    assert want.to_dict() == {1: 3, 2: 1, 3: 2}
+    table = pd.DataFrame({"player_id": [1, 1, 1, 2, 3, 9], "variant": "main", "made_for_gameweek": 13})
+    found = contract_problems(table, "main", 13, want)
+    assert "the columns differ from the contract" in found
+    assert "1 players are not in FPL's list (for example player 9)" in found
+    assert any(f.startswith("1 players do not have one row per match") and "player 3: 1 rows, 2 matches" in f
+               for f in found)
