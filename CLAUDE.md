@@ -102,6 +102,8 @@ The dashboard design (v1 and later tabs) is in `docs/design.md`. Build the dashb
   every move a margin ("better in N of 10 simulations"; below the margin: hold), and only this gameweek's move is fixed.
   Overrides (lock, ban, mark out), a risk mode and a decision journal come with the optimizer (step 6); the Track record scores them.
   The page says when it does not know (data age, stale data). Rules: `docs/design.md`. Optimizer rules: `docs/steps/step-6-optimizer.md`.
+- **Intangibles are drivers (30 Nov 2026):** list every driver of points (`docs/drivers.md`), mark what the model covers, and test the rest against
+  the model's misses (step 4.3). A driver that explains the misses becomes a challenger variant; what is left is luck.
 - **Finishing and luck:** goals − xG is mostly luck. A player's finishing factor is pulled hard toward 1.0. The Track record shows luck per player.
   Step 3c (29 Nov 2026): the factor is 1.0 for all players. Its gain was within chance (1.1 to 1.3 standard errors; it needs 2), and only 1% of a first-half gap repeats.
 - **Points engine (step 3d, 29 Nov 2026):** per bucket, goals = team goals × 0.96 (own goals score for no player) × xG share × minutes ÷ 90;
@@ -179,5 +181,5 @@ The roadmap is a list of standalone steps. See `docs/steps/README.md` for the st
    4.1 ✅ (30 Nov 2026): "Why we missed" by the part with the biggest gap in the direction of the miss ("other" 52% → 0%);
    accepted check lines in `config/accepted.json` (INFO until a re-test date, then PROBLEM again), used by every check.
    1.5 what top managers do: on hold (30 Nov 2026), find a cheaper way than scraping first.
-   Next (30 Nov 2026): 3d.1 a range and a confidence label for every projection → 4.2 ranges in the Track record → top-end challenger variant → 1.4 → 6.
+   Next (30 Nov 2026): 3d.1 a range and a confidence label for every projection → 1.6 set-piece takers in the daily file → 4.3 residual check → 4.2 ranges in the Track record → top-end challenger variant → 1.4 → 6.
 6. Later: optimizer (design rules in `docs/steps/step-6-optimizer.md`), ML minutes model, Polymarket blend, team news and predicted line-ups (step 12), the other tabs in `docs/design.md`.
