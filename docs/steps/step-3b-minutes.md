@@ -2,7 +2,7 @@
 
 **Result:** For each player and future gameweek, the model gives the chance of each minute bucket.
 
-**Status:** Built (29 Nov 2026). Done after the first daily file with player codes: then the check reports "all checks OK".
+**Status:** Done (30 Nov 2026). With player codes, the check has one PROBLEM line: the accepted 80–90% group from step 3b.1 (see its file).
 Two changes, both accepted on 29 Nov 2026: the method adds a formula (see "Change of method"), and the Outputs get two columns.
 
 **Depends on:** steps 2, 2b and 2.1 (past seasons, joined by player code).

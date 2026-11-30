@@ -2,7 +2,7 @@
 
 **Result:** Each row in step 2's `players` table has FPL's stable player code, so this season joins to past seasons.
 
-**Status:** Built. Done after the first real daily file with codes (see the watch list in `README.md`).
+**Status:** Done (30 Nov 2026). The first daily file with codes gave all 675 players a code. Steps 1 and 2 checks report OK.
 
 **Depends on:** steps 1 and 2. Step 2b uses the same code.
 

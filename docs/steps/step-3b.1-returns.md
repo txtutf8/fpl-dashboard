@@ -2,7 +2,7 @@
 
 **Result:** The minutes model knows about absences. Matches a player missed do not count as his role. A return effect depends on how long he was out. New signings start from their price and position, for minutes and for rates.
 
-**Status:** Built (29 Nov 2026). Both checks report "all checks OK" on the repo's data. See "Open point" for the first daily file with player codes.
+**Status:** Done (30 Nov 2026). With player codes, only the accepted line shows: players given 80–90% for 0 minutes sat out 91% (601 player-matches, limit 90%). Test again after GW15.
 
 **Depends on:** steps 2, 2b, 2.1, 3b and 3c.
 
