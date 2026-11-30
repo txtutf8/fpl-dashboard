@@ -264,5 +264,6 @@ The roadmap is a list of standalone steps. See `docs/steps/README.md` for the st
    5b (built 30 Nov 2026): save-job safety (R2, R14). No save after a failed "Collect data", a sanity rule before a refresh, `queue: max`, a field check in step 1.
    5c (built 30 Nov 2026): the dry run in the tests (`tests/test_dry_run.py`). Every test run runs the collector and the save job on a copy of the real data, inside the next deadline's window.
    The merge check is now: the tests pass. Three changes to accept (step file): FPL's gameweek flags and the model's clock follow the dry run's clock; the guard runs both jobs.
-   Order: `docs/plan.md` (30 Nov 2026), build steps and risks in one list. Next: keep every capture → 4.4 → 4.3 → challengers (max 3) → 6.
+   1.7 (planned 30 Nov 2026): keep every deadline capture in its own folder; only a capture that passes the data check replaces the deadline copy; the collector gets its own run queue.
+   Order: `docs/plan.md` (30 Nov 2026), build steps and risks in one list. Next: 1.7 keep every capture → 4.4 → 4.3 → challengers (max 3) → 6.
 6. Later: optimizer (design rules in `docs/steps/step-6-optimizer.md`), ML minutes model, Polymarket blend, team news and predicted line-ups (step 12), the other tabs in `docs/design.md`.
