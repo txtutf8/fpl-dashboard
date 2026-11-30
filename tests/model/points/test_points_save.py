@@ -127,3 +127,37 @@ def test_table_problems_find_a_broken_table():
     bad = engine._frame("projections", [row])
     assert "the parts do not add up to xpts" in save.table_problems(bad)
     assert save.table_problems(bad.drop(columns="xpts")) == ["the columns differ from the contract"]
+
+
+# ---------- step 3e: the code version and the dry-run flags ----------
+
+def test_meta_holds_the_checkouts_commit(monkeypatch, tmp_path):
+    import subprocess
+    run(monkeypatch, tmp_path, 10)
+    _, meta_path = save.file_paths("main", 3, tmp_path / "data")
+    head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=save.load.DATA_DIR.parent, capture_output=True,
+                          text=True).stdout.strip()
+    assert len(head) == 40 and json.loads(meta_path.read_text())["code_version"] == head
+
+
+def test_main_takes_the_clock_and_the_data_folder(monkeypatch, tmp_path, capsys):
+    """--now sets both the job's time and its write clock; --data-dir the folder. Without them: now and data/."""
+    seen = {}
+
+    def fake_run(**kwargs):
+        seen.update(kwargs, clock_value=kwargs["clock"]() if "clock" in kwargs else None)
+        return ["done"]
+
+    monkeypatch.setattr(save, "run", fake_run)
+    assert save.main(["--now", "2026-12-01T17:00Z", "--data-dir", str(tmp_path)]) == 0
+    want = pd.Timestamp("2026-12-01T17:00Z").to_pydatetime()
+    assert seen["now"] == want and seen["clock_value"] == want and seen["data_dir"] == tmp_path
+    assert "Dry run" in capsys.readouterr().out
+    seen.clear()
+    assert save.main([]) == 0
+    assert "now" not in seen and "clock" not in seen and seen["data_dir"] == save.load.DATA_DIR
+
+
+def test_parse_now_reads_utc():
+    assert save.parse_now("2026-12-01T17:00") == pd.Timestamp("2026-12-01T17:00Z").to_pydatetime()
+    assert save.parse_now("2026-12-01T18:00+01:00") == pd.Timestamp("2026-12-01T17:00Z").to_pydatetime()

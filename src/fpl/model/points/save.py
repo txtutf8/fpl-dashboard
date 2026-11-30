@@ -11,11 +11,18 @@ For the next deadline (the first gameweek whose deadline is after now):
   The job checks the time again just before it writes, so a slow run cannot write after the deadline.
 All variants use the same inputs, made once per run (the same frozen data).
 Next to each file, gwNN.meta.json holds the save time, the deadline, the variant's settings and the row count,
-and (step 3d.1) the settings of the ranges (draws, seed) and of the confidence label.
+(step 3d.1) the settings of the ranges (draws, seed) and of the confidence label, and (step 3e) code_version:
+the commit of the job's checkout. With the code and the data of that commit, the file can be made again.
+
+Dry run (step 3e, the merge check), on a copy of data/ with the clock inside a deadline window:
+    python -m src.fpl.model.points.save --now 2026-12-01T17:00Z --data-dir <a copy of data/>
+--now sets the job's clock: what to save, the save time and the deadline guard. The model itself still reads every
+file in the data folder (no as_of), as in a real run.
 """
 
 from __future__ import annotations
 
+import argparse
 import gzip
 import io
 import json
@@ -27,6 +34,7 @@ from pathlib import Path
 import pandas as pd
 
 from src.fpl import load
+from src.fpl.version import code_version
 
 from . import confidence, engine, ranges, variants
 
@@ -167,7 +175,8 @@ def run(now: datetime | None = None, data_dir: Path = load.DATA_DIR, variants_fi
         csv_path, meta_path = file_paths(v.name, gameweek, data_dir)
         meta = {"variant": v.name, "role": v.role, "gameweek": gameweek,
                 "deadline_time": deadline.isoformat().replace("+00:00", "Z"), "settings": v.settings.to_dict(),
-                "ranges": ranges.settings(), "confidence": confidence.settings()}  # step 3d.1
+                "ranges": ranges.settings(), "confidence": confidence.settings(),  # step 3d.1
+                "code_version": code_version()}  # step 3e: the commit of the job's checkout
         if not write(table, meta, csv_path, meta_path, deadline, clock):
             lines.append(f"{v.name}: the deadline passed during the run. Nothing written (the file is frozen).")
             continue
@@ -177,9 +186,27 @@ def run(now: datetime | None = None, data_dir: Path = load.DATA_DIR, variants_fi
     return lines
 
 
-def main() -> int:
+def parse_now(text: str) -> datetime:
+    """A UTC time from the command line, for example 2026-12-01T17:00Z. A time with no zone is UTC."""
+    when = pd.Timestamp(text)
+    when = when.tz_localize("UTC") if when.tzinfo is None else when.tz_convert("UTC")
+    return when.to_pydatetime()
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="python -m src.fpl.model.points.save",
+                                     description="Save each active variant's projections before the next deadline.")
+    # Step 3e: the merge check's dry run. Use both on a copy of data/: the clock inside a deadline window.
+    parser.add_argument("--now", type=parse_now, help="act as if it is this UTC time (dry runs only)")
+    parser.add_argument("--data-dir", type=Path, default=load.DATA_DIR, help="the data folder (default: data/)")
+    args = parser.parse_args(argv)
+    kwargs = {}
+    if args.now is not None:
+        print(f"Dry run: the clock is set to {args.now.isoformat(timespec='seconds')}, the data folder is "
+              f"{args.data_dir}.")
+        kwargs = {"now": args.now, "clock": lambda: args.now}
     try:
-        lines = run()
+        lines = run(data_dir=args.data_dir, **kwargs)
     except ValueError as exc:
         print(f"PROBLEM: {exc}")
         return 1

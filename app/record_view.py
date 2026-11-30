@@ -11,7 +11,7 @@ import pandas as pd
 
 from src.fpl.record import REASONS as _REASONS
 from src.fpl.record import luck as _luck
-from src.fpl.record.scoreboard import BANDS
+from src.fpl.record.scoreboard import BANDS, MISSING_RULE
 
 ALL = "all"
 POSITIONS = ("GK", "DEF", "MID", "FWD")
@@ -258,7 +258,8 @@ def scoreboard_totals(tables: dict, variant: str, season: str) -> dict | None:
 
 
 def scoreboard_gameweeks(tables: dict, variant: str, season: str) -> pd.DataFrame:
-    """One row per scored gameweek of the season, newest first: top 20, captain, typical error, range, bar result."""
+    """One row per scored gameweek of the season, newest first: top 20, captain, typical error, range, bar result.
+    Step 3e: source ("saved", "rebuilt", or "missing": results but no file, a fail in the bar) and data_age_hours."""
     keys = ["gameweek"]
 
     def per(name: str) -> pd.DataFrame:
@@ -266,7 +267,7 @@ def scoreboard_gameweeks(tables: dict, variant: str, season: str) -> pd.DataFram
         d = d[(d["variant"] == variant) & (d["season"].astype(str) == str(season)) & d["gameweek"].notna()]
         return d.drop(columns=["record", "variant", "season"])
 
-    te = per("top_end")[keys + ["ours_top20", "fpl_top20", "best_top20"]]
+    te = per("top_end")[keys + ["ours_top20", "fpl_top20", "best_top20", "source", "data_age_hours"]]
     cp = per("captain")[keys + ["ours_name", "ours_points", "fpl_points", "best_name", "best_points"]]
     ob = per("outcome_bands")
     ob = ob[ob["band"] == "all"][keys + ["rmse", "rmse_fpl"]]
@@ -274,10 +275,22 @@ def scoreboard_gameweeks(tables: dict, variant: str, season: str) -> pd.DataFram
     rg = rg[(rg["position"] == ALL) & (rg["label"] == ALL)][keys + ["inside", "expected"]]
     bs = tables["bar_status"]
     bs = per("bar_status") if len(bs) else pd.DataFrame(columns=keys + ["rule", "result"])
+    missing = set(bs.loc[bs["rule"] == MISSING_RULE, "gameweek"].dropna().astype(int))
     bs = bs[bs["rule"] == "gameweek"][keys + ["result"]].rename(columns={"result": "bar"})
     out = te.merge(cp, on=keys, how="left").merge(ob, on=keys, how="left").merge(rg, on=keys, how="left")
-    out = out.merge(bs, on=keys, how="left")
+    out = out.merge(bs, on=keys, how="outer" if missing else "left")
+    out["source"] = out["source"].astype("object")
+    out.loc[out["gameweek"].astype(int).isin(missing), "source"] = "missing"
     return out.sort_values("gameweek", ascending=False).reset_index(drop=True)
+
+
+def source_text(source, age) -> str:
+    """Step 3e: how a live gameweek's file was made, in words. Empty for a saved file."""
+    if source == "missing":
+        return "no saved or rebuilt file"
+    if source != "rebuilt":
+        return ""
+    return "rebuilt" if age is None or pd.isna(age) else f"rebuilt, data {age:.0f} h old"
 
 
 def outcome_bands(tables: dict, variant: str, season: str) -> pd.DataFrame:

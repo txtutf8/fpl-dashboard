@@ -2,7 +2,8 @@
 
 **Result:** the model stops depending on the save job's clock. Every saved file records the code that made it, and every missing live save is made again, by rule, from the code and data of that time.
 
-**Status:** Planned (30 Nov 2026). Changed the same day after the risk review (`docs/risks.md`, "Review: rule 5 and step 3e"): all four points accepted.
+**Status:** Built (30 Nov 2026). Planned the same day, and changed after the risk review (`docs/risks.md`, "Review: rule 5 and step 3e"): all four points accepted.
+Done after compare mode passes on the first real saved file (watch list). Three changes to accept: see "Changes to accept" at the end.
 Build any time. It touches the hourly jobs, so the merge check applies: merge after the GW13 deadline (Tue 1 Dec 2026, 18:30 UTC), or before it only after a dry run of the save job passes.
 Build it before the save-job safety (plan item 5b).
 
@@ -76,15 +77,16 @@ Then the merge check's dry run is one command on a copy of `data/`, with the clo
 - `tests/test_spheres.py`; rebuild tests in `tests/model/points/` (a small git repo in a temporary folder); record tests in `tests/record/`.
 
 ## Done when
-- [ ] The boundary test passes, and a test proves that it fails on a bad import.
-- [ ] New meta files hold `code_version`, the checkout's commit. A test proves it.
-- [ ] `live_commit` picks the newest first-parent commit before a deadline. A test with a hand-made git history proves it, also with a commit one second after the deadline.
-- [ ] Fill mode in a hand-made git repo: it fills every gap and only gaps, without and with a deadline copy, and records `data_age_hours`. It never touches `data/projections/`.
+- [x] The boundary test passes, and a test proves that it fails on a bad import. (`tests/test_spheres.py`: 5 kinds of break in hand-made files.)
+- [x] New meta files hold `code_version`, the checkout's commit. A test proves it. (One test for each meta file; the dry run shows it on real data.)
+- [x] `live_commit` picks the newest first-parent commit before a deadline. A test with a hand-made git history proves it, also with a commit one second after the deadline. (Also: a commit exactly at the deadline, and a newer commit on a merged branch.)
+- [x] Fill mode in a hand-made git repo: it fills every gap and only gaps, without and with a deadline copy, and records `data_age_hours`. It never touches `data/projections/`. (Real history too, scratch clone: GW13 from `776369f`, no deadline copy, data 38 h old.)
 - [ ] Compare mode on the newest real saved file (a scratch copy of the repo): the largest gap in `xpts` is at most 0.000001 points, and the range columns are equal. The pull request prints both.
-- [ ] The Track record scores a valid rebuilt file as `rebuilt`, leaves out one with another commit (INFO), and the bar counts a gameweek with results and no file as a fail. Tests prove each.
-- [ ] The dry run in the pull request uses the new `--now` and `--data-dir`.
-- [ ] All tests pass. The step 3d, step 4 and step 1 checks still report "all checks OK".
-- [ ] `docs/how-it-works.md`, the status table, CLAUDE.md's data section and the step 4.2 file are updated.
+  No real saved file existed when this was built (the GW13 window opened at 18:30 UTC). Done on a save made at real time in a scratch clone: largest `xpts` gap 0.00000028, ranges and labels equal. Run it again on the first real file (watch list).
+- [x] The Track record scores a valid rebuilt file as `rebuilt`, leaves out one with another commit (INFO), and the bar counts a gameweek with results and no file as a fail. Tests prove each.
+- [x] The dry run in the pull request uses the new `--now` and `--data-dir`.
+- [x] All tests pass. The step 3d, step 4 and step 1 checks still report "all checks OK". (711 tests with the job's packages; the three checks on 30 Nov 2026.)
+- [x] `docs/how-it-works.md`, the status table, CLAUDE.md's data section and the step 4.2 file are updated.
 
 ## How to check
 `python -m src.fpl.model.points.rebuild --mode compare --gameweek <newest saved>`. It reports OK when the gaps are within the limit.
@@ -98,3 +100,13 @@ After a deadline with no saved file: run the job in fill mode, then the step 4 c
 - A double gameweek: the rebuilt file has the same rows per player as a saved one.
 - Two variants: each uses its settings from the live commit's `config/variants.json`, from its own start gameweek.
 - The rebuild job and the collector at the same time: the shared concurrency group stops it; a cancelled run is started again.
+
+## Changes to accept (built 30 Nov 2026)
+1. **Compare mode replays the save with no `as_of`.** The plan said `as_of` = the file's `saved_at`. But step 2 counts a gameweek's results only from the next deadline.
+   So `as_of` = a time before the deadline hides the last gameweek's results. Seen on the dry run's data: with `as_of` = 1 Dec 17:00, the newest results are GW11; with no `as_of` and with `as_of` = the deadline, GW12.
+   The save job reads with no `as_of` (every file in its checkout). So compare mode runs the commit's code with no `as_of`, on that commit's data, and sets the model's clock (`pd.Timestamp.now`) to `saved_at`.
+   The clock matters: team ratings decay with time. A gap of 60 seconds moved `xpts` by up to 0.0000015 points; 1 hour by 0.000088.
+   Fill mode keeps `as_of` = the deadline, as rule 5 says.
+2. **Where git has no full history (a shallow clone), the Track record cannot check a rebuilt file's commit.** Then the meta's `code_version` counts, and the check says "not checked here".
+   Else a valid rebuilt gameweek would count as a fail on such a host. The record check in a full checkout (Actions, Code sessions) checks it. The dashboard banner checks only `rebuilt` and `as_of`.
+3. **A shared module, `src/fpl/version.py`** (standard library only), gives the code version to the collector and the save job. It is on the job path; CLAUDE.md's merge-check list names it.

@@ -98,7 +98,8 @@ def test_old_data_shows_the_warning_banner(page, monkeypatch):
     page_text = texts(at)
     assert "Data saved <b>2 days ago</b>" in page_text
     for text in ("Check the data", "The newest daily player file is 2 days old",
-                 "GW2: the deadline passed with no saved projection file",
+                 "GW2: the deadline passed with no saved or rebuilt projection file",
+                 "run Actions › Rebuild projections",
                  "GW3: the deadline is in 22 h, and the deadline copy is missing.",
                  "GW3: the deadline is in 22 h, and the projection file is missing.",
                  "run Actions › Collect FPL data, then Actions › Save projections"):

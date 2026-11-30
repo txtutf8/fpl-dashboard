@@ -213,3 +213,30 @@ def test_bar_line():
     assert "no scored gameweek of the bar yet" in R.bar_line(bar, None)
     line = R.bar_line(bar, {"result": "open", "gameweeks_passed": 1, "gameweeks_needed": 4, "gameweeks_left": 4})
     assert "GW13–GW18" in line and "OPEN" in line and "1 of 4 needed passes" in line
+
+
+def test_scoreboard_shows_rebuilt_and_missing_gameweeks(monkeypatch, tmp_path):
+    """Step 3e: a rebuilt gameweek says "rebuilt, data N h old"; a gameweek with results and no file fails the bar."""
+    import json
+    from src.fpl import record
+    fr = fake.fake_record
+    fr.install(monkeypatch)
+    data = tmp_path / "data"
+    fr.write_file(data, fr.projections("main", 1), "main", 1)
+    folder = data / "rebuilt" / "main"
+    folder.mkdir(parents=True)
+    fr.projections("main", 2).to_csv(folder / "gw02.csv.gz", index=False, compression="gzip")
+    (folder / "gw02.meta.json").write_text(json.dumps({
+        "rebuilt": True, "as_of": fr.deadline(2).isoformat(), "code_version": "c" * 40, "data_age_hours": 15.2}))
+    bar = tmp_path / "bar.json"
+    bar.write_text(json.dumps({"decided_on": "2026-08-01", "season": "2026-27", "first_gameweek": 1,
+                               "last_gameweek": 4, "gameweeks_needed": 2, "rules": [
+                                   {"name": "r", "measure": "rmse", "against": "season_average",
+                                    "test": "matches_or_beats", "margin": 99}]}))
+    rec = record.live_record(data, fr.variants_file(tmp_path), bar, checker=lambda deadline: "c" * 40)
+    g = RV.scoreboard_gameweeks(rec.tables, "main", "2026-27")
+    assert list(g["gameweek"]) == [4, 3, 2, 1]
+    assert list(g["source"]) == ["missing", "missing", "rebuilt", "saved"]
+    assert list(g["bar"]) == ["fail", "fail", "pass", "pass"]
+    html = R.scoreboard_gameweeks(g)
+    assert "rebuilt, data 15 h old" in html and html.count("no saved or rebuilt file") == 2

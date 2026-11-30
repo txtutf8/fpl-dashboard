@@ -11,7 +11,7 @@ import pandas as pd
 from . import style as S
 from .freshness import age_text, stamp
 from .projections_view import BUCKET_NOTE
-from .record_view import REASONS
+from .record_view import REASONS, source_text
 
 MINUS = "−"
 
@@ -377,7 +377,8 @@ def bar_line(bar: dict | None, total: dict | None, problems: list | None = None)
 
 
 def scoreboard_gameweeks(g: pd.DataFrame) -> str:
-    """One row per scored gameweek: top 20, captain, typical error, range and the bar's result."""
+    """One row per scored gameweek: top 20, captain, typical error, range and the bar's result.
+    Step 3e: under the gameweek, "rebuilt, data N h old" or "no saved or rebuilt file"."""
     if g.empty:
         return ""
     head = ("<tr><th class='sticky'>GW</th><th class='num'>Top 20</th><th>Captain</th>"
@@ -387,8 +388,10 @@ def scoreboard_gameweeks(g: pd.DataFrame) -> str:
         bar_ = "" if pd.isna(r.bar) else str(r.bar)
         cls = {"pass": "good", "fail": "bad"}.get(bar_, "muted")
         cap = "–" if pd.isna(r.ours_points) else f"{escape(str(r.ours_name))} {num(r.ours_points, 0)}"
+        made = source_text(getattr(r, "source", None), getattr(r, "data_age_hours", None))  # step 3e
+        made = f"<span class='sub'>{escape(made)}</span>" if made else ""
         rows.append(
-            f"<tr><td class='sticky'><b>GW{int(r.gameweek)}</b></td>"
+            f"<tr><td class='sticky'><b>GW{int(r.gameweek)}</b>{made}</td>"
             f"<td class='num plain'>{num(r.ours_top20, 2)}<span class='sub'>{_vs([('FPL', r.fpl_top20), ('best', r.best_top20)])}</span></td>"
             f"<td class='plain'>{cap}<span class='sub'>{_vs([('FPL', r.fpl_points), ('best', r.best_points)], 0)}"
             f"{' (' + escape(str(r.best_name)) + ')' if not pd.isna(r.best_name) else ''}</span></td>"

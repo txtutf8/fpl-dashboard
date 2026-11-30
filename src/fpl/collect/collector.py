@@ -1,13 +1,16 @@
 """Collect FPL API data and save it to data/.
 
 Run: python -m src.fpl.collect
+Dry run (step 3e, the merge check): python -m src.fpl.collect --now 2026-12-01T17:00Z --data-dir <a copy of data/>.
+--now sets the clock that decides what to save and the save times. The data still comes from FPL now.
 
 Each run does three jobs:
 1. Deadline snapshot: a safety copy as soon as the deadline is less than SAFETY_WINDOW_HOURS away,
    then a fresh copy on every run in the last REFRESH_WINDOW_HOURS. The last run before the deadline wins.
    (GitHub often skips timed runs. The long window makes sure that at least one copy exists.)
    A copy holds the full player and fixture data for that gameweek. It is written only BEFORE
-   the deadline, so a snapshot is frozen once the deadline passes.
+   the deadline, so a snapshot is frozen once the deadline passes. Its meta.json holds the save time and (step 3e)
+   code_version, the commit of the job's checkout.
 2. Gameweek results: for every finished gameweek without a saved file, save the
    per-player match stats (minutes, points, xG, xA, defensive stats).
 3. Daily files: once a day, save three files:
@@ -18,6 +21,7 @@ Each run does three jobs:
 
 from __future__ import annotations
 
+import argparse
 import csv
 import gzip
 import io
@@ -28,6 +32,8 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import requests
+
+from src.fpl.version import code_version
 
 BASE_URL = "https://fantasy.premierleague.com/api"
 DATA_DIR = Path(__file__).resolve().parents[3] / "data"
@@ -159,6 +165,7 @@ def run(now: datetime | None = None, data_dir: Path = DATA_DIR) -> list[str]:
             "gameweek": nxt["id"],
             "deadline_time": nxt["deadline_time"],
             "saved_at": now.isoformat(timespec="seconds"),
+            "code_version": code_version(),  # step 3e: the commit of the job's checkout
         }, indent=2) + "\n")
         saved.append(f"deadline snapshot GW{nxt['id']}")
 
@@ -187,9 +194,23 @@ def run(now: datetime | None = None, data_dir: Path = DATA_DIR) -> list[str]:
     return saved
 
 
-def main() -> int:
+def parse_now(text: str) -> datetime:
+    """A UTC time from the command line, for example 2026-12-01T17:00Z. A time with no zone is UTC."""
+    when = parse_time(text)
+    return when.replace(tzinfo=timezone.utc) if when.tzinfo is None else when.astimezone(timezone.utc)
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="python -m src.fpl.collect", description="Collect FPL data into data/.")
+    # Step 3e: the merge check's dry run. Use both on a copy of data/: the clock inside a deadline window.
+    parser.add_argument("--now", type=parse_now, help="act as if it is this UTC time (dry runs only)")
+    parser.add_argument("--data-dir", type=Path, default=DATA_DIR, help="the data folder (default: data/)")
+    args = parser.parse_args(argv)
+    if args.now is not None:
+        print(f"Dry run: the clock is set to {args.now.isoformat(timespec='seconds')}, the data folder is "
+              f"{args.data_dir}.")
     try:
-        saved = run()
+        saved = run(args.now, args.data_dir)
     except RuntimeError as err:
         print(f"ERROR: {err}", file=sys.stderr)
         return 1

@@ -4,7 +4,9 @@ GitHub skips some timed runs and gives no alert. So the page checks the saved fi
 1. The header shows the age of the newest file the collector saved (daily files, deadline copies, results).
 2. A warning shows when:
    - the newest daily players file is older than 30 hours;
-   - a deadline passed with no saved projection file of main (from main's start gameweek);
+   - a deadline passed with no saved projection file of main (from main's start gameweek), and no rebuilt file
+     (step 3e: data/rebuilt/, made by Actions › Rebuild projections; its meta must say rebuilt, with as_of = the
+     deadline). The page does not check the rebuilt file's commit: the Track record does (it needs git);
    - the next deadline is less than 24 hours away and its deadline copy or main's projection file is missing;
    - the next deadline is less than 2 hours away and one of the two files is older than 6 hours.
 Why the age check starts 2 hours before the deadline: both jobs save one safety copy up to 24 hours before,
@@ -30,6 +32,7 @@ GRACE = pd.Timedelta(hours=1)  # the first hour of the refresh: a skipped run is
 MAX_AGE = pd.Timedelta(hours=6)  # from REFRESH - GRACE before the deadline: a file older than this was not refreshed
 
 FIX = "To fix: on GitHub, run Actions › Collect FPL data, then Actions › Save projections."
+REBUILD_FIX = "To fix: on GitHub, run Actions › Rebuild projections (mode fill)."  # step 3e: after the deadline
 
 
 @dataclass
@@ -99,6 +102,20 @@ def projection_saved_at(data_dir: Path, variant: str, gameweek: int) -> pd.Times
     if not path.is_file():
         return None
     return _meta_saved_at(path.with_name(f"gw{gameweek:02d}.meta.json"))
+
+
+def has_rebuilt_file(data_dir: Path, variant: str, gameweek: int, deadline: pd.Timestamp) -> bool:
+    """Step 3e: a rebuilt file of a passed deadline whose meta says rebuilt, with as_of = the deadline (rule 5)."""
+    folder = Path(data_dir) / "rebuilt" / variant
+    if not (folder / f"gw{gameweek:02d}.csv.gz").is_file():
+        return False
+    try:
+        meta = json.loads((folder / f"gw{gameweek:02d}.meta.json").read_text(encoding="utf-8"))
+        as_of = pd.Timestamp(meta["as_of"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+    as_of = as_of.tz_localize("UTC") if as_of.tzinfo is None else as_of.tz_convert("UTC")
+    return meta.get("rebuilt") is True and as_of == deadline
 
 
 def newest_save(data_dir: Path) -> pd.Timestamp | None:
@@ -173,13 +190,14 @@ def check(data_dir: Path, now: pd.Timestamp, gameweeks: pd.DataFrame | None, var
     start = 1 if start_gameweek is None else int(start_gameweek)
 
     passed = [int(g) for g, t in zip(gws["gameweek"], gws["deadline_time"])
-              if t <= now and int(g) >= start and not projection_file(data_dir, variant, int(g)).is_file()]
+              if t <= now and int(g) >= start and not projection_file(data_dir, variant, int(g)).is_file()
+              and not has_rebuilt_file(data_dir, variant, int(g), t)]
     if len(passed) == 1:
-        status.warnings.append(f"{_gw_list(passed)}: the deadline passed with no saved projection file. "
-                               f"The live record has no {_gw_list(passed)}.")
+        status.warnings.append(f"{_gw_list(passed)}: the deadline passed with no saved or rebuilt projection file. "
+                               f"Once its results are saved, the bar counts {_gw_list(passed)} as a fail. {REBUILD_FIX}")
     elif passed:
-        status.warnings.append(f"{_gw_list(passed)}: the deadlines passed with no saved projection file. "
-                               "The live record has no result for them.")
+        status.warnings.append(f"{_gw_list(passed)}: the deadlines passed with no saved or rebuilt projection file. "
+                               f"Once their results are saved, the bar counts them as a fail. {REBUILD_FIX}")
 
     later = gws[gws["deadline_time"] > now]
     if later.empty:

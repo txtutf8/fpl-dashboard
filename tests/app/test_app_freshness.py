@@ -75,8 +75,10 @@ def test_deadline_passed_without_projection_file_warns(world):
     data, _ = world
     (data / "projections" / "main" / "gw02.csv.gz").unlink()
     s = status(world, "2026-08-12T12:00:00Z")
-    assert s.warnings == ["GW2: the deadline passed with no saved projection file. The live record has no GW2."]
-    assert not s.fix  # a frozen deadline cannot be fixed by a run
+    assert s.warnings == ["GW2: the deadline passed with no saved or rebuilt projection file. Once its results are "
+                          "saved, the bar counts GW2 as a fail. To fix: on GitHub, run Actions › Rebuild projections "
+                          "(mode fill)."]
+    assert not s.fix  # a frozen deadline cannot be fixed by a save run; the rebuild job is named in the warning
 
 
 def test_gameweeks_before_mains_start_need_no_file(world):
@@ -89,8 +91,32 @@ def test_several_missed_deadlines_in_one_line(world, tmp_path):
     vf = tmp_path / "v1.json"
     vf.write_text(json.dumps({"variants": [{"name": "main", "role": "main", "start_gameweek": 1, "active": True}]}))
     s = sources.data_status(data, T("2026-08-12T12:00:00Z"), vf)
-    assert s.warnings == ["GW1, GW2: the deadlines passed with no saved projection file. "
-                          "The live record has no result for them."]
+    assert s.warnings == ["GW1, GW2: the deadlines passed with no saved or rebuilt projection file. Once their "
+                          "results are saved, the bar counts them as a fail. To fix: on GitHub, run Actions › Rebuild "
+                          "projections (mode fill)."]
+
+
+def _rebuilt(data, gw, as_of, rebuilt=True):
+    folder = data / "rebuilt" / "main"
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / f"gw{gw:02d}.csv.gz").write_bytes(b"x")
+    (folder / f"gw{gw:02d}.meta.json").write_text(json.dumps({"rebuilt": rebuilt, "as_of": as_of}))
+
+
+def test_a_rebuilt_file_of_a_passed_deadline_gives_no_warning(world):
+    """Step 3e: the rebuild job filled the gap (rule 5: rebuilt, as_of = the deadline)."""
+    data, _ = world
+    (data / "projections" / "main" / "gw02.csv.gz").unlink()
+    _rebuilt(data, 2, "2026-08-08T10:00:00Z")
+    assert status(world, "2026-08-12T12:00:00Z").warnings == []
+
+
+@pytest.mark.parametrize("as_of, rebuilt", [("2026-08-08T11:00:00Z", True), ("2026-08-08T10:00:00Z", False)])
+def test_a_rebuilt_file_that_breaks_the_rule_still_warns(world, as_of, rebuilt):
+    data, _ = world
+    (data / "projections" / "main" / "gw02.csv.gz").unlink()
+    _rebuilt(data, 2, as_of, rebuilt)
+    assert "GW2: the deadline passed with no saved or rebuilt" in joined(status(world, "2026-08-12T12:00:00Z"))
 
 
 def test_meta_file_alone_does_not_count(world):

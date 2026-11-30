@@ -19,6 +19,15 @@ per match this season before the gameweek: the simple rule that every model must
 Step 4.2: the range (xpts_p10, xpts_p90), the confidence label and expected_share (the share of the simulation's draws
 inside the range: exact in the back-test, from shares.py in the live record). Empty for a file saved before step 3d.1
 and in a double gameweek (each match has its own range; the gameweek's sum has none).
+Step 3e: source ("saved" or "rebuilt"; empty in the back-test) and data_age_hours (a rebuilt file's data age: the
+deadline minus the save time of the newest player list it used; empty for a saved file).
+
+Rebuilt files (step 3e, rule 5 in CLAUDE.md "Three spheres"): for a gameweek with no saved file, the live record scores
+data/rebuilt/<variant>/gwNN.csv.gz when its meta meets the rule: rebuilt is true, as_of is the deadline, and
+code_version is that gameweek's live commit (the newest main commit before the deadline, from git). Where git has no
+full history (a shallow clone), the code version cannot be checked: the meta counts, and the notes say so.
+A rebuilt file never replaces a saved file. A gameweek with results, from a variant's start, with neither a saved file
+nor a scored rebuilt file is "missing": the bar counts it as a fail (step 4.2).
 """
 
 from __future__ import annotations
@@ -31,7 +40,7 @@ import numpy as np
 import pandas as pd
 
 from src.fpl import load, past
-from src.fpl.model.points import backtest, engine, scoring, variants
+from src.fpl.model.points import backtest, engine, rebuild, scoring, variants
 
 from . import shares
 
@@ -41,9 +50,11 @@ PART_COLUMNS = engine.PART_COLUMNS
 REAL_PART_COLUMNS = [f"real_{c}" for c in PART_COLUMNS]
 STAT_COLUMNS = ["minutes", "goals", "xg", "assists", "xa"]
 RANGE_COLUMNS = ["xpts_p10", "xpts_p90", "confidence", "expected_share"]  # step 4.2 (measure 1)
+SOURCE_COLUMNS = ["source", "data_age_hours"]  # step 3e: "saved" or "rebuilt", and a rebuilt file's data age
+SAVED, REBUILT = "saved", "rebuilt"
 ROW_COLUMNS = (["record", "variant", "season", "gameweek", "player_id", "name", "position", "n_fixtures"]
                + PROB_COLUMNS + ["projected"] + PART_COLUMNS + STAT_COLUMNS + ["actual"] + REAL_PART_COLUMNS
-               + ["fpl", "season_average"] + RANGE_COLUMNS)
+               + ["fpl", "season_average"] + RANGE_COLUMNS + SOURCE_COLUMNS)
 # The stats that scoring.actual_parts() needs.
 SCORING_STATS = ["minutes", "goals", "assists", "clean_sheets", "goals_conceded", "saves", "penalties_saved",
                  "penalties_missed", "yellow_cards", "red_cards", "own_goals", "bonus", "defensive_contribution"]
@@ -59,6 +70,12 @@ class Notes:
     schedule_changed: int = 0  # player-gameweeks left out: a projected match moved, or a match was added
     no_result: int = 0  # projected player-gameweeks with no result row (for example he left the game)
     not_projected: int = 0  # player-gameweeks with minutes in a scored gameweek, but no projection
+    # Step 3e: rebuilt files (data/rebuilt/), and the gameweeks with no file at all.
+    rebuilt_files: int = 0  # rebuilt files found
+    rebuilt_used: list = field(default_factory=list)  # (variant, gameweek) of rebuilt files that meet rule 5
+    rebuilt_not_used: list = field(default_factory=list)  # (variant, gameweek, reason): not scored
+    missing: list = field(default_factory=list)  # (variant, gameweek): results, but no saved or scored rebuilt file
+    code_checked: bool = True  # False: no full git history here, so a rebuilt file's code version was not checked
 
 
 def season_name(gameweeks: pd.DataFrame) -> str:
@@ -78,11 +95,12 @@ def _finish(rows: pd.DataFrame) -> pd.DataFrame:
     """The scored rows with ROW_COLUMNS in order and fixed types."""
     out = rows.reindex(columns=ROW_COLUMNS)
     out["confidence"] = out["confidence"].astype("object").where(out["confidence"].notna(), None)
+    out["source"] = out["source"].astype("object").where(out["source"].notna(), None)
     out = out.astype({"record": "string", "variant": "string", "season": "string", "gameweek": "int64",
                       "player_id": "int64", "name": "string", "position": "string", "n_fixtures": "int64",
-                      "confidence": "string"})
+                      "confidence": "string", "source": "string"})
     num = (PROB_COLUMNS + ["projected"] + PART_COLUMNS + STAT_COLUMNS + ["actual"] + REAL_PART_COLUMNS
-           + ["fpl", "season_average", "xpts_p10", "xpts_p90", "expected_share"])
+           + ["fpl", "season_average", "xpts_p10", "xpts_p90", "expected_share", "data_age_hours"])
     out[num] = out[num].apply(pd.to_numeric, errors="coerce").astype("float64")
     return out.sort_values(["variant", "season", "gameweek", "player_id"]).reset_index(drop=True)
 
@@ -118,6 +136,46 @@ def read_projections(path) -> pd.DataFrame:
     return table.astype(types)
 
 
+def git_checker(repo_dir: Path = rebuild.ROOT):
+    """deadline -> the live commit (step 3e), from git. None if git has no full history here (cannot check)."""
+    if not rebuild.history_checked(repo_dir):
+        return None
+    return lambda deadline: rebuild.live_commit(deadline, repo_dir)
+
+
+def rebuilt_files(data_dir: Path = load.DATA_DIR, checker="git") -> pd.DataFrame:
+    """One row per rebuilt file (step 3e's Output): variant, gameweek, path, deadline, data_age_hours, and reason
+    ("": it meets rule 5; else why it is not scored). checker: deadline -> the live commit; "git" = from this
+    checkout's history; None = cannot check (the meta's code version counts)."""
+    folder = rebuild.rebuilt_dir(data_dir)
+    paths = sorted(folder.glob("*/gw*.csv.gz")) if folder.exists() else []
+    cols = ["variant", "gameweek", "path", "deadline", "data_age_hours", "reason"]
+    if not paths:
+        return pd.DataFrame(columns=cols)
+    if checker == "git":
+        checker = git_checker()
+    deadlines = load.gameweeks(data_dir=data_dir).set_index("gameweek")["deadline_time"]
+    out = []
+    for path in paths:
+        gw = int(path.name[2:4])
+        meta_path = path.with_name(f"gw{gw:02d}.meta.json")
+        try:
+            meta = json.loads(meta_path.read_text()) if meta_path.exists() else {}
+        except ValueError:
+            meta = {}
+        deadline = deadlines.get(gw, pd.NaT)
+        reason = None if meta else "it has no meta file"
+        live = None
+        if reason is None and checker is not None and pd.notna(deadline):
+            live = checker(deadline)
+            reason = None if live else "no commit on main before the deadline"
+        reason = reason or rebuild.meets_rule(meta, deadline, live)
+        age = meta.get("data_age_hours")
+        out.append({"variant": path.parent.name, "gameweek": gw, "path": str(path), "deadline": deadline,
+                    "data_age_hours": float(age) if isinstance(age, (int, float)) else np.nan, "reason": reason or ""})
+    return pd.DataFrame(out, columns=cols)
+
+
 def _lists_at(lists: pd.DataFrame, deadline) -> pd.DataFrame:
     """The newest player row per player saved before the deadline; players with no such row take their newest row."""
     lists = lists.dropna(subset=["player_id"]).sort_values("saved_at", kind="stable")
@@ -128,18 +186,41 @@ def _lists_at(lists: pd.DataFrame, deadline) -> pd.DataFrame:
     return pd.concat([found, rest], ignore_index=True).astype({"player_id": "int64"}).set_index("player_id")
 
 
-def live_rows(data_dir: Path = load.DATA_DIR) -> tuple[pd.DataFrame, Notes]:
-    """The live record's scored rows, and the notes on what was left out."""
+def live_rows(data_dir: Path = load.DATA_DIR, variant_list: list | None = None, checker="git"
+              ) -> tuple[pd.DataFrame, Notes]:
+    """The live record's scored rows, and the notes on what was left out.
+    variant_list: the active variants (default: config/variants.json), for the missing gameweeks from each start.
+    checker: how to find a gameweek's live commit, for rebuilt files (see rebuilt_files)."""
     notes = Notes()
     files = saved_files(data_dir)
-    notes.files = len(files)
-    if files.empty:
-        return _empty(), notes
+    folder = rebuild.rebuilt_dir(data_dir)
+    if checker == "git" and folder.exists() and any(folder.glob("*/gw*.csv.gz")):
+        checker = git_checker()  # git runs only when a rebuilt file exists
+    rebuilt = rebuilt_files(data_dir, checker)
+    notes.files, notes.rebuilt_files = len(files), len(rebuilt)
+    notes.code_checked = rebuilt.empty or checker is not None
     notes.not_proven = [(r.variant, int(r.gameweek)) for r in files.itertuples() if not r.proven]
+    use = [{"variant": r.variant, "gameweek": int(r.gameweek), "path": r.path, "source": SAVED,
+            "data_age_hours": np.nan} for r in files.itertuples() if r.proven]
+    have_saved = {(r.variant, int(r.gameweek)) for r in files.itertuples()}
+    for r in rebuilt.itertuples():
+        key = (r.variant, int(r.gameweek))
+        if key in have_saved:
+            notes.rebuilt_not_used.append((*key, "a saved file exists (a rebuilt file never replaces it)"))
+        elif isinstance(r.reason, str) and r.reason:
+            notes.rebuilt_not_used.append((*key, r.reason))
+        else:
+            notes.rebuilt_used.append(key)
+            use.append({"variant": r.variant, "gameweek": key[1], "path": r.path, "source": REBUILT,
+                        "data_age_hours": r.data_age_hours})
+    use = pd.DataFrame(use, columns=["variant", "gameweek", "path", "source", "data_age_hours"])
     pg = load.player_gameweeks(data_dir=data_dir)
     done = set(pg["gameweek"].dropna().astype(int))
-    use = files[files["proven"] & files["gameweek"].isin(done)]
-    notes.waiting = [(r.variant, int(r.gameweek)) for r in files.itertuples() if r.proven and r.gameweek not in done]
+    have = set(zip(use["variant"], use["gameweek"]))
+    for v in active_variants() if variant_list is None else variant_list:
+        notes.missing += [(v.name, g) for g in sorted(done) if g >= v.start_gameweek and (v.name, g) not in have]
+    notes.waiting = [(r.variant, int(r.gameweek)) for r in use.itertuples() if r.gameweek not in done]
+    use = use[use["gameweek"].isin(done)]
     notes.scored = [(r.variant, int(r.gameweek)) for r in use.itertuples()]
     if use.empty:
         return _empty(), notes
@@ -147,7 +228,8 @@ def live_rows(data_dir: Path = load.DATA_DIR) -> tuple[pd.DataFrame, Notes]:
     parts = []
     for r in use.itertuples():
         t = read_projections(r.path)
-        parts.append(t[(t["target_gameweek"] == r.gameweek) & (t["made_for_gameweek"] == r.gameweek)])
+        t = t[(t["target_gameweek"] == r.gameweek) & (t["made_for_gameweek"] == r.gameweek)]
+        parts.append(t.assign(source=r.source, data_age_hours=r.data_age_hours))
     proj = pd.concat(parts, ignore_index=True)
 
     # The real schedule (edge case D2): the gameweek of each match now, and its kickoff.
@@ -159,7 +241,7 @@ def live_rows(data_dir: Path = load.DATA_DIR) -> tuple[pd.DataFrame, Notes]:
     proj = proj.sort_values(["variant", "player_id", "target_gameweek", "kickoff", "fixture_id"], kind="stable")
     keys = ["variant", "player_id", "target_gameweek"]
     ranged = [c for c in ("xpts_p10", "xpts_p90", "confidence") if c in proj]  # step 3d.1's files only
-    first = proj.drop_duplicates(keys)[keys + PROB_COLUMNS + ranged]
+    first = proj.drop_duplicates(keys)[keys + PROB_COLUMNS + ranged + SOURCE_COLUMNS]
     sums = proj.groupby(keys, as_index=False).agg(
         projected=("xpts", "sum"), n_projected=("fixture_id", "size"), moved=("moved", "any"),
         **{c: (c, "sum") for c in PART_COLUMNS})

@@ -52,8 +52,9 @@ class Record:
 
 
 def build(rows: pd.DataFrame, kind: str, main: str, stats: dict, variant_names: list[str],
-          info: dict | None = None, bar: dict | None = None) -> dict[str, pd.DataFrame]:
-    """The thirteen tables of one record from its scored rows: step 4's eight and step 4.2's five."""
+          info: dict | None = None, bar: dict | None = None, missing=()) -> dict[str, pd.DataFrame]:
+    """The thirteen tables of one record from its scored rows: step 4's eight and step 4.2's five.
+    missing (step 3e, live only): (record, variant, season, gameweek) with results but no file: a fail in the bar."""
     if len(rows) and set(rows["record"]) != {kind}:
         raise ValueError(f"The {kind} record got rows of another record: {sorted(set(rows['record']))}.")
     err = _metrics.errors(rows)
@@ -66,23 +67,28 @@ def build(rows: pd.DataFrame, kind: str, main: str, stats: dict, variant_names: 
         "bias_by_position": _metrics.bias_by_position(err),
         "biggest_misses": _metrics.biggest_misses(err),
         "luck": _luck.table(err, stats, kind, variant_names, info),
-        **_scoreboard.build(rows, err, bar),
+        **_scoreboard.build(rows, err, bar, missing),
     }
 
 
-def live_record(data_dir: Path = load.DATA_DIR, variants_file: Path | None = None, bar_file: Path | None = None
-                ) -> Record:
-    """The live record: the projections saved before real deadlines, against the results.
-    bar_file: the bar (step 4.2); default config/bar.json. No file: no bar_status rows."""
+def live_record(data_dir: Path = load.DATA_DIR, variants_file: Path | None = None, bar_file: Path | None = None,
+                checker="git") -> Record:
+    """The live record: the projections saved before real deadlines (and step 3e's rebuilt files for gameweeks with
+    no saved file), against the results.
+    bar_file: the bar (step 4.2); default config/bar.json. No file: no bar_status rows.
+    checker: how to find a gameweek's live commit for rebuilt files (rows.rebuilt_files); default: git."""
     bar, problems = _scoreboard.load_bar(bar_file)
-    rows, notes = _rows.live_rows(data_dir)
+    active = _rows.active_variants(variants_file)
+    rows, notes = _rows.live_rows(data_dir, active, checker)
     main = _rows.main_variant(variants_file)
-    names = sorted(set(rows["variant"]) | {v.name for v in _rows.active_variants(variants_file)})
+    names = sorted(set(rows["variant"]) | {v.name for v in active})
     season = _rows.season_name(load.gameweeks(data_dir=data_dir))
     pg = load.player_gameweeks(data_dir=data_dir)
     stats = {season: pg} if len(pg) else {}
     info = {k: v for k, v in _rows.player_info(data_dir, past_seasons=False).items() if k == season}
-    return Record("live", rows, build(rows, "live", main, stats, names, info, bar), notes, main, stats, bar, problems)
+    missing = [("live", v, season, g) for v, g in notes.missing]
+    return Record("live", rows, build(rows, "live", main, stats, names, info, bar, missing), notes, main, stats, bar,
+                  problems)
 
 
 def backtest_record(data_dir: Path = load.DATA_DIR, variants_file: Path | None = None,

@@ -164,3 +164,102 @@ def test_tables_function(world, tmp_path):
     assert set(t) == set(record.TABLES) | set(record.SCOREBOARD)
     with pytest.raises(ValueError):
         record.tables("other", data)
+
+
+# ---------- step 3e: rebuilt files and missing gameweeks ----------
+
+LIVE = "c" * 40  # the fake live commit of every deadline
+
+
+def write_rebuilt(data, gw, variant="main", code_version=LIVE, as_of=None, age=15.0):
+    """A rebuilt file as rebuild.py writes it (data/rebuilt/<variant>/), with a rule-5 meta."""
+    import json
+    folder = data / "rebuilt" / variant
+    folder.mkdir(parents=True, exist_ok=True)
+    fake.projections(variant, gw).to_csv(folder / f"gw{gw:02d}.csv.gz", index=False, compression="gzip")
+    iso = lambda t: t.isoformat().replace("+00:00", "Z")  # noqa: E731
+    (folder / f"gw{gw:02d}.meta.json").write_text(json.dumps({
+        "variant": variant, "gameweek": gw, "rebuilt": True, "as_of": iso(as_of or fake.deadline(gw)),
+        "deadline_time": iso(fake.deadline(gw)), "code_version": code_version, "data_age_hours": age}))
+
+
+def checker(deadline):
+    return LIVE
+
+
+def test_a_rebuilt_file_is_scored_for_a_gameweek_with_no_saved_file(monkeypatch, tmp_path):
+    fake.install(monkeypatch)
+    data = tmp_path / "data"
+    fake.write_file(data, fake.projections("main", 1), "main", 1)
+    write_rebuilt(data, 2, age=15.4)
+    rows, notes = R.live_rows(data, [], checker)
+    assert notes.rebuilt_used == [("main", 2)] and notes.scored == [("main", 1), ("main", 2)]
+    by_gw = rows.groupby("gameweek").first()
+    assert by_gw.loc[1, "source"] == "saved" and pd.isna(by_gw.loc[1, "data_age_hours"])
+    assert by_gw.loc[2, "source"] == "rebuilt" and by_gw.loc[2, "data_age_hours"] == 15.4
+    r = rows[(rows["player_id"] == 41) & (rows["gameweek"] == 2)].iloc[0]
+    assert r["projected"] == pytest.approx(fake.xpts(41, 2))
+
+
+def test_a_rebuilt_file_that_breaks_rule_5_is_not_scored(monkeypatch, tmp_path):
+    fake.install(monkeypatch)
+    data = tmp_path / "data"
+    write_rebuilt(data, 1, code_version="d" * 40)  # made with other code than the live commit
+    write_rebuilt(data, 2, as_of=fake.deadline(2) + pd.Timedelta(hours=1))  # data from after the deadline
+    fake.write_file(data, fake.projections("main", 3), "main", 3)
+    write_rebuilt(data, 3)  # a saved file exists: the rebuilt one never replaces it
+    rows, notes = R.live_rows(data, [], checker)
+    assert set(rows["gameweek"]) == {3} and set(rows["source"]) == {"saved"}
+    reasons = {(v, g): why for v, g, why in notes.rebuilt_not_used}
+    assert "not the live commit" in reasons[("main", 1)]
+    assert "not the deadline" in reasons[("main", 2)]
+    assert "a saved file exists" in reasons[("main", 3)]
+
+
+def test_without_git_history_the_meta_counts_and_the_notes_say_so(monkeypatch, tmp_path):
+    fake.install(monkeypatch)
+    data = tmp_path / "data"
+    write_rebuilt(data, 2, code_version="d" * 40)
+    rows, notes = R.live_rows(data, [], None)
+    assert set(rows["gameweek"]) == {2} and notes.code_checked is False
+
+
+def test_a_gameweek_with_results_and_no_file_is_missing_and_fails_the_bar(monkeypatch, tmp_path):
+    import json
+    from src.fpl.record import scoreboard as SB
+    fake.install(monkeypatch)
+    data = tmp_path / "data"
+    fake.write_file(data, fake.projections("main", 1), "main", 1)
+    write_rebuilt(data, 2)
+    bar_file = tmp_path / "bar.json"
+    bar_file.write_text(json.dumps({
+        "decided_on": "2026-08-01", "season": "2026-27", "first_gameweek": 1, "last_gameweek": 4,
+        "gameweeks_needed": 3, "rules": [{"name": "Beat the season average", "measure": "rmse",
+                                          "against": "season_average", "test": "matches_or_beats", "margin": 99}]}))
+    rec = record.live_record(data, fake.variants_file(tmp_path), bar_file, checker)
+    assert rec.notes.missing == [("main", 3), ("main", 4)]
+    bs = rec.tables["bar_status"]
+    per = bs[bs["rule"] == "gameweek"].set_index("gameweek")["result"].to_dict()
+    assert per == {1: "pass", 2: "pass", 3: "fail", 4: "fail"}
+    assert set(bs.loc[bs["rule"] == SB.MISSING_RULE, "gameweek"]) == {3, 4}
+    total = bs[bs["rule"] == "bar"].iloc[0]
+    # Before step 3e the two gaps stayed "left" and the bar stayed open. Now 2 passes of 3 needed, none left: fail.
+    assert (total["result"], total["gameweeks_passed"], total["gameweeks_left"]) == ("fail", 2, 0)
+    te = rec.tables["top_end"]
+    te = te[te["gameweek"].notna()].set_index("gameweek")
+    assert te.loc[2, "source"] == "rebuilt" and te.loc[2, "data_age_hours"] == 15.0 and te.loc[1, "source"] == "saved"
+
+
+def test_the_check_names_rebuilt_unused_and_missing_files(monkeypatch, tmp_path):
+    from src.fpl.record import check as C
+    fake.install(monkeypatch)
+    data = tmp_path / "data"
+    write_rebuilt(data, 1)
+    write_rebuilt(data, 2, code_version="d" * 40)
+    rec = record.live_record(data, fake.variants_file(tmp_path), tmp_path / "no-bar.json", checker)
+    lines = C.check_live_files(rec, data)
+    text = " | ".join(f"{level} {msg}" for level, msg in lines)
+    assert "INFO Live record: 1 rebuilt files stand in for a missing save" in text and "main/gw01" in text
+    assert "INFO Live record: the rebuilt file main/gw02 is not scored: it was made with ddddddd" in text
+    assert "main/gw02, main/gw03, main/gw04" in text and "Rebuild projections" in text
+    assert not any(level == "PROBLEM" for level, _ in lines)
