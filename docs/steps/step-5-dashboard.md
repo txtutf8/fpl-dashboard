@@ -2,7 +2,7 @@
 
 **Result:** A web page, also for the phone, with two tabs: Projections and Track record.
 
-**Status:** Built (29 Nov 2026). All tests pass. Both tabs show real data on a local run, at desktop and phone width.
+**Status:** Done (30 Nov 2026). Live at https://txtutf8-fpl.streamlit.app (Python 3.12, branch `main`, file `app/streamlit_app.py`). All tests pass.
 Done after the app runs on Streamlit Community Cloud and opens on a phone (watch list). Ten choices, accepted 30 Nov 2026 (see "Choices").
 
 **Depends on:** steps 2, 3b, 3d and 4.
@@ -66,7 +66,7 @@ Local run with the repo's data. Projections for GW13 to GW38, team news from 29 
 - [x] The model comparison card judges "better" by the typical error. A test recounts the gameweeks from the errors table.
 - [x] The back-test record is cached: a page load does not wait for it (it takes about 1 minute). Background work; a test proves `get` returns at once.
 - [x] The page works at phone width. Wide tables scroll inside their box.
-- [ ] The page opens on a phone and works. After the app is on Streamlit Community Cloud (watch list).
+- [x] The page opens on a phone and works. Live on Streamlit Community Cloud since 30 Nov 2026: https://txtutf8-fpl.streamlit.app
 - [x] All tests pass. 494 pass (32 new).
 
 ## How to check
