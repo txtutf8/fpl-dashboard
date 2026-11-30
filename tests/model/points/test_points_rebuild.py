@@ -377,6 +377,8 @@ def test_the_rebuild_job():
     assert "group: collect-data" in text and "cancel-in-progress: false" in text
     assert "defaults:\n  run:\n    shell: bash\n" in text  # pipefail: a PROBLEM makes the run red
     commit_step = text[text.index("- name: Commit rebuilt files"):]
-    assert "git add data/rebuilt" in commit_step and "git add data\n" not in commit_step
+    # Step 1.7: the push goes through push.sh (3 tries), with data/rebuilt as its only path.
+    assert 'bash .github/scripts/push.sh "data: rebuilt projections' in commit_step
+    assert commit_step.rstrip().endswith(" data/rebuilt")
     assert "projections" not in commit_step.replace("rebuilt projections", "")
     assert "${{ inputs.gameweek }}" not in text.split("run: |")[1]  # inputs go through the environment

@@ -14,7 +14,8 @@ on:
 permissions:
   contents: write
 
-# The same group as the collector, so the two jobs never push to data/ at the same time.
+# The same group as the save and rebuild jobs. Step 1.7: the collector has its own group; each push step tries
+# 3 times (push.sh).
 concurrency:
   group: collect-data
   cancel-in-progress: false
@@ -43,17 +44,7 @@ jobs:
         run: python -m src.fpl.past.fetch --commit "$COMMIT"
 
       - name: Commit new data
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/past
-          if git diff --cached --quiet; then
-            echo "No new data."
-            exit 0
-          fi
-          git commit -m "data: save past seasons"
-          git pull --rebase --quiet
-          git push
+        run: bash .github/scripts/push.sh "data: save past seasons" data/past
 
       - name: Install packages for the check
         run: pip install -r requirements.txt

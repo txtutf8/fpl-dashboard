@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import csv
 import gzip
+import hashlib
 import json
 import re
 import sys
@@ -18,7 +19,7 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 from src.fpl import accepted, sanity
-from .collector import DATA_DIR, SET_PIECE_FIELDS, parse_time
+from .collector import CAPTURES, COPY_FILES, DATA_DIR, SET_PIECE_FIELDS, parse_time
 
 MIN_PLAYERS = 500
 MAX_DAILY_AGE_DAYS = 2
@@ -303,11 +304,86 @@ def check_deadlines(data_dir: Path) -> list[tuple[str, str]]:
     return out
 
 
-def run_checks(data_dir: Path = DATA_DIR, today: date | None = None) -> list[tuple[str, str]]:
+def _sha(path: Path) -> str | None:
+    try:
+        return hashlib.sha256(path.read_bytes()).hexdigest()
+    except OSError:
+        return None
+
+
+def check_captures(data_dir: Path, now: datetime | None = None) -> list[tuple[str, str]]:
+    """Step 1.7: the capture archive, data/deadlines/gwNN/captures/<time>/.
+    - Every capture has its three files, a check result, and a save time before its deadline.
+    - A deadline copy that names a capture holds the same two data files as that capture (SHA-256).
+    - The newest capture of a coming deadline failed the data check: PROBLEM. A new run can still replace the copy.
+    - Any other failed capture: INFO. It stayed out of the deadline copy, as the rule says."""
+    now = now or datetime.now(timezone.utc)
+    folder = data_dir / "deadlines"
+    gws = sorted(d for d in folder.glob("gw*") if (d / CAPTURES).is_dir()) if folder.exists() else []
+    if not gws:
+        return [("INFO", "Deadline captures: none yet. From step 1.7, each deadline copy is also kept as a capture "
+                         "in its gameweek's captures/ folder.")]
+    total, bad, late, differ, coming, kept_out = 0, [], [], [], [], []
+    for d in gws:
+        caps = []
+        for c in sorted(p for p in (d / CAPTURES).iterdir() if p.is_dir()):
+            try:
+                meta = json.loads((c / "meta.json").read_text(encoding="utf-8"))
+                saved, deadline, result = parse_time(meta["saved_at"]), parse_time(meta["deadline_time"]), \
+                    meta["check"]["result"]
+            except (OSError, ValueError, KeyError, TypeError):
+                bad.append(f"{d.name}/{c.name}")
+                continue
+            if not all((c / n).is_file() for n in COPY_FILES):
+                bad.append(f"{d.name}/{c.name}")
+                continue
+            if saved >= deadline:
+                late.append(f"{d.name}/{c.name}")
+            caps.append((saved, c.name, deadline, result, meta.get("check", {}).get("problems") or []))
+        total += len(caps)
+        try:
+            named = json.loads((d / "meta.json").read_text(encoding="utf-8")).get("capture")
+        except (OSError, ValueError, AttributeError):
+            named = None
+        if named and any(_sha(d / CAPTURES / named / n) != _sha(d / n) or _sha(d / n) is None for n in COPY_FILES):
+            differ.append(f"{d.name} (capture {named})")
+        if not caps:
+            continue
+        newest = max(caps, key=lambda c: (c[0], c[1]))
+        for c in caps:
+            if c[3] != "fail":
+                continue
+            if c is newest and now < c[2]:
+                coming.append(f"{d.name}'s newest capture ({c[1]}) failed: {'; '.join(c[4]) or 'no reason saved'}")
+            else:
+                kept_out.append(f"{d.name}/{c[1]}")
+    numbers = [int(d.name[2:]) for d in gws]
+    out = []
+    if bad:
+        out.append(("PROBLEM", f"Deadline captures: {_shown(bad)} cannot be read or miss a file."))
+    if late:
+        out.append(("PROBLEM", f"Deadline captures: {_shown(late)} were saved after the deadline."))
+    if differ:
+        out.append(("PROBLEM", f"Deadline captures: the deadline copy of {', '.join(differ)} differs from that capture, "
+                               "or the capture is missing. A saved file was changed or removed."))
+    if coming:
+        out.append(("PROBLEM", f"Deadline captures: {'. '.join(coming)}. The deadline copy kept an older capture. "
+                               "Run Actions › Collect FPL data again before the deadline."))
+    if not (bad or late or differ):
+        out.insert(0, ("OK", f"Deadline captures: {total} kept (GW{min(numbers)} to GW{max(numbers)}). Each deadline "
+                             "copy that names a capture holds the same files."))
+    if kept_out:
+        out.append(("INFO", f"Deadline captures: {len(kept_out)} failed the data check and stayed out of the deadline "
+                            f"copy: {_shown(kept_out)}."))
+    return out
+
+
+def run_checks(data_dir: Path = DATA_DIR, today: date | None = None, now: datetime | None = None
+               ) -> list[tuple[str, str]]:
     today = today or datetime.now(timezone.utc).date()
     return (check_gameweeks(data_dir) + check_daily(data_dir, today)
             + check_save_times(data_dir) + check_codes(data_dir) + check_set_pieces(data_dir)
-            + check_players(data_dir) + check_deadlines(data_dir))
+            + check_players(data_dir) + check_deadlines(data_dir) + check_captures(data_dir, now))
 
 
 def main() -> int:

@@ -30,17 +30,31 @@ def test_snapshot_window(deadline, have_copy, expected):
     assert collect.should_snapshot(event(13, deadline, is_next=True), NOW, have_copy) is expected
 
 
+def players(n: int = 40, clubs: int = 20, **change) -> list[dict]:
+    """n players spread over the clubs, with every field the sanity rule reads (src.fpl.sanity.MODEL_FIELDS).
+    Step 1.7: a refresh must pass that rule, so the fake FPL answers need real-looking players."""
+    out = [{"id": i, "code": 100000 + i, "team": i % clubs + 1, "element_type": i % 4 + 1, "now_cost": 50,
+            "status": "a", "chance_of_playing_next_round": None, "news": "", "ep_next": "2.0", "web_name": f"P{i}"}
+           for i in range(1, n + 1)]
+    out[0].update(chance_of_playing_next_round=75, news="Knock")  # the some-row fields have a value somewhere
+    for row in out:
+        row.update(change)
+    return out
+
+
 def test_snapshot_safety_copy_then_refresh(tmp_path, monkeypatch):
     """A run 20 h before saves a safety copy. A run 10 h before keeps it. A run 1 h before refreshes it."""
-    boot = {"events": [event(13, "2026-11-29T05:00:00Z", is_next=True)], "elements": []}
+    boot = {"events": [event(13, "2026-11-29T05:00:00Z", is_next=True)], "elements": players()}
     monkeypatch.setattr(collect, "fetch_json", lambda path, retries=3: [] if path == "fixtures" else boot)
     monkeypatch.setattr(collect, "DAILY_HOUR_UTC", 25)  # no daily files in this test
     meta = tmp_path / "deadlines" / "gw13" / "meta.json"
-    assert collect.run(now=datetime(2026, 11, 28, 9, 0, tzinfo=timezone.utc), data_dir=tmp_path) == ["deadline snapshot GW13"]
+    assert collect.run(now=datetime(2026, 11, 28, 9, 0, tzinfo=timezone.utc), data_dir=tmp_path) == [
+        "deadline capture GW13 2026-11-28T0900Z (first copy, not checked)", "deadline snapshot GW13"]
     first = json.loads(meta.read_text())["saved_at"]
     assert collect.run(now=datetime(2026, 11, 28, 19, 0, tzinfo=timezone.utc), data_dir=tmp_path) == []
     assert json.loads(meta.read_text())["saved_at"] == first
-    assert collect.run(now=datetime(2026, 11, 29, 4, 0, tzinfo=timezone.utc), data_dir=tmp_path) == ["deadline snapshot GW13"]
+    assert collect.run(now=datetime(2026, 11, 29, 4, 0, tzinfo=timezone.utc), data_dir=tmp_path) == [
+        "deadline capture GW13 2026-11-29T0400Z (data check passed)", "deadline snapshot GW13"]
     assert json.loads(meta.read_text())["saved_at"] == "2026-11-29T04:00:00+00:00"
 
 
@@ -87,8 +101,9 @@ def test_run_end_to_end(tmp_path, monkeypatch):
     monkeypatch.setattr(collect.time, "sleep", lambda s: None)
     saved = collect.run(now=NOW, data_dir=tmp_path)
 
-    assert saved == ["deadline snapshot GW13", "results GW12", "daily players 2026-11-28",
-                     "daily fixtures 2026-11-28", "daily season info 2026-11-28"]
+    assert saved == ["deadline capture GW13 2026-11-28T0900Z (first copy, not checked)", "deadline snapshot GW13",
+                     "results GW12", "daily players 2026-11-28", "daily fixtures 2026-11-28",
+                     "daily season info 2026-11-28"]
     meta = json.loads((tmp_path / "deadlines" / "gw13" / "meta.json").read_text())
     assert meta["gameweek"] == 13
     with gzip.open(tmp_path / "gameweeks" / "gw12.json.gz", "rt") as fh:
@@ -114,6 +129,7 @@ def test_run_end_to_end(tmp_path, monkeypatch):
     saved = collect.run(now=NOW, data_dir=tmp_path)
     assert saved == []
     assert calls == ["bootstrap-static"]
+    assert len(list((tmp_path / "deadlines" / "gw13" / "captures").iterdir())) == 1  # step 1.7: no capture after it
 
 
 def test_daily_fills_missing_files_only(tmp_path, monkeypatch):
