@@ -73,6 +73,7 @@ The work is split into standalone steps. See `docs/steps/README.md`. This page e
 - Step 5 shows it all on a web page, also on a phone: projected points per player and gameweek, how each number is built, and the track record.
 - The page says how old the saved data is. It warns when a save is missing or late. It gives 3 players to check against the FPL site (30 Nov 2026).
 - Step 3e puts the three spheres into code. A test keeps the imports apart. Every saved file records its code version. A missing live save is made again from the code and data of its time.
+- Step 5b keeps bad data out of the frozen files. A failed collector run starts no save. A refresh must pass a sanity rule, or the older file stays. The same rule checks each new daily file.
 
 ## Step 1: data collector (version 1.3)
 
@@ -118,7 +119,7 @@ flowchart TD
 | Daily fixtures and season info | Saves all fixtures, clubs and deadlines once a day. | Step 2 needs fixtures and club names. Before version 1.1, only deadline snapshots had them. |
 | Run | Does the three jobs in sequence. Makes a list of what it saved. | Keeps the jobs in a fixed order. |
 | Start and report | Starts the run. Writes the list in the log. Reports an error if the website fails. | You can see each result on the GitHub "Actions" page. |
-| Data check | Checks for gaps, small files, late snapshots, old daily files, missing save times, missing player codes, missing set-piece orders and two first-choice takers at one club. Gives OK, PROBLEM or INFO per line. | You can see in one place that the data is complete. A PROBLEM makes the run red. |
+| Data check | Checks for gaps, small files, late snapshots, old daily files, missing save times, missing player codes, missing set-piece orders and two first-choice takers at one club. From step 5b also the newest daily file: empty fields, a fall in players, missing clubs. Gives OK, PROBLEM or INFO per line. | You can see in one place that the data is complete. A PROBLEM makes the run red. A red check does not stop the save job (step 5b). |
 | Save time | Writes the run's start time into each file. | Step 2 reads this time. The time is always on the file's own day. |
 
 ### Rules that protect the data
@@ -187,6 +188,7 @@ Collector packages (4 cases):
 | A daily file has no set-piece orders | After the first file with orders: the data check reports PROBLEM "Set-piece orders" and names the file. The run is red. | Ask Claude to fix the collector. That day's orders are lost, but the next deadline copy still holds them. |
 | Two first-choice takers at one club | The data check reports INFO "Set-piece orders" with the day, the club and the kind. The run stays green. | Nothing. FPL does this at times. Step 4.3 decides how to use two takers. |
 | FPL renames or removes an order field | The new daily file has empty orders. The data check reports INFO: all 20 clubs have no first-choice taker for that kind. | Ask Claude to fix the collector. Until then, that kind's orders are lost each day. |
+| FPL renames or removes a field the model uses | From step 5b: the data check reports PROBLEM "Player data: ... is empty in every row". The run is red. | Ask Claude to fix the collector and the loader. See step 5b. |
 
 ## Step 2: data loader
 
@@ -1150,7 +1152,7 @@ flowchart TD
 | Bucket factors | Substitutes get more xG and cards per minute, and half the bonus. | Step 3c measured this in past seasons. It makes each bucket right. |
 | Value | Compares each player with the best cheap regular starter at his position. | It shows which expensive players are worth their price. |
 | Variants | Each variant is the engine with its own settings, in one file. | A change is tested next to main. A running variant never changes. |
-| Job | Saves the files in the last 24 hours, refreshes them in the last 3 hours, then stops. | The Track record needs projections that were made before the deadline. |
+| Job | Saves the files in the last 24 hours, refreshes them in the last 3 hours, then stops. From step 5b: only after a good collector run, and a refresh must pass the sanity rule. | The Track record needs projections that were made before the deadline. |
 | Scoring test | Scores every saved match with the rules. Compares with FPL's real points. | It proves the rules are FPL's rules. |
 | Hand examples | Five players calculated by hand. | They prove the engine does the sums right. |
 | Back-test | Projects each past gameweek at its deadline. | It shows how good the projections would have been. |
@@ -1874,10 +1876,96 @@ On a copy of `data/`, with the clock inside a deadline window:
 | Problem | How you see it | What to do |
 |---|---|---|
 | No run in the 24 hours before a deadline | The banner: "the deadline passed with no saved or rebuilt projection file". | Run Actions › Rebuild projections (mode fill). |
-| The rebuild job is cancelled | The run shows "cancelled": a new timed run took its place in the run group. | Start it again. Plan item 5b adds `queue: max`. |
+| The rebuild job is cancelled | Before step 5b: a new timed run took its place in the run group. Since step 5b (`queue: max`) it waits instead. | If it still shows "cancelled", start it again. |
 | The old code fails on its own data | The job is red: "PROBLEM: main, GWN: the code at abc1234 failed: ...". Nothing is written. | Do not patch old code. The gameweek counts as a fail once its results are saved. |
 | A rebuilt file breaks rule 5 | The step 4 check: INFO "the rebuilt file ... is not scored", with the reason. | Find out who wrote it. Only the rebuild job writes `data/rebuilt/`. |
 | The packages changed since the live commit | The rebuild prints INFO "requirements.txt differ". | The rebuild used today's packages. Run compare on a saved file of that time to see the effect. |
 | No full git history (a shallow clone) | The step 4 check says the code version was "not checked here". | Run the check in a full checkout (Actions, or `git fetch --unshallow`). |
 | Compare shows a gap | PROBLEM: "the rebuilt file differs", with the largest gap per column. | Same code and data should give the same file. Look for a new random part or a clock read in the model. |
 
+
+## Step 5b: safety for the save job (30 Nov 2026; risks R2, R14)
+
+Step 5b stops the save job from freezing bad data. A failed collector run starts no save, and a bad refresh keeps the older file.
+
+| Part | File | What it does |
+|---|---|---|
+| Gate | `src/fpl/model/points/gate.py`, `.github/workflows/projections.yml` | Reads the steps of the collector run. Lets the save start only when "Collect data" passed. |
+| Sanity rule | `src/fpl/sanity.py` | One rule for new player data: player count, 20 clubs, empty fields, data age. Shared by both checks below. |
+| Refresh check | `src/fpl/model/points/save.py` | Runs the rule before a refresh overwrites a saved file. On a fail, keeps the file and prints PROBLEM. |
+| Field check | `src/fpl/collect/check.py` | Runs the rule on the newest daily players file, against the file before it. |
+| Run queue | `queue: max` in `collect.yml`, `projections.yml`, `rebuild.yml`, `past.yml` | A new run waits in turn. It no longer cancels a waiting run. |
+
+### The sanity rule
+New data passes when all four parts pass:
+1. **Players:** the count fell by at most the limit. A refresh: 5% against the saved file. A daily file: 10% against the file before it.
+   A rise above the limit is a note (INFO), not a problem. A rise means the older data missed players.
+2. **Clubs:** all 20 clubs have players.
+3. **Fields:** no needed field is empty.
+   A field that only some players have (news, a flag) is empty when no row has a value. Then FPL renamed or dropped it.
+   A field that every row needs (`xpts`) is empty when one row has no value.
+4. **Age:** the newest input is less than 6 hours old. Only the refresh uses this part. Daily files come once a day.
+
+The fields: player ID, player code, club, position, price, status, chance of playing, news, and FPL's own projection (`ep_next`).
+The model reads the first eight. The Track record reads FPL's projection: it is the benchmark in the bar.
+
+### Flow
+```mermaid
+flowchart TD
+    A[Collector run ends] --> B{Its step<br/>Collect data passed?}
+    B -- no: failed or cancelled --> X[Save nothing.<br/>The next collector run tries again]
+    B -- yes, also with a red data check --> C{Last 24 hours<br/>before a deadline?}
+    H[Hand run of Save projections] --> C
+    C -- no --> N[Save nothing]
+    C -- yes, no file yet --> S[Save the safety copy.<br/>No check: no older file to keep]
+    C -- yes, last 3 hours --> R[Make the refresh]
+    R --> K{Sanity rule:<br/>players, 20 clubs,<br/>fields, xpts, data age}
+    K -- pass --> W[Overwrite the file]
+    K -- fail --> P[Keep the saved file.<br/>PROBLEM, the run turns red]
+    W --> G[Push the files]
+    P --> G
+```
+
+### Chunks
+| Chunk | What it does | Why it is necessary |
+|---|---|---|
+| Gate | Asks GitHub for the steps of the collector run. Saves only when "Collect data" passed. A hand run always saves. | A failed collector can leave partial data. The old job saved after every collector run (R2). |
+| Red check is not a stop | The gate looks at "Collect data" only, not at the data check after it. | The check runs after the data is pushed, and often reports older files. A stop on it would block every save (R1). |
+| Unreadable answer | If GitHub's answer has no step "Collect data", the gate step fails and nothing is saved. | A rename of the step in `collect.yml` must show as red, not as silent skips. A test keeps the two names the same. |
+| Sanity rule | One function with four parts and two limits. | One rule for both uses (R2, R14). A change in one place changes both. |
+| Refresh check | Runs the rule on each variant's refresh. A fail keeps that variant's file. Other variants go on. | A refresh can only make a file better. A bad refresh would overwrite a good safety copy, and then freeze. |
+| Red on a kept file | The save step ends red. The commit step still pushes the other variants' new files. | You see the problem on the Actions page. A good file is not lost because of another variant. |
+| Field check | Runs the rule on the newest daily file only. | A renamed field is otherwise silent: the collector saves it empty. Older files are frozen, so an old problem would stay red for ever. |
+| Run queue | `queue: max` on the shared run group. | GitHub keeps one waiting run per group. A newer run cancelled the waiting one, also a waiting save (R2). Now up to 100 runs wait, in order. |
+
+### Proof of the gate (30 Nov 2026)
+The gate's real test needs a failed collector run on `main`. That costs a run and can touch the data. So a temporary workflow on the work branch did it with no data:
+- Two fake collector jobs. One fails its step "Collect data". One passes it, but fails the data check.
+- A third job asked GitHub for the real steps of both, and ran the real gate on each answer.
+- Result (run 46485631833): after the failed "Collect data", the save step was skipped. After the red check only, the save step ran.
+- GitHub also accepted `queue: max` in that file. The file was deleted in the next commit.
+
+### Dry run (30 Nov 2026, a copy of `data/`, clock in the GW13 window)
+- 1 Dec 16:00 UTC: the collector saved a GW13 deadline copy. The save job saved main's GW13 file: 17,550 rows, 675 players.
+- 1 Dec 17:00 UTC: a new deadline copy, then a refresh. It passed the rule and overwrote the file.
+- A second copy: a safety copy at 30 Nov 19:30, then a refresh at 1 Dec 17:00 with no new collector run.
+  It failed: "the newest data is 21.5 hours old". The saved file stayed the same (same SHA-256). The job ended with code 1.
+- Real daily file of 1 Dec with the chance of playing emptied: the field check gave PROBLEM. The real file: OK, 675 players from 20 clubs.
+
+### The tests
+- Sanity rule (10 cases): empty values; a field of some rows and of every row; the fall limit, the rise note, the edge of each limit; no older data; clubs; the age needs a clock; the field names exist in the daily file and in step 2's table.
+- Refresh check (10 cases): a good refresh; 10% fewer players; more players (saved, with a note); a missing club; data 6.5 hours old; one empty `xpts`; a renamed field (empty chance of playing); the first save has no check; one variant kept, the other refreshed; the exit code.
+- Gate (11 cases): green run; red check only; "Collect data" failed, cancelled, skipped or empty; a failed commit; a renamed step; two steps; the output for the workflow; the step name in `collect.yml`; the order and conditions in `projections.yml`.
+- Field check (9 cases): OK; a renamed field; a field saved empty; a fall of 10.1% (problem) and 9.9% (OK); a rise; a missing club; only the newest file counts; no files; the full check runs it.
+- Run queue (3 cases): the four data jobs share the group; each has `queue: max` and `cancel-in-progress: false`; the test sees a missing queue.
+
+### What can go wrong
+| Problem | How you see it | What to do |
+|---|---|---|
+| "Collect data" failed in the window | The save run's summary: "did not pass (failure). Nothing is saved". | Usually nothing: the next collector run tries again. Near the deadline: run Actions › Collect FPL data by hand. |
+| The gate cannot read the collector run | The save run is red: "PROBLEM: the gate cannot read the collector run". | Check the step name "Collect data" in `collect.yml`, and `actions: read` in `projections.yml`. Then run Actions › Save projections by hand. |
+| A refresh fails the rule | The save run is red: "PROBLEM: main: the refresh fails the sanity check: ...". The safety copy stays. | Read the reason. Old data: run the collector by hand. Bad data from FPL: wait for the next run. |
+| The safety copy itself is bad | Not checked: the first save has no older file to keep. | A good refresh replaces it: more players is a note, not a problem. If no refresh comes before the deadline, the bad copy freezes. |
+| FPL renames a field | The step 1 check: PROBLEM "Player data: ... is empty in every row". The collector run is red, but saves go on. A refresh is refused. | Ask Claude to fix the collector and the loader. The deadline copy keeps FPL's raw answer, with the new name. |
+| A real fall of more than 10% in a day | PROBLEM "the player count fell". | Check the FPL site. If real (FPL removed players), accept the line once in `config/accepted.json`. |
+| The queue fills up | More than 100 waiting runs: GitHub cancels the newest. | Not expected: a run takes under a minute. Look for a stuck run. |

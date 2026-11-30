@@ -3,7 +3,7 @@
 1. Data (src/fpl/collect, src/fpl/load, src/fpl/past) imports nothing from the model, tracking or the dashboard.
 2. Model (src/fpl/model) imports nothing from tracking or the dashboard.
 3. No file under src/ imports the dashboard (app).
-src.fpl.accepted and src.fpl.version are shared: every sphere may import them.
+src.fpl.accepted, src.fpl.version and src.fpl.sanity (step 5b) are shared: every sphere may import them.
 
 The test reads the imports of each file with ast. It runs no code. Relative imports count as their full name.
 An import made by text at run time (importlib) is not seen: the project has none.

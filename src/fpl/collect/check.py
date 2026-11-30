@@ -17,7 +17,7 @@ from collections import Counter
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
-from src.fpl import accepted
+from src.fpl import accepted, sanity
 from .collector import DATA_DIR, SET_PIECE_FIELDS, parse_time
 
 MIN_PLAYERS = 500
@@ -236,6 +236,43 @@ def check_set_pieces(data_dir: Path) -> list[tuple[str, str]]:
     return out
 
 
+def _read_players(path: Path) -> list[dict]:
+    with gzip.open(path, "rt", encoding="utf-8", newline="") as fh:
+        return list(csv.DictReader(fh))
+
+
+def check_players(data_dir: Path) -> list[tuple[str, str]]:
+    """Step 5b (risk R14): the newest daily players file passes the sanity rule (src.fpl.sanity), against the
+    daily players file before it. A renamed or dropped field is otherwise silent: the file saves it empty.
+    Only the newest file counts: older files are frozen, and a past problem would keep the check red for ever."""
+    folder = data_dir / "daily"
+    files = sorted(folder.glob("????-??-??.csv.gz")) if folder.exists() else []
+    if not files:
+        return []
+    newest = files[-1]
+    try:
+        rows = _read_players(newest)
+    except (OSError, ValueError, csv.Error) as err:
+        return [("PROBLEM", f"Player data: {newest.name} cannot be read: {err}.")]
+    before, what = None, "no older file"
+    if len(files) > 1:
+        try:
+            before, what = len(_read_players(files[-2])), f"{files[-2].name[:10]}'s file"
+        except (OSError, ValueError, csv.Error):
+            what = f"{files[-2].name[:10]}'s file (it cannot be read)"
+    empty = sanity.empty_fields(rows, some_row=sanity.MODEL_FIELDS)
+    found, notes = sanity.problems(len(rows), (r.get("team") for r in rows), before, sanity.DAILY_MAX_DROP, empty,
+                                   what=what)
+    day = newest.name[:10]
+    out = [("PROBLEM", f"Player data: {day}: {text}.") for text in found]
+    out += [("INFO", f"Player data: {day}: {text}.") for text in notes]
+    if not found:
+        compared = f", against {what} ({before:,} players)" if before else ""
+        out.insert(0, ("OK", f"Player data: {day} has {len(rows):,} players from {sanity.CLUBS} clubs, and every "
+                             f"field the model uses has values{compared}."))
+    return out
+
+
 def check_deadlines(data_dir: Path) -> list[tuple[str, str]]:
     folder = data_dir / "deadlines"
     dirs = sorted(d for d in folder.glob("gw*") if d.is_dir()) if folder.exists() else []
@@ -270,7 +307,7 @@ def run_checks(data_dir: Path = DATA_DIR, today: date | None = None) -> list[tup
     today = today or datetime.now(timezone.utc).date()
     return (check_gameweeks(data_dir) + check_daily(data_dir, today)
             + check_save_times(data_dir) + check_codes(data_dir) + check_set_pieces(data_dir)
-            + check_deadlines(data_dir))
+            + check_players(data_dir) + check_deadlines(data_dir))
 
 
 def main() -> int:

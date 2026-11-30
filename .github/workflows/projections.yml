@@ -4,6 +4,8 @@ name: Save projections
 # data/projections/<variant>/gwNN.csv.gz (+ gwNN.meta.json). A safety copy up to 24 hours before the deadline,
 # refreshed on each run in the last 3 hours. After the deadline a file is frozen: the job never writes it again.
 # It runs after each collector run, so it uses the newest data. Outside the 24 hours it saves nothing.
+# Step 5b (risk R2): it saves only when the collector's "Collect data" step passed (the gate step). A red data check
+# alone does not stop the save. Before a refresh overwrites a saved file, the save job checks the data (save.py).
 on:
   workflow_run:
     workflows: ["Collect FPL data"]
@@ -12,11 +14,15 @@ on:
 
 permissions:
   contents: write
+  actions: read  # the gate reads the steps of the collector's run
 
 # The same group as the collector, so the two jobs never push to data/ at the same time.
+# queue: max (step 5b, R2): up to 100 runs wait in the group. Without it, GitHub keeps one waiting run and a newer
+# run cancels it, so a new timed collector run could cancel a waiting save.
 concurrency:
   group: collect-data
   cancel-in-progress: false
+  queue: max
 
 defaults:
   run:
@@ -41,10 +47,32 @@ jobs:
       - name: Install packages
         run: pip install -r requirements.txt
 
+      # Step 5b, rule 1 (R2): save only after a collector run whose "Collect data" step passed.
+      # A red data check alone does not stop the save: the check runs after the data is saved.
+      # A hand run of this job has no collector run: it saves. If GitHub's answer cannot be read, the step fails.
+      - name: Did "Collect data" pass?
+        id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: |
+          if [ "$EVENT" != "workflow_run" ]; then
+            python -m src.fpl.model.points.gate --hand-run | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            gh api "repos/$REPO/actions/runs/$RUN_ID/jobs" > "$RUNNER_TEMP/collector-jobs.json"
+            python -m src.fpl.model.points.gate "$RUNNER_TEMP/collector-jobs.json" | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+
+      # A refresh that fails the data check keeps the saved file and turns this step red (save.py).
       - name: Save projections
+        if: steps.gate.outputs.save == 'true'
         run: python -m src.fpl.model.points.save | tee -a "$GITHUB_STEP_SUMMARY"
 
+      # Also after a red save step: another variant's good file still gets pushed.
       - name: Commit new projections
+        if: ${{ !cancelled() && steps.gate.outputs.save == 'true' }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"

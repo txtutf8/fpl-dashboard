@@ -187,3 +187,96 @@ def test_set_piece_columns_missing_after_the_first_file_with_orders_is_a_problem
 
 def test_set_pieces_no_daily_files_gives_no_line(tmp_path):
     assert check.check_set_pieces(tmp_path) == []
+
+
+# ---------- step 5b: the field check (risk R14) ----------
+
+FIELDS = ("id", "web_name", "team", "element_type", "now_cost", "status", "chance_of_playing_next_round", "news",
+          "ep_next", "code")
+
+
+def daily_players(tmp_path, day, n=600, clubs=20, header=FIELDS, rename=None):
+    """A daily players file with n players spread over the clubs. One player in ten has a flag and news.
+    rename: (old, new) renames one column, as FPL would."""
+    if rename:
+        header = tuple(rename[1] if h == rename[0] else h for h in header)
+    rows = []
+    for i in range(1, n + 1):
+        flagged = i % 10 == 0
+        values = {"id": i, "web_name": f"P{i}", "team": 1 + i % clubs, "element_type": 1 + i % 4, "now_cost": 50,
+                  "status": "d" if flagged else "a", "chance_of_playing_next_round": 75 if flagged else "",
+                  "news": "Knock - 75% chance of playing" if flagged else "", "ep_next": "2.5", "code": 1000 + i}
+        if rename:
+            values[rename[1]] = values.pop(rename[0])
+        rows.append([str(values[h]) for h in header])
+    players_file(tmp_path / "daily" / f"{day}.csv.gz", header, rows)
+
+
+def test_player_data_ok(tmp_path):
+    daily_players(tmp_path, "2026-11-29", n=600)
+    daily_players(tmp_path, "2026-11-30", n=601)
+    res = check.check_players(tmp_path)
+    assert res == [("OK", "Player data: 2026-11-30 has 601 players from 20 clubs, and every field the model uses has "
+                          "values, against 2026-11-29's file (600 players).")]
+
+
+def test_a_renamed_field_is_a_problem(tmp_path):
+    """R14's "Done when": a test with a renamed field gives PROBLEM. The file still saves the old name, empty."""
+    daily_players(tmp_path, "2026-11-29")
+    daily_players(tmp_path, "2026-11-30", rename=("chance_of_playing_next_round", "chance_next_round"),
+                  header=FIELDS)
+    res = check.check_players(tmp_path)
+    assert ("PROBLEM", "Player data: 2026-11-30: chance_of_playing_next_round is empty in every row "
+                       "(FPL may have renamed or dropped it).") in res
+    assert "OK" not in statuses(res)
+
+
+def test_a_field_saved_empty_is_a_problem(tmp_path):
+    """What the collector really writes after a rename: the column stays (DAILY_FIELDS), every value empty."""
+    daily_players(tmp_path, "2026-11-30")
+    path = tmp_path / "daily" / "2026-11-30.csv.gz"
+    with gzip.open(path, "rt") as fh:
+        lines = fh.read().splitlines()
+    col = lines[0].split(",").index("ep_next")
+    lines = [lines[0]] + [",".join("" if i == col else v for i, v in enumerate(l.split(","))) for l in lines[1:]]
+    with gzip.open(path, "wt") as fh:
+        fh.write("\n".join(lines) + "\n")
+    assert any(s == "PROBLEM" and "ep_next is empty in every row" in t for s, t in check.check_players(tmp_path))
+
+
+def test_a_fall_of_more_than_10_percent_is_a_problem(tmp_path):
+    daily_players(tmp_path, "2026-11-29", n=700)
+    daily_players(tmp_path, "2026-11-30", n=629)
+    assert check.check_players(tmp_path) == [
+        ("PROBLEM", "Player data: 2026-11-30: the player count fell by 10.1% (700 players in 2026-11-29's file, "
+                    "629 now); the limit is 10%.")]
+    daily_players(tmp_path, "2026-11-30", n=631)
+    assert statuses(check.check_players(tmp_path)) == ["OK"]
+
+
+def test_a_rise_is_a_note(tmp_path):
+    daily_players(tmp_path, "2026-11-29", n=500)
+    daily_players(tmp_path, "2026-11-30", n=600)
+    assert statuses(check.check_players(tmp_path)) == ["OK", "INFO"]
+
+
+def test_a_missing_club_is_a_problem(tmp_path):
+    daily_players(tmp_path, "2026-11-30", clubs=19)
+    assert ("PROBLEM", "Player data: 2026-11-30: 19 of 20 clubs have players.") in check.check_players(tmp_path)
+
+
+def test_only_the_newest_file_counts(tmp_path):
+    """Older files are frozen: a past problem would keep the check red for ever."""
+    daily_players(tmp_path, "2026-11-28", rename=("news", "story"))
+    daily_players(tmp_path, "2026-11-29")
+    daily_players(tmp_path, "2026-11-30")
+    assert statuses(check.check_players(tmp_path)) == ["OK"]
+
+
+def test_player_data_no_daily_files_gives_no_line(tmp_path):
+    assert check.check_players(tmp_path) == []
+
+
+def test_the_check_runs_the_player_data_rule(tmp_path):
+    daily_players(tmp_path, "2026-11-30", rename=("news", "story"))
+    assert any(t.startswith("Player data: 2026-11-30: news is empty") for _, t in check.run_checks(tmp_path))

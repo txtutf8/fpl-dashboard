@@ -14,6 +14,15 @@ Next to each file, gwNN.meta.json holds the save time, the deadline, the variant
 (step 3d.1) the settings of the ranges (draws, seed) and of the confidence label, and (step 3e) code_version:
 the commit of the job's checkout. With the code and the data of that commit, the file can be made again.
 
+Step 5b (risk R2): before a refresh overwrites a saved file, the refresh must pass the sanity rule (src.fpl.sanity):
+- the player count fell by at most 5% from the saved file;
+- all 20 clubs have players;
+- no empty xpts, and no field that the model reads is empty in every row of the newest player list;
+- the newest input (the newest player list) is less than 6 hours old.
+If it fails, the saved file stays and the job prints PROBLEM (exit code 1, the run turns red). The other variants
+go on. The first save of a gameweek has no older file to keep: it is not checked.
+The workflow saves only after a collector run whose "Collect data" step passed (gate.py).
+
 Dry run (step 3e, the merge check), on a copy of data/ with the clock inside a deadline window:
     python -m src.fpl.model.points.save --now 2026-12-01T17:00Z --data-dir <a copy of data/>
 --now sets the job's clock: what to save, the save time and the deadline guard. The model itself still reads every
@@ -33,7 +42,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from src.fpl import load
+from src.fpl import load, sanity
 from src.fpl.version import code_version
 
 from . import confidence, engine, ranges, variants
@@ -143,6 +152,43 @@ def table_problems(table: pd.DataFrame, old_ok: bool = False) -> list[str]:
     return out
 
 
+def saved_players(csv_path: Path) -> int | None:
+    """The number of players in a saved projections file, or None if it cannot be read."""
+    try:
+        return int(pd.read_csv(csv_path, usecols=["player_id"])["player_id"].nunique())
+    except (OSError, ValueError, KeyError):
+        return None
+
+
+def _records(table: pd.DataFrame, columns: list[str]) -> list[dict]:
+    """Rows as plain dicts, with None for an empty value (the sanity rule is standard library only)."""
+    part = table.reindex(columns=columns).astype("object")
+    return part.where(part.notna(), None).to_dict("records")
+
+
+def refresh_problems(table: pd.DataFrame, players: pd.DataFrame, csv_path: Path, now: datetime
+                     ) -> tuple[list[str], list[str]]:
+    """Step 5b (R2): the sanity rule for a refresh of the saved file at csv_path. Returns (problems, notes).
+    table: the new projections. players: the newest player list that made them (Inputs.players)."""
+    fields = list(sanity.MODEL_FIELDS.values())
+    empty = sanity.empty_fields(_records(players, fields), some_row=fields)
+    empty += sanity.empty_fields(_records(table, ["xpts"]), every_row=["xpts"])
+    ids = pd.to_numeric(table["player_id"]).dropna().unique()
+    known = players.dropna(subset=["player_id"]).astype({"player_id": "int64"}).drop_duplicates("player_id")
+    clubs = known.set_index("player_id")["team_id"].reindex(ids.astype("int64")).dropna().tolist()
+    newest = players["saved_at"].max() if "saved_at" in players and len(players) else None
+    newest = None if newest is None or pd.isna(newest) else pd.Timestamp(newest).to_pydatetime()
+    return sanity.problems(len(ids), clubs, saved_players(csv_path), sanity.REFRESH_MAX_DROP, empty,
+                           newest_at=newest, now=now, what="the saved file")
+
+
+def _saved_at(meta_path: Path) -> str:
+    try:
+        return json.loads(meta_path.read_text(encoding="utf-8"))["saved_at"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return "time unknown"
+
+
 def run(now: datetime | None = None, data_dir: Path = load.DATA_DIR, variants_file: Path | None = None,
         clock=lambda: datetime.now(timezone.utc), make_inputs=engine.live_inputs) -> list[str]:
     """One run of the job. Returns the report lines. Raises ValueError if a table breaks the contract."""
@@ -169,10 +215,17 @@ def run(now: datetime | None = None, data_dir: Path = load.DATA_DIR, variants_fi
         raise ValueError(f"The inputs are for GW{inputs.made_for}, the next deadline is GW{gameweek}.")
     for v in todo:
         table = engine.project(inputs, v.name, v.settings)
+        csv_path, meta_path = file_paths(v.name, gameweek, data_dir)
+        if plans[v.name] == "refresh":  # step 5b (R2): check before a refresh overwrites the saved file
+            found, notes = refresh_problems(table, inputs.players, csv_path, now)
+            lines += [f"INFO: {v.name}: {text}." for text in notes]
+            if found:
+                lines.append(f"PROBLEM: {v.name}: the refresh fails the sanity check: {'; '.join(found)}. "
+                             f"The saved file stays ({csv_path.name}, saved {_saved_at(meta_path)}).")
+                continue
         bad = table_problems(table)
         if bad or table.empty:
             raise ValueError(f"{v.name}: the table breaks the contract: {'; '.join(bad) or 'no rows'}.")
-        csv_path, meta_path = file_paths(v.name, gameweek, data_dir)
         meta = {"variant": v.name, "role": v.role, "gameweek": gameweek,
                 "deadline_time": deadline.isoformat().replace("+00:00", "Z"), "settings": v.settings.to_dict(),
                 "ranges": ranges.settings(), "confidence": confidence.settings(),  # step 3d.1
@@ -211,7 +264,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"PROBLEM: {exc}")
         return 1
     print("\n".join(lines))
-    return 0
+    return 1 if any(line.startswith("PROBLEM") for line in lines) else 0  # step 5b: a kept file turns the run red
 
 
 if __name__ == "__main__":

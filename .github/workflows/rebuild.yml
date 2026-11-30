@@ -28,10 +28,10 @@ permissions:
   contents: write
 
 # The same group as the collector and the save job, so no two jobs push to data/ at the same time.
-# A new timed run can cancel this run while it waits (GitHub keeps one waiting run per group): then start it again.
 concurrency:
   group: collect-data
   cancel-in-progress: false
+  queue: max  # step 5b (R2): runs wait in turn; a new run does not cancel a waiting one
 
 defaults:
   run:

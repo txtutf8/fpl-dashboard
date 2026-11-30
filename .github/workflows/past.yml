@@ -18,6 +18,7 @@ permissions:
 concurrency:
   group: collect-data
   cancel-in-progress: false
+  queue: max  # step 5b (R2): runs wait in turn; a new run does not cancel a waiting one
 
 jobs:
   save:
