@@ -27,7 +27,7 @@ on:
 permissions:
   contents: write
 
-# The same group as the collector and the save job, so no two jobs push to data/ at the same time.
+# The same group as the save job. Step 1.7: the collector has its own group; each push step tries 3 times (push.sh).
 concurrency:
   group: collect-data
   cancel-in-progress: false
@@ -72,13 +72,4 @@ jobs:
       - name: Commit rebuilt files
         if: ${{ inputs.mode == 'fill' && !cancelled() }}
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/rebuilt 2>/dev/null || true
-          if git diff --cached --quiet; then
-            echo "No rebuilt files."
-            exit 0
-          fi
-          git commit -m "data: rebuilt projections $(date -u +%Y-%m-%dT%H:%MZ)"
-          git pull --rebase --quiet
-          git push
+          bash .github/scripts/push.sh "data: rebuilt projections $(date -u +%Y-%m-%dT%H:%MZ)" data/rebuilt

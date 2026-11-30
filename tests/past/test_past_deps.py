@@ -40,8 +40,8 @@ def test_workflow_runs_only_by_hand_and_saves_before_the_big_install():
     assert "workflow_dispatch" in text and "schedule" not in text and "push:" not in text
     save = text.index("python -m src.fpl.past.fetch")
     assert text.index("pip install -r requirements-collect.txt") < save < text.index("pip install -r requirements.txt")
-    assert "group: collect-data" in text  # never pushes at the same time as the collector
-    assert "git add data/past" in text
+    assert "group: collect-data" in text  # the save and rebuild jobs' group; step 1.7: the collector has its own
+    assert 'bash .github/scripts/push.sh "data: save past seasons" data/past' in text  # 3 tries (step 1.7)
 
 
 def test_workflow_passes_the_commit_input_safely():

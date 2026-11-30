@@ -4,7 +4,7 @@ on:
   schedule:
     # Four tries per hour at quiet minutes. GitHub skips many timed runs at busy times: from 28 to 30 Nov 2026
     # the one hourly line ran only 6 times in 44 hours (every 5 to 10 hours). More lines give more chances.
-    # A run with nothing new commits nothing. The concurrency group keeps one run at a time.
+    # A run with nothing new commits nothing. The concurrency group keeps one collector run at a time.
     # Deadline snapshot: a safety copy up to 24 hours before each deadline, refreshed in the last 3 hours.
     - cron: "7 * * * *"
     - cron: "23 * * * *"
@@ -15,8 +15,10 @@ on:
 permissions:
   contents: write
 
+# Step 1.7: the collector has its own group. It never waits behind a save or a rebuild (they keep "collect-data").
+# The jobs write different files. They can push at the same time, so each push step tries 3 times (push.sh).
 concurrency:
-  group: collect-data
+  group: collect
   cancel-in-progress: false
   queue: max  # step 5b (R2): runs wait in turn; a new run does not cancel a waiting one
 
@@ -47,18 +49,10 @@ jobs:
       - name: Collect data
         run: python -m src.fpl.collect
 
+      # Step 1.7: up to 3 tries, each after "git pull --rebase". A failed capture is pushed too: it stays in captures/.
       - name: Commit new data
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data
-          if git diff --cached --quiet; then
-            echo "No new data."
-            exit 0
-          fi
-          git commit -m "data: collect $(date -u +%Y-%m-%dT%H:%MZ)"
-          git pull --rebase --quiet
-          git push
+          bash .github/scripts/push.sh "data: collect $(date -u +%Y-%m-%dT%H:%MZ)" data
 
       - name: Check the data (step 1 check)
         run: python -m src.fpl.collect.check | tee -a "$GITHUB_STEP_SUMMARY"

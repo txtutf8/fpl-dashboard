@@ -17,7 +17,7 @@ The system has three parts with different jobs. Each part can change without sto
 flowchart TD
     FPL[FPL website] --> C[Collector, 4 times an hour]
     PAST[Past seasons, saved once] --> L
-    C --> D[(Saved data: daily files, results, deadline copies)]
+    C --> D[(Saved data: daily files, results, deadline copies and captures)]
     D --> L[Loader: clean tables as of a moment]
     subgraph S1[1. Data]
         C
@@ -75,6 +75,7 @@ The work is split into standalone steps. See `docs/steps/README.md`. This page e
 - Step 3e puts the three spheres into code. A test keeps the imports apart. Every saved file records its code version. A missing live save is made again from the code and data of its time.
 - Step 5b keeps bad data out of the frozen files. A failed collector run starts no save. A refresh must pass a sanity rule, or the older file stays. The same rule checks each new daily file.
 - Step 5c runs both hourly jobs on a copy of the real data in every test run, inside the next deadline's window. A change merges when the tests pass.
+- Step 1.7 keeps every capture before a deadline in its own folder. Only a capture that passes the data check replaces the deadline copy. The collector never waits for the model.
 
 ## Step 1: data collector (version 1.3)
 
@@ -125,6 +126,7 @@ flowchart TD
 
 ### Rules that protect the data
 - A deadline snapshot is saved only before the deadline. After the deadline, it never changes.
+- From step 1.7, each snapshot is also kept as a capture in its own folder. A capture is never overwritten. A refresh replaces the snapshot only when its capture passes the data check.
 - A gameweek file is saved once. The collector never writes it again.
 - Each daily file is saved once per day. The collector never writes it again.
 - If a day has only some daily files, the collector adds the missing ones only.
@@ -2017,7 +2019,8 @@ flowchart TD
 | First save | Collector, then save job, at 2 hours before the deadline. | The safety copy is the first file of each window. |
 | Contract check | Checks columns, values, ranges, labels, every player in FPL's list, and one row per match. Also the meta: save time, rows, code version. | It catches a wrong file that the save job writes without an error, for example a dropped player. |
 | Refresh | Collector, then save job, at 1 hour before the deadline. The refresh must pass step 5b's sanity rule. | The last refresh is the file that freezes. |
-| Guard | Both jobs at 1 minute after the deadline. The gameweek's deadline copy and projection files must not change. | A frozen file must never change. |
+| Guard | Both jobs at 1 minute after the deadline. The gameweek's deadline copy and projection files must not change. From step 1.7 also its captures: none may change or be added. | A frozen file must never change. |
+| Capture check (step 1.7) | At 2 hours and 1 hour before the deadline: the collector adds exactly one capture folder, and the deadline copy is that capture, byte for byte. | It proves that the capture archive works before each merge. |
 | Break tests | Make the points engine raise. Make the engine return an empty table. | They prove that the dry run finds a broken model. |
 | Merge rule | Merge when the tests pass. A collector or workflow change gets one real run by hand after the merge. | The dry run replays a saved answer and starts no workflow. A real run tests what the copy cannot. |
 
@@ -2046,3 +2049,80 @@ flowchart TD
 | No deadline copy in `data/` | "no complete deadline copy". Possible at a season start (step 1.4). | Wait for the first deadline copy of the season. |
 | The test takes longer than 2 minutes | "The dry run took N s. The limit is 120 s." | Look for a slow part in the model. The data grows each week: check the copy's size in the report. |
 | The real run by hand fails after a merge | The run is red on the Actions page. | Revert the merge, or push a fix. Then run again. If a deadline passes with no saved file, the rebuild (step 3e) makes it. |
+
+
+## Step 1.7: keep every deadline capture (30 Nov 2026; risks R2, R12, R14)
+
+Step 1.7 keeps every capture before a deadline, and only a capture that passes the data check replaces the deadline copy.
+
+| Part | File | What it does |
+|---|---|---|
+| Capture archive | `src/fpl/collect/collector.py` | Writes each save or refresh to its own folder: `data/deadlines/gwNN/captures/<time>/`. Never overwrites a folder. |
+| Data check before a refresh | `src/fpl/collect/collector.py`, `src/fpl/sanity.py` | Runs step 5b's sanity rule on the capture, against the deadline copy. Pass: the capture becomes the copy. Fail: the copy stays. |
+| Capture line in the check | `src/fpl/collect/check.py` | Checks that each copy equals its capture. A failed capture before the deadline is a PROBLEM. |
+| Own run queue | `.github/workflows/collect.yml` | The collector has its own run group, `collect`. It never waits behind a save or a rebuild. |
+| Push with retries | `.github/scripts/push.sh`, all four data workflows | Commits and pushes. If another job pushed first, it pulls and tries again, up to 3 times. |
+
+### Flow
+```mermaid
+flowchart TD
+    A[Collector run, in the 24 hours<br/>before a deadline] --> B[Get FPL's answer]
+    B --> C[Write a new capture folder:<br/>captures/time/]
+    C --> D{A deadline copy<br/>exists already?}
+    D -- no: first copy --> E[The capture becomes the copy.<br/>No check: old data beats no data]
+    D -- yes: a refresh --> F{Data check against the copy:<br/>players fell 5% at most,<br/>20 clubs, no empty field}
+    F -- pass --> G[The capture's files replace the copy.<br/>The copy names its capture]
+    F -- fail --> H[The copy stays.<br/>The run prints PROBLEM]
+    E --> P[Push: up to 3 tries,<br/>pull before each]
+    G --> P
+    H --> P
+    P --> K[Step 1 check]
+    K --> L{Newest capture failed,<br/>deadline still ahead?}
+    L -- yes --> R[PROBLEM: the run is red.<br/>Run the collector again]
+    L -- no --> OK[OK]
+```
+
+### Chunks
+| Chunk | What it does | Why it is necessary |
+|---|---|---|
+| Capture folder | Names the folder by the save time, to the minute. A second capture in the same minute gets the seconds. The folder is made new, or the run picks the next name. | An old capture is never overwritten. Before this step, each refresh overwrote the copy, also a good one with a bad one. |
+| Capture files | The same three files as the deadline copy. `meta.json` adds the data check's result and whether the capture became the copy. | Every capture can be read like a copy. You can see why a capture was kept out. |
+| Data check | Step 5b's sanity rule: players fell 5% at most, 20 clubs, no model field empty in every row. It compares with the deadline copy, not with the newest capture. | One rule for the save job and the collector. A half answer must not become the base for the next check. |
+| First copy | The first capture of a gameweek becomes the copy with no check. | A copy from odd data is better than no copy. A later good capture replaces it. |
+| Replace | Copies the capture's two data files into the deadline copy, byte for byte. Then writes the copy's `meta.json`, with the capture's name. | Every reader of the copy stays the same. One file comparison proves which capture the copy is. |
+| Exit code | A failed capture prints PROBLEM, but the collector ends with exit code 0. | The push step must still save the capture. The save job must not stop: the copy did not change. |
+| Capture line | The step 1 check: each copy equals its capture. The newest capture failed and the deadline is ahead: PROBLEM. A failed capture after its deadline: INFO. | The PROBLEM makes the run red while a new run can still help. After the deadline nothing can be done. |
+| Own run queue | The collector's group is `collect`. The save, rebuild and past-seasons jobs keep `collect-data`. | A capture no longer waits behind a projection run or a long rebuild. |
+| Push with retries | One script for all four jobs: add, commit, then pull and push, up to 3 tries, with waits of 5 and 10 seconds. | The jobs can now push at the same time. A lost race no longer loses a run's files. |
+
+### Rules
+- A capture folder is never overwritten or deleted. After the deadline it is frozen, like the deadline copy.
+- No capture is written after the deadline.
+- Only the collector and the step 1 check read captures. Every other reader sees the deadline copy only.
+- Files saved before this step stay as they are. GW13's first copy has no capture.
+
+### Results (30 Nov 2026)
+- Dry run (real data, GW13): captures at 2 hours and 1 hour before the deadline. Both passed (675 players against 675) and became the copy. After the deadline: no change, no new capture.
+- Scratch run with FPL's real answer, clock 1 Dec 17:00 UTC: the capture passed against the copy of 30 Nov and replaced it.
+- The same answer with 20% of players removed and one field emptied, at 17:30: kept out, PROBLEM, the copy unchanged. The real answer at 17:45: passed, replaced the copy.
+- On that data, with three captures: the step 1 and step 2 checks report "all checks OK".
+
+### The tests
+- Collector (14 cases): three captures and the old ones unchanged; the copy equals the newest capture; the copy keeps its form; two and three captures in one minute; a bad capture kept out for 4 faults and for 2 together; a good capture after a bad one; more players (saved, with a note); the first copy unchecked; a copy from before this step; an unreadable copy; nothing after the deadline.
+- Step 1 check (8 cases): no captures; a good archive; a failed newest capture before and after the deadline; an older failed capture; a changed copy; a missing capture; a missing file and a late save.
+- Readers (10 cases): a scan of every file that opens `data/deadlines/`; step 2's six tables at four times; the step 1 check of the copies; the collector's check; the rebuild; the page; the dry run's replay. A loader that read captures fails the test.
+- Workflows (13 cases): the two run groups; `queue: max`; every push through the script; a real race in local git repos with 1, 2 and 3 lost races; no change, no commit; only the named folder.
+  Every workflow file is valid YAML: a rule with no extra package (no unquoted value with ": " in it), and a full parse where PyYAML exists.
+- Dry run: one capture per collector run, the copy equals it, nothing after the deadline. A break test: a collector with no capture fails in part 3.
+
+### What can go wrong
+| Problem | How you see it | What to do |
+|---|---|---|
+| FPL gives a half answer in the last 3 hours | The collector prints "PROBLEM: GWnn: capture ... fails the data check". The step 1 check is red. The deadline copy stays. | Run Actions › Collect FPL data again before the deadline. A good capture replaces the copy. |
+| FPL really removed many players | Every refresh fails the check. The copy stays at the last good capture. | Check the FPL site. If the fall is real, ask the chat: the limit is in `src/fpl/sanity.py`. |
+| The first copy of a gameweek is bad | Not checked. The next good refresh replaces it. With no refresh before the deadline, the bad copy freezes. | Run the collector by hand in the last 3 hours. |
+| A push loses the race 3 times | The push step is red: "PROBLEM: the push failed 3 times". That run's files are lost. | Run the job again by hand. Not expected: a run pushes in seconds. |
+| A copy differs from its capture | The step 1 check: PROBLEM "the deadline copy of GWnn differs from that capture". | Someone changed a saved file. Find the commit in git and revert it. |
+| The fixtures in a capture are bad | Not checked: the rule checks the players only. | Open: a fixtures check is a candidate for a later step. |
+| The repo grows | About 0.2 MB a capture, at most about 2.5 MB a gameweek. | Nothing this season. Watch it at the season's end. |
+| A workflow file is not valid YAML | GitHub runs nothing and sends no alert. The Actions page shows a failed run named by the file path, with no jobs. Seen on this step's first push. | The test "no workflow has a value that YAML refuses" now stops it before a merge. |

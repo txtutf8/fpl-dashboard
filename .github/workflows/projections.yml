@@ -16,9 +16,10 @@ permissions:
   contents: write
   actions: read  # the gate reads the steps of the collector's run
 
-# The same group as the collector, so the two jobs never push to data/ at the same time.
+# The same group as the rebuild job. Step 1.7: the collector has its own group ("collect"), so it never waits behind
+# a save. Both can push at the same time: each push step tries 3 times (push.sh).
 # queue: max (step 5b, R2): up to 100 runs wait in the group. Without it, GitHub keeps one waiting run and a newer
-# run cancels it, so a new timed collector run could cancel a waiting save.
+# run cancels it.
 concurrency:
   group: collect-data
   cancel-in-progress: false
@@ -74,13 +75,4 @@ jobs:
       - name: Commit new projections
         if: ${{ !cancelled() && steps.gate.outputs.save == 'true' }}
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/projections 2>/dev/null || true
-          if git diff --cached --quiet; then
-            echo "No new projections."
-            exit 0
-          fi
-          git commit -m "data: projections $(date -u +%Y-%m-%dT%H:%MZ)"
-          git pull --rebase --quiet
-          git push
+          bash .github/scripts/push.sh "data: projections $(date -u +%Y-%m-%dT%H:%MZ)" data/projections

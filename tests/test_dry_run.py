@@ -7,12 +7,14 @@ window of the next deadline. A green run means the change does not break the sav
 2. The target: the next deadline in the copy (step 2's gameweeks table). With none left: the last one, and INFO.
 3. Collector at deadline - 2 h. FPL's answers are replayed from the newest deadline copy in the folder, with FPL's
    gameweek flags for the clock (is_previous, is_current, is_next). No other network call: a guard blocks sockets.
-   It must write a deadline copy for that gameweek, with code_version.
+   It must write a deadline copy for that gameweek, with code_version. Step 1.7: it must also write one new capture
+   folder (captures/<time>/), and the deadline copy must be that capture, byte for byte.
 4. Save job at deadline - 2 h, after the target's files are removed: a first save. Each active variant's file must
    pass step 3d's contract: columns, values, ranges and labels, every player in FPL's list, and one row per match of
    the player's club.
-5. Collector, then save job, at deadline - 1 h: a refresh. It must pass step 5b's sanity rule and write the file.
-6. The guard: both jobs at deadline + 1 min. The target's frozen files must not change.
+5. Collector, then save job, at deadline - 1 h: a refresh. The collector's capture must pass step 1.7's data check
+   and become the deadline copy. The save job's refresh must pass step 5b's sanity rule and write the file.
+6. The guard: both jobs at deadline + 1 min. The target's frozen files must not change, and no capture is added.
 In each part the model's clock (pd.Timestamp.now) is the job's clock.
 
 Run it alone, with its report:  python -m pytest -q -s tests/test_dry_run.py
@@ -228,9 +230,9 @@ def stat_print(folder: Path) -> dict[str, tuple[int, int]]:
 
 
 def frozen_files(data_dir: Path, gameweek: int) -> list[Path]:
-    """The files of one gameweek that are frozen after its deadline: the deadline copy and each variant's
-    projections."""
-    out = list((Path(data_dir) / "deadlines" / f"gw{gameweek:02d}").glob("*"))
+    """The files of one gameweek that are frozen after its deadline: the deadline copy, its captures (step 1.7) and
+    each variant's projections. A new file after the deadline shows as a change too."""
+    out = list((Path(data_dir) / "deadlines" / f"gw{gameweek:02d}").rglob("*"))
     out += list((Path(data_dir) / "projections").glob(f"*/gw{gameweek:02d}.*"))
     return out
 
@@ -330,9 +332,14 @@ def dry_run(work: Path, source: Path = REAL_DATA, today: datetime | None = None,
             raise DryRunFailed(f"Dry run failed in {part} (clock {at_text(when)}, {offset_text(when - deadline)}): "
                                f"{text}")
 
+        def captures(folder: Path) -> set[str]:
+            found = folder / collector.CAPTURES
+            return {p.name for p in found.iterdir() if p.is_dir()} if found.is_dir() else set()
+
         def collect(part: str, when: datetime) -> str:
-            saved = run(part, when, lambda: collector.run(now=when, data_dir=data))
             folder = data / "deadlines" / f"gw{gameweek:02d}"
+            had = captures(folder)
+            saved = run(part, when, lambda: collector.run(now=when, data_dir=data))
             missing = [n for n in ("bootstrap.json.gz", "fixtures.json.gz", "meta.json") if not (folder / n).exists()]
             if missing or f"deadline snapshot GW{gameweek}" not in saved:
                 fail(part, when, f"no deadline copy for GW{gameweek} was written (saved: {saved or 'nothing'}; "
@@ -342,7 +349,28 @@ def dry_run(work: Path, source: Path = REAL_DATA, today: datetime | None = None,
             wrong = {k: meta.get(k) for k, v in want.items() if meta.get(k) != v}
             if wrong:
                 fail(part, when, f"the deadline copy's meta.json is wrong: {wrong} (want {want}).")
-            return f"saved {', '.join(saved)}; code version {str(meta['code_version'])[:7]}"
+            return f"saved {', '.join(saved)}; code version {str(meta['code_version'])[:7]}; " + \
+                capture_text(part, when, folder, meta, had)
+
+        def capture_text(part: str, when: datetime, folder: Path, meta: dict, had: set[str]) -> str:
+            """Step 1.7: the run wrote one new capture folder, the old ones are still there, the capture passed
+            (or is the first copy), and the deadline copy is that capture, byte for byte."""
+            new = captures(folder) - had
+            if len(new) != 1 or not had <= captures(folder):
+                fail(part, when, f"the collector must add exactly one capture folder; new: {sorted(new) or 'none'}.")
+            name = new.pop()
+            cap = folder / collector.CAPTURES / name
+            cmeta = json.loads((cap / "meta.json").read_text(encoding="utf-8")) if (cap / "meta.json").exists() else {}
+            result = (cmeta.get("check") or {}).get("result")
+            if meta.get("capture") != name or cmeta.get("deadline_copy") is not True or result == "fail":
+                fail(part, when, f"capture {name} did not become the deadline copy (copy names "
+                                 f"{meta.get('capture')!r}; check {result!r}; {cmeta.get('check')}).")
+            differ = [n for n in collector.COPY_FILES if fingerprint([cap / n]).get(str(cap / n))
+                      != fingerprint([folder / n]).get(str(folder / n))]
+            if differ or cmeta.get("saved_at") != meta.get("saved_at"):
+                fail(part, when, f"the deadline copy differs from capture {name}: {differ or 'saved_at'}.")
+            kept = len(had) + 1
+            return f"capture {name} ({result}; the deadline copy matches it; {kept} capture{'s' * (kept > 1)} kept)"
 
         def save_job(part: str, when: datetime, kind: str) -> str:
             out = run(part, when, lambda: save.run(now=when, data_dir=data, variants_file=variants_file,
@@ -395,7 +423,7 @@ def dry_run(work: Path, source: Path = REAL_DATA, today: datetime | None = None,
             changed = sorted(Path(p).name for p in set(before) | set(after) if before.get(p) != after.get(p))
             fail("part 6, the guard", when, f"GW{gameweek}'s frozen files changed after the deadline: {changed}.")
         lines.append(f"Part 6, guard at {at_text(when)} ({offset_text(AFTER)}): both jobs ran; GW{gameweek}'s "
-                     f"{len(before)} frozen files are unchanged.")
+                     f"{len(before)} frozen files (deadline copy, captures, projections) are unchanged, none added.")
 
     if guard.attempts:
         raise DryRunFailed(f"Dry run: {len(guard.attempts)} network calls were blocked: {guard.attempts[:3]}.")
@@ -444,6 +472,25 @@ def test_the_dry_run_fails_when_the_engine_returns_an_empty_table(tmp_path, monk
     text = str(caught.value)
     assert "Dry run failed in part 4, the first save" in text
     assert "the table breaks the contract: no rows" in text
+
+
+def test_the_dry_run_fails_when_the_collector_keeps_no_capture(tmp_path, monkeypatch):
+    """Step 1.7: break the collector on purpose. It writes the deadline copy as before step 1.7, with no capture.
+    The dry run must fail in part 3, before the model runs."""
+    def old_way(gw_dir, event, bootstrap, fixtures, now):
+        collector.write_json_gz(gw_dir / "bootstrap.json.gz", bootstrap, now)
+        collector.write_json_gz(gw_dir / "fixtures.json.gz", fixtures, now)
+        (gw_dir / "meta.json").write_text(json.dumps({
+            "gameweek": event["id"], "deadline_time": event["deadline_time"],
+            "saved_at": now.isoformat(timespec="seconds"), "code_version": version.code_version()}))
+        return [f"deadline snapshot GW{event['id']}"]
+
+    monkeypatch.setattr(collector, "save_capture", old_way)
+    with pytest.raises(DryRunFailed) as caught:
+        dry_run(tmp_path)
+    text = str(caught.value)
+    assert "Dry run failed in part 3, the collector" in text
+    assert "the collector must add exactly one capture folder; new: none" in text
 
 
 # ---------- the tests of the parts (no real model run) ----------
