@@ -39,6 +39,12 @@ Follow these rules in every explanation, pull request and summary. The reader mu
   Add a test where it is cheap, and update the status. Add each new case you find.
 - The chat reviews pull requests and explains them. It sees the repo, not the Code session's conversation.
   So write the reasons for each choice into the pull request.
+- **Risks (30 Nov 2026):** `docs/risks.md` is the risk register. Read it before you start a step.
+  In each pull request, fill in the "Risks" section: which items the change touches, and the evidence if it closes one.
+  Do not close an item yourself. The risk review closes it before the merge.
+- **Deadline freeze (30 Nov 2026):** from 24 h before each FPL deadline until the deadline, merge no change to `src/`, `config/`,
+  `requirements*.txt` or `.github/workflows/`. Docs and `app/` are allowed. You can build and open a pull request in the window; the merge waits.
+  Reason: the deadline files are frozen. A broken job in the window loses that gameweek's live test for good.
 
 ## Goal
 Each gameweek, show which moves score the most FPL points from now to GW38, show why, and show how good past advice was.
