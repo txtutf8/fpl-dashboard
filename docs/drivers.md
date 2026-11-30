@@ -52,7 +52,8 @@
 - Output: a ranked list, "driver, extra points per match, chance of pure luck, data we have". Build the top ones as challenger variants.
 - Watch for look-ahead: past seasons' set-piece orders are one value from the end of the season. Mark those results as "with hindsight".
 - Cheap: no new data source for the first pass.
+- Also tests step 4.4's stats (`docs/steps/step-4.4-own-stats.md`): the club defence factor (C2), the threat trend (B6), with or without a teammate (A4, B3), early substitutions (A6).
 
-## Step 1.6: set-piece takers in the daily file (planned 30 Nov 2026, small)
+## Step 1.6: set-piece takers in the daily file (planned 30 Nov 2026, small; step file: `docs/steps/step-1.6-set-pieces.md`)
 - Add `penalties_order`, `corners_and_indirect_freekicks_order` and `direct_freekicks_order` to the daily players file.
 - Why now: a taker change during the season is lost if we do not save it each day (the build-now rule). The deadline copies have the fields only on deadline days.
