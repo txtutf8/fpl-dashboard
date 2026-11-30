@@ -28,7 +28,7 @@
 | B1 | Team attack strength | ✅ step 3a | — | — |
 | B2 | Opponent defence, home or away | ✅ step 3a | — | — |
 | B3 | His share of the team's xG and xA | ✅ step 3c | — | — |
-| B4 | Penalty taker | 🔴 | FPL's `penalties_order`: in past seasons (one value per season), in this season's deadline copies, **not in the daily file** | step 4.3, then a variant |
+| B4 | Penalty taker | 🔴 | FPL's `penalties_order`: in past seasons (one value per season), in this season's deadline copies, and in the daily file from step 1.6 (built 30 Nov 2026; step 2's `players` table) | step 4.3, then a variant |
 | B5 | Corners and free kicks | 🟡 inside his xA share | FPL's `corners_and_indirect_freekicks_order`, `direct_freekicks_order`: as above | step 4.3 |
 | B6 | A new role at the same club (a full-back moved to the wing) | 🔴 slow: a match counts half after 20 newer ones | gameweek files | step 4.3: misses after a big change in his xG share |
 | B7 | Finishing skill | ✅ tested: mostly luck (step 3c) | — | each summer |
@@ -54,6 +54,7 @@
 - Cheap: no new data source for the first pass.
 - Also tests step 4.4's stats (`docs/steps/step-4.4-own-stats.md`): the club defence factor (C2), the threat trend (B6), with or without a teammate (A4, B3), early substitutions (A6).
 
-## Step 1.6: set-piece takers in the daily file (planned 30 Nov 2026, small; step file: `docs/steps/step-1.6-set-pieces.md`)
-- Add `penalties_order`, `corners_and_indirect_freekicks_order` and `direct_freekicks_order` to the daily players file.
+## Step 1.6: set-piece takers in the daily file (built 30 Nov 2026; step file: `docs/steps/step-1.6-set-pieces.md`)
+- The daily players file and step 2's `players` table have `penalties_order`, `corners_and_indirect_freekicks_order` and `direct_freekicks_order`.
+- Days before the merge have no orders. Step 4.3 uses this season's orders from the first daily file with them, and the deadline copies.
 - Why now: a taker change during the season is lost if we do not save it each day (the build-now rule). The deadline copies have the fields only on deadline days.

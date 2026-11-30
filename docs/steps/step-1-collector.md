@@ -7,6 +7,7 @@ Version 1.2 writes the run's start time into each file, checks the save times, a
 Version 1.3.1 makes a PROBLEM in the data check turn the run red. Before, GitHub's default shell ignored it.
 Version 1.3 runs the timer every hour and saves a safety copy up to 24 hours before each deadline, because GitHub skipped most timed runs.
 Step 2.1 adds FPL's stable player code (`code`) as the last column of the daily players file, and a check rule for it.
+Step 1.6 adds FPL's three set-piece orders after `code`, and a check rule "Set-piece orders" (see `step-1.6-set-pieces.md`).
 
 **Depends on:** nothing.
 
@@ -20,7 +21,7 @@ The FPL website: `bootstrap-static`, `fixtures`, `event/NN/live`.
 | `data/deadlines/gwNN/fixtures.json.gz` | All fixtures, as at the deadline | Same as above |
 | `data/deadlines/gwNN/meta.json` | Gameweek, deadline time, save time | Same as above |
 | `data/gameweeks/gwNN.json.gz` | Per-player stats for one finished gameweek: minutes, starts, goals, assists, xG, xA, xG conceded, clean sheets, defensive stats, bonus, cards, saves, points | Once, when FPL marks the gameweek as checked |
-| `data/daily/YYYY-MM-DD.csv.gz` | One row per player: price, status, chance of playing, news, ownership, form, FPL's projection (`ep_next`), FPL's stable player code (`code`, last column, from step 2.1) | Once a day, after 03:00 UTC |
+| `data/daily/YYYY-MM-DD.csv.gz` | One row per player: price, status, chance of playing, news, ownership, form, FPL's projection (`ep_next`), FPL's stable player code (`code`, from step 2.1), then the set-piece orders `penalties_order`, `corners_and_indirect_freekicks_order`, `direct_freekicks_order` (last columns, from step 1.6; empty when FPL gives none) | Once a day, after 03:00 UTC |
 | `data/daily/YYYY-MM-DD-fixtures.json.gz` | All fixtures with dates and scores | Once a day, after 03:00 UTC (from v1.1) |
 | `data/daily/YYYY-MM-DD-season.json.gz` | Clubs, gameweeks with deadlines, positions, game settings | Once a day, after 03:00 UTC (from v1.1) |
 

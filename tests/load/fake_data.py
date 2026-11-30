@@ -7,6 +7,8 @@ Clubs 1-4. Three gameweeks. GW2 is a double gameweek for clubs 1 and 3.
 Daily files (players, season, fixtures): saved 5 Aug 05:00 and 12 Aug 05:00 UTC.
 The 5 Aug files say "Old Name" for club 1 and give fixture 7 an older kickoff time.
 The 5 Aug players file has no player codes (as before step 2.1). The 12 Aug file and the snapshot have them.
+The 5 Aug players file has no set-piece orders (as before step 1.6). The 12 Aug file and the snapshot have them.
+Club 4 changes its penalty taker between them: Nine (40) on 12 Aug, Mover (12) in the snapshot.
 A GW3 deadline snapshot: saved 15 Aug 08:00 UTC.
 Players:
 - 10: club 1 forward. GW1 2 goals. GW2 1 goal and 1 own goal, plays both matches.
@@ -56,6 +58,19 @@ def code(pid: int) -> int:
     return 5000 + pid
 
 
+SET_PIECES = ["penalties_order", "corners_and_indirect_freekicks_order", "direct_freekicks_order"]
+
+
+def orders(pid: int, snapshot: bool = False) -> dict:
+    """FPL's set-piece orders of a fake player (None = no order). Club 4's penalty taker changes in the snapshot."""
+    pens = {10: 1, 20: 1, 30: 1, 40: 1, 12: 2}
+    if snapshot:
+        pens.update({12: 1, 40: 2})
+    corners = {20: 1, 12: 1, 30: 2}
+    direct = {20: 1, 12: 1}
+    return dict(zip(SET_PIECES, (pens.get(pid), corners.get(pid), direct.get(pid))))
+
+
 DEADLINES = {1: "2026-08-01T10:00:00Z", 2: "2026-08-08T10:00:00Z", 3: "2026-08-15T10:00:00Z"}
 
 
@@ -102,14 +117,17 @@ def fixtures_json(old: bool = False) -> list[dict]:
     return out
 
 
-def daily_csv(path: Path, chance_for_11: str = "", saved_at: str | None = None, codes: bool = True) -> None:
-    """A daily players file. codes=False gives a file from before step 2.1: no code column."""
+def daily_csv(path: Path, chance_for_11: str = "", saved_at: str | None = None, codes: bool = True,
+              set_pieces: bool = True) -> None:
+    """A daily players file. codes=False gives a file from before step 2.1: no code column.
+    set_pieces=False gives a file from before step 1.6: no set-piece order columns."""
     buf = io.StringIO()
-    writer = csv.DictWriter(buf, fieldnames=DAILY_FIELDS + (["code"] if codes else []))
+    writer = csv.DictWriter(buf, fieldnames=DAILY_FIELDS + (["code"] if codes else []) + (SET_PIECES if set_pieces else []))
     writer.writeheader()
     for pid, name, team, etype, cost in PLAYERS:
         writer.writerow({
             **({"code": code(pid)} if codes else {}),
+            **(orders(pid) if set_pieces else {}),  # csv writes None as an empty cell, as the collector does
             "id": pid, "web_name": name, "team": team, "element_type": etype, "now_cost": cost,
             "status": "a", "chance_of_playing_this_round": "",
             "chance_of_playing_next_round": chance_for_11 if pid == 11 else "",
@@ -125,7 +143,8 @@ def snapshot_elements() -> list[dict]:
     for pid, name, team, etype, cost in PLAYERS:
         knock = pid == 11
         out.append({
-            "id": pid, "code": code(pid), "web_name": name, "team": team, "element_type": etype, "now_cost": cost + 1,
+            "id": pid, "code": code(pid), **orders(pid, snapshot=True),
+            "web_name": name, "team": team, "element_type": etype, "now_cost": cost + 1,
             "status": "d" if knock else "a", "chance_of_playing_next_round": 50 if knock else None,
             "news": "Knock - 50% chance of playing" if knock else "",
             "selected_by_percent": "13.0", "ep_next": "3.0", "other_field": 1,
@@ -163,11 +182,12 @@ def gameweek_files(data_dir: Path) -> None:
 
 
 def daily_files(data_dir: Path, day: str, saved_at: str, kinds=("players", "season", "fixtures")) -> None:
-    """Write the daily files of one day. The 5 Aug files are the old versions (no player codes).
+    """Write the daily files of one day. The 5 Aug files are the old versions (no player codes, no set-piece orders).
     saved_at goes into each gzip header ("0": no time)."""
     daily, old = data_dir / "daily", day == "2026-08-05"
     if "players" in kinds:
-        daily_csv(daily / f"{day}.csv.gz", chance_for_11="75" if old else "", saved_at=saved_at, codes=not old)
+        daily_csv(daily / f"{day}.csv.gz", chance_for_11="75" if old else "", saved_at=saved_at,
+                  codes=not old, set_pieces=not old)
     if "season" in kinds:
         gz(daily / f"{day}-season.json.gz", season("Old Name" if old else "New Name"), saved_at)
     if "fixtures" in kinds:

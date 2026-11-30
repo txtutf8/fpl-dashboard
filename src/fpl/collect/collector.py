@@ -11,7 +11,7 @@ Each run does three jobs:
 2. Gameweek results: for every finished gameweek without a saved file, save the
    per-player match stats (minutes, points, xG, xA, defensive stats).
 3. Daily files: once a day, save three files:
-   - players: prices, injury flags and news for every player (CSV)
+   - players: prices, injury flags, news and set-piece orders for every player (CSV)
    - fixtures: all fixtures of the season, with dates and scores
    - season: clubs, gameweeks with deadlines, and game settings
 """
@@ -36,6 +36,9 @@ REFRESH_WINDOW_HOURS = 3  # replace the copy on every run this close to the dead
 DAILY_HOUR_UTC = 3
 HEADERS = {"User-Agent": "fpl-dashboard data collector (personal project)"}
 
+# Step 1.6: FPL's order of set-piece takers at his club (1 = first choice, empty = none).
+SET_PIECE_FIELDS = ["penalties_order", "corners_and_indirect_freekicks_order", "direct_freekicks_order"]
+
 DAILY_FIELDS = [
     "id", "web_name", "team", "element_type", "now_cost", "status",
     "chance_of_playing_this_round", "chance_of_playing_next_round",
@@ -43,6 +46,7 @@ DAILY_FIELDS = [
     "transfers_in_event", "transfers_out_event", "minutes", "total_points",
     "expected_goals", "expected_assists", "expected_goals_conceded",
     "code",  # step 2.1: FPL's stable player code, the same in every season. Last, so older columns keep their place.
+    *SET_PIECE_FIELDS,  # step 1.6: after the code, for the same reason
 ]
 
 

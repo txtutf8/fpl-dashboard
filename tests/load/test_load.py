@@ -2,7 +2,8 @@
 import pandas as pd
 import pytest
 
-from fake_data import DEADLINES, OLD_F7_KICKOFF, FIXTURES, PLAYERS, build, code, daily_files, element, gz, write_gz
+from fake_data import (DEADLINES, FIXTURES, OLD_F7_KICKOFF, PLAYERS, SET_PIECES, build, code, daily_files, element, gz,
+                       orders, write_gz)
 from src.fpl import load
 from src.fpl.load import loader
 
@@ -249,3 +250,43 @@ def test_code_from_the_deadline_snapshot(data_dir):
     snap = load.players(data_dir=data_dir).query("source == 'deadline'").set_index("player_id")
     assert snap.at[10, "player_code"] == code(10)
 
+
+
+# ---------- step 1.6: set-piece orders ----------
+
+def test_set_piece_orders_come_from_each_list(data_dir):
+    p = load.players(data_dir=data_dir)
+    for col in SET_PIECES:
+        assert str(p[col].dtype) == "Int64", col
+    new = p[p.date == "2026-08-12"].set_index("player_id")
+    for pid, *_ in PLAYERS:
+        for col, value in orders(pid).items():
+            assert (pd.isna(new.at[pid, col]) if value is None else new.at[pid, col] == value), (pid, col)
+
+
+def test_list_from_before_step_1_6_keeps_empty_orders(data_dir):
+    # The 5 Aug file has no order columns. A later list has orders, but the loader never fills them in.
+    p = load.players(data_dir=data_dir)
+    old = p[p.date == "2026-08-05"]
+    assert len(old) == len(PLAYERS)
+    assert old[SET_PIECES].isna().all().all()
+
+
+def test_deadline_rows_take_the_orders_from_the_copy(data_dir):
+    snap = load.players(data_dir=data_dir).query("source == 'deadline'").set_index("player_id")
+    assert snap.at[12, "penalties_order"] == 1 and snap.at[40, "penalties_order"] == 2  # club 4's new taker
+    assert snap.at[20, "corners_and_indirect_freekicks_order"] == 1
+    assert pd.isna(snap.at[11, "direct_freekicks_order"])
+
+
+def penalty_taker(as_of, data_dir, club=4):
+    """The first-choice penalty taker of a club in the newest list at as_of."""
+    p = load.players(as_of, data_dir)
+    newest = p[p.saved_at == p.saved_at.max()]
+    return int(newest.loc[(newest.team_id == club) & (newest.penalties_order == 1), "player_id"].iloc[0])
+
+
+def test_set_piece_orders_follow_the_time_limit(data_dir):
+    # An order is news: as of a time, a row shows the order saved in its own list.
+    assert penalty_taker("2026-08-15T07:59:00Z", data_dir) == 40  # the 12 Aug list
+    assert penalty_taker("2026-08-15T08:00:00Z", data_dir) == 12  # the GW3 deadline copy

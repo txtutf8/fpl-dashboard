@@ -22,6 +22,9 @@ Rules from the step 2 contract:
 - Missing values stay empty (NA). The loader never guesses a value.
 - players.player_code is FPL's stable player code (step 2.1). Daily files from before step 2.1 have no code.
   Their rows get the code of the same player ID from a later list: a player's ID does not change within a season.
+- players.penalties_order, corners_and_indirect_freekicks_order, direct_freekicks_order (step 1.6): FPL's order of
+  set-piece takers in that list (1 = first choice). An order is news, so as_of applies. Lists from before step 1.6
+  have none: those rows stay empty. The loader never fills an order from another list.
 
 The step 2 contract allows only step 1 Outputs (files in data/), so this module imports
 nothing from src.fpl.collect.
@@ -79,6 +82,7 @@ COLUMNS = {
         "date": "datetime64[ns]", "player_id": "Int64", "player_code": "Int64", "name": "string", "team_id": "Int64",
         "position": "string", "price": "float64", "status": "string", "chance_next": "Int64",
         "news": "string", "selected_pct": "float64", "ep_next": "float64",
+        "penalties_order": "Int64", "corners_and_indirect_freekicks_order": "Int64", "direct_freekicks_order": "Int64",
         "saved_at": "datetime64[ns, UTC]", "source": "string",
     },
     "player_gameweeks": {
@@ -250,6 +254,10 @@ PLAYER_FIELDS = {  # output column -> FPL field
     "player_id": "id", "player_code": "code", "name": "web_name", "team_id": "team", "element_type": "element_type",
     "now_cost": "now_cost", "status": "status", "chance_next": "chance_of_playing_next_round",
     "news": "news", "selected_pct": "selected_by_percent", "ep_next": "ep_next",
+    # step 1.6: FPL's order of set-piece takers at his club (1 = first choice). Empty in lists from before step 1.6.
+    "penalties_order": "penalties_order",
+    "corners_and_indirect_freekicks_order": "corners_and_indirect_freekicks_order",
+    "direct_freekicks_order": "direct_freekicks_order",
 }
 
 
@@ -309,7 +317,9 @@ def players(as_of=None, data_dir: Path = DATA_DIR) -> pd.DataFrame:
     chance_next stays empty when FPL gives no chance (FPL leaves it empty for fit players).
     player_code: FPL's stable player code. Use it to join this season to past seasons (step 2b).
     A row from a list with no code (a daily file from before step 2.1) gets the code of its player ID
-    from another list of the season. If no list gives one, it stays empty."""
+    from another list of the season. If no list gives one, it stays empty.
+    The three set-piece orders (step 1.6) come from the row's own list only. Empty when FPL gives none,
+    and in lists from before step 1.6."""
     as_of = _as_of(as_of)
     sources = _player_sources(data_dir)
     parts = []

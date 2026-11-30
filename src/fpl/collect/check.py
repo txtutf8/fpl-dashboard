@@ -13,15 +13,21 @@ import gzip
 import json
 import re
 import sys
+from collections import Counter
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 from src.fpl import accepted
-from .collector import DATA_DIR, parse_time
+from .collector import DATA_DIR, SET_PIECE_FIELDS, parse_time
 
 MIN_PLAYERS = 500
 MAX_DAILY_AGE_DAYS = 2
 NEEDED_STATS = {"minutes", "total_points", "expected_goals", "expected_assists"}
+SET_PIECE_NAMES = {  # step 1.6: the plain name of each set-piece order column
+    "penalties_order": "penalties",
+    "corners_and_indirect_freekicks_order": "corners and indirect free kicks",
+    "direct_freekicks_order": "direct free kicks",
+}
 
 
 def _gz_json(path: Path):
@@ -141,10 +147,92 @@ def check_codes(data_dir: Path) -> list[tuple[str, str]]:
         out.append(("PROBLEM", f"Player codes: {len(bad)} daily players files miss a code or give one code twice: {shown}."))
     else:
         files_text = "the daily players file" if len(coded) == 1 else f"all {len(coded)} daily players files"
-        out.append(("OK", f"Player codes: {files_text} from {coded[0][:10]} on give each player one code."))
+        verb = "gives" if len(coded) == 1 else "give"
+        out.append(("OK", f"Player codes: {files_text} from {coded[0][:10]} on {verb} each player one code."))
     if old:
         out.append(("INFO", f"Player codes: {len(old)} older daily players files ({old[0][:10]} to {old[-1][:10]}) "
                             "have no codes. They are from before step 2.1. Step 2 fills them from the player ID."))
+    return out
+
+
+def _shown(names: list[str]) -> str:
+    return ", ".join(names[:3]) + (f" and {len(names) - 3} more" if len(names) > 3 else "")
+
+
+def _club_names(data_dir: Path, day: str) -> dict[str, str]:
+    """Club ID (as text) -> short name, from the same day's season file. Empty if the file is missing."""
+    try:
+        teams = _gz_json(data_dir / "daily" / f"{day}-season.json.gz").get("teams") or []
+        return {str(t["id"]): t.get("short_name") or str(t["id"]) for t in teams}
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return {}
+
+
+def check_set_pieces(data_dir: Path) -> list[tuple[str, str]]:
+    """Step 1.6: from the first daily players file with set-piece orders on, every players file has the
+    three order columns. Two first-choice takers (order 1) for one kind at one club are INFO, not PROBLEM (review,
+    30 Nov 2026): FPL does this at times. Past seasons' lists had it for corners (2 clubs, 2023/24) and direct free
+    kicks (2 clubs, 2024/25). A PROBLEM would turn the hourly run red for weeks over FPL's own choice.
+    Older files have no orders: step 2 leaves them empty."""
+    folder = data_dir / "daily"
+    files = sorted(folder.glob("????-??-??.csv.gz")) if folder.exists() else []
+    if not files:
+        return []
+    old, ordered, bad, doubles = [], [], [], []
+    newest_clubs, newest_firsts = set(), {}
+    for f in files:
+        try:
+            with gzip.open(f, "rt", encoding="utf-8", newline="") as fh:
+                reader = csv.DictReader(fh)
+                has_orders = set(SET_PIECE_FIELDS) <= set(reader.fieldnames or [])
+                rows = list(reader) if has_orders else []
+        except (OSError, ValueError, csv.Error):
+            bad.append(f.name)
+            continue
+        if not has_orders:
+            (bad if ordered else old).append(f.name)  # a file without orders after the first one with orders
+            continue
+        ordered.append(f.name)
+        firsts = {kind: Counter(r.get("team") or "?" for r in rows if (r.get(kind) or "").strip() == "1")
+                  for kind in SET_PIECE_FIELDS}
+        doubles += [(f.name[:10], club, kind, n) for kind, counts in firsts.items()
+                    for club, n in sorted(counts.items()) if n > 1]
+        newest_clubs = {r.get("team") for r in rows if r.get("team")}
+        newest_firsts = firsts
+    if not ordered:
+        return [("INFO", "Set-piece orders: no daily players file has set-piece orders yet. "
+                         "The next daily file after 03:00 UTC adds them (step 1.6).")]
+    out = []
+    if bad:
+        out.append(("PROBLEM", f"Set-piece orders: {len(bad)} daily players files from after the first file with orders "
+                               f"have no order columns, or cannot be read: {_shown(bad)}."))
+    if doubles:
+        cases = ", ".join(f"{day} {_club_names(data_dir, day).get(club, f'club {club}')} {SET_PIECE_NAMES[kind]} "
+                          f"({n} players)" for day, club, kind, n in doubles[:3])
+        more = f" and {len(doubles) - 3} more" if len(doubles) > 3 else ""
+        doubles_line = ("INFO", f"Set-piece orders: a club lists more than one first-choice taker (order 1) "
+                                f"in {len(doubles)} {'case' if len(doubles) == 1 else 'cases'}: {cases}{more}. "
+                                "FPL does this at times (past seasons: corners, free kicks). Step 4.3 decides how to use them.")
+    if not bad:
+        files_text = "the daily players file" if len(ordered) == 1 else f"all {len(ordered)} daily players files"
+        verb = "has" if len(ordered) == 1 else "have"
+        out.append(("OK", f"Set-piece orders: {files_text} from {ordered[0][:10]} on {verb} the three order columns."))
+    if doubles:
+        out.append(doubles_line)
+    day = ordered[-1][:10]
+    missing = {kind: sorted(newest_clubs - set(newest_firsts[kind]), key=lambda c: int(c) if c.isdigit() else 0)
+               for kind in SET_PIECE_FIELDS}
+    if any(missing.values()):
+        names = _club_names(data_dir, day)
+        parts = [f"{SET_PIECE_NAMES[k]}: {', '.join(names.get(c, f'club {c}') for c in clubs)}"
+                 for k, clubs in missing.items() if clubs]
+        out.append(("INFO", f"Set-piece orders: in the newest file ({day}), some clubs have no first-choice taker. "
+                            f"{'; '.join(parts)}. FPL may not set one."))
+    if old:
+        text = (f"1 older daily players file ({old[0][:10]}) has no orders. It is from before step 1.6."
+                if len(old) == 1 else f"{len(old)} older daily players files ({old[0][:10]} to {old[-1][:10]}) "
+                "have no orders. They are from before step 1.6.")
+        out.append(("INFO", f"Set-piece orders: {text} Step 2 leaves their orders empty."))
     return out
 
 
@@ -181,7 +269,8 @@ def check_deadlines(data_dir: Path) -> list[tuple[str, str]]:
 def run_checks(data_dir: Path = DATA_DIR, today: date | None = None) -> list[tuple[str, str]]:
     today = today or datetime.now(timezone.utc).date()
     return (check_gameweeks(data_dir) + check_daily(data_dir, today)
-            + check_save_times(data_dir) + check_codes(data_dir) + check_deadlines(data_dir))
+            + check_save_times(data_dir) + check_codes(data_dir) + check_set_pieces(data_dir)
+            + check_deadlines(data_dir))
 
 
 def main() -> int:
