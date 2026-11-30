@@ -167,6 +167,8 @@ The dashboard design (v1 and later tabs) is in `docs/design.md`. Build the dashb
 - Keep the collector dependency-light (stdlib + requests). Its job installs only `requirements-collect.txt`.
   `requirements.txt` holds everything the jobs need (it includes the collector file); the loader (step 2) and later steps use pandas.
   The dashboard adds Streamlit in `app/requirements.txt` (it includes `requirements.txt`); the tests job installs it, the hourly jobs do not. Run `python -m pytest -q` before every push.
+- Streamlit Cloud reloads only `app/` after a merge. `app/fresh.py` removes the old `src/` modules when the code changes (30 Nov 2026: after step 3b.2 the old minutes code refused the new `weights.json`).
+  Keep `app/fresh.py` standard-library only, and keep its call before the page's other imports. If a red box stays after a merge: reboot the app at share.streamlit.io.
 
 ## Cloud sessions
 The "Default" cloud environment uses **Full** network access (set 2026-11-28), so sessions can fetch live data.
