@@ -1,0 +1,95 @@
+name: Gate proof (temporary, step 5b)
+
+# Temporary: proves rule 1 of step 5b on GitHub, then this file is deleted in the next commit.
+# Two fake collector jobs end red in two ways. The gate job reads GitHub's real answer for each and runs the real
+# gate (src/fpl/model/points/gate.py). No data is read or written. Own concurrency group: no effect on the data jobs.
+on:
+  push:
+    branches: [claude/gracious-hamilton-mt8f7s]
+    paths: [".github/workflows/gate-proof.yml"]
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: gate-proof-${{ github.ref }}
+  cancel-in-progress: false
+  queue: max
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  collect-fails:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Collect data
+        run: exit 1
+      - name: Commit new data
+        run: echo "never runs"
+      - name: Check the data (step 1 check)
+        run: echo "never runs"
+
+  check-fails:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Collect data
+        run: echo "data collected"
+      - name: Commit new data
+        run: echo "data pushed"
+      - name: Check the data (step 1 check)
+        run: |
+          echo "- PROBLEM: a red data check"
+          exit 1
+
+  gate:
+    needs: [collect-fails, check-fails]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.txt
+      - name: Install packages
+        run: pip install -r requirements.txt
+
+      - name: Gate on the run with a failed "Collect data"
+        id: gate_fail
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          gh api "repos/$REPO/actions/runs/$RUN_ID/jobs" | jq '{jobs: [.jobs[] | select(.name == "collect-fails")]}' > "$RUNNER_TEMP/a.json"
+          jq -c '.jobs[].steps[] | {name, conclusion}' "$RUNNER_TEMP/a.json"
+          python -m src.fpl.model.points.gate "$RUNNER_TEMP/a.json" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Save projections (stub, after the failed collect)
+        if: steps.gate_fail.outputs.save == 'true'
+        run: echo "SAVE STARTED"
+
+      - name: Gate on the run with only a red data check
+        id: gate_check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          gh api "repos/$REPO/actions/runs/$RUN_ID/jobs" | jq '{jobs: [.jobs[] | select(.name == "check-fails")]}' > "$RUNNER_TEMP/b.json"
+          jq -c '.jobs[].steps[] | {name, conclusion}' "$RUNNER_TEMP/b.json"
+          python -m src.fpl.model.points.gate "$RUNNER_TEMP/b.json" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Save projections (stub, after the red check)
+        if: steps.gate_check.outputs.save == 'true'
+        run: echo "SAVE STARTED"
+
+      - name: Result
+        env:
+          A: ${{ steps.gate_fail.outputs.save }}
+          B: ${{ steps.gate_check.outputs.save }}
+        run: |
+          echo "failed collect -> save=$A (want false); red check only -> save=$B (want true)" | tee -a "$GITHUB_STEP_SUMMARY"
+          [ "$A" = "false" ] && [ "$B" = "true" ]
