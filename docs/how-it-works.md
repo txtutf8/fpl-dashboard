@@ -29,7 +29,7 @@ The work is split into standalone steps. See `docs/steps/README.md`. This page e
 
 | Part | File | What it does |
 |---|---|---|
-| Timer | `.github/workflows/collect.yml` | Starts the data collector every hour. GitHub skips many timed runs, so the collector does not depend on every run. |
+| Timer | `.github/workflows/collect.yml` | Tries to start the data collector four times an hour (minutes 7, 23, 41, 53). GitHub skips many timed runs, so the collector does not depend on every run. |
 | Data collector | `src/fpl/collect/collector.py` | Gets data from the FPL website and saves files. |
 | Data check | `src/fpl/collect/check.py` | Checks the saved files. Writes a plain-English report. |
 | Tests | `tests/collect/` | Check the collector and the data check with fake data. They do not use the internet. |
@@ -129,6 +129,7 @@ Collector packages (4 cases):
 | The FPL website does not answer | A red cross on the GitHub "Actions" page. GitHub can also send you an email. | Usually nothing. The next run 2 hours later tries again. |
 | The FPL website changes its data format | Red crosses on many runs in a row. | Ask Claude to read the log and fix the collector. |
 | GitHub skips or delays timed runs | Seen on 28–29 Nov 2026: 3 timed runs in 14 hours. The data check reports "missing GW" if no copy was saved. | The timer now runs every hour, and the safety copy starts 24 hours before. If snapshots still go missing, start a run by hand before the deadline. |
+| GitHub still skips most timed runs | Seen 28–30 Nov 2026: the hourly line ran 6 times in 44 hours, every 5 to 10 hours. So from 30 Nov 2026 the timer has four lines per hour. Before a deadline, check that a copy was saved. | Run Actions › Collect FPL data by hand. The projection job starts after it. |
 | The collector stops | The data check reports that the newest daily file is old. The run is red. | Open the Actions page and read the error. Ask Claude to fix it. |
 | A daily file has no save time | The data check reports PROBLEM and names the file. The run is red. | Ask Claude to fix the collector. At a deadline, the deadline snapshot still gives fresh news. |
 | A daily file has no player codes | After the first file with codes: the data check reports PROBLEM "Player codes" and names the file. The run is red. | Ask Claude to fix the collector. Step 2 still fills the codes from the player ID. |
