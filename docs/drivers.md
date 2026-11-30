@@ -7,6 +7,8 @@
 - Method: list each driver, mark what the model covers, then test the rest against the model's misses (step 4.3). A driver that explains the misses is a missing input. Then build it as a variant.
 - What remains after that is luck. The back-test (30 Nov 2026) shows how much: one gameweek correlates 0.56 to 0.58 with real points; a whole season 0.96 to 0.97.
 
+**Research:** `docs/literature.md` (30 Nov 2026) gives what studies say about each driver, with sources.
+
 **Status:** ✅ in the model · 🟡 partly · 🔴 missing · ⏳ a later step
 
 ## A. Does he play, and how long (minutes): about 30% of the error
@@ -15,7 +17,7 @@
 | A1 | Fit, injured or suspended | ✅ FPL flags (step 3b) | daily files | Track record |
 | A2 | Role and the manager's trust | ✅ history (steps 3b, 3b.1, 3b.2) | gameweek files | — |
 | A3 | Rotation from cup and European matches | ⏳ step 9 | a new source | step 9 |
-| A4 | Team news, press conferences, predicted line-ups | 🔴 step 12 | a new source | step 12 |
+| A4 | Team news, press conferences, predicted line-ups | 🔴 step 12. Largest gap we can close (30 Nov 2026): a regular who drops out after the deadline explains 46% of the minutes surprises in big misses | a new source | step 12 |
 | A5 | A new manager | 🔴 | dates of changes | step 4.3: misses in the first 6 matches after a change |
 | A6 | Game state: big favourites take stars off early | 🔴 | step 3a odds | step 4.3: 60–89 minutes against the team's win chance |
 | A7 | One yellow card from a ban | 🔴 small | cards per player | step 4.3 |
@@ -30,7 +32,7 @@
 | B5 | Corners and free kicks | 🟡 inside his xA share | FPL's `corners_and_indirect_freekicks_order`, `direct_freekicks_order`: as above | step 4.3 |
 | B6 | A new role at the same club (a full-back moved to the wing) | 🔴 slow: a match counts half after 20 newer ones | gameweek files | step 4.3: misses after a big change in his xG share |
 | B7 | Finishing skill | ✅ tested: mostly luck (step 3c) | — | each summer |
-| B8 | "Hot form" | 🟡 tested for finishing; not for the share of xG | gameweek files | step 4.3: misses against his last 5 matches |
+| B8 | "Hot form" | ✅ tested 30 Nov 2026: the last 3 matches' xG and xA add nothing to the model's rate (slope 0.007 ± 0.013 per 90) | gameweek files | — |
 
 ## C. Clean sheets and defence
 | # | Driver | Status | Data | Test |
