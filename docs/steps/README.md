@@ -119,7 +119,7 @@ Risks R4, R5, R6 and R8 (`docs/risks.md`). The bar is in `config/bar.json`; step
 - **Accepted check lines (R6).** At most 3 open at a time. A line is renewed once at most. Never accept a failure that changes the top 20 or the captain,
   unless a challenger that fixes it runs live. The rotation forwards line (until GW20) affects picks: its challenger starts before GW20.
 - **Scope (R8).** No change to main before GW18. Every model idea runs as a challenger: max 3, back-test first, then 6 live gameweeks.
-  Analysis steps (4.3, 4.4) do not change main. Steps that save data that would be lost can be built any time outside a deadline freeze.
+  Analysis steps (4.3, 4.4) do not change main. Steps that save data that would be lost can be built any time (merge check: `CLAUDE.md`).
 
 **Build order:** see `docs/plan.md` (30 Nov 2026). It puts the build steps and the risk items (`docs/risks.md`) in one order. Next: the save-job safety (R2), then 4.4 and 4.3. Step 4.2 is built (30 Nov 2026).
 The rule behind this order: design for being wrong (`docs/design.md`). Ranges come first, because every later part needs them and the saved deadline files are frozen.

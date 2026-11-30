@@ -122,7 +122,7 @@ Collector packages (4 cases):
 - The collector uses only Python's own modules and requests.
 - `requirements-collect.txt` holds only requests and the packages it needs.
 - All job packages have exact versions (30 Nov 2026, risk R3): the versions GitHub installed on the last green runs. A new release cannot change a job by surprise.
-  To update: change the versions on purpose, outside a deadline freeze, and run the tests.
+  To update: change the versions on purpose, run the tests, and use the merge check (they are on the jobs' path).
 - The timer installs only `requirements-collect.txt`.
 - All steps of the timer run with "pipefail", so a PROBLEM in the data check makes the run red.
 

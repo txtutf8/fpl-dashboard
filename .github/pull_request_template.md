@@ -22,4 +22,4 @@ flowchart TD
 <!-- Which items in docs/risks.md does this change touch (R1, R2 ...)? Write "None" if none.
      Does it close one? Give the evidence. The risk review closes it, not this pull request. -->
 
-- [ ] Deadline freeze: the next FPL deadline is more than 24 hours away, or this pull request changes only docs or `app/`.
+- [ ] Merge check: does this change touch what the hourly jobs run (collector, loader, model, past seasons, `config/variants.json`, `config/accepted.json`, packages, workflows)? If yes, say so: near a deadline the chat merges only after a dry run of the save job.
