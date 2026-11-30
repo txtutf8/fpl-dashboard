@@ -16,10 +16,17 @@ from .rows import PROB_COLUMNS
 
 BUCKETS = ("0", "1-59", "60-89", "90")  # the minute buckets, in the order of PROB_COLUMNS
 INJURY_CHANCE = 0.75  # "Injury after the deadline": a 75%+ chance to play at the deadline, and 0 minutes
-FINISHING_GAP = 1.0  # "Finishing luck": goals and xG, or assists and xA, differ by 1 or more
-# The miss reasons, in the order the rules are applied (see reasons()).
-REASONS = {"injury": "Injury after the deadline", "minutes": "Minutes and rotation", "finishing": "Finishing luck",
-           "other": "Cards and other"}
+# Step 4.1: the miss reasons. Injury and minutes are facts; the rest is the part of step 3d's table with the largest
+# gap in the direction of the miss (see reasons()). In this order: the dashboard shows them so.
+REASONS = {"injury": "Injury after the deadline", "minutes": "Minutes and rotation", "goals": "Goals",
+           "assists": "Assists", "clean_sheet": "Clean sheets", "deductions": "Goals conceded and cards",
+           "defensive": "Defensive contributions", "bonus": "Bonus", "saves": "Saves", "other": "Other"}
+REASON_PARTS = {  # reason -> step 3d's part column. The appearance points are the "minutes" part.
+    "minutes": "pts_appearance", "goals": "pts_goals", "assists": "pts_assists", "clean_sheet": "pts_clean_sheet",
+    "deductions": "pts_deductions", "defensive": "pts_defensive", "bonus": "pts_bonus", "saves": "pts_saves"}
+# In a double gameweek the real stats are summed over two matches. These parts still add up exactly; the others
+# (appearance, saves per 3, goals conceded per 2, the defensive threshold) do not, so their gap is "other".
+EXACT_IN_DOUBLE = ("goals", "assists", "clean_sheet", "bonus")
 GAP_PARTS = {  # the luck split of points - projected points: part -> step 3d's part column
     "gap_minutes": "pts_appearance", "gap_finishing": "pts_goals", "gap_assists": "pts_assists",
     "gap_clean_sheet": "pts_clean_sheet", "gap_bonus": "pts_bonus"}
@@ -86,22 +93,37 @@ def likely_buckets(rows: pd.DataFrame) -> np.ndarray:
     return np.array(BUCKETS)[rows[PROB_COLUMNS].to_numpy(float).argmax(axis=1)]
 
 
+def part_gaps(rows: pd.DataFrame) -> pd.DataFrame:
+    """Real - projected points for each part of step 3d's table (columns: REASON_PARTS, then "other").
+    The columns add up to actual - projected. "other" holds what no part explains: in a double gameweek the parts
+    that cannot be summed over two matches, and any gap between FPL's points and the scoring rules."""
+    out = pd.DataFrame({name: rows[f"real_{part}"].to_numpy(float) - rows[part].to_numpy(float)
+                        for name, part in REASON_PARTS.items()}, index=rows.index)
+    double = rows["n_fixtures"].to_numpy() > 1
+    out.loc[double, [c for c in REASON_PARTS if c not in EXACT_IN_DOUBLE]] = 0.0
+    total = rows["actual"].to_numpy(float) - rows["projected"].to_numpy(float)
+    other = total - out.sum(axis=1).to_numpy()
+    out["other"] = np.where(np.abs(other) < 1e-9, 0.0, other)
+    return out
+
+
 def reasons(rows: pd.DataFrame) -> np.ndarray:
-    """The miss reason of each row. The first rule that is true:
+    """The miss reason of each row (step 4.1). The first rule that is true:
     1. injury: he had a 75%+ chance to play at the deadline (1 - p_0 of his first match), and played 0 minutes.
-    2. minutes: his real minute bucket differs from the most likely bucket (single-match gameweeks only).
-    3. finishing: goals differ from xG by 1 or more, or assists differ from xA by 1 or more.
-    4. other: everything else (cards, bonus, clean sheets, goals conceded, saves, defensive points).
-    The injury rule comes first: a player with a 75%+ chance has a playing bucket as his most likely bucket,
-    so with the minutes rule first, the injury rule could never be true."""
+    2. minutes: he played 0 minutes. Then every part is 0 because he did not play: the whole gap is minutes.
+    3. Else the part with the largest gap in the direction of the miss (part_gaps(); for a projection that was too
+       high, the most negative gap): minutes (appearance points), goals, assists, clean sheets, goals conceded and
+       cards, defensive contributions, bonus, saves, or other. Equal gaps: the first in that order.
+    The injury rule comes first: it is a fact, not a gap. "other" is left only for a gap that no part explains,
+    and for a row with no error."""
     m = rows["minutes"].to_numpy(float)
-    single = rows["n_fixtures"].to_numpy() == 1
     injury = (1.0 - rows["p_0"].to_numpy(float) >= INJURY_CHANCE) & (m <= 0)
-    minutes = single & (likely_buckets(rows) != buckets(rows["minutes"]))
-    with np.errstate(invalid="ignore"):
-        finishing = ((np.abs(rows["goals"].to_numpy(float) - rows["xg"].to_numpy(float)) >= FINISHING_GAP)
-                     | (np.abs(rows["assists"].to_numpy(float) - rows["xa"].to_numpy(float)) >= FINISHING_GAP))
-    return np.select([injury, minutes, finishing], ["injury", "minutes", "finishing"], "other")
+    g = part_gaps(rows)
+    total = rows["actual"].to_numpy(float) - rows["projected"].to_numpy(float)
+    same = np.where(np.sign(g.to_numpy()) == np.sign(total)[:, None], np.abs(g.to_numpy()), 0.0)
+    largest = np.array(g.columns, dtype=object)[same.argmax(axis=1)]
+    largest = np.where(same.max(axis=1) > 0, largest, "other")
+    return np.select([injury, m <= 0], ["injury", "minutes"], largest)
 
 
 def gaps(rows: pd.DataFrame) -> pd.DataFrame:

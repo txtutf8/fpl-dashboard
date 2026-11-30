@@ -1,0 +1,12 @@
+{
+  "_about": "Step 4.1: accepted check lines. A PROBLEM line whose text starts with 'rule' prints as INFO in 'check' until the re-test time ('until', a date, or 'until_gameweek', when that gameweek's results are saved). After it, the line is a PROBLEM again. Any other PROBLEM line still shows. Helper: src/fpl/accepted.py. Add an entry only when the chat accepts the line; write the reason and a re-test time.",
+  "accepted": [
+    {
+      "check": "src.fpl.model.minutes.check",
+      "rule": "Calibration (this season): players given 80–90% for 0 minutes",
+      "accepted_on": "2026-11-29",
+      "reason": "This group sat out 91% of the time (limit 90%), just outside its range. These players earn almost no points. If the group is still outside after GW15, test a fix as a variant.",
+      "until_gameweek": 15
+    }
+  ]
+}

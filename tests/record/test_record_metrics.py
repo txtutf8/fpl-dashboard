@@ -33,17 +33,65 @@ def test_most_likely_bucket_takes_the_first_of_equal_chances():
     assert list(metrics.likely_buckets(rows)) == ["0", "60-89"]
 
 
+def parts(projected: dict | None = None, real: dict | None = None, **cols) -> dict:
+    """Columns for one scored row with these projected and real points per part (reason name -> points).
+    projected and actual are the sums of the parts, as in step 3d's table and FPL's points."""
+    projected, real = projected or {}, real or {}
+    out = {**cols}
+    for name, part in metrics.REASON_PARTS.items():
+        out[part] = projected.get(name, 0.0)
+        out[f"real_{part}"] = real.get(name, 0.0)
+    out["projected"] = sum(projected.values())
+    out["actual"] = sum(real.values())
+    return out
+
+
 @pytest.mark.parametrize("cols, want", [
-    ({"p_0": 0.10, "minutes": 0}, "injury"),  # 90% to play, 0 minutes: injury before minutes
-    ({"p_0": 0.30, "minutes": 0}, "minutes"),  # 70% to play: not injury
-    ({"minutes": 30}, "minutes"),  # most likely 90, played 30
-    ({"minutes": 90, "goals": 2, "xg": 0.5}, "finishing"),
-    ({"minutes": 90, "assists": 1, "xa": 0.0}, "finishing"),  # an assist from 0 xA: the gap is 1
-    ({"minutes": 90, "goals": 1, "xg": 0.2, "assists": 0}, "other"),  # a gap of 0.8: below 1
-    ({"minutes": 30, "goals": 3, "xg": 0.2}, "minutes"),  # minutes comes before finishing
+    # The two fact rules come first.
+    (parts({"minutes": 1.8, "goals": 1.5}, {}, p_0=0.10, minutes=0), "injury"),  # 90% to play, 0 minutes
+    (parts({"minutes": 0.6, "goals": 1.5}, {}, p_0=0.30, minutes=0), "minutes"),  # 70%: not injury; goals gap larger
+    # Else the part with the largest gap in the direction of the miss.
+    (parts({"minutes": 1.8, "goals": 0.5}, {"minutes": 2, "goals": 5}, minutes=90), "goals"),
+    (parts({"minutes": 1.8, "goals": 0.5}, {"minutes": 1}, minutes=30), "minutes"),  # a sub: -0.8 beats -0.5
+    (parts({"minutes": 1.8, "clean_sheet": 1.6, "goals": 0.2}, {"minutes": 2}, minutes=90), "clean_sheet"),
+    (parts({"minutes": 1.8, "clean_sheet": 1.6}, {"minutes": 1}, minutes=40), "clean_sheet"),  # no clean sheet <60
+    (parts({"minutes": 1.8, "assists": 0.3}, {"minutes": 2, "assists": 3}, minutes=90), "assists"),
+    (parts({"minutes": 1.8, "deductions": -0.4}, {"minutes": 2, "deductions": -3}, minutes=90), "deductions"),  # red
+    (parts({"minutes": 1.8, "defensive": 0.4}, {"minutes": 2, "defensive": 2}, minutes=90), "defensive"),
+    (parts({"minutes": 1.8, "bonus": 0.3}, {"minutes": 2, "bonus": 3}, minutes=90), "bonus"),
+    (parts({"minutes": 1.8, "saves": 0.5}, {"minutes": 2, "saves": 3}, minutes=90), "saves"),
+    # The direction: goals +4, clean sheet -4.5, bonus +1.5 -> scored 1 more than projected: goals, not clean sheet.
+    (parts({"minutes": 2, "clean_sheet": 4.5}, {"minutes": 2, "goals": 4, "bonus": 1.5}, minutes=90), "goals"),
+    # Equal gaps: the first part in the order (goals before bonus).
+    (parts({"minutes": 2}, {"minutes": 2, "goals": 3, "bonus": 3}, minutes=90), "goals"),
+    (parts({"minutes": 2}, {"minutes": 2}, minutes=90), "other"),  # no error
 ])
 def test_miss_reasons_follow_the_rules_in_order(cols, want):
     assert errs(scored(**cols))["reason"].iloc[0] == want
+
+
+def test_every_reason_has_a_label_and_every_part_a_reason():
+    assert set(metrics.REASON_PARTS) | {"injury", "other"} == set(metrics.REASONS)
+    assert sorted(metrics.REASON_PARTS.values()) == sorted(R.PART_COLUMNS)  # every part of step 3d's table
+
+
+def test_part_gaps_add_up_and_a_double_gameweek_keeps_only_exact_parts():
+    rows = scored(2, **{k: [v, v] for k, v in parts({"minutes": 1.8, "goals": 1.0, "saves": 0.5},
+                                                     {"minutes": 4, "goals": 4, "saves": 1}).items()},
+                  n_fixtures=[1, 2], minutes=[90, 150])
+    g = metrics.part_gaps(rows)
+    total = rows["actual"] - rows["projected"]
+    assert np.allclose(g.sum(axis=1), total)
+    assert g.loc[0, "minutes"] == pytest.approx(2.2) and g.loc[0, "other"] == 0.0
+    # A double gameweek: the appearance and saves points cannot be split by match, so their gap is "other".
+    assert g.loc[1, "minutes"] == 0.0 and g.loc[1, "saves"] == 0.0 and g.loc[1, "other"] == pytest.approx(2.7)
+    assert g.loc[1, "goals"] == pytest.approx(3.0)
+    assert list(errs(rows)["reason"]) == ["goals", "goals"]
+
+
+def test_double_gameweek_with_0_minutes_is_minutes():
+    e = errs(scored(**parts({"minutes": 3.0, "goals": 1.0}, {}, n_fixtures=2, minutes=0, p_0=0.3)))
+    assert e["reason"].iloc[0] == "minutes"
 
 
 def test_double_gameweek_has_no_buckets_and_no_minutes_rule():
@@ -78,7 +126,10 @@ def test_hand_example_matches_the_errors_function():
     res = examples.compare(errs(examples.scored_rows()))
     assert res["ok"].all() and len(res) == 10
     reasons = set(r[4] for r in examples.HAND.values())
-    assert reasons == set(metrics.REASONS)  # every reason is in the example
+    assert {"injury", "minutes", "goals", "assists", "clean_sheet"} <= reasons  # the two facts and three parts
+    rows = examples.scored_rows()  # the hand parts add up to the projected points and to FPL's real points
+    assert np.allclose(rows[R.PART_COLUMNS].sum(axis=1), rows["projected"], atol=0.001)
+    assert np.allclose(rows[R.REAL_PART_COLUMNS].sum(axis=1), rows["actual"])
 
 
 # ---------- summary and the top-10 hit rate ----------
@@ -177,7 +228,13 @@ def test_biggest_misses_are_the_largest_errors_per_gameweek():
 
 
 def test_reason_shares_add_up_to_one():
-    rows = scored(4, minutes=[0, 30, 90, 90], p_0=0.1, goals=[0, 0, 2, 0], xg=0.1, projected=3.0, actual=[0, 5, 9, 2])
+    rows = pd.concat([scored(**parts({"minutes": 2.0, "goals": 1.0}, {}, minutes=0, p_0=0.1)),
+                      scored(**parts({"minutes": 1.0, "goals": 1.0}, {}, minutes=0, p_0=0.5)),
+                      scored(**parts({"minutes": 2.0, "goals": 1.0}, {"minutes": 2, "goals": 10}, minutes=90)),
+                      scored(**parts({"minutes": 2.0, "goals": 1.0}, {"minutes": 2, "goals": 1}, minutes=90))],
+                     ignore_index=True).assign(player_id=[1, 2, 3, 4])
     rs = metrics.reason_shares(errs(rows))
     assert rs["error_share"].sum() == pytest.approx(1.0)
-    assert dict(zip(rs["reason"], rs["rows"])) == {"injury": 1, "minutes": 1, "finishing": 1, "other": 1}
+    assert list(rs["reason"]) == list(metrics.REASONS)
+    assert {k: v for k, v in zip(rs["reason"], rs["rows"]) if v} == {"injury": 1, "minutes": 1, "goals": 1, "other": 1}
+    assert rs.set_index("reason").loc["goals", "error_share"] == pytest.approx(9 / 14)  # errors 3, 2, 9, 0

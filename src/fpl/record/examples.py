@@ -1,15 +1,19 @@
 """Step 4: the hand-checked example. 10 players in GW20 of 2025/26, from the back-test record (main).
 
-The inputs: step 3d's back-test (the chances of each minute bucket, and the projected points), and the raw FPL file
-of the past-season source (data/past/2025-26/merged_gw.csv.gz: total_points, minutes, goals_scored,
-expected_goals, assists, expected_assists). The outputs were worked out by hand from the rules:
+The inputs: step 3d's back-test (the chances of each minute bucket, the projected points and their parts), and the
+raw FPL file of the past-season source (data/past/2025-26/merged_gw.csv.gz: total_points, minutes, goals_scored,
+expected_goals, assists, expected_assists, and the stats behind the real points of each part). The outputs were
+worked out by hand from the rules:
 - error = projected - actual.
 - chance to play = 1 - chance of 0 minutes. Most likely bucket = the bucket with the highest chance.
 - Real bucket: 0, 1-59, 60-89 or 90 minutes.
-- Reason, the first rule that is true: injury (chance to play 75%+ and 0 minutes), minutes (the real bucket is not the
-  most likely bucket), finishing (goals and xG, or assists and xA, differ by 1 or more), other.
+- Real points per part, by FPL's rules from the raw stats (for example Rice: 90 minutes 2, two goals 10,
+  14 defensive actions 2, bonus 3 = 17).
+- Reason (step 4.1), the first rule that is true: injury (chance to play 75%+ and 0 minutes), minutes (0 minutes),
+  else the part with the largest gap (real - projected points) in the direction of the miss.
 
-The example covers every reason, every bucket and every position. The step file shows the same table.
+The example covers every bucket and every position, the two fact rules and four parts (minutes, goals, assists,
+clean sheets). The tests cover the other parts. The step file shows the same table.
 """
 
 from __future__ import annotations
@@ -33,30 +37,46 @@ INPUTS = [
     (469, "Nick Pope", "GK", 0.1030, 0.0057, 0.0389, 0.8524, 3.1777, 6, 90, 0, 0.00, 0, 0.00),
     (449, "Bruno Borges Fernandes", "MID", 0.5147, 0.1748, 0.0737, 0.2368, 2.2228, 0, 0, 0, 0.00, 0, 0.00),
 ]
+# player_id -> (projected parts from step 3d's back-test, real parts by hand from the raw file). The parts in the
+# order of step 3d's table: appearance, goals, assists, clean sheet, saves, defensive, bonus, deductions.
+PARTS = {
+    661: ((1.7433, 1.3403, 0.2826, 0.0000, 0.0, 0.0077, 0.6812, -0.0916), (0, 0, 0, 0, 0, 0, 0, 0)),
+    354: ((1.7056, 0.3832, 0.2359, 0.1656, 0.0, 0.7784, 0.1600, -0.1849), (0, 0, 0, 0, 0, 0, 0, 0)),
+    749: ((1.4574, 0.6305, 0.2862, 0.0000, 0.0, 0.0668, 0.2624, -0.0948), (2, 4, 3, 0, 0, 0, 3, 0)),
+    571: ((0.2639, 0.0402, 0.0210, 0.1439, 0.0, 0.0678, 0.0091, -0.0473), (2, 6, 0, 0, 0, 0, 1, 0)),
+    336: ((0.3337, 0.0217, 0.0307, 0.0091, 0.0, 0.0130, 0.0069, -0.0304), (1, 5, 0, 0, 0, 0, 2, 0)),
+    21: ((1.1500, 0.3598, 0.3946, 0.1804, 0.0, 0.3326, 0.3523, -0.0854), (2, 10, 0, 0, 0, 2, 3, 0)),
+    125: ((1.5781, 0.1765, 0.2537, 0.2297, 0.0, 0.6224, 0.1037, -0.1365), (2, 0, 6, 0, 0, 2, 1, 0)),
+    684: ((1.8048, 0.4239, 0.1497, 1.0381, 0.0, 0.7593, 0.2531, -0.4763), (2, 6, 0, 4, 0, 2, 3, 0)),
+    469: ((1.7882, 0.0009, 0.0012, 1.0454, 0.5751, 0.0000, 0.1709, -0.4040), (2, 0, 0, 4, 0, 0, 0, 0)),
+    449: ((0.7957, 0.5758, 0.4015, 0.0809, 0.0, 0.1746, 0.2686, -0.0744), (0, 0, 0, 0, 0, 0, 0, 0)),
+}
 # player_id -> (error, chance to play, most likely bucket, real bucket, reason): by hand
 HAND = {
     661: (3.9636, 0.9513, "60-89", "0", "injury"),  # 95% to play, 0 minutes: injury comes before minutes
     354: (3.2439, 0.8637, "90", "0", "injury"),
-    749: (-9.3915, 0.8401, "90", "60-89", "minutes"),  # also 1 goal and 1 assist from 0.07: minutes comes first
-    571: (-8.5015, 0.1863, "0", "60-89", "minutes"),
-    336: (-7.6153, 0.2999, "0", "1-59", "minutes"),  # 1 minute, 1 goal
-    21: (-14.3157, 0.6335, "90", "90", "finishing"),  # 2 goals from 0.53 xG
-    125: (-8.1724, 0.8754, "90", "90", "finishing"),  # 2 assists from 0.42 xA
-    684: (-13.0474, 0.9235, "90", "90", "other"),  # 1 goal from 0.46 xG: the gap is below 1; a clean sheet and bonus
-    469: (-2.8223, 0.8970, "90", "90", "other"),
-    449: (2.2228, 0.4853, "0", "0", "other"),  # 0 minutes, but only a 49% chance to play: not "injury"
+    749: (-9.3915, 0.8401, "90", "60-89", "goals"),  # gaps: goals +3.37, bonus +2.74, assists +2.71
+    571: (-8.5015, 0.1863, "0", "60-89", "goals"),  # 19% to play, 87 minutes, a goal: goals +5.96, minutes +1.74
+    336: (-7.6153, 0.2999, "0", "1-59", "goals"),  # 1 minute, 1 goal: goals +4.98, bonus +1.99
+    21: (-14.3157, 0.6335, "90", "90", "goals"),  # 2 goals from 0.53 xG: goals +9.64
+    125: (-8.1724, 0.8754, "90", "90", "assists"),  # 2 assists from 0.42 xA: assists +5.75
+    684: (-13.0474, 0.9235, "90", "90", "goals"),  # goals +5.58, clean sheet +2.96, bonus +2.75
+    469: (-2.8223, 0.8970, "90", "90", "clean_sheet"),  # clean sheet +2.95; saves -0.58 is the other way
+    449: (2.2228, 0.4853, "0", "0", "minutes"),  # 0 minutes, but only a 49% chance to play: not "injury"
 }
 COLUMNS = ["player_id", "name", "position", "p_0", "p_1_59", "p_60_89", "p_90", "projected", "actual", "minutes",
            "goals", "xg", "assists", "xa"]
 
 
 def scored_rows() -> pd.DataFrame:
-    """The 10 inputs as scored rows (rows.py's columns that errors() uses). The parts are not part of the example."""
+    """The 10 inputs as scored rows (rows.py's columns that errors() uses), with the projected and real parts."""
     from .rows import PART_COLUMNS, REAL_PART_COLUMNS, ROW_COLUMNS
     df = pd.DataFrame(INPUTS, columns=COLUMNS)
     df = df.assign(record="backtest", variant="main", season=SEASON, gameweek=GAMEWEEK, n_fixtures=1, fpl=np.nan,
-                   season_average=np.nan, **{c: 0.0 for c in PART_COLUMNS + REAL_PART_COLUMNS})
-    return df.reindex(columns=ROW_COLUMNS)
+                   season_average=np.nan)
+    proj = pd.DataFrame([PARTS[p][0] for p in df["player_id"]], columns=PART_COLUMNS, dtype=float)
+    real = pd.DataFrame([PARTS[p][1] for p in df["player_id"]], columns=REAL_PART_COLUMNS, dtype=float)
+    return pd.concat([df, proj, real], axis=1).reindex(columns=ROW_COLUMNS)
 
 
 def compare(err: pd.DataFrame) -> pd.DataFrame:
