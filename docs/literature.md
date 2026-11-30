@@ -55,6 +55,16 @@ Review made 30 Nov 2026: web search of papers, analysts and data sites. Each fin
 - **FBref** (fbref.com): lost its advanced data (xG, xA) on 20 Jan 2026, after its data provider ended the feed [28]. Basic data stays: results, line-ups, minutes, also in cups and Europe.
   Possible use: minutes in other competitions for step 9. Before any use, read FBref's terms and its limits for automated requests.
 
+- **Football-Data.co.uk** (football-data.co.uk): free CSV files per season, Premier League file `E0`, back to 1993/94 [29].
+  Columns: results, shots, shots on target, corners, fouls, cards, referee, and odds from several bookmakers (Pinnacle, market average and maximum):
+  match result, over/under 2.5 goals, Asian handicap. Closing odds (the last odds before kick-off) have a "C" in the column name [30].
+  Use: a back-test of the market blend on past seasons, before any live gameweek. From the odds we get each team's expected goals and clean-sheet chance.
+  Look-ahead: closing odds include team news after our deadline. A fair back-test uses the earlier odds columns. Check the collection time in the site's notes first.
+  The site says "All Rights Reserved". Read its terms before we save its files in this public repo.
+- **football-data.org**: a REST API with a token. Free plan: 12 competitions, delayed scores, 10 requests per minute [31, 32]. Fixtures, tables, squads, line-ups and substitutes [33].
+  No player statistics on the free plan [34]. Not confirmed: whether the FA Cup, EFL Cup or Europa League are in the free 12.
+  Possible use: line-ups of midweek European matches for step 9 (who played midweek). Decide when step 9 starts. The token goes in GitHub Actions secrets.
+
 ## Sources
 1. Leeds and Northumbria universities (2021), home advantage without fans: https://www.leeds.ac.uk/news/article/4894/how_empty_stadiums_affected_football_during_pandemic and https://northumbria.ac.uk/about-us/news-events/news/football-without-the-fans-new-study-reveals-effect-of-empty-stadiums-during-pandemic
 2. Dixon and Coles (1997) correction, described in: https://arxiv.org/pdf/2508.20075 and https://statsultra.com/dixon-coles-model/
@@ -84,3 +94,9 @@ Review made 30 Nov 2026: web search of papers, analysts and data sites. Each fin
 26. Goldstein, McAfee and Suri (2014), the wisdom of smaller, smarter crowds: https://microsoft.com/en-us/research/?p=166548
 27. Matthews, Ramchurn and Chalkiadakis (2012), AAAI: https://ojs.aaai.org/index.php/AAAI/article/view/8259
 28. Reports on FBref's loss of advanced data (2026): https://www.theixsports.com/?p=34748 and https://awfulannouncing.com/soccer/sports-reference-pulls-advanced-data-agreement-violation-dispute.html
+29. Football-Data.co.uk home page and an overview of its files (seasons from 1993/94): https://football-data.co.uk and https://sports-models-kb.pages.dev/football-data-co-uk
+30. Football-Data.co.uk column notes, as used by the soccerdata package: https://soccerdata.readthedocs.io/en/latest/datasources/MatchHistory.html
+31. football-data.org API policies (rate limits): https://docs.football-data.org/general/v4/policies.html
+32. football-data.org free plan summary (2026): https://www.thestatsapi.com/blog/football-data-org-free-tier-limits-2026
+33. football-data.org home page: https://www.football-data.org
+34. Comparison of football-data.org plans (2026): https://www.thestatsapi.com/blog/thestatsapi-vs-football-data-org
