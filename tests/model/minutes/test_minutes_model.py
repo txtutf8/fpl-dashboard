@@ -223,3 +223,28 @@ def test_no_player_list_gives_no_rows(monkeypatch):
     install(monkeypatch, build())
     assert minutes.minute_probs(as_of=LIST_SAVED - pd.Timedelta(days=1)).empty
     assert minutes.minute_probs(as_of=START - pd.Timedelta(days=1)).empty
+
+
+# ---------- step 3d.1: the label inputs ----------
+
+def test_absence_columns_follow_the_formulas_return_rule():
+    c = pd.DataFrame({"out_len": [0, 3, 0, 0, 0, 2], "ret_len": [0, 0, 4, 4, 1, 0], "since": [0, 0, 1, 9, 2, 0]})
+    got = model.absence_columns(c, horizon=[0, 0, 0, 2, 1, 0])
+    # none; out now (3 missed, still out); back: the target is match 2; match 9 + 1 + 2 = 12 > 11: no longer counts;
+    # back from 1 missed match, target 2 + 1 + 1 = 4; out now (2 missed)
+    assert got.tolist() == [[0, 0], [3, 0], [4, 2], [0, 0], [1, 4], [2, 0]]
+
+
+def test_a_news_return_date_makes_the_row_back():
+    c = pd.DataFrame({"out_len": [4, 4], "ret_len": [0, 0], "since": [0, 0]})
+    news = pd.DataFrame({"ret_len": [6.0, np.nan], "t": [2.0, np.nan]})
+    assert model.absence_columns(c, 3, news).tolist() == [[6, 2], [4, 0]]
+
+
+def test_minute_probs_gives_the_label_inputs(season):
+    mp = minutes.minute_probs(as_of=AT_GW12)
+    assert list(mp.columns[-3:]) == model.LABEL_COLUMNS
+    assert mp[model.LABEL_COLUMNS].notna().all().all() and (mp[model.LABEL_COLUMNS] >= 0).all().all()
+    assert (mp["history_matches"] > 0).any()
+    out = mp[mp["absence_len"] > 0]
+    assert ((out["match_back"] == 0) | (out["match_back"] <= model.BACK_MATCHES + 1)).all()

@@ -333,6 +333,9 @@ def check_current(table: pd.DataFrame, rows: pd.DataFrame, plist: pd.DataFrame,
     em = table["expected_minutes"]
     if em.isna().any() or (em < 0).any() or (em > 90).any():
         problems.append("expected minutes are empty or not between 0 and 90")
+    labels = table[model.LABEL_COLUMNS]
+    if labels.isna().any().any() or (labels < 0).any().any():
+        problems.append("a label input (step 3d.1) is empty or below 0")
     if len(rows) != len(table) or (rows["player_id"].to_numpy() != table["player_id"].to_numpy()).any():
         return [("PROBLEM", f"Current table: {len(table)} rows, but {len(rows)} player-gameweeks have a match.")]
     cap = flags.caps(plist, rows, gameweeks)
@@ -344,7 +347,9 @@ def check_current(table: pd.DataFrame, rows: pd.DataFrame, plist: pd.DataFrame,
     flagged = int((cap < 1).sum())
     return [("OK", f"Current table: {table['player_id'].nunique()} players, GW{int(table['gameweek'].min())} to "
                    f"GW{int(table['gameweek'].max())}, {len(table):,} rows. Chances add up to 1. "
-                   f"FPL's flags cap {flagged:,} rows.")]
+                   f"FPL's flags cap {flagged:,} rows. Label inputs (step 3d.1): "
+                   f"{int((table['history_matches'] == 0).sum()):,} rows of new players, "
+                   f"{int((table['absence_len'] > 0).sum()):,} rows out or back from an absence.")]
 
 
 def run_checks(data_dir: Path = load.DATA_DIR) -> dict:

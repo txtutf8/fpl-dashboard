@@ -10,7 +10,8 @@ For the next deadline (the first gameweek whose deadline is after now):
 - After the deadline: never. The file is frozen: the Track record (step 4) compares it with the results.
   The job checks the time again just before it writes, so a slow run cannot write after the deadline.
 All variants use the same inputs, made once per run (the same frozen data).
-Next to each file, gwNN.meta.json holds the save time, the deadline, the variant's settings and the row count.
+Next to each file, gwNN.meta.json holds the save time, the deadline, the variant's settings and the row count,
+and (step 3d.1) the settings of the ranges (draws, seed) and of the confidence label.
 """
 
 from __future__ import annotations
@@ -27,7 +28,7 @@ import pandas as pd
 
 from src.fpl import load
 
-from . import engine, variants
+from . import confidence, engine, ranges, variants
 
 WINDOW = timedelta(hours=24)  # the safety copy: up to 24 hours before the deadline
 REFRESH = timedelta(hours=3)  # refreshed on each run in the last 3 hours
@@ -85,15 +86,27 @@ def write(table: pd.DataFrame, meta: dict, csv_path: Path, meta_path: Path, dead
     return True
 
 
-def table_problems(table: pd.DataFrame) -> list[str]:
-    """Contract checks of one projections table: the columns, the chances, the parts."""
+# Files saved before step 3d.1 (30 Nov 2026) have no range and label columns. They stay as they are.
+OLD_COLUMNS = [c for c in engine.COLUMNS["projections"] if c not in engine.RANGE_COLUMNS + engine.LABEL_COLUMNS]
+
+
+def has_ranges(table: pd.DataFrame) -> bool:
+    """True if the table has step 3d.1's columns (files saved before step 3d.1 do not)."""
+    return all(c in table for c in engine.RANGE_COLUMNS + engine.LABEL_COLUMNS)
+
+
+def table_problems(table: pd.DataFrame, old_ok: bool = False) -> list[str]:
+    """Contract checks of one projections table: the columns, the chances, the parts, the ranges and labels.
+    old_ok: also accept a file saved before step 3d.1 (no range and label columns).
+    confidence_reason is empty for "high" (a saved file reads it back as empty)."""
     out = []
-    if list(table.columns) != list(engine.COLUMNS["projections"]):
+    cols = list(table.columns)
+    if cols != list(engine.COLUMNS["projections"]) and not (old_ok and cols == OLD_COLUMNS):
         out.append("the columns differ from the contract")
         return out
     if table.empty:
         return out
-    if table[list(engine.COLUMNS["projections"])].isna().any().any():
+    if table[[c for c in cols if c != "confidence_reason"]].isna().any().any():
         out.append("empty values")
     if (table[engine.PROB_COLUMNS].sum(axis=1) - 1).abs().max() > 1e-6:
         out.append("the chances do not add up to 1")
@@ -106,6 +119,19 @@ def table_problems(table: pd.DataFrame) -> list[str]:
         out.append("two rows for one player and match")
     if (table["target_gameweek"] < table["made_for_gameweek"]).any():
         out.append("a row for a gameweek before the deadline's gameweek")
+    if not has_ranges(table):
+        return out
+    p10, p50, p90 = (table[c].to_numpy(float) for c in ("xpts_p10", "xpts_p50", "xpts_p90"))
+    if (table["xpts_sd"] < 0).any() or not ((p10 <= p50) & (p50 <= p90)).all():
+        out.append("a range is not in order (spread below 0, or p10 > p50 > p90)")
+    if ((table["p_6plus"] < 0) | (table["p_6plus"] > 1)).any():
+        out.append("p_6plus is not between 0 and 1")
+    level = table["confidence"].astype("object")
+    reason = table["confidence_reason"].astype("object").fillna("")
+    if not level.isin(confidence.LEVELS).all():
+        out.append("a confidence is not high, medium or low")
+    elif ((level == confidence.HIGH) != (reason == "")).any() or not reason[reason != ""].isin(confidence.REASONS).all():
+        out.append("a confidence reason is missing, not known, or given for high")
     return out
 
 
@@ -140,7 +166,8 @@ def run(now: datetime | None = None, data_dir: Path = load.DATA_DIR, variants_fi
             raise ValueError(f"{v.name}: the table breaks the contract: {'; '.join(bad) or 'no rows'}.")
         csv_path, meta_path = file_paths(v.name, gameweek, data_dir)
         meta = {"variant": v.name, "role": v.role, "gameweek": gameweek,
-                "deadline_time": deadline.isoformat().replace("+00:00", "Z"), "settings": v.settings.to_dict()}
+                "deadline_time": deadline.isoformat().replace("+00:00", "Z"), "settings": v.settings.to_dict(),
+                "ranges": ranges.settings(), "confidence": confidence.settings()}  # step 3d.1
         if not write(table, meta, csv_path, meta_path, deadline, clock):
             lines.append(f"{v.name}: the deadline passed during the run. Nothing written (the file is frozen).")
             continue

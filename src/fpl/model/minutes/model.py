@@ -112,8 +112,11 @@ COLUMNS = {
         "player_id": "Int64", "gameweek": "Int64",
         "p_0": "float64", "p_1_59": "float64", "p_60_89": "float64", "p_90": "float64",
         "expected_minutes": "float64", "minutes_1_59": "float64", "minutes_60_89": "float64",
+        "history_matches": "Int64", "absence_len": "Int64", "match_back": "Int64",
     },
 }
+# Step 3d.1 (30 Nov 2026): what step 3d's confidence label needs to know (see absence_columns). They do not change the chances.
+LABEL_COLUMNS = ["history_matches", "absence_len", "match_back"]
 COUNT_COLUMNS = [f"recent_c{i}" for i in range(4)] + ["recent_w"] + [f"long_c{i}" for i in range(4)] + ["long_w"]
 ROLE_COLUMNS = COUNT_COLUMNS + ["last"]  # the raw role; with prefix "all_": every match counts (as in step 3b)
 ABSENCE_COLUMNS = ["out_len", "ret_len", "since"]  # see absence_state
@@ -535,6 +538,26 @@ def return_features(c: pd.DataFrame, horizon, news: pd.DataFrame | None = None) 
     return x
 
 
+def absence_columns(c: pd.DataFrame, horizon, news: pd.DataFrame | None = None) -> np.ndarray:
+    """Step 3d.1: the absence that the formula uses for each row (the same rule as return_features), as two whole
+    numbers (rows x 2) for step 3d's confidence label:
+    - absence_len: the matches of that absence (missed so far if he is still out). 0 = no absence counts.
+    - match_back: the target's match after the absence (1 = the first match back). 0 = he is still out.
+      With a return date in FPL's news, the formula counts from 2 (see news_returns), and so does match_back."""
+    n = len(c)
+    h = np.broadcast_to(np.asarray(horizon, dtype=float), (n,))
+    out_len, ret_len, since = (c[col].to_numpy(float) for col in ABSENCE_COLUMNS)
+    t = since + 1 + h
+    if news is not None:
+        use = news["ret_len"].notna().to_numpy()
+        ret_len = np.where(use, news["ret_len"].to_numpy(float), ret_len)
+        t = np.where(use, news["t"].to_numpy(float), t)
+        out_len = np.where(use, 0.0, out_len)
+    out = out_len > 0
+    back = ~out & (ret_len > 0) & (t <= BACK_MATCHES + 1)
+    return np.column_stack([np.where(out, out_len, np.where(back, ret_len, 0.0)), np.where(back, t, 0.0)]).astype(int)
+
+
 def missed_features(c: pd.DataFrame) -> np.ndarray:
     """The 2 values in MISSED_FEATURES order: the share of his matches (long-run weights) inside absences that do
     not count as his role, and log(1 + their weight). c: missed_w and all_long_w."""
@@ -915,6 +938,12 @@ def predict(tables: dict[str, pd.DataFrame], history: History, formula: Formula,
         out[col] = p[:, j]
     out["minutes_1_59"], out["minutes_60_89"] = minutes[:, 0], minutes[:, 1]
     out["expected_minutes"] = p[:, 1] * minutes[:, 0] + p[:, 2] * minutes[:, 1] + p[:, 3] * 90.0
+    # Step 3d.1: the label inputs (they do not change the chances)
+    known = history.table["matches"].reindex(pd.Index(keys.astype("int64"))) if len(history.table) else None
+    out["history_matches"] = 0 if known is None else known.fillna(0).astype(int).to_numpy()
+    use_news = news["ret_len"].notna().to_numpy()
+    absence = absence_columns(counts(history, keys.astype("int64"), use_news), horizon, news)
+    out["absence_len"], out["match_back"] = absence[:, 0], absence[:, 1]
     return _frame(out)
 
 
@@ -931,7 +960,8 @@ def load_tables(as_of=None, data_dir: Path = load.DATA_DIR) -> dict[str, pd.Data
 
 def minute_probs(as_of=None, data_dir: Path = load.DATA_DIR) -> pd.DataFrame:
     """One row per player per future gameweek in which his club plays: player_id, gameweek, p_0, p_1_59,
-    p_60_89, p_90 (they add up to 1), expected_minutes, minutes_1_59, minutes_60_89.
+    p_60_89, p_90 (they add up to 1), expected_minutes, minutes_1_59, minutes_60_89, and (step 3d.1) the label
+    inputs history_matches (his matches in the history: 0 = a new player), absence_len and match_back (see absence_columns).
     The chances are for each match: in a double gameweek they apply to each of the two matches.
     Uses only data that existed at as_of (None = now). The players are those in the newest player list."""
     when = _as_of(as_of)

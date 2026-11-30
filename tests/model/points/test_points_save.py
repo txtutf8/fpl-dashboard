@@ -8,7 +8,7 @@ import pandas as pd
 import pytest
 
 import fake_points as fake
-from src.fpl.model.points import engine, save
+from src.fpl.model.points import confidence, engine, ranges, save
 
 DL = fake.deadline(3)
 
@@ -55,6 +55,7 @@ def test_two_variants_save_separate_files_in_one_run(monkeypatch, tmp_path):
         assert meta["variant"] == name and meta["gameweek"] == 3
         assert pd.Timestamp(meta["saved_at"]) < DL
         assert meta["rows"] == len(files[name])
+        assert meta["ranges"] == ranges.settings() and meta["confidence"] == confidence.settings()  # step 3d.1
     assert set(files["main"]["variant"]) == {"main"} and set(files["assists-085"]["variant"]) == {"assists-085"}
     assert files["main"]["pts_assists"].sum() > files["assists-085"]["pts_assists"].sum()  # the one setting differs
     assert (files["main"]["pts_goals"] == files["assists-085"]["pts_goals"]).all()  # the same inputs

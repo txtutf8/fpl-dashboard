@@ -66,8 +66,9 @@ def inputs(name: str, player_id: int = 1, team_id: int = 1, gameweek: int = 20) 
     m1, m2 = ex["minutes"]
     mins = pd.DataFrame([{"player_id": player_id, "gameweek": gameweek, "p_0": p0, "p_1_59": p1, "p_60_89": p2,
                           "p_90": p3, "expected_minutes": p1 * m1 + p2 * m2 + p3 * 90, "minutes_1_59": m1,
-                          "minutes_60_89": m2}])
-    rates = pd.DataFrame([{"player_id": player_id, "position": ex["position"], "finishing_factor": 1.0, **ex["rates"]}])
+                          "minutes_60_89": m2, "history_matches": 40, "absence_len": 0, "match_back": 0}])
+    rates = pd.DataFrame([{"player_id": player_id, "position": ex["position"], "finishing_factor": 1.0,
+                           "minutes_sample": 3000.0, **ex["rates"]}])
     clubs = pd.Series({player_id: team_id})
     return pd.DataFrame(matches), mins, rates, clubs
 

@@ -18,6 +18,8 @@ Method (the step file is docs/steps/step-3d-points.md):
    - Bonus: bonus_90 x minutes / 90 x the factor. Cards: -cards_90 x minutes / 90 x the factor.
    - Appearance: 1 point in 1-59 minutes, 2 points at 60+.
 3. Weight each bucket's points by its chance (step 3b). The parts add up to xpts.
+4. Step 3d.1: a range for each match (ranges.py: a simulation, team first) and a confidence label (confidence.py).
+   They do not change xpts.
 
 The bucket factors (step 3c, "Notes for step 3d"): players who play 1-59 minutes get more xG and cards per
 minute, and half the bonus per minute; real / predicted by bucket in past seasons.
@@ -43,6 +45,9 @@ PROB_COLUMNS = ["p_0", "p_1_59", "p_60_89", "p_90"]
 PART_COLUMNS = ["pts_appearance", "pts_goals", "pts_assists", "pts_clean_sheet", "pts_saves", "pts_defensive",
                 "pts_bonus", "pts_deductions"]
 BUCKET_POINT_COLUMNS = ["pts_1_59", "pts_60_89", "pts_90"]  # points if he plays that long
+# Step 3d.1: the range of his points in the match (ranges.py) and the confidence label (confidence.py)
+RANGE_COLUMNS = ["xpts_sd", "xpts_p10", "xpts_p50", "xpts_p90", "p_6plus"]
+LABEL_COLUMNS = ["confidence", "confidence_reason"]
 
 COLUMNS = {
     "projections": {
@@ -52,6 +57,8 @@ COLUMNS = {
         **{c: "float64" for c in PART_COLUMNS},
         **{c: "float64" for c in BUCKET_POINT_COLUMNS},
         "xpts": "float64",
+        **{c: "float64" for c in RANGE_COLUMNS},
+        "confidence": "string", "confidence_reason": "string",
     },
     "value": {
         "player_id": "Int64", "made_for_gameweek": "Int64", "xpts_to_gw38": "float64",
@@ -136,6 +143,9 @@ def match_sides(match_predictions: pd.DataFrame) -> pd.DataFrame:
 RATE_INPUTS = ["position", "xg_share", "xa_share", "finishing_factor", "dc_prob_90", "dc_prob_60_89", "bonus_90",
                "saves_90", "cards_90"]
 MINUTE_INPUTS = PROB_COLUMNS + ["minutes_1_59", "minutes_60_89"]
+# Step 3d.1: the inputs of the confidence label. They do not change xpts.
+MINUTE_LABEL_INPUTS = ["history_matches", "absence_len", "match_back"]  # step 3b
+RATE_LABEL_INPUTS = ["minutes_sample"]  # step 3c
 
 
 def combine(sides: pd.DataFrame, minute_probs: pd.DataFrame, player_rates: pd.DataFrame,
@@ -145,13 +155,14 @@ def combine(sides: pd.DataFrame, minute_probs: pd.DataFrame, player_rates: pd.Da
     player_rates: step 3c (one row per player). clubs: player_id -> team_id (the newest player list).
     A player gets his club's matches in each gameweek that minute_probs gives him. In a double gameweek
     step 3b's chances apply to each match, so both rows get the same chances."""
-    mins = minute_probs[["player_id", "gameweek"] + MINUTE_INPUTS].dropna(subset=["player_id", "gameweek"])
+    mins = minute_probs[["player_id", "gameweek"] + MINUTE_INPUTS + MINUTE_LABEL_INPUTS]
+    mins = mins.dropna(subset=["player_id", "gameweek"])
     mins = mins.astype({"player_id": "int64", "gameweek": "int64"})
     mins = mins.assign(team_id=mins["player_id"].map(clubs)).dropna(subset=["team_id"])
     mins = mins.astype({"team_id": "int64"})
     rows = mins.merge(sides, on=["team_id", "gameweek"], how="inner")
     rt = player_rates.dropna(subset=["player_id"]).drop_duplicates("player_id", keep="last")
-    rt = rt.astype({"player_id": "int64"}).set_index("player_id")[RATE_INPUTS]
+    rt = rt.astype({"player_id": "int64"}).set_index("player_id")[RATE_INPUTS + RATE_LABEL_INPUTS]
     rows = rows.join(rt, on="player_id", how="inner")
     return rows.sort_values(["player_id", "gameweek", "fixture_id"]).reset_index(drop=True)
 
@@ -256,11 +267,29 @@ def live_inputs(as_of=None, data_dir: Path = load.DATA_DIR) -> Inputs:
     return Inputs(made_for, rows, plist)
 
 
-def project(inputs: Inputs, variant: str = "main", settings: Settings = SETTINGS) -> pd.DataFrame:
-    """The projections table of one variant from the shared inputs."""
+def with_ranges(rows: pd.DataFrame, settings: Settings = SETTINGS, extra: bool = False) -> pd.DataFrame:
+    """Step 3d.1: points() rows with the range (RANGE_COLUMNS, ranges.py) and the label (LABEL_COLUMNS,
+    confidence.py) added. xpts does not change. extra: also ranges.EXTRA_COLUMNS (for the check)."""
+    from . import confidence, ranges
+    out = rows.reset_index(drop=True)
+    sim = ranges.simulate(out, settings, extra=extra)
+    for col in ranges.EXTRA_COLUMNS if extra else []:
+        out[col] = sim[col].to_numpy()
+    for col in RANGE_COLUMNS:
+        out[col] = sim[col].to_numpy()
+    out["confidence"], out["confidence_reason"] = confidence.label(out)
+    return out
+
+
+def project(inputs: Inputs, variant: str = "main", settings: Settings = SETTINGS, ranges: bool = True
+            ) -> pd.DataFrame:
+    """The projections table of one variant from the shared inputs.
+    ranges=False leaves the range and label columns empty (about 7 seconds faster): only for value(), which
+    does not use them. A table without them breaks the contract (save.table_problems)."""
     if inputs.rows.empty:
         return _frame("projections", [])
     out = points(inputs.rows, settings)
+    out = with_ranges(out, settings) if ranges else out
     out = out.assign(variant=variant, made_for_gameweek=inputs.made_for, target_gameweek=out["gameweek"])
     return _frame("projections", out)
 
@@ -343,5 +372,5 @@ def value(as_of=None, variant: str = "main", data_dir: Path = load.DATA_DIR, var
     """One row per player with projections: COLUMNS["value"], for one variant (default main)."""
     from . import variants
     inputs = live_inputs(as_of, data_dir)
-    proj = project(inputs, variant, variants.get(variant, variants_file).settings)
+    proj = project(inputs, variant, variants.get(variant, variants_file).settings, ranges=False)
     return value_table(proj, inputs.players)

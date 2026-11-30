@@ -4,6 +4,7 @@
 
 **Status:** Done (30 Nov 2026). With player codes, the check has one PROBLEM line: the accepted 80–90% group from step 3b.1 (see its file).
 Two changes, both accepted on 29 Nov 2026: the method adds a formula (see "Change of method"), and the Outputs get two columns.
+Step 3d.1 (30 Nov 2026, to accept in its pull request) adds three columns for the confidence label: see "Change of outputs (step 3d.1)". The chances do not change.
 
 **Depends on:** steps 2, 2b and 2.1 (past seasons, joined by player code).
 
@@ -24,7 +25,7 @@ Use: `from src.fpl.model import minutes`, then for example `minutes.minute_probs
 
 | Table | One row per | Columns |
 |---|---|---|
-| `minute_probs` | player, future gameweek in which his club plays | player_id, gameweek, p_0, p_1_59, p_60_89, p_90 (sum = 1), expected_minutes, **minutes_1_59**, **minutes_60_89** |
+| `minute_probs` | player, future gameweek in which his club plays | player_id, gameweek, p_0, p_1_59, p_60_89, p_90 (sum = 1), expected_minutes, **minutes_1_59**, **minutes_60_89**, **history_matches**, **absence_len**, **match_back** |
 
 What the columns mean:
 - `p_0` to `p_90`: the chance of 0, 1–59, 60–89 and 90 minutes **in one match**. In a double gameweek they apply to each of the two matches.
@@ -35,6 +36,16 @@ What the columns mean:
 - Rows: each player in the newest player list at `as_of`, for each gameweek from the first unfinished gameweek on in which his club has a match
   that has not kicked off. A blank gameweek gives no row. A double gameweek gives one row.
 - `gameweek` − the first unfinished gameweek = the horizon (0 = the next gameweek).
+
+### Change of outputs (step 3d.1, 30 Nov 2026)
+Three new columns. Step 3d.1's confidence label needs them. They do not change the chances.
+- `history_matches`: his club matches in the history (this season and the saved past seasons). 0 = a new player.
+- `absence_len`: the absence that the formula uses for this gameweek (step 3b.1): the matches he missed (so far, if he is still out). 0 = none.
+- `match_back`: this gameweek's match after that absence (1 = the first match back). 0 = he is still out.
+  With a return date in FPL's news, the formula counts from 2, and so does this column.
+
+Why: the label must say "back from an absence" with step 3b.1's own rule. A second rule in step 3d would give "absence" two meanings.
+Build-now rule 2: cheap, one rule. Later steps that use `minute_probs`: step 3d (it selects its columns), step 5 (it selects `expected_minutes`). Both keep working.
 
 ## Method
 1. **History.** Each player's past club matches: this season (step 2) and the past seasons (step 2b), joined by player code.

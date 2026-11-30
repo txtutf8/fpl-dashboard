@@ -31,7 +31,7 @@ import pandas as pd
 
 from src.fpl import load, past
 
-from . import engine, scoring
+from . import confidence, engine, ranges, scoring
 
 CAL_EDGES = (0, 2, 4, 6, 8, np.inf)  # calibration groups, as in step 4: 0-2, 2-4, 4-6, 6-8, 8+
 CAL_NAMES = ("0–2", "2–4", "4–6", "6–8", "8+")
@@ -123,13 +123,18 @@ def season_inputs(season: str | None, data_dir: Path = load.DATA_DIR, first_game
         rows = rows.reset_index(drop=True)
         r = rm.rates(history, rows["key"].to_numpy(), rows["position"].astype("object").to_numpy(),
                      prices=rows["price"].to_numpy(float))
-        parts.append(pd.concat([rows, r[[c for c in engine.RATE_INPUTS if c != "position"]]], axis=1))
+        parts.append(pd.concat([rows, r[[c for c in engine.RATE_INPUTS + ["minutes_sample"] if c != "position"]]],
+                               axis=1))
     rows = pd.concat(parts, ignore_index=True)
     stats = truth[truth["n_fixtures"] == 1].drop(columns=[c for c in ("season", "player_code") if c in truth])
     rows = rows.drop(columns=["minutes"]).merge(stats, on=["player_id", "gameweek"], how="inner")
     rows = rows.dropna(subset=["team_id", "position"]).astype({"team_id": "int64"})
     rows = rows.merge(sides, on=["team_id", "gameweek"], how="inner")
     rows["season"] = season or ms.name
+    # step 3d.1: the label inputs, as step 3b's minute_probs gives them (no FPL news in the back-test)
+    rows["history_matches"] = rows["matches"]
+    absence = mm.absence_columns(rows, rows["horizon"])
+    rows["absence_len"], rows["match_back"] = absence[:, 0], absence[:, 1]
     return rows.reset_index(drop=True)
 
 
@@ -260,6 +265,18 @@ def add_projection(bt: pd.DataFrame, settings: engine.Settings = engine.SETTINGS
     return engine.points(bt, settings)
 
 
+def add_ranges(bt: pd.DataFrame, settings: engine.Settings = engine.SETTINGS) -> pd.DataFrame:
+    """Step 3d.1: the back-test rows (with add_projection's xpts) with the range, the label and the check's extra
+    columns (sim_mean, inside_share), and inside (the real points are in the range) and haul (6+ real points)."""
+    if bt.empty:
+        return bt
+    out = engine.with_ranges(bt, settings, extra=True)
+    real = out["real_points"].astype(float)
+    out["inside"] = (real >= out["xpts_p10"]) & (real <= out["xpts_p90"])
+    out["haul"] = real >= ranges.HAUL
+    return out
+
+
 # ---------- 3. errors ----------
 
 def errors(bt: pd.DataFrame, column: str = "xpts", real: str = "real_points") -> dict:
@@ -319,3 +336,102 @@ def by_position(bt: pd.DataFrame, columns=("xpts", "fpl")) -> pd.DataFrame:
             row[f"{c}_mae"], row[f"{c}_bias"] = e["mae"], e["bias"]
         out.append(row)
     return pd.DataFrame(out)
+
+
+# ---------- 4. step 3d.1: ranges and labels ----------
+
+RANGE_TOLERANCE = 0.02  # the real share in the range may differ from the model's share by 2 points (plus chance)
+HAUL_EDGES = np.linspace(0, 1, 11)  # p_6plus groups: 0-10%, 10-20%, ... (as in step 3b)
+XPTS_BANDS = (-np.inf, 0.5, 1.5, 3.0, 4.5, np.inf)  # projection bands: the labels are compared inside each band
+XPTS_BAND_NAMES = ("below 0.5", "0.5–1.5", "1.5–3", "3–4.5", "4.5+")
+
+
+def bonus_stats(data_dir: Path = load.DATA_DIR) -> tuple[pd.DataFrame, list[str]]:
+    """Step 3d.1: every single-match player-match with minutes in the saved past seasons, with his position:
+    the data of the bonus table (ranges.fit_bonus). Returns the rows and the seasons."""
+    seasons = past.saved_seasons(data_dir)
+    parts = []
+    for season in seasons:
+        pg = past.player_gameweeks(season, data_dir=data_dir)
+        pg = pg[(pg["n_fixtures"] == 1) & (pd.to_numeric(pg["minutes"], errors="coerce") > 0)]
+        parts.append(pg.assign(position=pg["player_id"].map(_positions_past(season, data_dir))))
+    cols = ["position", "goals", "assists", "clean_sheets", "minutes", "bonus"]
+    rows = pd.concat(parts, ignore_index=True)[cols] if parts else pd.DataFrame(columns=cols)
+    return rows.dropna(), seasons
+
+
+def mean_test(bt: pd.DataFrame) -> dict:
+    """The mean of the draws against xpts. rows; difference: the average of (mean of draws - xpts) over all rows;
+    se: its chance error; worst: the largest |difference| / (its chance error + 0.01) over the rows."""
+    d = bt["sim_mean"].to_numpy(float) - bt["xpts"].to_numpy(float)
+    se_row = bt["xpts_sd"].to_numpy(float) / np.sqrt(ranges.DRAWS)
+    return {"rows": len(bt), "difference": float(d.mean()), "se": float(np.sqrt((se_row ** 2).sum()) / len(bt)),
+            "worst": float((np.abs(d) / (se_row + 0.01)).max())}
+
+
+def range_table(bt: pd.DataFrame, by) -> pd.DataFrame:
+    """The share of real points in the range (xpts_p10 to xpts_p90, both ends included), per group.
+    model: the share that the simulation expects (points are whole numbers, so it is above 80%). real: the share
+    that happened. low, high: model +- RANGE_TOLERANCE, widened by MARGIN_SE standard errors for small groups.
+    ok: real is between low and high (None: fewer than MIN_GROUP rows)."""
+    out = []
+    for key, g in bt.groupby(by, observed=True, sort=True):
+        n = len(g)
+        model = float(g["inside_share"].mean())
+        se = float(np.sqrt((g["inside_share"] * (1 - g["inside_share"])).sum()) / n)
+        wide = max(RANGE_TOLERANCE, MARGIN_SE * se)
+        real = float(g["inside"].mean())
+        out.append({"group": key if isinstance(key, tuple) else (key,), "rows": n, "model": model, "real": real,
+                    "low": model - wide, "high": model + wide,
+                    "ok": None if n < MIN_GROUP else bool(model - wide <= real <= model + wide)})
+    return pd.DataFrame(out, columns=["group", "rows", "model", "real", "low", "high", "ok"])
+
+
+def haul_calibration(bt: pd.DataFrame) -> pd.DataFrame:
+    """p_6plus in groups (0-10%, 10-20%, ...), as step 3b's calibration: rows, predicted, real, low and high
+    (the group's range, widened by MARGIN_SE standard errors for small groups), ok (None: no rows)."""
+    g = pd.cut(bt["p_6plus"].clip(upper=0.999999), HAUL_EDGES, right=False)
+    t = bt.groupby(g, observed=False).agg(rows=("p_6plus", "size"), predicted=("p_6plus", "mean"),
+                                          real=("haul", "mean"))
+    se = MARGIN_SE * np.sqrt(t["predicted"] * (1 - t["predicted"]) / t["rows"].where(t["rows"] > 0))
+    t["low"] = np.minimum([i.left for i in t.index], t["predicted"] - se).clip(lower=0)
+    t["high"] = np.maximum([i.right for i in t.index], t["predicted"] + se).clip(upper=1)
+    t["ok"] = [None if r == 0 else bool(lo <= x <= hi) for r, x, lo, hi in zip(t["rows"], t["real"], t["low"], t["high"])]
+    t.index = [f"{round(i.left * 100)}–{round(i.right * 100)}%" for i in t.index]
+    return t.rename_axis("group").reset_index()
+
+
+def xpts_band(bt: pd.DataFrame) -> pd.Series:
+    return pd.cut(bt["xpts"], XPTS_BANDS, labels=XPTS_BAND_NAMES)
+
+
+def label_errors(bt: pd.DataFrame) -> pd.DataFrame:
+    """Per confidence label: rows, its share, the average projection, the typical error, and the typical error that
+    "high" rows have at the same projections (same_as_high: high's error in each projection band, weighted by this
+    label's rows per band). ratio = typical error / same_as_high: above 1 = more error than high at the same points."""
+    sq = (bt["real_points"].astype(float) - bt["xpts"]) ** 2
+    band = xpts_band(bt)
+    high = sq[bt["confidence"] == confidence.HIGH].groupby(band[bt["confidence"] == confidence.HIGH],
+                                                           observed=False).mean()
+    out = []
+    for level in confidence.LEVELS:
+        sel = bt["confidence"] == level
+        if not sel.any():
+            continue
+        w = band[sel].value_counts(normalize=True)
+        same = float(np.sqrt((w * high.reindex(w.index)).sum()))
+        rmse = float(np.sqrt(sq[sel].mean()))
+        out.append({"confidence": level, "rows": int(sel.sum()), "share": float(sel.mean()),
+                    "xpts": float(bt.loc[sel, "xpts"].mean()), "rmse": rmse, "same_as_high": same,
+                    "ratio": rmse / same if same > 0 else np.nan})
+    return pd.DataFrame(out)
+
+
+def reason_table(bt: pd.DataFrame) -> pd.DataFrame:
+    """Per confidence reason: rows, the average projection and real points, and the typical error."""
+    reason = bt["confidence_reason"].astype("object").fillna("").replace("", "(high)")
+    err = bt["real_points"].astype(float) - bt["xpts"]
+    t = pd.DataFrame({"reason": reason, "xpts": bt["xpts"], "real": bt["real_points"].astype(float), "sq": err ** 2})
+    t = t.groupby("reason").agg(rows=("xpts", "size"), xpts=("xpts", "mean"), real=("real", "mean"), mse=("sq", "mean"))
+    t["rmse"] = np.sqrt(t.pop("mse"))
+    return t.reset_index()
