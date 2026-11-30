@@ -139,7 +139,7 @@ def test_a_bad_capture_does_not_replace_the_deadline_copy(tmp_path, fpl, capsys,
     assert "saved: deadline capture GW14 2026-12-05T1000Z (data check failed: kept in captures/ only)" in out
     problem = next(line for line in out.splitlines() if line.startswith("PROBLEM"))
     assert problem.startswith("PROBLEM: GW14: capture 2026-12-05T1000Z fails the data check: ") and reason in problem
-    assert "The deadline copy stays: the deadline copy (capture 2026-12-05T0900Z" in problem
+    assert "Kept: the deadline copy (capture 2026-12-05T0900Z" in problem
     assert "deadline snapshot" not in out
     assert {n: sha(gw_dir(tmp_path) / n) for n in before} == before
     meta = capture_meta(tmp_path, "2026-12-05T1000Z")

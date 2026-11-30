@@ -204,7 +204,7 @@ def save_capture(gw_dir: Path, event: dict, bootstrap: dict, fixtures: list, now
     out += [f"INFO: GW{gw}: capture {cap.name}: {note}." for note in check.get("notes", [])]
     if not replaces:
         out.append(f"PROBLEM: GW{gw}: capture {cap.name} fails the data check: {'; '.join(check['problems'])}. "
-                   f"The deadline copy stays: {check['against']}.")
+                   f"Kept: {check['against']}.")
         return out
     for name in COPY_FILES:
         shutil.copyfile(cap / name, gw_dir / name)
