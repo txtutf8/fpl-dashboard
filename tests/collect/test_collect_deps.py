@@ -23,10 +23,24 @@ def test_collector_imports_only_stdlib_and_requests():
                 assert top in sys.stdlib_module_names or top in ALLOWED or name in LOCAL, f"{path.name} imports {name}"
 
 
+# Risk R3 (30 Nov 2026): exact versions. Requests' own helper packages are pinned too; pip installs them anyway.
+REQUESTS_HELPERS = {"certifi", "charset-normalizer", "idna", "urllib3"}
+
+
 def test_collector_requirements_hold_only_requests():
     lines = [l.strip() for l in (ROOT / "requirements-collect.txt").read_text().splitlines()]
-    packages = {l.split(">")[0].split("=")[0].split("<")[0].strip() for l in lines if l and not l.startswith("#")}
-    assert packages == ALLOWED
+    specs = [l for l in lines if l and not l.startswith("#")]
+    packages = {l.split(">")[0].split("=")[0].split("<")[0].strip() for l in specs}
+    assert packages == ALLOWED | REQUESTS_HELPERS
+
+
+def test_job_requirements_use_exact_versions():
+    """Risk R3: a new release must not change a job by surprise. Every package line pins one exact version."""
+    for name in ("requirements-collect.txt", "requirements.txt"):
+        for line in (ROOT / name).read_text().splitlines():
+            spec = line.split("#")[0].strip()
+            if spec and not spec.startswith("-r"):
+                assert "==" in spec and "<" not in spec and ">" not in spec, f"{name}: {spec}"
 
 
 def test_collector_job_installs_only_the_collector_requirements():
