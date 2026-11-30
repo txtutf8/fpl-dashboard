@@ -8,7 +8,9 @@ Read this file first in every session. It holds the goal, the decisions made so 
 - Building never stops for a deadline (30 Nov 2026). This season is for building and testing, so a breakage is a lesson. Step 5c makes the merge check automatic.
 - **A finished version first (30 Nov 2026):** build every dashboard block that real data can feed now, including a first optimizer (step 6 in three parts). Then run it, and only then optimize (4.4, 4.3, challengers).
   Reason: see what matters in use before tuning. This moves step 6 before the bar (it was "after GW18, if the bar passes"). The bar still judges main. The optimizer reads the projections and does not change the model; the decision journal scores its advice.
-  Blocks that need data we do not have wait: team news (12), top managers (1.5), the price predictor itself (1.9 first saves the data it needs).
+  Build every part now in a simple form; tune it later, when there is data to tune on. Only two blocks wait, for data we do not have: predicted line-ups (12, no free source) and the top 10k's picks (1.5, cost).
+- **Words (30 Nov 2026):** *optimizing* = picking the best teams over the 38 gameweeks (the optimizer, step 6). *Tuning* = making the model and the optimizer's settings better from results
+  (the Track record, 4.3, 4.4, challengers, the decision journal). The optimizer predicts nothing: it follows FPL's rules on the model's numbers. Its settings (horizon, margin, when a −4 pays) are tuned like the model.
 - Write user-facing text in plain, simple English: short sentences, active voice, one idea per sentence.
 
 ## How to explain work
@@ -63,7 +65,7 @@ Each gameweek, show which moves score the most FPL points from now to GW38, show
 One number: **projected points for each player in each remaining gameweek**. Every feature uses it.
 The engine has two parts:
 1. **Projection model**: minute buckets × per-90 rates × FPL scoring rules, adjusted for fixture and form.
-2. **Optimizer** (later): best 11, captain, transfers and chips within FPL rules.
+2. **Optimizer** (step 6): picks the best teams over the 38 gameweeks. Best 11, captain, transfers and chips within FPL rules. It reads the model's numbers and changes none of them.
 
 ## Three spheres (30 Nov 2026)
 The system has three parts with different jobs. Each part can change without stopping the others. The map and the flowchart: `docs/how-it-works.md`.
