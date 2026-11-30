@@ -110,6 +110,17 @@ flowchart TD
 
 Steps 3a, 3b and 3c do not depend on each other. You can build them in any order.
 
+## Rules for the live test (decided 30 Nov 2026, before the GW13 results)
+Risks R4, R5, R6 and R8 (`docs/risks.md`). The bar is in `config/bar.json`; step 4.2 tests it.
+- **The bar (R4, R5), main, GW13 to GW18.** A gameweek passes when main's typical error is lower than FPL's projection's and lower than the season-average rule's,
+  and main's top 20 scores at least as many real points as FPL's top 20. Main passes the bar with 4 of the 6 gameweeks, and with a captain total over the 6
+  gameweeks at least equal to FPL's (checked by hand from the scoreboard; step 4.2 tests only per-gameweek rules).
+  On a fail: no new model features, main stays, and step 4.3 finds the cause first.
+- **Accepted check lines (R6).** At most 3 open at a time. A line is renewed once at most. Never accept a failure that changes the top 20 or the captain,
+  unless a challenger that fixes it runs live. The rotation forwards line (until GW20) affects picks: its challenger starts before GW20.
+- **Scope (R8).** No change to main before GW18. Every model idea runs as a challenger: max 3, back-test first, then 6 live gameweeks.
+  Analysis steps (4.3, 4.4) do not change main. Steps that save data that would be lost can be built any time outside a deadline freeze.
+
 **Build order:** see `docs/plan.md` (30 Nov 2026). It puts the build steps and the risk items (`docs/risks.md`) in one order. Next: the save-job safety (R2), then 4.4 and 4.3. Step 4.2 is built (30 Nov 2026).
 The rule behind this order: design for being wrong (`docs/design.md`). Ranges come first, because every later part needs them and the saved deadline files are frozen.
 Earlier order: 3b.2 (built; merge before the GW13 deadline, 1 Dec 2026 18:30 UTC) → 1.4 season folders (before 1 Jul 2027) → 6 optimizer.
