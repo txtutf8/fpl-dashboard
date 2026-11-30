@@ -5,7 +5,9 @@ The table (docs/design.md, "Projected points table"):
 - the next 6 gameweeks: projected points (double gameweeks summed) and the opponent below,
   lower-case when the match is easier for him (see EASIER);
 - "Pts per extra £m" from step 3d's value table; "Below floor" when he scores less than the replacement;
-  "with captain: X" for the 3 midfielders or forwards most likely to be captain.
+  "with captain: X" for the 3 midfielders or forwards most likely to be captain;
+- step 5.1: only players you can pick in FPL (selectable.py). A switch adds the players FPL hides, greyed, with
+  FPL's news. "Owned": the share of managers who own him (the newest player list). Sort by To GW38 or by Owned.
 
 The panel "How the number is built" (next gameweek, one player):
 - Expected minutes (step 3b), Fixture factor, Form factor;
@@ -21,11 +23,14 @@ import math
 import numpy as np
 import pandas as pd
 
+from . import selectable
+
 POSITIONS = ("GK", "DEF", "MID", "FWD")
 FILTERS = ("All",) + POSITIONS
 SHOWN_GAMEWEEKS = 6
 CAPTAINS = 3  # "with captain" for the 3 midfielders or forwards most likely to be captain
 CAPTAIN_POSITIONS = ("MID", "FWD")
+SORTS = {"To GW38": "to_gw38", "Owned": "owned"}  # step 5.1: the sort choices, highest first
 
 BUCKETS = [("0 min", "p_0", None), ("1–59 min", "p_1_59", "pts_1_59"), ("60–89 min", "p_60_89", "pts_60_89"),
            ("90 min", "p_90", "pts_90")]
@@ -82,34 +87,67 @@ def value_label(row) -> tuple[str, str]:
     return f"{row['pts_per_extra_m']:.1f}", "value"
 
 
-def table(data, position: str = "All", search: str = "") -> pd.DataFrame:
-    """The projected points table: one row per player, sorted by To GW38 (highest first).
-    data: sources.ProjectionData. Columns: player_id, name, position, club, price, to_gw38, value_text,
-    value_kind, captain_text, and gw_<N>_pts / gw_<N>_fix for each shown gameweek."""
-    proj, val, plist = data.projections, data.value, data.players
-    gws = shown_gameweeks(data)
-    info = plist[["player_id", "name", "position", "team_id", "price"]].dropna(subset=["player_id"])
-    info = info.astype({"player_id": "int64"})
-    short = data.teams.dropna(subset=["team_id"]).astype({"team_id": "int64"}).set_index("team_id")["short_name"]
-    out = val.astype({"player_id": "int64"}).merge(info, on="player_id", how="inner")
-    out["club"] = out["team_id"].astype("Int64").map(short).fillna("").astype(str)
+def player_info(players: pd.DataFrame) -> pd.DataFrame:
+    """One row per player from the newest player list: player_id, name, position, team_id, price, and (step 5.1)
+    owned (% of managers), news (FPL's text) and hidden (True if FPL hides him)."""
+    info = players[["player_id", "name", "position", "team_id", "price"]].copy()
+    info["owned"] = players["selected_pct"] if "selected_pct" in players.columns else np.nan
+    info["news"] = players["news"].fillna("").astype(str) if "news" in players.columns else ""
+    info["hidden"] = selectable.hidden(players)
+    return info.dropna(subset=["player_id"]).astype({"player_id": "int64"})
+
+
+def matching(rows: pd.DataFrame, position: str = "All", search: str = "") -> pd.DataFrame:
+    """The rows of one position (or All) whose name contains the search text."""
     if position in POSITIONS:
-        out = out[out["position"] == position]
+        rows = rows[rows["position"] == position]
     if search.strip():
-        out = out[out["name"].str.contains(search.strip(), case=False, regex=False, na=False)]
+        rows = rows[rows["name"].str.contains(search.strip(), case=False, regex=False, na=False)]
+    return rows
+
+
+def hidden_count(data, position: str = "All", search: str = "") -> int:
+    """Step 5.1: how many players FPL hides have a projection (for one position and search)."""
+    info = player_info(data.players)
+    ids = set(data.projections["player_id"].astype("int64"))
+    return len(matching(info[info["hidden"] & info["player_id"].isin(ids)], position, search))
+
+
+def table(data, position: str = "All", search: str = "", show_hidden: bool = False, sort: str = "To GW38"
+          ) -> pd.DataFrame:
+    """The projected points table: one row per player you can pick in FPL, sorted by To GW38 or by Owned
+    (highest first). show_hidden adds the players FPL hides (step 5.1), with no value: you cannot pick them.
+    data: sources.ProjectionData. Columns: player_id, name, position, club, price, owned, owned_text, hidden, news,
+    to_gw38, value_text, value_kind, captain_text, and gw_<N>_pts / gw_<N>_fix for each shown gameweek."""
+    proj, val = data.projections, data.value.astype({"player_id": "int64"})
+    gws = shown_gameweeks(data)
+    info = player_info(data.players)
+    short = data.teams.dropna(subset=["team_id"]).astype({"team_id": "int64"}).set_index("team_id")["short_name"]
+    out = val.merge(info[~info["hidden"]], on="player_id", how="inner")
+    if show_hidden:  # no value row: the step 3d value table counts only players you can pick
+        totals = proj.astype({"player_id": "int64"}).groupby("player_id")["xpts"].sum()
+        gone = info[info["hidden"] & info["player_id"].isin(totals.index)]
+        if len(gone):
+            out = pd.concat([out, gone.assign(xpts_to_gw38=gone["player_id"].map(totals))], ignore_index=True)
+    out["club"] = out["team_id"].astype("Int64").map(short).fillna("").astype(str)
+    out = matching(out, position, search).copy()
     labels = out.apply(value_label, axis=1, result_type="expand") if len(out) else pd.DataFrame(columns=[0, 1])
     out["value_text"], out["value_kind"] = labels[0], labels[1]
-    caps = set(captains(val, info))
+    caps = set(captains(val, info[~info["hidden"]]))
     out["captain_text"] = [f"with captain: {x:.1f}" if pid in caps and pd.notna(x) else ""
                            for pid, x in zip(out["player_id"], out["pts_per_extra_m_with_captain"])]
     out["to_gw38"] = out["xpts_to_gw38"]
+    out["owned_text"] = [selectable.owned_text(x) for x in out["owned"]]
     cells = gameweek_cells(proj, data.teams, gws)
     for gw in gws:
         c = cells[cells["target_gameweek"] == gw].set_index("player_id")
         out[f"gw_{gw}_pts"] = out["player_id"].map(c["xpts"])
         out[f"gw_{gw}_fix"] = out["player_id"].map(c["fixtures"]).fillna("")
-    out = out.sort_values(["to_gw38", "player_id"], ascending=[False, True]).reset_index(drop=True)
-    keep = ["player_id", "name", "position", "club", "price", "to_gw38", "value_text", "value_kind", "captain_text"]
+    key = SORTS.get(sort, "to_gw38")
+    by = [key] + (["to_gw38"] if key != "to_gw38" else []) + ["player_id"]
+    out = out.sort_values(by, ascending=[False] * (len(by) - 1) + [True], na_position="last").reset_index(drop=True)
+    keep = ["player_id", "name", "position", "club", "price", "owned", "owned_text", "hidden", "news", "to_gw38",
+            "value_text", "value_kind", "captain_text"]
     return out[keep + [c for gw in gws for c in (f"gw_{gw}_pts", f"gw_{gw}_fix")]]
 
 
@@ -120,10 +158,11 @@ def shown_gameweeks(data, n: int = SHOWN_GAMEWEEKS) -> list[int]:
 
 
 def replacements(data) -> list[dict]:
-    """The replacement player per position, for the note under the table: position, name, points, price."""
+    """The replacement player per position, for the note under the table: position, name, points, price.
+    Only players you can pick in FPL (step 5.1)."""
+    info = player_info(data.players)
     val = data.value.astype({"player_id": "int64"}).merge(
-        data.players[["player_id", "name", "position", "price"]].dropna(subset=["player_id"]).astype(
-            {"player_id": "int64"}), on="player_id", how="inner")
+        info.loc[~info["hidden"], ["player_id", "name", "position", "price"]], on="player_id", how="inner")
     out = []
     for pos in POSITIONS:
         v = val[val["position"] == pos].dropna(subset=["replacement_xpts"])

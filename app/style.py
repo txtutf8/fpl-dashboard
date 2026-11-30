@@ -49,6 +49,9 @@ table.fpl td.blank {{ background: {BACKGROUND}; color: {MUTED}; }}
 table.fpl tr.pick {{ cursor: pointer; }}
 table.fpl tr.pick:hover td.sticky, table.fpl tr.pick:hover td.plain {{ background: {ACCENT_LIGHT}; }}
 table.fpl tr.selected td.sticky, table.fpl tr.selected td.plain {{ background: {ACCENT_LIGHT}; }}
+table.fpl tr.off td.sticky, table.fpl tr.off td.plain {{ color: {MUTED}; }}
+table.fpl tr.off .name {{ font-weight: 500; }}
+table.fpl .news {{ white-space: normal; min-width: 140px; max-width: 190px; }}
 table.fpl .floor {{ color: {ORANGE_DARK}; font-weight: 600; }}
 table.fpl .good {{ color: {BLUE[3]}; font-weight: 600; }}
 table.fpl .bad {{ color: {ORANGE_DARK}; font-weight: 600; }}

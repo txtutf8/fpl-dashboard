@@ -65,15 +65,16 @@ def background() -> sources.Background:
     return sources.Background()
 
 
-if CODE_CHANGED:  # the slow tables in memory were made with the old code
-    background.clear()
-
-
 @st.cache_resource
 def table_component():
     """The tap-able table: plain HTML; a tap on a row sends the player's ID back to the page."""
     return st.components.v2.component("fpl_projections_table", html="<div class='fpl-root'></div>",
                                       css=S.TABLE_CSS, js=TABLE_JS)
+
+
+if CODE_CHANGED:  # the slow tables in memory were made with the old code
+    background.clear()
+    table_component.clear()  # the table keeps its CSS until it is made again (step 5.1 changed the CSS)
 
 
 def show_error(what: str, error: str):
@@ -92,7 +93,10 @@ def projections_tab(data: sources.ProjectionData):
                                         label_visibility="collapsed") or "All"
         search = st.text_input("Find a player", key="search", placeholder="Find a player",
                                label_visibility="collapsed")
-        rows = PV.table(data, position, search)
+        sort = st.segmented_control("Sort, highest first", list(PV.SORTS), default="To GW38", key="sort",
+                                    required=True) or "To GW38"
+        show_hidden = bool(st.session_state.get("show_hidden", False))  # the switch under the table (step 5.1)
+        rows = PV.table(data, position, search, show_hidden, sort)
         shown = st.session_state.setdefault("shown", PAGE_ROWS)
         picked = st.session_state.get("player")
         if picked is None or picked not in set(rows["player_id"]):
@@ -110,7 +114,10 @@ def projections_tab(data: sources.ProjectionData):
                 st.session_state["shown"] = shown + PAGE_ROWS
                 st.rerun()
         if rows.empty:
-            st.caption("No player matches.")
+            st.caption(R.no_match(0 if show_hidden else PV.hidden_count(data, position, search)))
+        st.toggle(f"Show players FPL hides ({PV.hidden_count(data)})", key="show_hidden",
+                  help="FPL hides players who left the club, on loan or for good. You cannot pick them. "
+                       "They show greyed, with FPL's news.")
         st.html(R.card(f"<p class='note' style='margin:0'>{R.value_note(PV.replacements(data))}</p>"))
     with right:
         st.html("<div id='panel-anchor'></div>" + R.panel(PV.panel(data, picked) if picked is not None else None))
@@ -223,7 +230,8 @@ def spot_check_section(bg: sources.Background):
     d: sources.SpotData = res.value
     seed = st.session_state.setdefault("spot_seed", random.randrange(1_000_000_000))
     gameweek = SC.next_gameweek(d.gameweeks, freshness.utc_now())
-    rows = SC.rows(d.players, d.teams, d.fixtures, gameweek, d.last_points, SC.pick(d.players["player_id"], seed))
+    picked = SC.pick(SC.candidates(d.players, d.played), seed)  # step 5.1: players the FPL site lists
+    rows = SC.rows(d.players, d.teams, d.fixtures, gameweek, d.last_points, picked)
     st.html(R.spot_check(rows, gameweek, d.last_gameweek, d.list_saved_at))
     if st.button("Pick 3 other players", key="spot_new"):
         st.session_state["spot_seed"] = random.randrange(1_000_000_000)

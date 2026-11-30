@@ -76,41 +76,61 @@ def legend() -> str:
             "<span style='margin-left:8px'>· Tap a player to see how the number is built</span></div>")
 
 
-def gw_cell(pts, fixtures: str) -> str:
+def gw_cell(pts, fixtures: str, off: bool = False) -> str:
+    """One gameweek cell. off: a player FPL hides (step 5.1), grey instead of blue."""
     if pts is None or pd.isna(pts):
         return "<td class='gw blank'><span class='pts'>–</span><span class='opp'>no match</span></td>"
+    if off:
+        return (f"<td class='gw blank'><span class='pts'>{num(pts)}</span>"
+                f"<span class='opp'>{escape(fixtures)}</span></td>")
     bg, fg = S.cell_colours(float(pts))
     return (f"<td class='gw' style='background:{bg};color:{fg}'><span class='pts'>{num(pts)}</span>"
             f"<span class='opp'>{escape(fixtures)}</span></td>")
 
 
 def projections_table(rows: pd.DataFrame, gameweeks: list[int], selected: int | None = None) -> str:
-    """The projected points table. Each row carries data-pid, so a tap can select the player."""
-    head = ("<tr><th class='sticky'>Player</th><th class='num'>Price</th>"
+    """The projected points table. Each row carries data-pid, so a tap can select the player.
+    Step 5.1: an "Owned" column; a player FPL hides shows greyed, with "Hidden by FPL" and FPL's news."""
+    head = ("<tr><th class='sticky'>Player</th><th class='num'>Price</th><th class='num'>Owned</th>"
             + "".join(f"<th style='text-align:center'>GW{g}</th>" for g in gameweeks)
             + "<th class='num'>To GW38</th><th class='num'>Pts per extra £m</th></tr>")
     body = []
     for r in rows.itertuples(index=False):
         r = r._asdict()
+        off = bool(r.get("hidden", False))
         cls = "pick selected" if selected is not None and r["player_id"] == selected else "pick"
-        cells = "".join(gw_cell(r.get(f"gw_{g}_pts"), r.get(f"gw_{g}_fix", "")) for g in gameweeks)
+        cls += " off" if off else ""
+        cells = "".join(gw_cell(r.get(f"gw_{g}_pts"), r.get(f"gw_{g}_fix", ""), off) for g in gameweeks)
         kind = {"floor": "floor", "value": "", "none": "muted"}[r["value_kind"]]
         cap = f"<span class='sub'>{escape(r['captain_text'])}</span>" if r["captain_text"] else ""
+        news = r.get("news") or ""
+        gone = (f"<span class='sub news'>Hidden by FPL{': ' + escape(str(news)) if news else ''}</span>"
+                if off else "")
         body.append(
             f"<tr class='{cls}' data-pid='{int(r['player_id'])}'>"
             f"<td class='sticky'><span class='name'>{escape(str(r['name']))}</span>"
-            f"<span class='sub'>{escape(str(r['position']))} · {escape(str(r['club']))}</span></td>"
-            f"<td class='num plain'>£{r['price']:.1f}m</td>{cells}"
+            f"<span class='sub'>{escape(str(r['position']))} · {escape(str(r['club']))}</span>{gone}</td>"
+            f"<td class='num plain'>£{r['price']:.1f}m</td>"
+            f"<td class='num plain'>{escape(str(r.get('owned_text', '–')))}</td>{cells}"
             f"<td class='num plain'><b>{num(r['to_gw38'])}</b></td>"
             f"<td class='num plain'><span class='{kind}'>{escape(r['value_text'])}</span>{cap}</td></tr>")
     return f"<div class='scroll'><table class='fpl'><thead>{head}</thead><tbody>{''.join(body)}</tbody></table></div>"
+
+
+def no_match(hidden: int) -> str:
+    """The line under an empty table. hidden: how many players FPL hides match the search (step 5.1)."""
+    if hidden <= 0:
+        return "No player matches."
+    who = "1 player FPL hides matches" if hidden == 1 else f"{hidden} players FPL hides match"
+    return f"No player matches. {who}: use the switch below to show them."
 
 
 def value_note(replacements: list[dict]) -> str:
     repl = "; ".join(f"{escape(r['position'])}: {escape(r['name'])}, {num(r['points'])} pts, £{r['price']:.1f}m"
                      for r in replacements) or "–"
     return ("<b>Pts per extra £m</b> = (his points − the replacement's points) ÷ (his price − the replacement's price), "
-            "to GW38. The replacement is the best cheap player at his position who starts most games. "
+            "to GW38. The replacement is the best cheap player at his position who starts most games, "
+            "from the players you can pick in FPL. "
             f"Replacements this week: {repl}. "
             "<span style='color:%s;font-weight:600'>Below floor</span> = he scores less than the replacement. "
             "\"With captain\" counts the gameweeks in which he has the top projection twice. "

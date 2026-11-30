@@ -15,7 +15,7 @@ Made 30 Nov 2026. It replaces the "Build order" line in `docs/steps/README.md`. 
 Build every block of the dashboard sketch that real data can feed now. Then run it, and optimize after. One step at a time:
 | # | Step | What it adds | Sphere | Tab |
 |---|---|---|---|---|
-| 1 | 5.1 | Hide players FPL hides (106 of 675); show ownership | Dashboard | Players |
+| 1 | 5.1 ✅ built 30 Nov 2026 (#43) | Hide players FPL hides (106 of 675); show ownership | Dashboard | Players |
 | 2 | 1.8 | Your team: squad, bank, free transfers, chips used. Your team ID stays out of the public repo | Data | Team, This week |
 | 3 | 1.9 | Save FPL's transfer counts on every run (data lost if not saved), and a simple price-rise rule from them. Tuned later on the saved counts | Data, Model | This week |
 | 4 | 6a | Best 11, bench order, captain, and the best move with its margin ("better in N of 10"). Alerts when FPL flags one of your players | Model | This week, Team |

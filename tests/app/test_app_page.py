@@ -130,3 +130,29 @@ def test_a_failed_data_check_does_not_stop_the_page(page, monkeypatch):
     assert "The data check did not run. Details: OSError: disk gone" in page_text
     assert "Data saved" not in page_text and "No data saved yet" not in page_text
     assert [t.label for t in at.tabs] == ["Projections", "Track record"]
+
+
+def test_players_fpl_hides_and_the_switch(page, monkeypatch):
+    """Step 5.1: Back (12) has left. The search finds no one, and the line points to the switch.
+    The switch shows him: the panel shows the first row, Back."""
+    monkeypatch.setattr(sources, "projection_data",
+                        lambda *a, **k: fake.projection_data(hidden={12: "Has joined Getafe on loan"}))
+    at = run(AppTest.from_file(APP, default_timeout=30))
+    assert at.toggle(key="show_hidden").label == "Show players FPL hides (1)"
+    assert at.toggle(key="show_hidden").value is False
+    at.text_input(key="search").input("Back")
+    run(at)
+    assert "No player matches. 1 player FPL hides matches: use the switch below to show them." in texts(at)
+    at.toggle(key="show_hidden").set_value(True)
+    run(at)
+    assert "Back · DEF · GW13" in texts(at)
+    assert "No player matches." not in texts(at)
+
+
+def test_sort_by_owned(page):
+    """Step 5.1: the panel shows the first row: Wall by To GW38, Mid One (61% owned) by Owned."""
+    at = run(AppTest.from_file(APP, default_timeout=30))
+    assert "Wall · DEF · GW13" in texts(at)
+    at.button_group(key="sort").set_value("Owned")
+    run(at)
+    assert "Mid &lt;b&gt;One&lt;/b&gt; · MID · GW13" in texts(at)
