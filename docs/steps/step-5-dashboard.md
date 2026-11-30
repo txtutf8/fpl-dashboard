@@ -24,7 +24,7 @@ Follow `docs/design.md`, section "Version 1", exactly: labels, columns, colours 
 | Design element | On the page |
 |---|---|
 | Header: title, "… · Data updated after GWNN", tab bar | Yes. NN = the newest gameweek with saved results (GW11 on 29 Nov 2026). |
-| Header: "Data saved N h ago"; the "Check the data" banner (added 30 Nov 2026, plan item 9, risk R12) | Yes. Rules: `docs/how-it-works.md`, "Data age, warnings and spot check". |
+| Header: "Data saved N h ago"; the "Check the data" banner (added 30 Nov 2026, plan item 9, risk R12) | Yes. Rules: `docs/how-it-works.md`, "Data age, warnings and spot check". The "older than 6 hours" rule starts 2 hours before the deadline, not 24 (accepted 30 Nov 2026, PR #32): the jobs refresh only in the last 3 hours, so a 24-hour rule warns for about 15 hours before every healthy deadline. |
 | Track record: Spot check at the end (added 30 Nov 2026, risk R7) | Yes. 3 random players: price, flag, next match, last gameweek's points. |
 | Filters All, GK, DEF, MID, FWD; sort by "To GW38" | Yes. Also a search box and "Show 20 more" (choice 9). |
 | Columns Player (position · club), Price, Next 6 gameweeks (points, opponent; lower-case = easier), To GW38, Pts per extra £m | Yes. |
