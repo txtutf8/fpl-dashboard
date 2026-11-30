@@ -130,6 +130,10 @@ The dashboard design (v1 and later tabs) is in `docs/design.md`. Build the dashb
 - **Scoreboard (step 4.2, built 30 Nov 2026; nine changes to accept in the pull request):** outcome bands are OpenFPL's groups (did not play; played, 2 or less; 3–4; 5+).
   One pool per gameweek (step 4's FPL rule); a season total uses the gameweeks with FPL's number. The live expected range share comes from `range_shares.json`
   (saved files do not hold it). Pass or fail against the bar is INFO, not PROBLEM: a decision, not a fault. Back-test: our error for 5+ equals FPL's (R5).
+- **Live test rules (30 Nov 2026, before the GW13 results; risks R4, R5, R6, R8):** the bar for main, GW13–GW18, is in `config/bar.json` and `docs/steps/README.md`:
+  beat FPL's projection and the season-average rule on typical error, and match FPL's top 20, in 4 of 6 gameweeks; captain total over the 6 at least FPL's (by hand).
+  On a fail: no new features, main stays, step 4.3 finds the cause. Max 3 accepted check lines, renewed once at most, none that changes the top 20 or the captain.
+  No change to main before GW18; every model idea is a challenger (max 3).
 - **Track record (step 4, built 29 Nov 2026):** two records that never mix: live (files saved before a real deadline, scored on the real schedule)
   and back-test (step 3d's back-test, one set per active variant). Each deadline's next gameweek is scored. Three changes to the plan, accepted 30 Nov 2026
   (step file): the injury reason comes before the minutes reason (else it is never true); assists luck uses xA × the season's FPL assists per xA (about 1.4);
