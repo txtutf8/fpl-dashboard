@@ -63,6 +63,22 @@ Question: do top managers stay on top across seasons, or is a top rank mostly lu
 
 **Report (in the pull request):** the persistence numbers, the share of the "proven top 100" that is in this season's top 10k, and what the proven group owns that the model rates low (and the other way).
 
+## Size and pace (added 30 Nov 2026)
+Rows are cheap; requests to FPL's servers are not. At a polite pace of about 2 requests per second:
+
+| Run | Requests | Time | Decision |
+|---|---|---|---|
+| This season's top 1,000,000: rank and points (50 per page) | 20,000 | about 3 hours | Yes, once now, then after each deadline if the pace allows |
+| Past seasons for today's top 100,000 | 100,000 | about 14 hours | Yes, once, over several nights |
+| Past seasons for a random 50,000 | 50,000 | about 7 hours | Yes, once |
+| Past seasons for the whole top 1,000,000 | 1,000,000 | about 6 days | No: the random sample answers the same question |
+| Picks of the top 1,000,000 every gameweek | 1,000,000 per gameweek | not possible | No |
+| Picks of the proven top 1,000 and today's top 10,000 every gameweek | about 11,000 per gameweek | about 1.5 hours | Yes |
+
+- Check FPL's terms of use before the first big run. Spread big runs over nights. Stop at the first sign of rate limits (HTTP 429 or 403) and resume later.
+- A block of GitHub's servers would also stop the hourly collector. So the big runs use their own workflow, never during the 3 hours before a deadline.
+- The top-1M list and all ID lists stay out of the public repo. The repo gets totals and percentiles only.
+
 ## Done when
 - [ ] After a real deadline, `data/elite/gwNN.json.gz` holds totals for each group. No names or IDs are in the repo (test).
 - [ ] The check reports the number of managers read per group and any missing pages.
