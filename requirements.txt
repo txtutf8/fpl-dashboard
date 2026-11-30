@@ -1,4 +1,7 @@
 # Everything the project needs. The collector job installs only requirements-collect.txt.
+# Exact versions (risk R3, 30 Nov 2026): see requirements-collect.txt.
 -r requirements-collect.txt
-pandas>=3.0,<4  # pandas 4 removes features we use (lsuffix/rsuffix in join); test before raising
-numpy>=1.26
+pandas==3.1.1  # pandas 4 removes features we use (lsuffix/rsuffix in join); test before raising
+numpy==2.5.5
+python-dateutil==4.0.0
+tzdata==2026.6

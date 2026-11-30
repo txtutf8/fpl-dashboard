@@ -34,7 +34,7 @@ The work is split into standalone steps. See `docs/steps/README.md`. This page e
 | Data check | `src/fpl/collect/check.py` | Checks the saved files. Writes a plain-English report. |
 | Tests | `tests/collect/` | Check the collector and the data check with fake data. They do not use the internet. |
 | Test timer | `.github/workflows/tests.yml` | Runs the tests after each code change. |
-| Collector packages | `requirements-collect.txt` | The only package the timer installs: requests. Later steps' packages cannot stop the collector. |
+| Collector packages | `requirements-collect.txt` | The only package the timer installs: requests, at exact versions (30 Nov 2026). Later steps' packages cannot stop the collector. |
 | Data | `data/` | Holds all saved files. Only the collector writes here. |
 
 ### Flow
@@ -119,7 +119,9 @@ Data check (21 cases):
 
 Collector packages (4 cases):
 - The collector uses only Python's own modules and requests.
-- `requirements-collect.txt` holds only requests.
+- `requirements-collect.txt` holds only requests and the packages it needs.
+- All job packages have exact versions (30 Nov 2026, risk R3): the versions GitHub installed on the last green runs. A new release cannot change a job by surprise.
+  To update: change the versions on purpose, outside a deadline freeze, and run the tests.
 - The timer installs only `requirements-collect.txt`.
 - All steps of the timer run with "pipefail", so a PROBLEM in the data check makes the run red.
 

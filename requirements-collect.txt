@@ -1,1 +1,8 @@
-requests>=2.31
+# The collector job installs only this file (stdlib + requests).
+# Exact versions (risk R3, 30 Nov 2026): the versions GitHub installed on the last green runs.
+# A new release can no longer change a job by surprise. Update on purpose, outside a deadline freeze, with the tests.
+requests==2.34.2
+certifi==2026.11.20
+charset-normalizer==3.5.3
+idna==3.20
+urllib3==2.8.0
