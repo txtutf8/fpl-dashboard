@@ -6,6 +6,9 @@ Read this file first in every session. It holds the goal, the decisions made so 
 - Data-driven picks, dashboards and automation for Fantasy Premier League (FPL).
 - 2026/27: build and test the system. 2027/28: use it from Gameweek 1.
 - Building never stops for a deadline (30 Nov 2026). This season is for building and testing, so a breakage is a lesson. Step 5c makes the merge check automatic.
+- **A finished version first (30 Nov 2026):** build every dashboard block that real data can feed now, including a first optimizer (step 6 in three parts). Then run it, and only then optimize (4.4, 4.3, challengers).
+  Reason: see what matters in use before tuning. This moves step 6 before the bar (it was "after GW18, if the bar passes"). The bar still judges main. The optimizer reads the projections and does not change the model; the decision journal scores its advice.
+  Blocks that need data we do not have wait: team news (12), top managers (1.5), the price predictor itself (1.9 first saves the data it needs).
 - Write user-facing text in plain, simple English: short sentences, active voice, one idea per sentence.
 
 ## How to explain work
@@ -271,5 +274,5 @@ The roadmap is a list of standalone steps. See `docs/steps/README.md` for the st
    The merge check is now: the tests pass. Three changes to accept (step file): FPL's gameweek flags and the model's clock follow the dry run's clock; the guard runs both jobs.
    1.7 (built 30 Nov 2026): keep every deadline capture in its own folder; only a capture that passes the data check replaces the deadline copy; the collector gets its own run queue; every push tries 3 times.
    Five changes to accept (step file), for example: a failed capture keeps the exit code at 0, and the step 1 check turns the run red.
-   Order: `docs/plan.md` (30 Nov 2026), build steps and risks in one list. Next: 4.4 → 4.3 → challengers (max 3) → 6.
+   Order: `docs/plan.md` (30 Nov 2026), build steps and risks in one list. Next (finished version first): 5.1 Players tab → 1.8 your team → 1.9 transfer counts → 6a best 11, captain, one move → 6b plan to GW38 and chips → 6c risk mode, overrides, decision journal → then 4.4 → 4.3 → challengers.
 6. Later: optimizer (design rules in `docs/steps/step-6-optimizer.md`), ML minutes model, Polymarket blend, team news and predicted line-ups (step 12), the other tabs in `docs/design.md`.
