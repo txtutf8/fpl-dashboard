@@ -42,9 +42,11 @@ Follow these rules in every explanation, pull request and summary. The reader mu
 - **Risks (30 Nov 2026):** `docs/risks.md` is the risk register. Read it before you start a step.
   In each pull request, fill in the "Risks" section: which items the change touches, and the evidence if it closes one.
   Do not close an item yourself. The risk review closes it before the merge.
-- **Deadline freeze (30 Nov 2026):** from 24 h before each FPL deadline until the deadline, merge no change to `src/`, `config/`,
-  `requirements*.txt` or `.github/workflows/`. Docs and `app/` are allowed. You can build and open a pull request in the window; the merge waits.
-  Reason: the deadline files are frozen. A broken job in the window loses that gameweek's live test for good.
+- **Merge check (30 Nov 2026; replaces the time-based deadline freeze):** before each merge, the chat checks what the change can affect.
+  The hourly jobs run `src/fpl/collect/`, `src/fpl/load/`, `src/fpl/model/`, `src/fpl/past/`, `src/fpl/accepted.py`, `config/variants.json`, `config/accepted.json`, `requirements*.txt` and `.github/workflows/`. A change that touches none of these can be merged any time.
+  A change that touches them, with a deadline less than 24 hours away: merge only after a dry run of the save job (a copy of `data/`, the clock inside the window) passes;
+  otherwise wait until after the deadline. Reason: the deadline files are frozen, so a broken job in the window loses that gameweek's live test for good.
+  Why the change: a clock rule blocked merges that cannot touch the save (the Track record, the dashboard, analysis steps).
 
 ## Goal
 Each gameweek, show which moves score the most FPL points from now to GW38, show why, and show how good past advice was.
@@ -182,7 +184,7 @@ The dashboard design (v1 and later tabs) is in `docs/design.md`. Build the dashb
 - Projections are saved per deadline by the projection job (step 3d), before the deadline, and never changed afterwards.
 - Keep the collector dependency-light (stdlib + requests). Its job installs only `requirements-collect.txt`.
   `requirements.txt` holds everything the jobs need (it includes the collector file); the loader (step 2) and later steps use pandas.
-  Exact versions (30 Nov 2026, risk R3): pandas 3.1.1, numpy 2.5.5, requests 2.34.2 and their helper packages, as GitHub installed them. Update on purpose, outside a deadline freeze, with the tests.
+  Exact versions (30 Nov 2026, risk R3): pandas 3.1.1, numpy 2.5.5, requests 2.34.2 and their helper packages, as GitHub installed them. Update on purpose, with the tests and the merge check.
   The dashboard adds Streamlit in `app/requirements.txt` (it includes `requirements.txt`); the tests job installs it, the hourly jobs do not. Run `python -m pytest -q` before every push.
 - Streamlit Cloud reloads only `app/` after a merge. `app/fresh.py` removes the old `src/` modules when the code changes (30 Nov 2026: after step 3b.2 the old minutes code refused the new `weights.json`).
   Keep `app/fresh.py` standard-library only, and keep its call before the page's other imports. If a red box stays after a merge: reboot the app at share.streamlit.io.
