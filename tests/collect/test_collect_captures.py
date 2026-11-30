@@ -250,7 +250,7 @@ def test_check_problem_when_the_newest_capture_of_a_coming_deadline_failed(tmp_p
     collect.run(now=at(10), data_dir=tmp_path)
     res = check.check_captures(tmp_path, now=at(10, 5))
     assert statuses(res) == ["OK", "PROBLEM"]
-    assert "gw14's newest capture (2026-12-05T1000Z) failed: the player count fell by 20.0%" in res[1][1]
+    assert "GW14's newest capture (2026-12-05T1000Z) failed: the player count fell by 20.0%" in res[1][1]
     assert "Run Actions › Collect FPL data again before the deadline" in res[1][1]
     after = check.check_captures(tmp_path, now=at(11, 1))
     assert statuses(after) == ["OK", "INFO"] and "1 failed the data check" in after[1][1]

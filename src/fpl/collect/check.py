@@ -354,7 +354,7 @@ def check_captures(data_dir: Path, now: datetime | None = None) -> list[tuple[st
             if c[3] != "fail":
                 continue
             if c is newest and now < c[2]:
-                coming.append(f"{d.name}'s newest capture ({c[1]}) failed: {'; '.join(c[4]) or 'no reason saved'}")
+                coming.append(f"GW{d.name[2:]}'s newest capture ({c[1]}) failed: {'; '.join(c[4]) or 'no reason saved'}")
             else:
                 kept_out.append(f"{d.name}/{c[1]}")
     numbers = [int(d.name[2:]) for d in gws]

@@ -46,9 +46,9 @@ Follow these rules in every explanation, pull request and summary. The reader mu
 - **Merge check (30 Nov 2026; step 5c made the dry run automatic the same day):** a change merges when the tests pass, at any time, also just before a deadline.
   The tests include the dry run (`tests/test_dry_run.py`): the collector and the save job on a copy of the real `data/`, with the clock inside the next deadline's window
   (first save, refresh, and no change to a frozen file after the deadline). No hand dry run is needed.
-  A change to the collector (`src/fpl/collect/`) or to `.github/workflows/` also gets one real run by hand after the merge, watched by the chat: Actions › Collect FPL data, then Save projections.
+  A change to the collector (`src/fpl/collect/`), to `.github/workflows/` or to `.github/scripts/` also gets one real run by hand after the merge, watched by the chat: Actions › Collect FPL data, then Save projections.
   Reason: the dry run replays a saved FPL answer and starts no workflow. Only a real run tests FPL's live answer, GitHub's triggers and the push.
-  The hourly jobs run `src/__init__.py`, `src/fpl/__init__.py`, `src/fpl/collect/`, `src/fpl/load/`, `src/fpl/model/`, `src/fpl/past/`, `src/fpl/accepted.py`, `src/fpl/version.py` (step 3e), `src/fpl/sanity.py` (step 5b), `config/variants.json`, `config/accepted.json`, `requirements*.txt` and `.github/workflows/`.
+  The hourly jobs run `src/__init__.py`, `src/fpl/__init__.py`, `src/fpl/collect/`, `src/fpl/load/`, `src/fpl/model/`, `src/fpl/past/`, `src/fpl/accepted.py`, `src/fpl/version.py` (step 3e), `src/fpl/sanity.py` (step 5b), `config/variants.json`, `config/accepted.json`, `requirements*.txt`, `.github/workflows/` and `.github/scripts/` (step 1.7).
   A change to these touches the save: the dry run is its main test. Say so in the pull request.
   Why the change: the hand dry run was slow and depended on someone remembering it. Building never stops for a deadline: this season is for building and testing.
   Before (30 Nov 2026): a change on the job path, less than 24 hours before a deadline, merged only after a hand dry run.
@@ -188,6 +188,9 @@ The dashboard design (v1 and later tabs) is in `docs/design.md`. Build the dashb
 ### What the collector saves (`python -m src.fpl.collect`, run by `.github/workflows/collect.yml` every hour)
 - `data/deadlines/gwNN/`: full `bootstrap.json.gz` + `fixtures.json.gz` + `meta.json`. A safety copy up to 24 h before each
   deadline, refreshed on each run in the last 3 h (GitHub skips many timed runs, so the long window is needed). **Frozen after the deadline: never edit or regenerate these files.** They are the ground truth for the Track record.
+  From step 1.7 (30 Nov 2026): each save or refresh is first kept as a capture, `data/deadlines/gwNN/captures/<YYYY-MM-DDTHHMMZ>/` (the same three files; `meta.json` adds the data check's result). A capture is never overwritten.
+  A refresh replaces the deadline copy only when its capture passes step 5b's sanity rule against the copy (players fell 5% at most, 20 clubs, no model field empty in every row); else the copy stays and the run prints PROBLEM.
+  The first copy of a gameweek is not checked. The copy's `meta.json` names its capture (`capture`); its files are that capture's files. Every other reader ignores `captures/` (`tests/test_capture_readers.py`).
 - `data/gameweeks/gwNN.json.gz`: `event/NN/live` per-player stats, saved once the GW is finished and checked.
   The first run backfills every finished GW of the season.
 - `data/daily/YYYY-MM-DD.csv.gz`: one row per player (price, status, news, ownership, ep_next, xG, xA; from step 2.1 also `code`, FPL's stable player code;
@@ -209,7 +212,9 @@ The dashboard design (v1 and later tabs) is in `docs/design.md`. Build the dashb
   `--mode compare` makes a saved file again (its commit, no `as_of`, the model's clock at its `saved_at`) and compares. It writes nothing.
 - Save-job safety (step 5b, built 30 Nov 2026; risks R2, R14): the save job saves only after a collector run whose "Collect data" step passed (`gate.py`; a red data check alone does not stop it).
   Before a refresh overwrites a saved file it must pass the sanity rule (`src/fpl/sanity.py`): players fell 5% at most, 20 clubs, no empty `xpts` or model field, newest data under 6 hours old. Else the file stays and the run is red.
-  The step 1 check runs the same rule on the newest daily file (10% fall). All four data jobs have `queue: max` on the group `collect-data`.
+  The step 1 check runs the same rule on the newest daily file (10% fall). All four data jobs have `queue: max`.
+- Run groups and pushes (step 1.7): the collector has its own group (`collect`), so it never waits behind the model. The save, rebuild and past-seasons jobs share `collect-data`.
+  The jobs can push at the same time, so every push goes through `.github/scripts/push.sh`: up to 3 tries, each a `git pull --rebase` and a push.
 - Dry run (step 5c): `tests/test_dry_run.py` runs in every test run. It copies the folders of `data/` that the jobs read, finds the next deadline,
   and runs the collector and the save job at 2 hours and 1 hour before it and 1 minute after it. FPL's answer is replayed from the newest deadline copy (no network).
   The model's clock is the job's clock. Its report: `python -m pytest -q -s tests/test_dry_run.py`. A new folder in `data/` must be named in the test (copied or not).
@@ -264,6 +269,7 @@ The roadmap is a list of standalone steps. See `docs/steps/README.md` for the st
    5b (built 30 Nov 2026): save-job safety (R2, R14). No save after a failed "Collect data", a sanity rule before a refresh, `queue: max`, a field check in step 1.
    5c (built 30 Nov 2026): the dry run in the tests (`tests/test_dry_run.py`). Every test run runs the collector and the save job on a copy of the real data, inside the next deadline's window.
    The merge check is now: the tests pass. Three changes to accept (step file): FPL's gameweek flags and the model's clock follow the dry run's clock; the guard runs both jobs.
-   1.7 (planned 30 Nov 2026): keep every deadline capture in its own folder; only a capture that passes the data check replaces the deadline copy; the collector gets its own run queue.
-   Order: `docs/plan.md` (30 Nov 2026), build steps and risks in one list. Next: 1.7 keep every capture → 4.4 → 4.3 → challengers (max 3) → 6.
+   1.7 (built 30 Nov 2026): keep every deadline capture in its own folder; only a capture that passes the data check replaces the deadline copy; the collector gets its own run queue; every push tries 3 times.
+   Five changes to accept (step file), for example: a failed capture keeps the exit code at 0, and the step 1 check turns the run red.
+   Order: `docs/plan.md` (30 Nov 2026), build steps and risks in one list. Next: 4.4 → 4.3 → challengers (max 3) → 6.
 6. Later: optimizer (design rules in `docs/steps/step-6-optimizer.md`), ML minutes model, Polymarket blend, team news and predicted line-ups (step 12), the other tabs in `docs/design.md`.
