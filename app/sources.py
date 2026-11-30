@@ -3,7 +3,9 @@
 - step 3b: minute_probs (expected minutes, for the "How the number is built" panel);
 - step 3d: projections and value (made now, for main), the saved files in data/projections/ (the form factor),
   config/variants.json (the variants' roles and start gameweeks);
-- step 4: record.tables("live") and record.tables("backtest").
+- step 4: record.tables("live") and record.tables("backtest");
+- the saved files' own save times (freshness.py: the header's data age and the warnings, risk R12);
+- step 2 only, for the spot check (risk R7): the newest player list, fixtures and last gameweek's points.
 
 The back-test record takes about 1 minute, and the projections about 15 seconds. The page must not wait for them
 on every load. So a Background object makes them once per state of the data, in a thread, and keeps the newest
@@ -22,6 +24,8 @@ from pathlib import Path
 import pandas as pd
 
 from src.fpl import load
+
+from . import freshness
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA_DIR = load.DATA_DIR
@@ -178,6 +182,60 @@ def record_data(kind: str, data_dir: Path = DATA_DIR, variants_file: Path = VARI
 def newest_gameweek(data_dir: Path = DATA_DIR) -> int | None:
     """The header's "Data updated after GWNN", without waiting for the projections."""
     return updated_after(load.player_gameweeks(data_dir=data_dir))
+
+
+# ---------- the age of the data and its warnings (risk R12) ----------
+
+def data_status(data_dir: Path | None = None, now: pd.Timestamp | None = None,
+                variants_file: Path | None = None) -> freshness.Status:
+    """The header's data age and the warnings (freshness.py). Fast: it reads file headers and the deadline list.
+    It does not use the model, so it works when the model fails."""
+    data_dir = DATA_DIR if data_dir is None else Path(data_dir)
+    now = freshness.utc_now() if now is None else now
+    variant, start = "main", None
+    try:
+        main = next((v for v in variants(VARIANTS_FILE if variants_file is None else variants_file)
+                     if v.get("role") == "main"), {})
+        variant, start = main.get("name", "main"), main.get("start_gameweek")
+    except (OSError, ValueError):
+        pass  # the check then covers every gameweek of main
+    try:
+        gws, error = load.gameweeks(data_dir=data_dir), None
+    except Exception as exc:  # shown in the warning
+        gws, error = None, f"{type(exc).__name__}: {exc}"
+    return freshness.check(data_dir, now, gws, variant, start, error)
+
+
+# ---------- the spot check (risk R7) ----------
+
+@dataclass
+class SpotData:
+    players: pd.DataFrame  # step 2: the newest player list
+    teams: pd.DataFrame  # step 2
+    fixtures: pd.DataFrame  # step 2: the newest fixture list
+    gameweeks: pd.DataFrame  # step 2: gameweek, deadline_time
+    last_gameweek: int | None  # the newest gameweek with saved results
+    last_points: dict  # player_id -> FPL points in last_gameweek
+    list_saved_at: pd.Timestamp | None
+
+
+def spot_key(data_dir: Path | None = None) -> str:
+    data_dir = DATA_DIR if data_dir is None else Path(data_dir)
+    return f"spot-{fingerprint([data_dir / d for d in ('daily', 'deadlines', 'gameweeks')])}"
+
+
+def spot_data(data_dir: Path | None = None) -> SpotData:
+    """Step 2's tables for the spot check. No model: the check is about the saved data."""
+    data_dir = DATA_DIR if data_dir is None else Path(data_dir)
+    plist = newest_list(load.players(data_dir=data_dir))
+    pg = load.player_gameweeks(data_dir=data_dir)
+    last = updated_after(pg)
+    pts = pg[pg["gameweek"] == last] if last is not None else pg.iloc[0:0]
+    return SpotData(
+        players=plist, teams=load.teams(data_dir=data_dir), fixtures=load.fixtures(data_dir=data_dir),
+        gameweeks=load.gameweeks(data_dir=data_dir), last_gameweek=last,
+        last_points={int(p): v for p, v in zip(pts["player_id"], pts["total_points"]) if pd.notna(p)},
+        list_saved_at=plist["saved_at"].max() if len(plist) else None)
 
 
 # ---------- background work ----------

@@ -52,6 +52,8 @@ table.fpl tr.selected td.sticky, table.fpl tr.selected td.plain {{ background: {
 table.fpl .floor {{ color: {ORANGE_DARK}; font-weight: 600; }}
 table.fpl .good {{ color: {BLUE[3]}; font-weight: 600; }}
 table.fpl .bad {{ color: {ORANGE_DARK}; font-weight: 600; }}
+table.fpl td.wrap {{ white-space: normal; min-width: 80px; }}
+table.fpl.spot th {{ white-space: normal; vertical-align: bottom; }}
 """
 
 PAGE_CSS = f"""
@@ -97,5 +99,11 @@ h1, h2, h3, h4, .hd {{ font-family: 'Space Grotesk', sans-serif !important; font
   font-size: 13px; margin: 5px 0; }}
 .reason span {{ overflow-wrap: anywhere; }}
 .reason b {{ text-align: right; font-variant-numeric: tabular-nums; }}
+.warn {{ background: {CARD}; border-left: 4px solid {ORANGE}; border-radius: 12px; padding: 10px 14px;
+  margin: 4px 0 12px 0; color: {TEXT}; font-family: Inter, sans-serif; font-size: 14px; }}
+.warn .warn-title {{ color: {ORANGE_DARK}; font-weight: 700; margin: 0 0 4px 0; }}
+.warn ul {{ margin: 0; padding-left: 18px; }}
+.warn li {{ margin: 2px 0; line-height: 1.4; }}
+.warn .note {{ color: {MUTED}; font-size: 12.5px; margin: 6px 0 0 0; }}
 {TABLE_CSS}
 """

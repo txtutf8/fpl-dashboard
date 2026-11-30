@@ -4,10 +4,13 @@ Projections: 7 players at 4 clubs, made for GW13, matches GW13 to GW20.
 - Clubs 1 and 4 play twice in GW14 (a double gameweek). Clubs 2 and 3 have no match in GW15 (a blank).
 - Player 41 (DEF) has the top projection in most gameweeks: the largest captain share, but not a MID or FWD.
 Record tables: step 4's own fake world (tests/record/fake_record.py), with one or two variants.
+Saved files (the data age, the warnings and the spot check): step 2's own fake season (tests/load/fake_data.py).
 """
 
 from __future__ import annotations
 
+import gzip
+import json
 import sys
 from pathlib import Path
 
@@ -15,7 +18,9 @@ import numpy as np
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "record"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "load"))
 
+import fake_data  # noqa: E402
 import fake_record  # noqa: E402
 
 from app import sources  # noqa: E402
@@ -136,3 +141,44 @@ def record_tables(monkeypatch, tmp_path, names=("main",), kind: str = "backtest"
                 fake_record.write_file(data, fake_record.projections(name, gw), name, gw)
         return record.live_record(data, vf).tables, vf
     return record.backtest_record(data, vf, bt=fake_record.backtest_frame()).tables, vf
+
+
+# ---------- step 1's saved files: the data age, the warnings (R12) and the spot check (R7) ----------
+
+DAILY_SAVED = "2026-08-12T05:00:00Z"
+RESULTS_SAVED = "2026-08-09T06:00:00Z"
+FRESH = pd.Timestamp("2026-08-12T12:00:00Z")  # 7 h after the daily files: nothing is wrong
+OLD = pd.Timestamp("2026-08-14T12:00:00Z")  # the daily files are 55 h old; GW3's deadline is 22 h away, no copy
+
+
+def saved_data(data_dir: Path, projections=(1, 2)) -> Path:
+    """Step 2's fake season (clubs 1-4; deadlines GW1 1 Aug, GW2 8 Aug, GW3 15 Aug, all 10:00 UTC) with fixed save
+    times: daily files 12 Aug 05:00 UTC, results of GW1 and GW2 9 Aug 06:00 UTC, no deadline copy.
+    main's projection files for the given gameweeks, each saved 2 hours before its deadline."""
+    data_dir = Path(data_dir)
+    fake_data.daily_files(data_dir, "2026-08-12", DAILY_SAVED)
+    fake_data.gameweek_files(data_dir)
+    for path in (data_dir / "gameweeks").glob("gw*.json.gz"):  # the same files, with a fixed save time
+        fake_data.write_gz(path, gzip.decompress(path.read_bytes()).decode("utf-8"), RESULTS_SAVED)
+    for gw in projections:
+        projection_file(data_dir, gw, pd.Timestamp(fake_data.DEADLINES[gw]) - pd.Timedelta(hours=2))
+    return data_dir
+
+
+def projection_file(data_dir: Path, gw: int, saved_at: pd.Timestamp, variant: str = "main") -> None:
+    """A saved projection file of main (the content does not matter here) and its meta file with the save time."""
+    folder = Path(data_dir) / "projections" / variant
+    folder.mkdir(parents=True, exist_ok=True)
+    pd.DataFrame({"player_id": [10], "xpts": [4.0]}).to_csv(folder / f"gw{gw:02d}.csv.gz", index=False)
+    (folder / f"gw{gw:02d}.meta.json").write_text(json.dumps({"saved_at": f"{saved_at:%Y-%m-%dT%H:%M:%SZ}"}))
+
+
+def deadline_copy(data_dir: Path, gw: int, saved_at: pd.Timestamp) -> None:
+    """A complete deadline copy, as the collector saves it (meta.json with "+00:00", as the collector writes it)."""
+    folder = Path(data_dir) / "deadlines" / f"gw{gw:02d}"
+    boot = fake_data.season("New Name")
+    boot["elements"] = fake_data.snapshot_elements()
+    fake_data.gz(folder / "bootstrap.json.gz", boot, f"{saved_at:%Y-%m-%dT%H:%M:%SZ}")
+    fake_data.gz(folder / "fixtures.json.gz", fake_data.fixtures_json(), f"{saved_at:%Y-%m-%dT%H:%M:%SZ}")
+    (folder / "meta.json").write_text(json.dumps({"gameweek": gw, "deadline_time": fake_data.DEADLINES[gw],
+                                                  "saved_at": saved_at.isoformat(timespec="seconds")}))

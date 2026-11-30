@@ -31,7 +31,10 @@ Colours that must differ also differ in lightness. Use blue against orange, neve
 
 ### Header (always visible)
 - Title: **FPL Projections**
-- Line below: "Projected points for every player, every gameweek · Data updated after GW**NN**"
+- Line below: "Projected points for every player, every gameweek · Data updated after GW**NN** · Data saved **3 h** ago"
+  (the age of the newest saved data; 30 Nov 2026, risk R12).
+- Under it, only when a save is missing or late: an orange banner "Check the data", one line per problem (30 Nov 2026, risk R12).
+  White card, orange left edge, dark-orange title. The rules: `docs/how-it-works.md`, "Data age, warnings and spot check".
 - Tab bar: **Projections** | **Track record**
 
 ### Tab 1: Projections
@@ -96,6 +99,9 @@ Subtitle: "Each projection is saved at the deadline and cannot change later".
    The note ends: "A big luck score usually does not last. Most players return toward their xG."
 6. **Biggest misses:** the 5 largest errors of the last gameweeks.
    Each row: GW · player · "projected X, scored Y" · reason · miss (+ blue, − orange).
+7. **Spot check** (30 Nov 2026, risk R7), at the end: 3 random players to compare with the FPL site once a week.
+   Columns: Player (position · club) · Price · Flag (with FPL's news) · Next match · last gameweek's points.
+   A note gives the player list's save time. A button "Pick 3 other players".
 
 ---
 
@@ -108,6 +114,7 @@ No model is perfect. Every later tab follows these rules. Sketch: the "Finished 
 5. **Risk mode.** Expected points (default), chase rank or protect rank (uses ownership).
 6. **Decision journal.** Each move with its gain and how sure it was, then the result: "right call, bad luck" or "wrong call".
 7. **Say when it does not know.** Data age on every page. Stale data or a missing deadline copy shows a warning, not a confident number.
+   Version 1 has it since 30 Nov 2026: the header's data age and the "Check the data" banner.
 
 ## Later: top managers (step 1.5, 30 Nov 2026)
 - **Season table:** one row per manager, one column per season (rank and percentile), sortable by any season. Two tables: a random sample, and today's top 100k.

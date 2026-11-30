@@ -43,6 +43,8 @@ A new test, `tests/test_spheres.py`. It reads the imports of each file with `ast
 ### 4. The Track record reads rebuilt files
 - For a gameweek with no saved file, the live record scores the rebuilt file, when it meets rule 5 of "Three spheres" (CLAUDE.md): the code version that was live at the deadline, and `as_of` before the deadline.
 - Each live row gets a `source` column: `saved` or `rebuilt`. The scoreboard and the dashboard show the mark.
+- The dashboard's banner (`app/freshness.py`, rule 2, 30 Nov 2026) warns for each passed deadline with no file in `data/projections/main/`.
+  Change the line for a gameweek with a rebuilt file that meets the rule: "rebuilt", not "no saved projection file".
 - A rebuilt file that does not meet the rule is not scored in the live record. The check prints INFO with the reason.
 
 ## Outputs (contract)

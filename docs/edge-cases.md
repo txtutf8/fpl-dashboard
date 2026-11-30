@@ -105,8 +105,8 @@ flowchart LR
 
 | # | Case | What the model does now | Status | Test |
 |---|---|---|---|---|
-| F1 | FPL's site is down near a deadline | A safety copy up to 24 h before each deadline. | 🟡 | Watch list: the first deadline copy (GW13, 1 Dec 2026). |
-| F2 | GitHub skips timed runs | Hourly timer and the 24 h safety copy. | ✅ | Seen and fixed (step 1.3). |
+| F1 | FPL's site is down near a deadline | A safety copy up to 24 h before each deadline. The dashboard warns while the copy is missing in the last 24 h (30 Nov 2026). | 🟡 | Watch list: the first deadline copy (GW13, 1 Dec 2026). The warning: tested with fake files (`tests/app/test_app_freshness.py`). |
+| F2 | GitHub skips timed runs | Four tries per hour and the 24 h safety copy. The dashboard warns (30 Nov 2026, risk R12): the daily file is older than 30 h; a deadline file is missing in the last 24 h, or not refreshed in the last 2 h; a deadline passed with no projection file. | ✅ | Seen and fixed (step 1.3). The warnings: tested with old and fresh fake files. Watch list: the stale-data warning. |
 | F3 | FPL corrects stats after a gameweek is "checked" | We save each gameweek once. A later correction is not in our file. | 🔴 | Compare a saved gameweek with FPL's live data now and then. |
 | F4 | New season: player and club IDs restart | Step 1.4, before 1 Jul 2027. | ⏳ 1.4 | Step 1.4's check. |
 | F5 | A club's name changes | The step 3a check reports PROBLEM. | 🟡 | Summer 2027. |
@@ -119,7 +119,9 @@ flowchart LR
 | F11 | The dashboard opens while new data arrives, or right after the app wakes up | Step 5 makes the slow tables once per state of the data, in the background. Meanwhile it shows the older tables and "Updating …". With no older tables: projections wait about 15 seconds; the back-test shows "loading". | 🟡 | Tested with slow fake work (step 5). Watch list: the dashboard on the web. |
 | F13 | A saved projection file from before step 3d.1 has no range and label columns | It stays as it is (frozen). The step 3d check accepts it and names it in an INFO line. Step 4 reads the columns it has. Step 4.2 leaves its rows out of the range measure only, and the check counts them in the line "Ranges (live)". | 🟡 | Tested with a table without the columns (step 3d.1), and with a fake GW2 file without them (step 4.2, 30 Nov 2026). The first GW13 safety copy (30 Nov 2026) is such a file if it is saved before the merge. |
 | F14 | FPL lists two first-choice takers (order 1) for one kind at one club, or a club with none | Step 1.6: two is INFO in the step 1 check (review, 30 Nov 2026: past seasons had it for corners at 2 clubs in 2023/24 and direct free kicks at 2 clubs in 2024/25). None is INFO: FPL may not set one. | 🟡 | Tested with fake files (step 1.6). Live data on 30 Nov 2026: each of the 20 clubs has exactly one for each kind. |
-| F12 | A projection file of main is missing for a gameweek (the job did not run) | Step 5's form factor compares with the newest saved file at least 4 deadlines back, else the oldest older file. With none, it shows "–". | 🟡 | Tested (step 5). |
+| F12 | A projection file of main is missing for a gameweek (the job did not run) | Step 5's form factor compares with the newest saved file at least 4 deadlines back, else the oldest older file. With none, it shows "–". The dashboard's banner names the gameweek for the rest of the season (30 Nov 2026). | 🟡 | Tested (step 5, and the warning tests). |
+| F15 | The page shows old data as if it were new (a stopped job, a skipped refresh, a moved deadline) | The header shows the age of the newest save. The banner's four rules (`docs/how-it-works.md`). The deadline comes from the newest saved season file, so a move after the last save shows late. | 🟡 | Tested with fake files and a set clock (30 Nov 2026). Watch list: the stale-data warning in the GW13 window. |
+| F16 | Our saved data differs from the FPL site (a parse or join fault that no check catches, risk R7) | The Track record's spot check: 3 random players with price, flag, next opponent and last points, from step 2's tables. A person compares them with the FPL site each week. | 🟡 | Watch list: "Spot check", each gameweek. |
 
 ## Can we map every case?
 - **FPL's rules: yes.** They are a finite list. Step 3d tests them with hand-calculated examples.

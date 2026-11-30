@@ -2,10 +2,13 @@
 
 Two tabs (docs/design.md, "Version 1"): Projections and Track record. The numbers come from steps 2, 3b, 3d and 4
 (see sources.py). Slow tables are made in the background, so a page load does not wait for them.
+Above the tabs: the age of the newest saved data and, when a save is missing or late, a warning (freshness.py, R12).
+At the end of the Track record tab: the spot check, 3 random players to compare with the FPL site (spot_check.py, R7).
 """
 
 from __future__ import annotations
 
+import random
 import sys
 from pathlib import Path
 
@@ -21,10 +24,12 @@ from app import fresh  # noqa: E402
 # so the imports below read the new files.
 CODE_CHANGED = fresh.reload_if_code_changed()
 
+from app import freshness  # noqa: E402
 from app import projections_view as PV  # noqa: E402
 from app import record_view as RV  # noqa: E402
 from app import render as R  # noqa: E402
 from app import sources  # noqa: E402
+from app import spot_check as SC  # noqa: E402
 from app import style as S  # noqa: E402
 from src.fpl.record.scoreboard import IN_SAMPLE  # noqa: E402
 
@@ -207,16 +212,45 @@ def record_tab(bg: sources.Background):
     st.html(R.misses_list(RV.misses(t, variant, season), shown))
 
 
+# ---------- Spot check (risk R7) ----------
+
+def spot_check_section(bg: sources.Background):
+    """3 random players to compare with the FPL site. The players stay the same until the button picks others."""
+    res, _ = bg.get("spot", sources.spot_key(), sources.spot_data, wait=True)
+    if res is None or res.error:
+        show_error("The spot check", res.error if res else "no result")
+        return
+    d: sources.SpotData = res.value
+    seed = st.session_state.setdefault("spot_seed", random.randrange(1_000_000_000))
+    gameweek = SC.next_gameweek(d.gameweeks, freshness.utc_now())
+    rows = SC.rows(d.players, d.teams, d.fixtures, gameweek, d.last_points, SC.pick(d.players["player_id"], seed))
+    st.html(R.spot_check(rows, gameweek, d.last_gameweek, d.list_saved_at))
+    if st.button("Pick 3 other players", key="spot_new"):
+        st.session_state["spot_seed"] = random.randrange(1_000_000_000)
+        st.rerun()
+
+
 # ---------- the page ----------
 
 def main():
     st.set_page_config(page_title="FPL Projections", page_icon="⚽", layout="wide")
     st.html(f"<style>{S.PAGE_CSS}</style>")
     bg = background()
+    # The data age and the warnings first: they are fast, and they show while the projections load (risk R12).
+    try:
+        status = sources.data_status()
+    except Exception as exc:  # the check must never stop the page; say that it did not run
+        status = freshness.Status(now=None, newest_save=None,
+                                  warnings=[f"The data check did not run. Details: {type(exc).__name__}: {exc}"])
+    head = st.empty()
+    head.html(R.header(None, status.newest_save, status.now))
+    if status.warnings:
+        st.html(R.warning_banner(status.warnings, freshness.FIX if status.fix else None))
+    bg.get("spot", sources.spot_key(), sources.spot_data)  # starts in the background; shown in the Track record tab
     with st.spinner("Making projections from the newest data (about 15 seconds)…"):
         proj, stale = bg.get("projections", sources.projection_key(), sources.projection_data, wait=True)
     data = proj.value if proj is not None and not proj.error else None
-    st.html(R.header(data.updated_after if data else None))
+    head.html(R.header(data.updated_after if data else None, status.newest_save, status.now))
     if stale and bg.busy("projections"):
         st.caption("Updating with new data…")
     tab1, tab2 = st.tabs(["Projections", "Track record"])
@@ -229,6 +263,7 @@ def main():
             projections_tab(data)
     with tab2:
         record_tab(bg)
+        spot_check_section(bg)
 
 
 main()

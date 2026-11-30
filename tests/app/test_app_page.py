@@ -8,7 +8,7 @@ import streamlit as st
 from streamlit.testing.v1 import AppTest
 
 import fake_app as fake
-from app import sources
+from app import freshness, sources
 
 APP = str(Path(__file__).resolve().parents[2] / "app" / "streamlit_app.py")
 
@@ -16,8 +16,9 @@ APP = str(Path(__file__).resolve().parents[2] / "app" / "streamlit_app.py")
 @pytest.fixture
 def page(monkeypatch, tmp_path):
     """The page with fake projections and fake step 4 tables (two variants: the comparison card shows)."""
-    backtest, vf = fake.record_tables(monkeypatch, tmp_path, ("main", "b"))
-    live, _ = fake.record_tables(monkeypatch, tmp_path / "live", ("main", "b"), kind="live")
+    with pytest.MonkeyPatch.context() as mp:  # step 4's fake world replaces step 2's functions only while it builds
+        backtest, vf = fake.record_tables(mp, tmp_path, ("main", "b"))
+        live, _ = fake.record_tables(mp, tmp_path / "live", ("main", "b"), kind="live")
     tables = {"live": live, "backtest": backtest}
     monkeypatch.setattr(sources, "projection_data", lambda *a, **k: fake.projection_data())
     monkeypatch.setattr(sources, "record_data",
@@ -25,6 +26,10 @@ def page(monkeypatch, tmp_path):
     monkeypatch.setattr(sources, "projection_key", lambda *a, **k: "p-test")
     monkeypatch.setattr(sources, "record_key", lambda kind, *a, **k: f"{kind}-test")
     monkeypatch.setattr(sources, "main_variant", lambda *a, **k: "main")
+    # The data age, the warnings and the spot check read step 1's fake files (main from GW1, files for GW1 and GW2).
+    monkeypatch.setattr(sources, "DATA_DIR", fake.saved_data(tmp_path / "saved"))
+    monkeypatch.setattr(sources, "VARIANTS_FILE", vf)
+    monkeypatch.setattr(freshness, "utc_now", lambda: fake.FRESH)
     st.cache_resource.clear()
     yield
     st.cache_resource.clear()
@@ -77,3 +82,50 @@ def test_filter_and_back_test_switch(page):
     run(at)
     assert "Back-test: projections made afterwards" in texts(at)
     assert "Average error per player" in texts(at)
+
+
+def test_fresh_data_shows_its_age_and_no_warning(page):
+    at = run(AppTest.from_file(APP, default_timeout=30))
+    page_text = texts(at)
+    assert "Data saved <b>7 h ago</b>" in page_text
+    assert "Check the data" not in page_text
+
+
+def test_old_data_shows_the_warning_banner(page, monkeypatch):
+    monkeypatch.setattr(freshness, "utc_now", lambda: fake.OLD)
+    (sources.DATA_DIR / "projections" / "main" / "gw02.csv.gz").unlink()
+    at = run(AppTest.from_file(APP, default_timeout=30))
+    page_text = texts(at)
+    assert "Data saved <b>2 days ago</b>" in page_text
+    for text in ("Check the data", "The newest daily player file is 2 days old",
+                 "GW2: the deadline passed with no saved projection file",
+                 "GW3: the deadline is in 22 h, and the deadline copy is missing.",
+                 "GW3: the deadline is in 22 h, and the projection file is missing.",
+                 "run Actions › Collect FPL data, then Actions › Save projections"):
+        assert text in page_text, text
+    assert [t.label for t in at.tabs] == ["Projections", "Track record"]  # the rest of the page still shows
+
+
+def test_spot_check_shows_3_players_and_picks_others(page):
+    at = run(AppTest.from_file(APP, default_timeout=30))
+    time.sleep(0.3)
+    run(at)
+    page_text = texts(at)
+    for text in ("Spot check", "Next match · GW3", "GW2 points", "The player list was saved 12 Aug 05:00 UTC"):
+        assert text in page_text, text
+    seed = at.session_state["spot_seed"]
+    at.button(key="spot_new").click()
+    run(at)
+    assert at.session_state["spot_seed"] != seed
+    assert "Spot check" in texts(at)
+
+
+def test_a_failed_data_check_does_not_stop_the_page(page, monkeypatch):
+    def broken(*a, **k):
+        raise OSError("disk gone")
+    monkeypatch.setattr(sources, "data_status", broken)
+    at = run(AppTest.from_file(APP, default_timeout=30))
+    page_text = texts(at)
+    assert "The data check did not run. Details: OSError: disk gone" in page_text
+    assert "Data saved" not in page_text and "No data saved yet" not in page_text
+    assert [t.label for t in at.tabs] == ["Projections", "Track record"]
