@@ -83,6 +83,9 @@ Then the merge check's dry run is one command on a copy of `data/`, with the clo
 - [x] Fill mode in a hand-made git repo: it fills every gap and only gaps, without and with a deadline copy, and records `data_age_hours`. It never touches `data/projections/`. (Real history too, scratch clone: GW13 from `776369f`, no deadline copy, data 38 h old.)
 - [ ] Compare mode on the newest real saved file (a scratch copy of the repo): the largest gap in `xpts` is at most 0.000001 points, and the range columns are equal. The pull request prints both.
   No real saved file existed when this was built (the GW13 window opened at 18:30 UTC). Done on a save made at real time in a scratch clone: largest `xpts` gap 0.00000028, ranges and labels equal. Run it again on the first real file (watch list).
+  First real file, GW13 (1 Dec 2026, Actions run 46719422436): `xpts` gap 0.00000033 (OK), but the ranges differ (`xpts_sd` up to 0.44, p10 to p90 by 1 to 2 points).
+  Cause: the save did not record the model's clock, and compare used `saved_at`. Step 3e.1 (built 1 Dec 2026) records it (`model_clock`); compare now gives GW13's ranges INFO, not PROBLEM.
+  This line is ticked when compare passes on GW14's file, the first with a model clock (watch list).
 - [x] The Track record scores a valid rebuilt file as `rebuilt`, leaves out one with another commit (INFO), and the bar counts a gameweek with results and no file as a fail. Tests prove each.
 - [x] The dry run in the pull request uses the new `--now` and `--data-dir`.
 - [x] All tests pass. The step 3d, step 4 and step 1 checks still report "all checks OK". (711 tests with the job's packages; the three checks on 30 Nov 2026.)
@@ -107,6 +110,8 @@ After a deadline with no saved file: run the job in fill mode, then the step 4 c
    The save job reads with no `as_of` (every file in its checkout). So compare mode runs the commit's code with no `as_of`, on that commit's data, and sets the model's clock (`pd.Timestamp.now`) to `saved_at`.
    The clock matters: team ratings decay with time. A gap of 60 seconds moved `xpts` by up to 0.0000015 points; 1 hour by 0.000088.
    Fill mode keeps `as_of` = the deadline, as rule 5 says.
+   Changed by step 3e.1 (1 Dec 2026): `saved_at` is the write time, later than the model's run, and the model read the clock four times. So the ranges did not replay (GW13).
+   Now the save fixes one model clock and records it (`model_clock`); compare sets the model's clock to it. Files saved before step 3e.1 still use `saved_at`, and their ranges give INFO.
 2. **Where git has no full history (a shallow clone), the Track record cannot check a rebuilt file's commit.** Then the meta's `code_version` counts, and the check says "not checked here".
    Else a valid rebuilt gameweek would count as a fail on such a host. The record check in a full checkout (Actions, Code sessions) checks it. The dashboard banner checks only `rebuilt` and `as_of`.
 3. **A shared module, `src/fpl/version.py`** (standard library only), gives the code version to the collector and the save job. It is on the job path; CLAUDE.md's merge-check list names it.

@@ -17,7 +17,7 @@ Build every block of the dashboard sketch that real data can feed now. Then run 
 |---|---|---|---|---|
 | 1 | 5.1 ✅ built 30 Nov 2026 (#43) | Hide players FPL hides (106 of 675); show ownership | Dashboard | Players |
 | 2 | 1.9 built 1 Dec 2026 | Price changes: save FPL's own price forecast (new in 2026/27) every hour (data lost if not saved), show "rises tonight" and "falls tonight", and score the forecast. Our own rule only if FPL's misses often | Data, Tracking | Players, This week |
-| 2b | 3e.1 | One model clock per save, recorded in the meta file, so compare mode replays the ranges too (rule 3). Found by the first real compare (GW13) | Model | none |
+| 2b | 3e.1 built 1 Dec 2026 | One model clock per save, recorded in the meta file, so compare mode replays the ranges too (rule 3). Found by the first real compare (GW13) | Model | none |
 | 3 | 1.8 | Your team, read live from FPL: squad, bank, selling prices, free transfers, chips left. The team ID is an app secret; nothing about your team goes in the repo | Data | Team, This week |
 | 4 | 6a | Best 11, bench order, captain, and the best move with its margin ("better in N of 10"). Alerts when FPL flags one of your players | Model | This week, Team |
 | 5 | 6b | Plan to GW38: transfers, free transfers, chips, double and blank gameweeks | Model | Plan |
