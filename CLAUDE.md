@@ -189,6 +189,7 @@ The dashboard design (v1 and later tabs) is in `docs/design.md`. Build the dashb
 | ClubElo `api.clubelo.com` | team strength across leagues | public CSV API |
 | Polymarket `gamma-api.polymarket.com` (markets), `clob.polymarket.com` (price history) | team-level match markets | public, no key |
 | FPL API: `leagues-classic/314/standings`, `entry/{id}/event/{gw}/picks` | top managers' picks after each deadline (step 1.5): saved as totals only, never one manager | public, no key |
+| FPL API: `entry/{id}/history/`, `entry/{id}/event/{gw}/picks/`, `entry/{id}/transfers/` | your team (step 1.8): read live by the dashboard, never saved | public, no key; the ID is an app secret |
 
 ### What the collector saves (`python -m src.fpl.collect`, run by `.github/workflows/collect.yml` every hour)
 - `data/deadlines/gwNN/`: full `bootstrap.json.gz` + `fixtures.json.gz` + `meta.json`. A safety copy up to 24 h before each
@@ -232,6 +233,10 @@ The dashboard design (v1 and later tabs) is in `docs/design.md`. Build the dashb
 - Tables: `src.fpl.past` (step 2's tables + `season`, `club`, `player_code`; also `past_players`: name, club, position, price, ownership per gameweek). Check: `python -m src.fpl.past.check`.
 
 ### Rules
+- **Your team (1 Dec 2026, step 1.8):** the dashboard reads it live from FPL. The team ID is an app secret (`FPL_TEAM_ID`, Streamlit's secret settings).
+  No file in the repo holds your team, name, rank or ID. Reasons: the repo is public, and FPL keeps the season's history, so nothing is lost.
+- **Price changes (1 Dec 2026, step 1.9):** FPL's own price forecast (new in 2026/27, in `bootstrap-static`) is saved every hour and scored against the real changes.
+  Our own rule only if FPL's forecast often misses. The optimizer uses price only to break a tie inside the margin.
 - Never change files under `data/` by hand. Only automated jobs (the collector, later the projection job) write there.
 - Projections are saved per deadline by the projection job (step 3d), before the deadline, and never changed afterwards.
 - Keep the collector dependency-light (stdlib + requests). Its job installs only `requirements-collect.txt`.
@@ -278,5 +283,5 @@ The roadmap is a list of standalone steps. See `docs/steps/README.md` for the st
    Five changes to accept (step file), for example: a failed capture keeps the exit code at 0, and the step 1 check turns the run red.
    5.1 (built 30 Nov 2026): the dashboard hides the players FPL hides (status `u`, 106 of 675), with a switch to show them, and an "Owned" column with a sort.
    The value column's replacement and the spot check use only players you can pick. Dashboard only (`app/`). Eight choices to accept (step file).
-   Order: `docs/plan.md` (30 Nov 2026), build steps and risks in one list. Next (finished version first): 5.1 Players tab → 1.8 your team → 1.9 transfer counts → 6a best 11, captain, one move → 6b plan to GW38 and chips → 6c risk mode, overrides, decision journal → then 4.4 → 4.3 → challengers.
+   Order: `docs/plan.md` (30 Nov 2026), build steps and risks in one list. Next (finished version first): 5.1 Players tab ✅ → 1.9 price changes (FPL's forecast; before 1.8, decided 1 Dec 2026) → 1.8 your team (read live) → 6a best 11, captain, one move → 6b plan to GW38 and chips → 6c risk mode, overrides, decision journal → then 4.4 → 4.3 → challengers.
 6. Later: optimizer (design rules in `docs/steps/step-6-optimizer.md`), ML minutes model, Polymarket blend, team news and predicted line-ups (step 12), the other tabs in `docs/design.md`.
