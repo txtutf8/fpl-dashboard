@@ -4,6 +4,9 @@ The repo holds a tiny fake model package with step 3d's Outputs (engine.live_inp
 save.table_problems, ranges.settings, confidence.settings). Its numbers show which code and which data ran:
 xpts = the newest player list's value x the code's FACTOR x the variant's scale. A later commit changes FACTOR and
 adds a list saved after the deadline, so a rebuild that used newer code or newer data would show it.
+The clock the model read shows too: clock_seconds is its time in whole seconds, and the range xpts_p10 follows it
+(its second), as the real simulation's draws follow tiny input gaps. Code from before step 3e.1 reads
+pd.Timestamp.now; code from step 3e.1 on holds a copy of the real src/fpl/model/clock.py and reads clock.now().
 The rebuild runs for real: git worktree, a separate Python process, the old checkout's own files.
 """
 
@@ -31,10 +34,11 @@ import json
 from dataclasses import dataclass
 from pathlib import Path
 import pandas as pd
+{clock_import}
 
 FACTOR = {factor}
 COLUMNS = ["variant", "player_id", "fixture_id", "made_for_gameweek", "target_gameweek", "xpts", "xpts_p10",
-           "confidence", "confidence_reason", "clock_hours"]
+           "confidence", "confidence_reason", "clock_seconds"]
 
 @dataclass
 class Inputs:
@@ -45,7 +49,7 @@ class Inputs:
 def live_inputs(as_of=None, data_dir=None):
     {fail}
     d = json.loads((Path(data_dir) / "inputs.json").read_text())
-    when = pd.Timestamp.now(tz="UTC") if as_of is None else pd.Timestamp(as_of)
+    when = {now_inputs} if as_of is None else pd.Timestamp(as_of)
     lists = [x for x in d["lists"] if as_of is None or pd.Timestamp(x["saved_at"]) <= when]
     newest = max(lists, key=lambda x: x["saved_at"])
     later = [int(g) for g, t in d["deadlines"].items() if pd.Timestamp(t) >= when]
@@ -53,10 +57,11 @@ def live_inputs(as_of=None, data_dir=None):
     return Inputs(min(later) if later else None, players, newest["value"])
 
 def project(inputs, variant, settings):
-    now = pd.Timestamp.now(tz="UTC")
+    now = {now_project}
     row = {{"variant": variant, "player_id": 1, "fixture_id": 100, "made_for_gameweek": inputs.made_for,
-           "target_gameweek": inputs.made_for, "xpts": inputs.value * FACTOR * settings.scale, "xpts_p10": 1.0,
-           "confidence": "high", "confidence_reason": None, "clock_hours": int(now.timestamp() // 3600)}}
+           "target_gameweek": inputs.made_for, "xpts": inputs.value * FACTOR * settings.scale,
+           "xpts_p10": float(now.second), "confidence": "high", "confidence_reason": None,
+           "clock_seconds": int(now.timestamp())}}
     return pd.DataFrame([row], columns=COLUMNS)
 '''
 
@@ -119,12 +124,21 @@ class Repo:
         self.git("commit", "--quiet", "--allow-empty", "-m", message, when=when)
         return self.git("rev-parse", "HEAD")
 
-    def code(self, factor: float, fail: bool = False) -> None:
+    def code(self, factor: float, fail: bool = False, clock: bool = False, stray: bool = False) -> None:
+        """The fake model. clock: step 3e.1's model clock (a copy of the real clock.py; the engine reads clock.now()).
+        stray: with clock, project() still reads pd.Timestamp.now itself (a clock read that bypasses the model clock)."""
         for rel in ("src/__init__.py", "src/fpl/__init__.py", "src/fpl/model/__init__.py",
                     "src/fpl/model/points/__init__.py"):
             self.write(rel, "")
         fail_line = "raise RuntimeError('a bug at that time')" if fail else "pass"
-        self.write("src/fpl/model/points/engine.py", textwrap.dedent(ENGINE.format(factor=factor, fail=fail_line)))
+        real = 'pd.Timestamp.now(tz="UTC")'
+        if clock:
+            self.write("src/fpl/model/clock.py", (RB.ROOT / "src" / "fpl" / "model" / "clock.py").read_text())
+        reads = {"clock_import": "from src.fpl.model import clock as model_clock" if clock else "",
+                 "now_inputs": "model_clock.now()" if clock else real,
+                 "now_project": real if stray or not clock else "model_clock.now()"}
+        self.write("src/fpl/model/points/engine.py",
+                   textwrap.dedent(ENGINE.format(factor=factor, fail=fail_line, **reads)))
         self.write("src/fpl/model/points/variants.py", VARIANTS)
         self.write("src/fpl/model/points/save.py", SAVE)
         self.write("src/fpl/model/points/ranges.py", RANGES)
@@ -240,6 +254,9 @@ def test_fill_uses_the_live_commits_code_and_data_with_a_deadline_copy(world):
     assert meta["settings"] == {"scale": 1.0} and meta["rows"] == 1 and meta["role"] == "main"
     assert meta["ranges"] == {"draws": 10, "seed": 1} and meta["confidence"] == {"low_minutes": 450}
     assert RB.meets_rule(meta, D13, RB.live_commit(D13, world.root)) is None
+    # Step 3e.1: the model's clock was the deadline (old code: its pd.Timestamp.now), and the meta records it.
+    assert meta["model_clock"] == "2026-12-01T18:30:00Z"
+    assert table["clock_seconds"].tolist() == [int(D13.timestamp())]
 
 
 def test_fill_without_a_deadline_copy_records_the_data_age(world):
@@ -301,14 +318,24 @@ def test_the_worktree_is_removed_after_the_run(world):
 
 # ---------- compare ----------
 
-def _saved(r: Repo, gw: int, xpts: float, saved_at: pd.Timestamp, code_version: str | None):
+def _iso(ts: pd.Timestamp) -> str:
+    return ts.isoformat().replace("+00:00", "Z")
+
+
+def _saved(r: Repo, gw: int, xpts: float, saved_at: pd.Timestamp, code_version: str | None,
+           model_clock: pd.Timestamp | None = None, run_clock: pd.Timestamp | None = None, p10: float | None = None):
+    """A saved file as the save job writes it. run_clock: the clock the model read in that save (default: the
+    model clock, else saved_at). p10: default the fake's range at that clock. model_clock: written in the meta."""
+    run_clock = run_clock or model_clock or saved_at
     row = {"variant": "main", "player_id": 1, "fixture_id": 100, "made_for_gameweek": gw, "target_gameweek": gw,
-           "xpts": xpts, "xpts_p10": 1.0, "confidence": "high", "confidence_reason": None,
-           "clock_hours": int(saved_at.timestamp() // 3600)}
+           "xpts": xpts, "xpts_p10": float(run_clock.second) if p10 is None else p10, "confidence": "high",
+           "confidence_reason": None, "clock_seconds": int(run_clock.timestamp())}
     r.write(f"data/projections/main/gw{gw:02d}.csv.gz", gzip.compress(pd.DataFrame([row]).to_csv(index=False).encode()))
-    meta = {"saved_at": saved_at.isoformat().replace("+00:00", "Z")}
+    meta = {"saved_at": _iso(saved_at)}
     if code_version:
         meta["code_version"] = code_version
+    if model_clock is not None:
+        meta["model_clock"] = _iso(model_clock)
     r.write(f"data/projections/main/gw{gw:02d}.meta.json", json.dumps(meta))
 
 
@@ -317,9 +344,73 @@ def test_compare_replays_the_save_with_its_commit_and_clock(world):
     _saved(world, 14, 7.0 * 2.0, saved_at, world.c)  # commit C's code and data, as the save job made it
     world.commit(D14 + 2.5 * H)
     lines = RB.compare(gameweek=14, repo_dir=world.root)
-    assert len(lines) == 1 and lines[0].startswith("OK: main, GW14"), lines
-    assert "xpts 0" in lines[0] and "clock_hours 0" in lines[0]  # the model's clock was set to saved_at
+    assert lines[0].startswith("OK: main, GW14"), lines
+    assert "xpts 0" in lines[0] and "clock_seconds 0" in lines[0]  # the model's clock was set to saved_at
     assert not (world.root / "data" / "rebuilt").exists()  # compare writes nothing
+
+
+def test_compare_a_file_saved_before_step_3e1_gives_its_ranges_info(world):
+    """No model_clock in the meta: the clock is saved_at, as before. The save's model read the clock 23 seconds
+    earlier, so the range differs: INFO, not PROBLEM. xpts and the labels are still judged."""
+    saved_at = D14 - 1 * H
+    _saved(world, 14, 7.0 * 2.0, saved_at, world.c, run_clock=saved_at - pd.Timedelta(seconds=23))
+    lines = RB.compare(gameweek=14, repo_dir=world.root)
+    assert len(lines) == 2, lines
+    assert lines[0].startswith("OK: main, GW14 (commit") and "clock 2026-12-05T10:00:00Z: its saved_at" in lines[0]
+    assert "xpts 0," in lines[0] and "xpts_p10 37" in lines[0]  # 23 s before a whole minute: second 37 vs 0
+    assert lines[1] == ("INFO: main, GW14: saved before step 3e.1: no model clock, ranges cannot be replayed "
+                        "(xpts_sd, xpts_p10, xpts_p50, xpts_p90, p_6plus are not judged).")
+    _saved(world, 14, 7.0 * 2.0 + 2e-6, saved_at, world.c, run_clock=saved_at - pd.Timedelta(seconds=23))
+    lines = RB.compare(gameweek=14, repo_dir=world.root)
+    assert lines[0].startswith("PROBLEM: main, GW14") and lines[1].startswith("INFO: main, GW14: saved before")
+
+
+@pytest.fixture
+def clock_world(world):
+    """Commit E, after commit D: step 3e.1's code (the model clock) on the same data.
+    The save made from it: model clock 09:59:37, written 28 seconds later (the next hour: 10:00:05)."""
+    world.code(2.0, clock=True)
+    world.e = world.commit(D14 + 3 * H, "E: step 3e.1")
+    world.model_clock = D14 - 1 * H - pd.Timedelta(seconds=23)
+    world.saved_at = D14 - 1 * H + pd.Timedelta(seconds=5)
+    return world
+
+
+def test_compare_a_file_with_a_model_clock_replays_every_column(clock_world):
+    w = clock_world
+    _saved(w, 14, 7.0 * 2.0, w.saved_at, w.e, model_clock=w.model_clock)
+    lines = RB.compare(gameweek=14, repo_dir=w.root)
+    assert len(lines) == 1, lines  # no INFO line: the ranges are judged
+    assert lines[0].startswith(f"OK: main, GW14 (commit {w.e[:7]} from its meta, model clock 2026-12-05T09:59:37Z "
+                               "from its meta): the rebuilt file equals the saved one (every column matches")
+    assert "xpts_p10 0," in lines[0] and "clock_seconds 0" in lines[0]  # the model clock, not saved_at
+
+
+def test_compare_a_file_with_a_model_clock_judges_the_ranges(clock_world):
+    w = clock_world
+    _saved(w, 14, 7.0 * 2.0, w.saved_at, w.e, model_clock=w.model_clock, p10=36.0)
+    lines = RB.compare(gameweek=14, repo_dir=w.root)
+    assert len(lines) == 1 and lines[0].startswith("PROBLEM: main, GW14") and "xpts_p10 1," in lines[0], lines
+
+
+def test_compare_finds_a_clock_read_that_bypasses_the_model_clock(clock_world):
+    """New code whose project() reads pd.Timestamp.now itself. The save got the real time; the replay gets the real
+    time now. Compare fixes only the model clock (the commit's own clock.fixed), so it does not hide the read."""
+    w = clock_world
+    w.code(2.0, clock=True, stray=True)
+    stray = w.commit(D14 + 4 * H, "F: a stray clock read")
+    _saved(w, 14, 7.0 * 2.0, w.saved_at, stray, model_clock=w.model_clock)
+    lines = RB.compare(gameweek=14, repo_dir=w.root)
+    assert lines[0].startswith("PROBLEM: main, GW14") and "clock_seconds 0." not in lines[0], lines
+
+
+def test_compare_says_problem_for_a_model_clock_that_is_not_a_time(clock_world):
+    w = clock_world
+    _saved(w, 14, 14.0, w.saved_at, w.e, model_clock=w.model_clock)
+    meta_path = w.root / "data" / "projections" / "main" / "gw14.meta.json"
+    meta_path.write_text(json.dumps({**json.loads(meta_path.read_text()), "model_clock": "soon"}))
+    lines = RB.compare(gameweek=14, repo_dir=w.root)
+    assert lines == ["PROBLEM: main, GW14: the meta's model_clock is not a time: 'soon'."]
 
 
 def test_compare_finds_a_gap(world):
@@ -344,6 +435,18 @@ def test_compare_tables_rules():
     assert RB.compare_tables(base, base.assign(xpts_p10=[0.0, 2.0]))[1] is False
     assert RB.compare_tables(base, base.assign(confidence=["high", "high"]))[1] is False
     assert RB.compare_tables(base, base.iloc[:1])[1] is False
+    # Step 3e.1. With a model clock (the default) every column counts: other numbers within the xpts limit, other
+    # text equal. Without one (saved before step 3e.1): the ranges and the other columns are only reported.
+    more = base.assign(pts_goals=[0.5, 1.0], name=["a", "b"])
+    assert RB.compare_tables(more, more.assign(pts_goals=[0.5, 1.0 + 4e-7]))[1] is True
+    assert RB.compare_tables(more, more.assign(pts_goals=[0.5, 1.0 + 2e-6]))[1] is False
+    assert RB.compare_tables(more, more.assign(name=["a", "c"]))[1] is False
+    old = {"has_model_clock": False}
+    assert RB.compare_tables(more, more.assign(pts_goals=[0.5, 1.5], name=["a", "c"]), **old)[1] is True
+    assert RB.compare_tables(base, base.assign(xpts_p10=[0.0, 2.0]), **old)[1] is True
+    assert RB.compare_tables(base, base.assign(xpts=base["xpts"] + 2e-6), **old)[1] is False
+    assert RB.compare_tables(base, base.assign(confidence=["high", "high"]), **old)[1] is False
+    assert RB.compare_tables(base, base.iloc[:1], **old)[1] is False
 
 
 # ---------- the rule ----------

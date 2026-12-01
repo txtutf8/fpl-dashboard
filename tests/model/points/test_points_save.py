@@ -1,6 +1,7 @@
 """Step 3d: the job that saves the projections before each deadline (save.py)."""
 
 import gzip
+import io
 import json
 from datetime import timedelta
 
@@ -105,7 +106,9 @@ def test_nothing_is_written_once_the_deadline_has_passed(monkeypatch, tmp_path):
     run(monkeypatch, tmp_path, 1)
     csv_path, meta_path = save.file_paths("main", 3, tmp_path / "data")
     before = csv_path.read_bytes(), meta_path.read_text()
-    lines = run(monkeypatch, tmp_path, 0.5, clock_hours=-0.01)  # the run started before, the write comes after
+    # The run started before the deadline, the write comes after. Step 3e.1: the model clock is the run's start
+    # (before the deadline); the guard reads the real clock at the write.
+    lines = run(monkeypatch, tmp_path, 0.5, clock_hours=-0.01)
     assert (csv_path.read_bytes(), meta_path.read_text()) == before
     assert any("frozen" in line for line in lines)
 
@@ -173,6 +176,114 @@ def test_main_takes_the_clock_and_the_data_folder(monkeypatch, tmp_path, capsys)
 
 def test_parse_now_reads_utc():
     assert save.parse_now("2026-12-01T17:00") == pd.Timestamp("2026-12-01T17:00Z").to_pydatetime()
+
+
+# ---------- step 3e.1: one model clock per save ----------
+
+EPOCH = pd.Timestamp("2026-01-01", tz="UTC")
+
+
+def clock_world(monkeypatch, real_start: pd.Timestamp) -> dict[str, list]:
+    """The fake world, but each model step asks its own module for "now" (as_of=None), as the real steps do.
+    Team goals drift by 0.000001 per hour of that clock, like step 3a's time decay. The real clock (pd.Timestamp.now)
+    moves one second at each read, from real_start, as in a real run. Returns the clocks each module read."""
+    from src.fpl.model import minutes, rates, teams
+    from src.fpl.model.minutes import model as minutes_model
+    from src.fpl.model.rates import model as rates_model
+    from src.fpl.model.teams import model as teams_model
+
+    fake.install(monkeypatch, players=players())
+    monkeypatch.setattr(sanity, "CLUBS", len(fake.CLUBS))
+    seen = {"teams": [], "rates": [], "minutes": [], "points engine": []}
+
+    def spy(name, helper):
+        def read(as_of):
+            when = helper(as_of)
+            if as_of is None:
+                seen[name].append(when)
+            return when
+        return read
+
+    def predictions(as_of=None, data_dir=None):
+        when = spy("teams", teams_model._as_of)(as_of)
+        table = fake.match_predictions()
+        drift = (when - EPOCH).total_seconds() / 3600 * 1e-6
+        table["home_goals_pred"] += drift
+        table["away_goals_pred"] += drift
+        return table
+
+    def minute_probs(as_of=None, data_dir=None):
+        spy("minutes", minutes_model._as_of)(as_of)
+        return fake.minute_probs()
+
+    def player_rates(as_of=None, data_dir=None):
+        spy("rates", rates_model._as_of)(as_of)
+        return fake.player_rates()
+
+    monkeypatch.setattr(engine, "_as_of", spy("points engine", engine._as_of))
+    monkeypatch.setattr(teams, "match_predictions", predictions)
+    monkeypatch.setattr(minutes, "minute_probs", minute_probs)
+    monkeypatch.setattr(rates, "player_rates", player_rates)
+    ticks = []
+
+    def real_now(cls, tz=None):
+        value = real_start + pd.Timedelta(seconds=len(ticks))
+        ticks.append(value)
+        return value.tz_convert(tz) if tz is not None else value.tz_convert("UTC").tz_localize(None)
+
+    monkeypatch.setattr(pd.Timestamp, "now", classmethod(real_now))
+    return seen
+
+
+def save_text(folder, name="main", gameweek=3) -> tuple[str, dict]:
+    """The saved CSV as text (the gzip header holds the write time, so the bytes differ) and the meta."""
+    csv_path, meta_path = save.file_paths(name, gameweek, folder)
+    with gzip.open(csv_path, "rt", encoding="utf-8") as fh:
+        return fh.read(), json.loads(meta_path.read_text())
+
+
+def test_two_save_runs_with_the_same_model_clock_write_the_same_file(monkeypatch, tmp_path):
+    """Two runs on the same data with the same model clock write the same CSV (every column) and the same
+    model_clock, although the real clock ticks during each run and the second run is 10 minutes later.
+    A run one second later writes another CSV: the test sees a gap of one second in the clock."""
+    now = at(2)
+    variants_file = fake.variants_file(tmp_path)
+    runs = {"first": (now, 3, 30), "later": (now, 600, 660), "one second on": (now + timedelta(seconds=1), 3, 30)}
+    out = {}
+    for name, (job_now, real_from, write_after) in runs.items():
+        clock_world(monkeypatch, pd.Timestamp(now) + pd.Timedelta(seconds=real_from))
+        folder = tmp_path / name
+        save.run(now=job_now, data_dir=folder, variants_file=variants_file,
+                 clock=lambda w=write_after: now + timedelta(seconds=w))
+        out[name] = save_text(folder)
+    (first, meta), (later, later_meta), (other, other_meta) = out.values()
+    assert first == later  # every column, every row
+    assert meta["model_clock"] == later_meta["model_clock"] == "2026-08-28T15:30:00Z"  # the GW3 deadline - 2 h
+    assert meta["saved_at"] != later_meta["saved_at"]  # the write times differ
+    assert other != first and other_meta["model_clock"] == "2026-08-28T15:30:01Z"
+    columns = pd.read_csv(io.StringIO(first)).columns
+    differ = [c for c in columns if not pd.read_csv(io.StringIO(first))[c].equals(pd.read_csv(io.StringIO(other))[c])]
+    assert "xpts" in differ  # one second of clock moves xpts: why the clock must be fixed and recorded
+
+
+def test_each_model_module_reads_the_one_fixed_clock_during_a_save(monkeypatch, tmp_path):
+    """Every clock read of the four model modules in a save run gets the one model clock, for both variants.
+    The run starts just before a whole second: the clock is rounded down, so it is never later than the run.
+    The real clock ticks during the run; saved_at is the write time, not the model clock."""
+    from src.fpl.model import clock
+
+    now = at(2) + timedelta(microseconds=999_999)
+    seen = clock_world(monkeypatch, pd.Timestamp(now) + pd.Timedelta(seconds=5))
+    names = ("main", "assists-085")
+    lines = save.run(now=now, data_dir=tmp_path / "data", variants_file=fake.variants_file(tmp_path, names),
+                     clock=lambda: now + timedelta(seconds=40))
+    assert sum("saved" in line for line in lines) == 2, lines
+    want = pd.Timestamp(at(2))
+    assert {name: set(times) for name, times in seen.items()} == {name: {want} for name in seen}
+    metas = [save_text(tmp_path / "data", name)[1] for name in names]
+    assert [m["model_clock"] for m in metas] == [clock.text(want)] * 2  # two variants, one clock
+    assert metas[0]["saved_at"] == "2026-08-28T15:30:40Z"
+    assert clock.fixed_value() is None  # after the run: the real clock again
     assert save.parse_now("2026-12-01T18:00+01:00") == pd.Timestamp("2026-12-01T17:00Z").to_pydatetime()
 
 

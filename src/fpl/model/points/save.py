@@ -11,8 +11,13 @@ For the next deadline (the first gameweek whose deadline is after now):
   The job checks the time again just before it writes, so a slow run cannot write after the deadline.
 All variants use the same inputs, made once per run (the same frozen data).
 Next to each file, gwNN.meta.json holds the save time, the deadline, the variant's settings and the row count,
-(step 3d.1) the settings of the ranges (draws, seed) and of the confidence label, and (step 3e) code_version:
-the commit of the job's checkout. With the code and the data of that commit, the file can be made again.
+(step 3d.1) the settings of the ranges (draws, seed) and of the confidence label, (step 3e) code_version:
+the commit of the job's checkout, and (step 3e.1) model_clock: the one clock the model used in the run.
+With the code and the data of that commit, and that clock, the file can be made again (ranges included).
+
+Step 3e.1: one model clock per save. The run fixes the model's clock at its start: the job's now, rounded down to
+the whole second (UTC). The model reads "now" in four places (teams, rates, minutes, the points engine); each gets
+this one value for the whole run, for every variant. The deadline guard still uses the job's real clock at write time.
 
 Step 5b (risk R2): before a refresh overwrites a saved file, the refresh must pass the sanity rule (src.fpl.sanity):
 - the player count fell by at most 5% from the saved file;
@@ -25,8 +30,8 @@ The workflow saves only after a collector run whose "Collect data" step passed (
 
 Dry run (step 3e, the merge check), on a copy of data/ with the clock inside a deadline window:
     python -m src.fpl.model.points.save --now 2026-12-01T17:00Z --data-dir <a copy of data/>
---now sets the job's clock: what to save, the save time and the deadline guard. The model itself still reads every
-file in the data folder (no as_of), as in a real run.
+--now sets the job's clock: what to save, the save time and the deadline guard, and (step 3e.1) the model's clock.
+The model itself still reads every file in the data folder (no as_of), as in a real run.
 """
 
 from __future__ import annotations
@@ -43,6 +48,7 @@ from pathlib import Path
 import pandas as pd
 
 from src.fpl import load, sanity
+from src.fpl.model import clock as model_clock
 from src.fpl.version import code_version
 
 from . import confidence, engine, ranges, variants
@@ -191,8 +197,16 @@ def _saved_at(meta_path: Path) -> str:
 
 def run(now: datetime | None = None, data_dir: Path = load.DATA_DIR, variants_file: Path | None = None,
         clock=lambda: datetime.now(timezone.utc), make_inputs=engine.live_inputs) -> list[str]:
-    """One run of the job. Returns the report lines. Raises ValueError if a table breaks the contract."""
+    """One run of the job. Returns the report lines. Raises ValueError if a table breaks the contract.
+    now: the job's clock (default: clock()). clock: the real clock at write time (the deadline guard and saved_at).
+    Step 3e.1: the model's clock is fixed to now, rounded down to the whole second, for the whole run."""
     now = now or clock()
+    with model_clock.fixed(now) as fixed_at:
+        return _run(now, fixed_at, data_dir, variants_file, clock, make_inputs)
+
+
+def _run(now: datetime, fixed_at: pd.Timestamp, data_dir: Path, variants_file: Path | None, clock, make_inputs
+         ) -> list[str]:
     found = next_deadline(load.gameweeks(data_dir=data_dir), now)
     if found is None:
         return ["No deadline left this season. Nothing to save."]
@@ -229,7 +243,8 @@ def run(now: datetime | None = None, data_dir: Path = load.DATA_DIR, variants_fi
         meta = {"variant": v.name, "role": v.role, "gameweek": gameweek,
                 "deadline_time": deadline.isoformat().replace("+00:00", "Z"), "settings": v.settings.to_dict(),
                 "ranges": ranges.settings(), "confidence": confidence.settings(),  # step 3d.1
-                "code_version": code_version()}  # step 3e: the commit of the job's checkout
+                "code_version": code_version(),  # step 3e: the commit of the job's checkout
+                "model_clock": model_clock.text(fixed_at)}  # step 3e.1: the one clock of the model in this run
         if not write(table, meta, csv_path, meta_path, deadline, clock):
             lines.append(f"{v.name}: the deadline passed during the run. Nothing written (the file is frozen).")
             continue

@@ -43,6 +43,7 @@ import numpy as np
 import pandas as pd
 
 from src.fpl import load
+from src.fpl.model import clock
 
 HALF_LIFE_DAYS = 120  # a match 120 days old counts half
 PRIOR_MATCHES = 6  # each club starts with 6 matches of average play
@@ -76,9 +77,9 @@ def _frame(table: str, rows) -> pd.DataFrame:
 
 
 def _as_of(as_of) -> pd.Timestamp:
-    """as_of as a UTC time. None means now."""
+    """as_of as a UTC time. None means now: the model clock (step 3e.1: the fixed clock during a save run)."""
     if as_of is None:
-        return pd.Timestamp.now(tz="UTC")
+        return clock.now()
     ts = pd.Timestamp(as_of)
     return ts.tz_localize("UTC") if ts.tzinfo is None else ts.tz_convert("UTC")
 

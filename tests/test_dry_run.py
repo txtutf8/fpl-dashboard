@@ -17,7 +17,8 @@ window of the next deadline. A green run means the change does not break the sav
    and become the deadline copy. The save job's refresh must pass step 5b's sanity rule and write the file.
 6. The guard: both jobs at deadline + 1 min. The target's frozen files must not change, and no capture is added.
    The collector still writes the hour's price file: prices are not frozen at a deadline.
-In each part the model's clock (pd.Timestamp.now) is the job's clock.
+In each part the model's clock is the job's clock: the save job fixes it itself (step 3e.1), and each saved meta must
+record it (model_clock). No test patch sets it, so the dry run tests the job's own way.
 
 Run it alone, with its report:  python -m pytest -q -s tests/test_dry_run.py
 """
@@ -85,16 +86,6 @@ def offset_text(delta: timedelta) -> str:
     sign = "-" if minutes < 0 else "+"
     hours, rest = divmod(abs(minutes), 60)
     return f"deadline {sign} {hours} h" if not rest else f"deadline {sign} {abs(minutes)} min"
-
-
-def set_model_clock(mp: pytest.MonkeyPatch, when: datetime) -> None:
-    """The model's "now" (pd.Timestamp.now) is the job's clock, as in step 3e's compare mode."""
-    fixed = pd.Timestamp(when).tz_convert("UTC")
-
-    def now(cls, tz=None):
-        return fixed.tz_convert(tz) if tz is not None else fixed.tz_localize(None)
-
-    mp.setattr(pd.Timestamp, "now", classmethod(now))
 
 
 def pick_target(gameweeks: pd.DataFrame, today: datetime) -> tuple[int, datetime, list[str]]:
@@ -320,7 +311,6 @@ def dry_run(work: Path, source: Path = REAL_DATA, today: datetime | None = None,
         mp.setattr(collector.requests, "get", fpl.get)
 
         def run(part: str, when: datetime, job):
-            set_model_clock(mp, when)
             fpl.now = when
             try:
                 out = job()
@@ -405,7 +395,7 @@ def dry_run(work: Path, source: Path = REAL_DATA, today: datetime | None = None,
                 meta = json.loads(meta_path.read_text(encoding="utf-8")) if meta_path.exists() else {}
                 stamp = when.isoformat(timespec="seconds").replace("+00:00", "Z")
                 want = {"variant": v.name, "gameweek": gameweek, "saved_at": stamp, "rows": len(table),
-                        "code_version": me}
+                        "code_version": me, "model_clock": stamp}  # step 3e.1: the job's clock is the model's
                 found += [f"meta {k} is {meta.get(k)!r}, not {w!r}" for k, w in want.items() if meta.get(k) != w]
                 if found:
                     fail(part, when, f"{v.name}'s {csv_path.name} breaks step 3d's contract: {'; '.join(found)}.")

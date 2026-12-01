@@ -43,6 +43,7 @@ import numpy as np
 import pandas as pd
 
 from src.fpl import load, past
+from src.fpl.model import clock
 
 
 @dataclass
@@ -91,9 +92,9 @@ OBS_COLUMNS = ["key", "season", "gameweek", "player_id", "team_id", "position", 
 
 
 def _as_of(as_of) -> pd.Timestamp:
-    """as_of as a UTC time. None means now."""
+    """as_of as a UTC time. None means now: the model clock (step 3e.1: the fixed clock during a save run)."""
     if as_of is None:
-        return pd.Timestamp.now(tz="UTC")
+        return clock.now()
     ts = pd.Timestamp(as_of)
     return ts.tz_localize("UTC") if ts.tzinfo is None else ts.tz_convert("UTC")
 
