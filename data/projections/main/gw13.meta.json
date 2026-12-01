@@ -1,5 +1,5 @@
 {
-  "code_version": "e499f31265c15955f2f08b97887c3d19b0b0cf37",
+  "code_version": "d014af01a4734251a4434846535ef9a732fc6a50",
   "confidence": {
     "few_minutes": 450,
     "few_minutes_play": 0.2,
@@ -24,7 +24,7 @@
   },
   "role": "main",
   "rows": 17550,
-  "saved_at": "2026-12-01T17:41:37Z",
+  "saved_at": "2026-12-01T18:16:37Z",
   "settings": {
     "assists_per_goal": 0.9,
     "bucket_factors": {
