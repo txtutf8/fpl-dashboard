@@ -8,13 +8,15 @@ window of the next deadline. A green run means the change does not break the sav
 3. Collector at deadline - 2 h. FPL's answers are replayed from the newest deadline copy in the folder, with FPL's
    gameweek flags for the clock (is_previous, is_current, is_next). No other network call: a guard blocks sockets.
    It must write a deadline copy for that gameweek, with code_version. Step 1.7: it must also write one new capture
-   folder (captures/<time>/), and the deadline copy must be that capture, byte for byte.
+   folder (captures/<time>/), and the deadline copy must be that capture, byte for byte. Step 1.9: it must also write
+   the hour's price file, with one row per player in FPL's list. Every collector run below checks the same.
 4. Save job at deadline - 2 h, after the target's files are removed: a first save. Each active variant's file must
    pass step 3d's contract: columns, values, ranges and labels, every player in FPL's list, and one row per match of
    the player's club.
 5. Collector, then save job, at deadline - 1 h: a refresh. The collector's capture must pass step 1.7's data check
    and become the deadline copy. The save job's refresh must pass step 5b's sanity rule and write the file.
 6. The guard: both jobs at deadline + 1 min. The target's frozen files must not change, and no capture is added.
+   The collector still writes the hour's price file: prices are not frozen at a deadline.
 In each part the model's clock (pd.Timestamp.now) is the job's clock.
 
 Run it alone, with its report:  python -m pytest -q -s tests/test_dry_run.py
@@ -50,6 +52,8 @@ JOB_FOLDERS = {
     "gameweeks": "results: the collector writes them, the model reads them",
     "past": "past seasons: the model reads them (season-start ratings, rates)",
     "projections": "saved projections: the save job writes them and reads the target's file",
+    "prices": "FPL's hourly price forecast (step 1.9): the collector writes one file per UTC hour, and reads the folder "
+              "to write each hour once",
 }
 # Folders of data/ that the hourly jobs do not read. A new folder must go in one of the two lists (a test checks it).
 NOT_COPIED = {
@@ -336,10 +340,25 @@ def dry_run(work: Path, source: Path = REAL_DATA, today: datetime | None = None,
             found = folder / collector.CAPTURES
             return {p.name for p in found.iterdir() if p.is_dir()} if found.is_dir() else set()
 
+        players = len(fpl.bootstrap.get("elements") or [])
+
+        def price_file(part: str, when: datetime, saved: list[str]) -> str:
+            """Step 1.9: the run wrote the hour's price file, with one row per player in FPL's list."""
+            path = collector.price_path(data, when)
+            if not path.exists() or not any(str(x).startswith("price forecast") for x in saved):
+                fail(part, when, f"no price file for the hour was written ({path.relative_to(data)}; "
+                                 f"saved: {saved or 'nothing'}).")
+            with gzip.open(path, "rt", encoding="utf-8") as fh:
+                n = sum(1 for _ in fh) - 1
+            if n != players:
+                fail(part, when, f"the price file {path.relative_to(data)} has {n} rows, FPL's list {players}.")
+            return f"price file {path.relative_to(data)} ({n} players)"
+
         def collect(part: str, when: datetime) -> str:
             folder = data / "deadlines" / f"gw{gameweek:02d}"
             had = captures(folder)
             saved = run(part, when, lambda: collector.run(now=when, data_dir=data))
+            price_file(part, when, saved)
             missing = [n for n in ("bootstrap.json.gz", "fixtures.json.gz", "meta.json") if not (folder / n).exists()]
             if missing or f"deadline snapshot GW{gameweek}" not in saved:
                 fail(part, when, f"no deadline copy for GW{gameweek} was written (saved: {saved or 'nothing'}; "
@@ -415,7 +434,9 @@ def dry_run(work: Path, source: Path = REAL_DATA, today: datetime | None = None,
         when = deadline + AFTER
         files = frozen_files(data, gameweek)
         before = fingerprint(files)
-        run("part 6, the collector after the deadline", when, lambda: collector.run(now=when, data_dir=data))
+        after_saved = run("part 6, the collector after the deadline", when,
+                          lambda: collector.run(now=when, data_dir=data))
+        prices_text = price_file("part 6, the collector after the deadline", when, after_saved)
         run("part 6, the save job after the deadline", when,
             lambda: save.run(now=when, data_dir=data, variants_file=variants_file, clock=lambda: when))
         after = fingerprint(frozen_files(data, gameweek))
@@ -423,7 +444,8 @@ def dry_run(work: Path, source: Path = REAL_DATA, today: datetime | None = None,
             changed = sorted(Path(p).name for p in set(before) | set(after) if before.get(p) != after.get(p))
             fail("part 6, the guard", when, f"GW{gameweek}'s frozen files changed after the deadline: {changed}.")
         lines.append(f"Part 6, guard at {at_text(when)} ({offset_text(AFTER)}): both jobs ran; GW{gameweek}'s "
-                     f"{len(before)} frozen files (deadline copy, captures, projections) are unchanged, none added.")
+                     f"{len(before)} frozen files (deadline copy, captures, projections) are unchanged, none added. "
+                     f"The collector still saved the {prices_text}.")
 
     if guard.attempts:
         raise DryRunFailed(f"Dry run: {len(guard.attempts)} network calls were blocked: {guard.attempts[:3]}.")
@@ -597,3 +619,12 @@ def test_one_row_per_match_counts_a_double_and_a_blank_gameweek():
     assert "1 players are not in FPL's list (for example player 9)" in found
     assert any(f.startswith("1 players do not have one row per match") and "player 3: 1 rows, 2 matches" in f
                for f in found)
+
+
+def test_the_dry_run_fails_when_the_collector_writes_no_price_file(tmp_path, monkeypatch):
+    """Step 1.9: break the collector on purpose. It writes no price file. The dry run must fail in part 3."""
+    monkeypatch.setattr(collector, "save_prices", lambda *args, **kwargs: [])
+    with pytest.raises(DryRunFailed) as caught:
+        dry_run(tmp_path)
+    text = str(caught.value)
+    assert "Dry run failed in part 3, the collector" in text and "no price file for the hour was written" in text

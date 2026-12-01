@@ -19,11 +19,13 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 from src.fpl import accepted, sanity
-from .collector import CAPTURES, COPY_FILES, DATA_DIR, SET_PIECE_FIELDS, parse_time
+from .collector import CAPTURES, COPY_FILES, DATA_DIR, PRICE_FIELDS, PRICES, SET_PIECE_FIELDS, parse_time
 
 MIN_PLAYERS = 500
 MAX_DAILY_AGE_DAYS = 2
 NEEDED_STATS = {"minutes", "total_points", "expected_goals", "expected_assists"}
+# Step 1.9: a price file's field may be empty in every row only when FPL has no value for anyone: no player is locked.
+PRICE_MAY_BE_EMPTY = {"price_change_locked_until"}
 SET_PIECE_NAMES = {  # step 1.6: the plain name of each set-piece order column
     "penalties_order": "penalties",
     "corners_and_indirect_freekicks_order": "corners and indirect free kicks",
@@ -378,12 +380,63 @@ def check_captures(data_dir: Path, now: datetime | None = None) -> list[tuple[st
     return out
 
 
+def check_prices(data_dir: Path) -> list[tuple[str, str]]:
+    """Step 1.9: FPL's price forecast, data/prices/YYYY-MM-DD/HH.csv.gz (one file per UTC hour).
+    Only the newest file counts for the fields (older files are frozen; a past problem would keep the check red):
+    every column is there, it has players, its fetched_at is in its own hour, and no field is empty in every row
+    (FPL renamed or dropped it). price_change_locked_until may be empty: no player is locked.
+    A missing hour is INFO: GitHub skips timed runs, and FPL does not answer while it updates the game."""
+    folder = data_dir / PRICES
+    files = []
+    for f in sorted(folder.glob("????-??-??/??.csv.gz")) if folder.exists() else []:
+        try:
+            files.append((datetime.strptime(f"{f.parent.name} {f.name[:2]}", "%Y-%m-%d %H").replace(
+                tzinfo=timezone.utc), f))
+        except ValueError:
+            continue
+    if not files:
+        return [("INFO", "Price forecast: no hour file yet. From step 1.9 the first collector run in each UTC hour "
+                         "saves one.")]
+    (first, _), (hour, newest) = files[0], files[-1]
+    name = f"{hour:%Y-%m-%d %H}:00 UTC"
+    try:
+        rows = _read_players(newest)
+        with gzip.open(newest, "rt", encoding="utf-8", newline="") as fh:
+            columns = next(csv.reader(fh), [])
+    except (OSError, ValueError, csv.Error) as err:
+        return [("PROBLEM", f"Price forecast: the newest file ({name}) cannot be read: {err}.")]
+    found = []
+    missing = [c for c in PRICE_FIELDS if c not in columns]
+    if missing:
+        found.append(f"it has no column {', '.join(missing)}")
+    if not rows:
+        found.append("it has no players")
+    else:
+        found += sanity.empty_fields(rows, some_row=[c for c in PRICE_FIELDS if c in columns
+                                                     and c not in PRICE_MAY_BE_EMPTY])
+        late = sum(1 for r in rows if not (r.get("fetched_at") or "").startswith(f"{hour:%Y-%m-%dT%H}:"))
+        if late:
+            found.append(f"fetched_at is not in the file's hour in {late:,} of {len(rows):,} rows")
+    out = [("PROBLEM", f"Price forecast: the newest file ({name}): {text}.") for text in found]
+    days = len({h.date() for h, _ in files})
+    if not found:
+        out.append(("OK", f"Price forecast: {len(files):,} hour {'file' if len(files) == 1 else 'files'} on "
+                          f"{days} {'day' if days == 1 else 'days'}. The newest ({name}) has {len(rows):,} players, "
+                          "and every field has values."))
+    hours = int((hour - first).total_seconds() // 3600) + 1
+    if hours > len(files):
+        out.append(("INFO", f"Price forecast: {hours - len(files):,} of {hours:,} hours from {first:%Y-%m-%d %H}:00 "
+                            f"to {name} have no file. GitHub skipped the runs, or FPL did not answer."))
+    return out
+
+
 def run_checks(data_dir: Path = DATA_DIR, today: date | None = None, now: datetime | None = None
                ) -> list[tuple[str, str]]:
     today = today or datetime.now(timezone.utc).date()
     return (check_gameweeks(data_dir) + check_daily(data_dir, today)
             + check_save_times(data_dir) + check_codes(data_dir) + check_set_pieces(data_dir)
-            + check_players(data_dir) + check_deadlines(data_dir) + check_captures(data_dir, now))
+            + check_players(data_dir) + check_deadlines(data_dir) + check_captures(data_dir, now)
+            + check_prices(data_dir))
 
 
 def main() -> int:

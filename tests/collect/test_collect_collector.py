@@ -15,6 +15,13 @@ def event(id_, deadline, is_next=False, finished=False, checked=False):
 NOW = datetime(2026, 11, 28, 9, 0, tzinfo=timezone.utc)
 
 
+@pytest.fixture
+def no_prices(monkeypatch):
+    """Step 1.9: each run also writes the hour's price file. Tests of the other jobs leave it out.
+    The price file has its own tests (tests/collect/test_collect_prices.py), and test_run_end_to_end keeps it."""
+    monkeypatch.setattr(collect, "save_prices", lambda *args, **kwargs: [])
+
+
 @pytest.mark.parametrize("deadline,have_copy,expected", [
     ("2026-11-28T11:00:00Z", False, True),   # 2 h before, no copy: save
     ("2026-11-28T11:00:00Z", True, True),    # 2 h before, copy exists: refresh
@@ -42,7 +49,7 @@ def players(n: int = 40, clubs: int = 20, **change) -> list[dict]:
     return out
 
 
-def test_snapshot_safety_copy_then_refresh(tmp_path, monkeypatch):
+def test_snapshot_safety_copy_then_refresh(tmp_path, monkeypatch, no_prices):
     """A run 20 h before saves a safety copy. A run 10 h before keeps it. A run 1 h before refreshes it."""
     boot = {"events": [event(13, "2026-11-29T05:00:00Z", is_next=True)], "elements": players()}
     monkeypatch.setattr(collect, "fetch_json", lambda path, retries=3: [] if path == "fixtures" else boot)
@@ -102,8 +109,10 @@ def test_run_end_to_end(tmp_path, monkeypatch):
     saved = collect.run(now=NOW, data_dir=tmp_path)
 
     assert saved == ["deadline capture GW13 2026-11-28T0900Z (first copy, not checked)", "deadline snapshot GW13",
+                     "price forecast 2026-11-28 09:00 UTC (1 player)",  # step 1.9: after the deadline copy
                      "results GW12", "daily players 2026-11-28", "daily fixtures 2026-11-28",
                      "daily season info 2026-11-28"]
+    assert (tmp_path / "prices" / "2026-11-28" / "09.csv.gz").exists()
     meta = json.loads((tmp_path / "deadlines" / "gw13" / "meta.json").read_text())
     assert meta["gameweek"] == 13
     with gzip.open(tmp_path / "gameweeks" / "gw12.json.gz", "rt") as fh:
@@ -123,7 +132,8 @@ def test_run_end_to_end(tmp_path, monkeypatch):
     assert [e["id"] for e in season["events"]] == [12, 13]
     assert "elements" not in season
 
-    # Second run after the deadline: nothing new. Snapshot frozen, GW12 and today's file exist.
+    # Second run after the deadline, in the same hour: nothing new. Snapshot frozen, GW12, today's file and this
+    # hour's price file exist.
     calls.clear()
     bootstrap["events"][1]["deadline_time"] = "2026-11-28T08:00:00Z"
     saved = collect.run(now=NOW, data_dir=tmp_path)
@@ -132,7 +142,7 @@ def test_run_end_to_end(tmp_path, monkeypatch):
     assert len(list((tmp_path / "deadlines" / "gw13" / "captures").iterdir())) == 1  # step 1.7: no capture after it
 
 
-def test_daily_fills_missing_files_only(tmp_path, monkeypatch):
+def test_daily_fills_missing_files_only(tmp_path, monkeypatch, no_prices):
     """A day with only the players file (old collector) gets the two new files, once."""
     (tmp_path / "daily").mkdir()
     (tmp_path / "daily" / "2026-11-28.csv.gz").write_bytes(b"old")
@@ -149,7 +159,7 @@ def test_daily_fills_missing_files_only(tmp_path, monkeypatch):
     assert collect.run(now=NOW, data_dir=tmp_path) == []
 
 
-def test_daily_waits_for_price_changes(tmp_path, monkeypatch):
+def test_daily_waits_for_price_changes(tmp_path, monkeypatch, no_prices):
     early = datetime(2026, 11, 28, 1, 0, tzinfo=timezone.utc)
     monkeypatch.setattr(collect, "fetch_json", lambda path, retries=3: {"events": [], "elements": []})
     assert collect.run(now=early, data_dir=tmp_path) == []

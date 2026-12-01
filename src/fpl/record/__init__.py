@@ -12,6 +12,9 @@ outcome_bands, top_end, captain and bar_status (scoreboard.py). Every table has 
 "backtest"), variant and season. Live and back-test rows never mix: each record is built alone.
 The back-test is in-sample: main's settings were chosen on its rows (risk R4). The live record is the clean test.
 
+Step 1.9: prices.score() scores FPL's own price forecast against the real price changes (prices.py). It reads step 2's
+price tables only; it is not part of the thirteen tables.
+
 The check: python -m src.fpl.record.check
 """
 

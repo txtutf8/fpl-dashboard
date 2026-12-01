@@ -20,6 +20,13 @@ DEADLINE = "2026-12-05T11:00:00Z"
 GW = 14
 
 
+@pytest.fixture(autouse=True)
+def no_prices(monkeypatch):
+    """Step 1.9: each run also writes the hour's price file. These tests are about captures: leave it out.
+    The price file has its own tests (tests/collect/test_collect_prices.py)."""
+    monkeypatch.setattr(collect, "save_prices", lambda *args, **kwargs: [])
+
+
 def sha(path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 

@@ -4,7 +4,7 @@ Run: python -m src.fpl.collect
 Dry run (step 3e, the merge check): python -m src.fpl.collect --now 2026-12-01T17:00Z --data-dir <a copy of data/>.
 --now sets the clock that decides what to save and the save times. The data still comes from FPL now.
 
-Each run does three jobs:
+Each run does four jobs, in this order:
 1. Deadline snapshot: a safety copy as soon as the deadline is less than SAFETY_WINDOW_HOURS away,
    then a fresh copy on every run in the last REFRESH_WINDOW_HOURS. The newest good capture before the deadline wins.
    (GitHub often skips timed runs. The long window makes sure that at least one copy exists.)
@@ -18,9 +18,13 @@ Each run does three jobs:
      replace: players fell 5% at most, 20 clubs, no field the model reads empty in every row. Pass: its files replace
      the deadline copy, and the copy's meta.json names the capture. Fail: the deadline copy stays, and the run prints
      PROBLEM. The exit code stays 0, so the workflow still pushes the capture; the step 1 check turns the run red.
-2. Gameweek results: for every finished gameweek without a saved file, save the
+2. Price forecast (step 1.9): the first run in each UTC hour saves FPL's own price forecast for every player in
+   data/prices/YYYY-MM-DD/HH.csv.gz. A file is written once and never changed. A later run in the same hour writes
+   nothing. A missing hour (GitHub skipped the runs, or FPL did not answer) stays missing.
+   A field that FPL drops is saved empty: the step 1 check then prints PROBLEM. The collector does not stop.
+3. Gameweek results: for every finished gameweek without a saved file, save the
    per-player match stats (minutes, points, xG, xA, defensive stats).
-3. Daily files: once a day, save three files:
+4. Daily files: once a day, save three files:
    - players: prices, injury flags, news and set-piece orders for every player (CSV)
    - fixtures: all fixtures of the season, with dates and scores
    - season: clubs, gameweeks with deadlines, and game settings
@@ -59,6 +63,24 @@ NOT_CHECKED = {"result": "not checked",
 
 # Step 1.6: FPL's order of set-piece takers at his club (1 = first choice, empty = none).
 SET_PIECE_FIELDS = ["penalties_order", "corners_and_indirect_freekicks_order", "direct_freekicks_order"]
+
+# Step 1.9: FPL's price forecast (new in 2026/27, in bootstrap-static), saved every hour. FPL gives three projections
+# per player, one per coming night (offset 0 = tonight, 1 and 2 = the next two nights). Each has projected_percent
+# (100 or more: a rise is expected; -100 or less: a fall) and likelihood (values seen: -5 to +5).
+PRICES = "prices"
+PRICE_OFFSETS = (0, 1, 2)
+PRICE_FIELDS = [
+    "player_id", "code", "now_cost", "price_change_percent", "price_change_hourly_rate",
+    "price_change_locked_until", "price_change_calibrating",
+    *(f"{name}_{k}" for k in PRICE_OFFSETS for name in ("projected_percent", "likelihood")),
+    "transfers_in_event", "transfers_out_event", "selected_by_percent", "fetched_at",
+]
+PRICE_FIELDS_FROM_FPL = {  # file column -> FPL field, where the names differ or the field is not per projection
+    "player_id": "id", "code": "code", "now_cost": "now_cost", "price_change_percent": "price_change_percent",
+    "price_change_hourly_rate": "price_change_hourly_rate", "price_change_locked_until": "price_change_locked_until",
+    "price_change_calibrating": "price_change_calibrating", "transfers_in_event": "transfers_in_event",
+    "transfers_out_event": "transfers_out_event", "selected_by_percent": "selected_by_percent",
+}
 
 DAILY_FIELDS = [
     "id", "web_name", "team", "element_type", "now_cost", "status",
@@ -227,6 +249,46 @@ def season_info(bootstrap: dict) -> dict:
     return {k: bootstrap.get(k) for k in ("teams", "events", "element_types", "game_settings")}
 
 
+def price_path(data_dir: Path, now: datetime) -> Path:
+    """Step 1.9: the price forecast file of the UTC hour of now: data/prices/YYYY-MM-DD/HH.csv.gz."""
+    utc = now.astimezone(timezone.utc)
+    return data_dir / PRICES / utc.strftime("%Y-%m-%d") / f"{utc:%H}.csv.gz"
+
+
+def price_rows(elements: list[dict], now: datetime) -> str:
+    """Step 1.9: one CSV row per player with FPL's price forecast. A field that FPL drops is empty.
+    The three projections are matched by their offset (0, 1, 2), not by their place in FPL's list."""
+    fetched = now.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    buf = io.StringIO()
+    writer = csv.DictWriter(buf, fieldnames=PRICE_FIELDS)
+    writer.writeheader()
+    for el in elements:
+        row = {col: el.get(field) for col, field in PRICE_FIELDS_FROM_FPL.items()}
+        found = el.get("price_change_projections")
+        by_offset = {p.get("offset"): p for p in found if isinstance(p, dict)} if isinstance(found, list) else {}
+        for k in PRICE_OFFSETS:
+            row[f"projected_percent_{k}"] = by_offset.get(k, {}).get("projected_percent")
+            row[f"likelihood_{k}"] = by_offset.get(k, {}).get("likelihood")
+        row["fetched_at"] = fetched
+        writer.writerow(row)
+    return buf.getvalue()
+
+
+def save_prices(bootstrap: dict, now: datetime, data_dir: Path) -> list[str]:
+    """Step 1.9: the first run in a UTC hour writes the hour's price file. A later run in the same hour writes nothing.
+    An answer with no players writes nothing, so a later run in the same hour can still write the file."""
+    path = price_path(data_dir, now)
+    if path.exists():
+        return []
+    elements = [e for e in bootstrap.get("elements") or [] if isinstance(e, dict)]
+    hour = f"{path.parent.name} {path.name[:2]}:00 UTC"
+    if not elements:
+        return [f"INFO: price forecast {hour}: FPL's answer has no players. No file; the next run in this hour tries "
+                "again."]
+    write_text_gz(path, price_rows(elements, now), now)
+    return [f"price forecast {hour} ({len(elements):,} {'player' if len(elements) == 1 else 'players'})"]
+
+
 def daily_paths(data_dir: Path, day: str) -> dict[str, Path]:
     folder = data_dir / "daily"
     return {
@@ -249,14 +311,18 @@ def run(now: datetime | None = None, data_dir: Path = DATA_DIR) -> list[str]:
     if nxt and should_snapshot(nxt, now, have_copy=(gw_dir / "meta.json").exists()):
         saved += save_capture(gw_dir, nxt, bootstrap, fetch_json("fixtures"), now)
 
-    # 2. Results for finished gameweeks (backfills the season on the first run)
+    # 2. Price forecast (step 1.9): the first run in each UTC hour. After the deadline copy, which stays first.
+    #    A run that fails later (a results request) pushes nothing: a later run in the same hour writes the file.
+    saved += save_prices(bootstrap, now, data_dir)
+
+    # 3. Results for finished gameweeks (backfills the season on the first run)
     for gw in gameweeks_to_save(events, data_dir):
         live = fetch_json(f"event/{gw}/live")
         write_json_gz(data_dir / "gameweeks" / f"gw{gw:02d}.json.gz", live, now)
         saved.append(f"results GW{gw}")
         time.sleep(1)
 
-    # 3. Daily files: written by the first run after DAILY_HOUR_UTC (after the overnight
+    # 4. Daily files: written by the first run after DAILY_HOUR_UTC (after the overnight
     #    price changes). Each file is written once and never overwritten.
     day = now.strftime("%Y-%m-%d")
     paths = daily_paths(data_dir, day)

@@ -8,6 +8,10 @@ The table (docs/design.md, "Projected points table"):
   "with captain: X" for the 3 midfielders or forwards most likely to be captain;
 - step 5.1: only players you can pick in FPL (selectable.py). A switch adds the players FPL hides, greyed, with
   FPL's news. "Owned": the share of managers who own him (the newest player list). Sort by To GW38 or by Owned.
+- step 1.9: a mark next to the price from FPL's newest price forecast (step 2's prices, its forecast rule):
+  "▲ tonight" (FPL's forecast for tonight 100% or more), "▼ tonight" (-100% or less), "locked" (no change tonight).
+  No mark while FPL's forecast is calibrating, or when the newest file is from before the last price change.
+  A sort choice "Price change" (FPL's forecast for tonight, highest first). A line under the table names the hour.
 
 The panel "How the number is built" (next gameweek, one player):
 - Expected minutes (step 3b), Fixture factor, Form factor;
@@ -30,7 +34,9 @@ FILTERS = ("All",) + POSITIONS
 SHOWN_GAMEWEEKS = 6
 CAPTAINS = 3  # "with captain" for the 3 midfielders or forwards most likely to be captain
 CAPTAIN_POSITIONS = ("MID", "FWD")
-SORTS = {"To GW38": "to_gw38", "Owned": "owned"}  # step 5.1: the sort choices, highest first
+SORTS = {"To GW38": "to_gw38", "Owned": "owned",  # step 5.1: the sort choices, highest first
+         "Price change": "price_change"}  # step 1.9: FPL's forecast for tonight (projected_percent_0)
+PRICE_MARKS = {"rise": "▲ tonight", "fall": "▼ tonight", "locked": "locked"}  # step 1.9: step 2's forecast rule
 
 BUCKETS = [("0 min", "p_0", None), ("1–59 min", "p_1_59", "pts_1_59"), ("60–89 min", "p_60_89", "pts_60_89"),
            ("90 min", "p_90", "pts_90")]
@@ -113,11 +119,12 @@ def hidden_count(data, position: str = "All", search: str = "") -> int:
     return len(matching(info[info["hidden"] & info["player_id"].isin(ids)], position, search))
 
 
-def table(data, position: str = "All", search: str = "", show_hidden: bool = False, sort: str = "To GW38"
-          ) -> pd.DataFrame:
-    """The projected points table: one row per player you can pick in FPL, sorted by To GW38 or by Owned
+def table(data, position: str = "All", search: str = "", show_hidden: bool = False, sort: str = "To GW38",
+          now=None) -> pd.DataFrame:
+    """The projected points table: one row per player you can pick in FPL, sorted by To GW38, Owned or Price change
     (highest first). show_hidden adds the players FPL hides (step 5.1), with no value: you cannot pick them.
-    data: sources.ProjectionData. Columns: player_id, name, position, club, price, owned, owned_text, hidden, news,
+    data: sources.ProjectionData. now: the page's clock (step 1.9: no marks from a file before the last change).
+    Columns: player_id, name, position, club, price, owned, owned_text, hidden, news, price_change, price_mark,
     to_gw38, value_text, value_kind, captain_text, and gw_<N>_pts / gw_<N>_fix for each shown gameweek."""
     proj, val = data.projections, data.value.astype({"player_id": "int64"})
     gws = shown_gameweeks(data)
@@ -138,6 +145,10 @@ def table(data, position: str = "All", search: str = "", show_hidden: bool = Fal
                            for pid, x in zip(out["player_id"], out["pts_per_extra_m_with_captain"])]
     out["to_gw38"] = out["xpts_to_gw38"]
     out["owned_text"] = [selectable.owned_text(x) for x in out["owned"]]
+    pc = price_columns(data, now).set_index("player_id")  # step 1.9
+    out["price_change"] = out["player_id"].map(pc["price_change"]).astype("float64")
+    marks = dict(zip(pc.index, pc["price_mark"]))
+    out["price_mark"] = [marks.get(int(pid), "") or "" for pid in out["player_id"]]
     cells = gameweek_cells(proj, data.teams, gws)
     for gw in gws:
         c = cells[cells["target_gameweek"] == gw].set_index("player_id")
@@ -146,9 +157,51 @@ def table(data, position: str = "All", search: str = "", show_hidden: bool = Fal
     key = SORTS.get(sort, "to_gw38")
     by = [key] + (["to_gw38"] if key != "to_gw38" else []) + ["player_id"]
     out = out.sort_values(by, ascending=[False] * (len(by) - 1) + [True], na_position="last").reset_index(drop=True)
-    keep = ["player_id", "name", "position", "club", "price", "owned", "owned_text", "hidden", "news", "to_gw38",
-            "value_text", "value_kind", "captain_text"]
+    keep = ["player_id", "name", "position", "club", "price", "owned", "owned_text", "hidden", "news", "price_change",
+            "price_mark", "to_gw38", "value_text", "value_kind", "captain_text"]
     return out[keep + [c for gw in gws for c in (f"gw_{gw}_pts", f"gw_{gw}_fix")]]
+
+
+# ---------- step 1.9: FPL's price forecast ----------
+
+def _now(now) -> pd.Timestamp:
+    now = pd.Timestamp.now(tz="UTC") if now is None else pd.Timestamp(now)
+    return now.tz_localize("UTC") if now.tzinfo is None else now.tz_convert("UTC")
+
+
+def prices_current(data, now=None) -> bool:
+    """True when the newest price file forecasts a night that is still ahead. A file from before the last price change
+    (the collector stopped) would show last night's forecast as "tonight": then no marks."""
+    p = getattr(data, "prices", None)
+    if p is None or p.empty:
+        return False
+    return bool(p["next_change"].max() > _now(now))
+
+
+def price_columns(data, now=None) -> pd.DataFrame:
+    """player_id, price_change (FPL's forecast for tonight, %) and price_mark ("rise", "fall", "locked" or "")."""
+    p = getattr(data, "prices", None)
+    if p is None or p.empty:
+        return pd.DataFrame({"player_id": pd.Series(dtype="int64"), "price_change": pd.Series(dtype="float64"),
+                             "price_mark": pd.Series(dtype="object")})
+    p = p.dropna(subset=["player_id"]).drop_duplicates("player_id", keep="last")
+    marks = p["forecast"].astype("object").where(p["forecast"].isin(list(PRICE_MARKS)), "")
+    return pd.DataFrame({"player_id": p["player_id"].astype("int64"),
+                         "price_change": p["projected_percent_0"].astype("float64"),
+                         "price_mark": marks.fillna("") if prices_current(data, now) else ""})
+
+
+def price_line(data, now=None) -> str:
+    """The line under the table: the source and the hour of FPL's price forecast."""
+    p = getattr(data, "prices", None)
+    if p is None or p.empty:
+        return "FPL's price forecast: no hour file saved yet."
+    now, hour = _now(now), p["hour"].max()
+    when = f"{hour:%H}:00 UTC" if hour.date() == now.date() else f"{hour:%d %b %H}:00 UTC"
+    if not prices_current(data, now):
+        return (f"FPL's price forecast, {when}: it is from before the last price change (00:00 UK time), "
+                "so the table shows no marks.")
+    return f"FPL's price forecast, {when}."
 
 
 def shown_gameweeks(data, n: int = SHOWN_GAMEWEEKS) -> list[int]:

@@ -202,6 +202,11 @@ The dashboard design (v1 and later tabs) is in `docs/design.md`. Build the dashb
 - `data/daily/YYYY-MM-DD.csv.gz`: one row per player (price, status, news, ownership, ep_next, xG, xA; from step 2.1 also `code`, FPL's stable player code;
   from step 1.6 also `penalties_order`, `corners_and_indirect_freekicks_order`, `direct_freekicks_order`, FPL's order of set-piece takers),
   written once a day after 03:00 UTC. From v1.1 also `YYYY-MM-DD-fixtures.json.gz` and `YYYY-MM-DD-season.json.gz`.
+- `data/prices/YYYY-MM-DD/HH.csv.gz` (step 1.9, 1 Dec 2026): FPL's own price forecast, one row per player (`player_id`, `code`, `now_cost`, `price_change_percent`,
+  `price_change_hourly_rate`, `price_change_locked_until`, `price_change_calibrating`, `projected_percent_0/1/2` and `likelihood_0/1/2` for tonight and the next two nights,
+  transfers in and out, `selected_by_percent`, `fetched_at`). Written by the first run in each UTC hour, once; a later run in the same hour writes nothing. A missing hour stays missing.
+  About 16 KB a file, 0.39 MB a day: a full season at 24 files a day is about 114 MB, over the step's 100 MB limit (the chat decides how often to save).
+  Step 2: `load.prices(as_of, hours=...)`, `load.price_files(as_of)`, `load.next_price_change` (UK midnight). The score: `src.fpl.record.prices` (step 4 check, INFO).
 - Check the data: `python -m src.fpl.collect.check` (also runs at the end of each Action run).
 
 ### Projections (`python -m src.fpl.model.points.save`, run by `.github/workflows/projections.yml` after each collector run)
@@ -283,5 +288,7 @@ The roadmap is a list of standalone steps. See `docs/steps/README.md` for the st
    Five changes to accept (step file), for example: a failed capture keeps the exit code at 0, and the step 1 check turns the run red.
    5.1 (built 30 Nov 2026): the dashboard hides the players FPL hides (status `u`, 106 of 675), with a switch to show them, and an "Owned" column with a sort.
    The value column's replacement and the spot check use only players you can pick. Dashboard only (`app/`). Eight choices to accept (step file).
-   Order: `docs/plan.md` (30 Nov 2026), build steps and risks in one list. Next (finished version first): 5.1 Players tab ✅ → 1.9 price changes (FPL's forecast; before 1.8, decided 1 Dec 2026) → 1.8 your team (read live) → 6a best 11, captain, one move → 6b plan to GW38 and chips → 6c risk mode, overrides, decision journal → then 4.4 → 4.3 → challengers.
+   1.9 (built 1 Dec 2026): FPL's price forecast saved every hour (`data/prices/`), "▲ tonight", "▼ tonight" and "locked" next to the price, a sort by price change,
+   and a score of the forecast against the real changes (Track record card, step 4 check). Nine changes to accept (step file), for example: the real change uses the first file 3 hours or more after midnight.
+   Order: `docs/plan.md` (30 Nov 2026), build steps and risks in one list. Next (finished version first): 5.1 Players tab ✅ → 1.9 price changes ✅ built (FPL's forecast; before 1.8, decided 1 Dec 2026) → 1.8 your team (read live) → 6a best 11, captain, one move → 6b plan to GW38 and chips → 6c risk mode, overrides, decision journal → then 4.4 → 4.3 → challengers.
 6. Later: optimizer (design rules in `docs/steps/step-6-optimizer.md`), ML minutes model, Polymarket blend, team news and predicted line-ups (step 12), the other tabs in `docs/design.md`.
