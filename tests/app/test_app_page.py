@@ -156,3 +156,17 @@ def test_sort_by_owned(page):
     at.button_group(key="sort").set_value("Owned")
     run(at)
     assert "Mid &lt;b&gt;One&lt;/b&gt; · MID · GW13" in texts(at)
+
+
+def test_price_forecast_sort_line_and_card(page, monkeypatch, tmp_path):
+    """Step 1.9: the sort "Price change" puts Sub (FPL's 150%) first; the line under the table names the hour; the
+    Track record shows the card "FPL's price forecast" (no night scored in the fake saved data)."""
+    monkeypatch.setattr(sources, "projection_data",
+                        lambda *a, **k: fake.with_prices(fake.projection_data(), tmp_path / "prices-src"))
+    at = run(AppTest.from_file(APP, default_timeout=30))
+    page_text = texts(at)
+    assert "FPL's price forecast, 10:00 UTC." in page_text
+    assert "FPL&#x27;s price forecast" in page_text and "No night scored yet" in page_text
+    at.button_group(key="sort").set_value("Price change")
+    run(at)
+    assert "Sub · FWD · GW13" in texts(at)

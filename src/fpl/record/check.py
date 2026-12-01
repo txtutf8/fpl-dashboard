@@ -22,6 +22,8 @@ The step's rules (docs/steps/step-4-record.md, "Done when"):
   top 20; the expected-share table matches the simulation; the live ranges hold their expected share; the bar
   (config/bar.json) is valid, and its pass or fail per gameweek prints as INFO (a decision for the chat, not a fault).
   The back-test is marked in-sample (risk R4).
+- Step 1.9 (FPL's price forecast): the totals print as INFO. After 4 weeks of nights, the chat decides from them
+  whether we need our own price rule.
 """
 
 from __future__ import annotations
@@ -33,7 +35,7 @@ import pandas as pd
 
 from src.fpl import accepted, load
 
-from . import Record, backtest_record, examples, live_record, luck, metrics, scoreboard, shares
+from . import Record, backtest_record, examples, live_record, luck, metrics, prices, scoreboard, shares
 from .metrics import REASONS, TABLES
 
 LIVE_GAP = 0.10  # live and back-test: a gap in average error above 0.10 points per player-gameweek is a PROBLEM
@@ -436,6 +438,25 @@ def check_bar(live: Record, bt: Record) -> list[tuple[str, str]]:
 
 # ---------- the run ----------
 
+def check_prices(sc: prices.Score) -> list[tuple[str, str]]:
+    """Step 1.9: FPL's price forecast against the real changes. INFO only: a decision for the chat, not a fault."""
+    out = [("INFO", f"FPL's price forecast (step 1.9): {prices.summary(sc)}")]
+    n = sc.nights
+    if len(n) and sc.total["nights"]:
+        last = n[n["status"] == "scored"].iloc[-1]
+        seen = (f"the new prices first showed in the {last['first_seen']:%H}:00 UTC file"
+                if pd.notna(last["first_seen"]) else "no price changed in the files after midnight")
+        out.append(("INFO", f"FPL's price forecast (step 1.9): the night of {last['night']}: {seen} (the score uses "
+                            f"the first file 3 hours or more after midnight: {last['after_hour']:%H}:00 UTC)."))
+    left = n[~n["status"].isin(["scored", prices.NOT_SCORED["waiting"]])] if len(n) else n
+    if len(left):
+        out.append(("INFO", f"FPL's price forecast (step 1.9): {len(left)} "
+                            f"{'night is' if len(left) == 1 else 'nights are'} not scored: "
+                            + "; ".join(f"{r.night}: {r.status}" for r in left.head(3).itertuples())
+                            + (f" and {len(left) - 3} more" if len(left) > 3 else "") + "."))
+    return out
+
+
 def run_checks(data_dir: Path = load.DATA_DIR, variants_file: Path | None = None, bt_rows: pd.DataFrame | None = None,
                bar_file: Path | None = None) -> dict:
     """All the checks. Returns the records and the rule lines ("results")."""
@@ -473,6 +494,8 @@ def run_checks(data_dir: Path = load.DATA_DIR, variants_file: Path | None = None
     report["live_vs_bt"] = cmp = live_vs_backtest(live, bt)
     res += check_live_vs_backtest(cmp)
     res += check_bar(live, bt)
+    report["prices"] = sc = prices.score(data_dir)
+    res += check_prices(sc)
     return report
 
 
@@ -648,6 +671,18 @@ def _print_scoreboard(rec: Record, variant: str) -> None:
             for r in per.itertuples()))
 
 
+def _print_prices(sc: prices.Score) -> None:
+    """Step 1.9: FPL's price forecast, per likelihood value over the scored nights."""
+    if not sc.total.get("nights"):
+        return
+    print(f"\nFPL's price forecast (step 1.9): {prices.summary(sc)}")
+    print("  Per likelihood (FPL's own, for tonight): forecast changes that happened, real changes that FPL forecast")
+    print(f"  {'Likelihood':>10} {'Players':>8} {'Forecast':>9} {'Happened':>9} {'Real':>6} {'Forecast':>9}")
+    for r in sc.likelihood.itertuples():
+        print(f"  {r.likelihood:>+10d} {r.players:>8,} {r.forecasts:>9,} {_p(r.happened_share):>9} "
+              f"{r.real_changes:>6,} {_p(r.forecast_share):>9}")
+
+
 def _n(x) -> str:
     return "–" if pd.isna(x) else f"{x:.2f}"
 
@@ -688,6 +723,7 @@ def main() -> int:
               f"{cmp['rows']:,} shared player-gameweeks)")
         print(f"  Average error: live {cmp['live_mae']:.3f}, back-test {cmp['bt_mae']:.3f}. "
               f"Bias: live {cmp['live_bias']:+.3f}, back-test {cmp['bt_bias']:+.3f}.")
+    _print_prices(report["prices"])
     results = report["results"]
     print()
     return accepted.finish(results, "src.fpl.record.check")  # step 4.1: config/accepted.json

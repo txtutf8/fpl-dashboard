@@ -25,6 +25,9 @@ Rules from the step 2 contract:
 - players.penalties_order, corners_and_indirect_freekicks_order, direct_freekicks_order (step 1.6): FPL's order of
   set-piece takers in that list (1 = first choice). An order is news, so as_of applies. Lists from before step 1.6
   have none: those rows stay empty. The loader never fills an order from another list.
+- prices (step 1.9): FPL's price forecast, one row per player per saved hour file (data/prices/YYYY-MM-DD/HH.csv.gz).
+  A file exists from its save time (the gzip header, the same as its fetched_at column). If the header has no time in
+  the file's hour: from the end of the hour. price_files lists the files without reading them.
 
 The step 2 contract allows only step 1 Outputs (files in data/), so this module imports
 nothing from src.fpl.collect.
@@ -93,7 +96,28 @@ COLUMNS = {
         "gameweek": "Int64", "deadline_time": "datetime64[ns, UTC]",
         "saved_at": "datetime64[ns, UTC]", "path": "string",
     },
+    "price_files": {
+        "hour": "datetime64[ns, UTC]", "saved_at": "datetime64[ns, UTC]", "next_change": "datetime64[ns, UTC]",
+        "path": "string",
+    },
+    "prices": {
+        "hour": "datetime64[ns, UTC]", "saved_at": "datetime64[ns, UTC]", "next_change": "datetime64[ns, UTC]",
+        "player_id": "Int64", "player_code": "Int64", "price": "float64",
+        "price_change_percent": "float64", "price_change_hourly_rate": "float64",
+        "locked_until": "datetime64[ns, UTC]", "calibrating": "boolean",
+        "projected_percent_0": "float64", "likelihood_0": "Int64",
+        "projected_percent_1": "float64", "likelihood_1": "Int64",
+        "projected_percent_2": "float64", "likelihood_2": "Int64",
+        "transfers_in_event": "Int64", "transfers_out_event": "Int64", "selected_pct": "float64",
+        "forecast": "string",
+    },
 }
+# Step 1.9: FPL changes prices once a night, at 00:00 UK time (00:00 UTC in winter, 23:00 UTC in summer). FPL's own
+# settings agree: game_config.settings.price_change_deadlines in the GW13 deadline copy are 00:00 UTC (winter).
+UK = "Europe/London"
+RISE_AT = 100.0  # FPL's forecast for tonight (projected_percent_0) at or above this: a rise is expected
+FALL_AT = -100.0  # ... at or below this: a fall is expected
+FORECASTS = ("rise", "fall", "locked", "calibrating", "none")
 
 
 # ---------- small helpers ----------
@@ -418,8 +442,107 @@ def deadline_snapshots(as_of=None, data_dir: Path = DATA_DIR) -> pd.DataFrame:
     return _frame("deadline_snapshots", rows).sort_values("gameweek").reset_index(drop=True)
 
 
+# ---------- step 1.9: FPL's price forecast ----------
+
+def next_price_change(when) -> pd.Timestamp:
+    """The first UK midnight after a time, in UTC: the night that FPL's forecast for tonight (offset 0) is about.
+    00:00 UTC in winter, 23:00 UTC the day before in summer."""
+    day = _as_of(when).tz_convert(UK).date() + pd.Timedelta(days=1)  # a time at 00:00 itself: the next night
+    return pd.Timestamp(day, tz=UK).tz_convert("UTC")
+
+
+def _price_hour(path: Path) -> pd.Timestamp | None:
+    """The UTC hour of a price file from its path (data/prices/YYYY-MM-DD/HH.csv.gz), or None for another name."""
+    m = re.fullmatch(r"(\d{2})\.csv\.gz", path.name)
+    if not m or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", path.parent.name) or int(m.group(1)) > 23:
+        return None
+    try:
+        return pd.Timestamp(f"{path.parent.name} {m.group(1)}:00", tz="UTC")
+    except ValueError:
+        return None
+
+
+def price_files(as_of=None, data_dir: Path = DATA_DIR) -> pd.DataFrame:
+    """One row per saved price file, oldest first: hour (UTC), saved_at, next_change, path. Reads only file headers.
+    saved_at: the save time in the gzip header (the collector writes its fetched_at there). If the header has no
+    time in the file's hour: the end of the hour. next_change: the UK midnight that the file's forecast is about."""
+    as_of = _as_of(as_of)
+    folder = data_dir / "prices"
+    rows = []
+    for path in sorted(folder.glob("????-??-??/??.csv.gz")) if folder.exists() else []:
+        hour = _price_hour(path)
+        if hour is None:
+            continue
+        saved = _gzip_saved_at(path)
+        saved = saved if saved is not None and hour <= saved < hour + pd.Timedelta(hours=1) \
+            else hour + pd.Timedelta(hours=1)
+        if as_of is None or saved <= as_of:
+            rows.append({"hour": hour, "saved_at": saved, "next_change": next_price_change(saved), "path": str(path)})
+    return _frame("price_files", rows).sort_values("hour").reset_index(drop=True)
+
+
+PRICE_COLUMNS = {  # output column -> column of the saved file
+    "player_id": "player_id", "player_code": "code", "price_change_percent": "price_change_percent",
+    "price_change_hourly_rate": "price_change_hourly_rate", "locked_until": "price_change_locked_until",
+    "projected_percent_0": "projected_percent_0", "likelihood_0": "likelihood_0",
+    "projected_percent_1": "projected_percent_1", "likelihood_1": "likelihood_1",
+    "projected_percent_2": "projected_percent_2", "likelihood_2": "likelihood_2",
+    "transfers_in_event": "transfers_in_event", "transfers_out_event": "transfers_out_event",
+    "selected_pct": "selected_by_percent",
+}
+
+
+def forecast(table: pd.DataFrame) -> pd.Series:
+    """Step 1.9: one rule for the page and the score. What FPL's forecast says about the night in next_change:
+    "locked" (locked until after that night: he cannot change), "calibrating" (FPL's forecast is not ready),
+    "rise" (tonight's projection 100% or more), "fall" (-100% or less), else "none"."""
+    pct = pd.to_numeric(table["projected_percent_0"], errors="coerce")
+    locked = (table["locked_until"] > table["next_change"]).fillna(False).astype(bool)
+    calibrating = table["calibrating"].fillna(False).astype(bool)
+    out = pd.Series("none", index=table.index, dtype="object")
+    out[(pct >= RISE_AT).fillna(False).astype(bool)] = "rise"
+    out[(pct <= FALL_AT).fillna(False).astype(bool)] = "fall"
+    out[calibrating] = "calibrating"
+    out[locked] = "locked"
+    return out.astype("string")
+
+
+def _price_rows(path: Path, hour, saved_at, next_change) -> pd.DataFrame:
+    raw = pd.read_csv(path, dtype=str, keep_default_na=False, na_values=[""])
+    raw = raw.reindex(columns=sorted(set(PRICE_COLUMNS.values()) | {"now_cost", "price_change_calibrating"}))
+    calibrating = raw["price_change_calibrating"].str.strip().str.lower().map({"true": True, "false": False})
+    # FPL writes lock times with and without microseconds ("...05.066958Z", "...05Z"): read each as ISO 8601.
+    locked = pd.to_datetime(raw["price_change_locked_until"], utc=True, format="ISO8601", errors="coerce")
+    return pd.DataFrame({
+        "hour": hour, "saved_at": saved_at, "next_change": next_change,
+        **{col: raw[field] for col, field in PRICE_COLUMNS.items() if col != "locked_until"},
+        "locked_until": locked,
+        "price": pd.to_numeric(raw["now_cost"]) / 10,
+        "calibrating": calibrating,
+    })
+
+
+def prices(as_of=None, data_dir: Path = DATA_DIR, hours=None) -> pd.DataFrame:
+    """Step 1.9: one row per player per saved price file (FPL's hourly price forecast), oldest hour first.
+    price in £m. price_change_percent: progress to the next change now. projected_percent_k and likelihood_k: FPL's
+    forecast for the night k after the next change (0 = tonight). locked_until: no change before this time.
+    calibrating: FPL's forecast is not ready. forecast: the rule in forecast(). A field FPL dropped stays empty.
+    hours: read only the files of these UTC hours (for example the newest one). The others are not read."""
+    files = price_files(as_of, data_dir)
+    if hours is not None:
+        wanted = {_as_of(h) for h in ([hours] if not isinstance(hours, (list, tuple, set, pd.Series, pd.Index))
+                                      else hours)}
+        files = files[files["hour"].isin(wanted)]
+    parts = [_price_rows(Path(r.path), r.hour, r.saved_at, r.next_change) for r in files.itertuples()]
+    rows = pd.concat(parts, ignore_index=True) if parts else pd.DataFrame()
+    df = _frame("prices", rows)
+    df["forecast"] = forecast(df)
+    return df.sort_values(["hour", "player_id"]).reset_index(drop=True)
+
+
 def load_all(as_of=None, data_dir: Path = DATA_DIR) -> dict[str, pd.DataFrame]:
-    """All six tables in one dict, keyed by table name."""
+    """The six tables of step 2 in one dict, keyed by table name. Step 1.9's prices table is not in it: by the
+    season's end it holds about 7,000 hour files. Use prices() and price_files()."""
     return {
         "teams": teams(as_of, data_dir),
         "gameweeks": gameweeks(as_of, data_dir),

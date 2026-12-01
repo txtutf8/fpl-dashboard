@@ -10,7 +10,7 @@ import pandas as pd
 
 from . import style as S
 from .freshness import age_text, stamp
-from .projections_view import BUCKET_NOTE
+from .projections_view import BUCKET_NOTE, PRICE_MARKS
 from .record_view import REASONS, source_text
 
 MINUS = "−"
@@ -88,9 +88,19 @@ def gw_cell(pts, fixtures: str, off: bool = False) -> str:
             f"<span class='opp'>{escape(fixtures)}</span></td>")
 
 
+def price_mark(mark) -> str:
+    """Step 1.9: the mark under the price. "▲ tonight" in blue (a rise), "▼ tonight" in orange (a fall: it costs you
+    more, design "Bad / low"), "locked" in grey. Empty for no mark."""
+    if mark not in PRICE_MARKS:
+        return ""
+    cls = {"rise": "sub good", "fall": "sub bad"}.get(mark, "sub")
+    return f"<span class='{cls}'>{escape(PRICE_MARKS[mark])}</span>"
+
+
 def projections_table(rows: pd.DataFrame, gameweeks: list[int], selected: int | None = None) -> str:
     """The projected points table. Each row carries data-pid, so a tap can select the player.
-    Step 5.1: an "Owned" column; a player FPL hides shows greyed, with "Hidden by FPL" and FPL's news."""
+    Step 5.1: an "Owned" column; a player FPL hides shows greyed, with "Hidden by FPL" and FPL's news.
+    Step 1.9: a mark under the price from FPL's price forecast ("▲ tonight", "▼ tonight" or "locked")."""
     head = ("<tr><th class='sticky'>Player</th><th class='num'>Price</th><th class='num'>Owned</th>"
             + "".join(f"<th style='text-align:center'>GW{g}</th>" for g in gameweeks)
             + "<th class='num'>To GW38</th><th class='num'>Pts per extra £m</th></tr>")
@@ -110,7 +120,7 @@ def projections_table(rows: pd.DataFrame, gameweeks: list[int], selected: int | 
             f"<tr class='{cls}' data-pid='{int(r['player_id'])}'>"
             f"<td class='sticky'><span class='name'>{escape(str(r['name']))}</span>"
             f"<span class='sub'>{escape(str(r['position']))} · {escape(str(r['club']))}</span>{gone}</td>"
-            f"<td class='num plain'>£{r['price']:.1f}m</td>"
+            f"<td class='num plain'>£{r['price']:.1f}m{price_mark(r.get('price_mark', ''))}</td>"
             f"<td class='num plain'>{escape(str(r.get('owned_text', '–')))}</td>{cells}"
             f"<td class='num plain'><b>{num(r['to_gw38'])}</b></td>"
             f"<td class='num plain'><span class='{kind}'>{escape(r['value_text'])}</span>{cap}</td></tr>")
@@ -449,6 +459,66 @@ def scoreboard_card(live: str, backtest: str) -> str:
                 "FPL's top 20, the season-average top 20 and the real best 20. Captain: real points × 2 of the number 1 "
                 "(0 if he did not play). Typical error: on the same players as FPL's number. Range: the share of real "
                 "points between p10 and p90; points are whole numbers, so about 93% is expected, not 80%.")
+
+
+# ---------- step 1.9: FPL's price forecast against the real changes ----------
+
+PRICE_NIGHTS = 7  # the newest nights in the card
+
+
+def _count_share(hits, whole, share) -> str:
+    if whole is None or pd.isna(whole):
+        return "–"
+    return f"{int(hits)} of {int(whole)}" + (f" ({pct(share)})" if whole else "")
+
+
+def price_card(score) -> str:
+    """The card "FPL's price forecast": the totals, the newest nights, and the share per likelihood value.
+    score: src.fpl.record.prices.Score, or None while it loads."""
+    title = "FPL's price forecast"
+    if score is None:
+        return card("<p class='muted' style='margin:0'>Loading…</p>", title)
+    from src.fpl.record import prices
+    text = prices.summary(score)
+    lead = f"<p class='note' style='margin:0 0 6px 0'>{escape(text[:1].upper() + text[1:])}</p>"
+    note = ("Each night: FPL's last hour file before 00:00 UK time forecast a rise (100% or more) or a fall (−100% or "
+            "less). The real change: the price 3 hours or more after midnight. <b>Happened</b>: forecast changes that "
+            "came true. <b>Foreseen</b>: real changes that FPL forecast. Locked players have no forecast change.")
+    n = score.nights
+    if n.empty:
+        return card(lead, title, note)
+    head = ("<tr><th class='sticky'>Night</th><th class='num'>Forecast</th><th class='num'>Happened</th>"
+            "<th class='num'>Real</th><th class='num'>Foreseen</th></tr>")
+    body = []
+    for r in n.tail(PRICE_NIGHTS).iloc[::-1].itertuples(index=False):
+        night = pd.Timestamp(r.night)
+        label = f"<b>{night:%a %d %b}</b>"
+        if r.status != "scored":
+            body.append(f"<tr><td class='sticky'>{label}</td><td class='plain muted' colspan='4' "
+                        f"style='white-space:normal'>{escape(str(r.status))}</td></tr>")
+            continue
+        fc, rc = int(r.forecast_rises) + int(r.forecast_falls), int(r.real_rises) + int(r.real_falls)
+        body.append(
+            f"<tr><td class='sticky'>{label}</td>"
+            f"<td class='num plain'>{fc}<span class='sub'>▲{int(r.forecast_rises)} ▼{int(r.forecast_falls)}</span></td>"
+            f"<td class='num plain'>{_count_share(r.hits, fc, r.happened_share)}</td>"
+            f"<td class='num plain'>{rc}<span class='sub'>▲{int(r.real_rises)} ▼{int(r.real_falls)}</span></td>"
+            f"<td class='num plain'>{_count_share(r.hits, rc, r.forecast_share)}</td></tr>")
+    nights = f"<div class='scroll'><table class='fpl'><thead>{head}</thead><tbody>{''.join(body)}</tbody></table></div>"
+    lk = score.likelihood
+    lk = lk[(lk["forecasts"] > 0) | (lk["real_changes"] > 0)] if len(lk) else lk
+    by_lk = ""
+    if len(lk):
+        rows = "".join(
+            f"<tr><td class='sticky'>{int(r.likelihood):+d}</td><td class='num plain'>{int(r.players):,}</td>"
+            f"<td class='num plain'>{_count_share(r.hits, r.forecasts, r.happened_share)}</td>"
+            f"<td class='num plain'>{_count_share(r.hits, r.real_changes, r.forecast_share)}</td></tr>"
+            for r in lk.itertuples(index=False))
+        by_lk = ("<h4 class='hd' style='margin:12px 0 4px 0;font-size:14px'>Per likelihood (FPL's own, −5 to +5)</h4>"
+                 "<div class='scroll'><table class='fpl'><thead><tr><th class='sticky'>Likelihood</th>"
+                 "<th class='num'>Players</th><th class='num'>Happened</th><th class='num'>Foreseen</th></tr></thead>"
+                 f"<tbody>{rows}</tbody></table></div>")
+    return card(lead + nights + by_lk, title, note)
 
 
 # ---------- the spot check (risk R7) ----------

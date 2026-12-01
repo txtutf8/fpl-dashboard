@@ -41,7 +41,7 @@ Colours that must differ also differ in lightness. Use blue against orange, neve
 
 #### Projected points table
 - Filter buttons: **All, GK, DEF, MID, FWD**.
-- Sort: by "To GW38", highest first. A choice "Sort, highest first": **To GW38** | **Owned** (step 5.1, 30 Nov 2026).
+- Sort: by "To GW38", highest first. A choice "Sort, highest first": **To GW38** | **Owned** (step 5.1, 30 Nov 2026) | **Price change** (step 1.9, 1 Dec 2026: FPL's forecast for tonight).
 - Only players you can pick in FPL (step 5.1, 30 Nov 2026). FPL hides players with status `u` (they left the club); the FPL app does not list them.
   A switch under the table, **"Show players FPL hides (N)"**, adds them: grey cells, "Hidden by FPL: <FPL's news>" under the name, "–" for value.
   A search that finds only hidden players says so: "No player matches. 1 player FPL hides matches: use the switch below to show them."
@@ -50,7 +50,7 @@ Colours that must differ also differ in lightness. Use blue against orange, neve
 | Column | Content |
 |---|---|
 | Player | Name, and below it: position · club |
-| Price | £X.Xm |
+| Price | £X.Xm. Below it, from FPL's price forecast (step 1.9): **▲ tonight** (blue) when FPL's forecast for tonight is 100% or more, **▼ tonight** (orange) at −100% or less, **locked** (grey) when FPL locks his price past tonight. No mark while FPL's forecast is calibrating. |
 | Owned | The share of managers who own him, from FPL: "61%" from 10%, "4.5%" below (step 5.1). |
 | Next 6 gameweeks | One cell per gameweek: projected points (1 decimal), and opponent below it, for example "ful H". Lower-case opponent = easier fixture. |
 | To GW38 | Total projected points to the end of the season |
@@ -62,6 +62,8 @@ Colours that must differ also differ in lightness. Use blue against orange, neve
   - Replacement = the best cheap player at the same position who starts most games, from the players you can pick in FPL. The data sets it each week.
   - For the 3 midfielders or forwards most likely to be captain, add a second line: "with captain: X".
   - A note under the table explains this and lists the replacement player and points for each position.
+- A line under the table names the price forecast's source and hour: "FPL's price forecast, 22:00 UTC" (step 1.9). With a date when the file is not from today.
+  When the newest file is from before the last price change (00:00 UK time), the table shows no marks, and the line says so.
 
 #### Panel: "How the number is built" (next gameweek)
 Shows for the selected player. On a phone, it shows below the table.
@@ -103,7 +105,12 @@ Subtitle: "Each projection is saved at the deadline and cannot change later".
    The note ends: "A big luck score usually does not last. Most players return toward their xG."
 6. **Biggest misses:** the 5 largest errors of the last gameweeks.
    Each row: GW · player · "projected X, scored Y" · reason · miss (+ blue, − orange).
-7. **Spot check** (30 Nov 2026, risk R7), at the end: 3 random players to compare with the FPL site once a week.
+7. **FPL's price forecast** (step 1.9, 1 Dec 2026), before the spot check: how good FPL's own price forecast was.
+   One sentence with the totals: "N nights scored. X of FPL's Y forecast changes happened (Z%). FPL forecast X of the W real changes (V%)."
+   A table of the newest 7 nights: Night · Forecast (▲ rises ▼ falls) · Happened · Real (▲ ▼) · Foreseen. A night that is not scored says why.
+   A table per likelihood (FPL's own, −5 to +5): Players · Happened · Foreseen.
+   The note: a night is FPL's last hour file before 00:00 UK time against the price 3 hours or more after it. Locked players have no forecast change.
+8. **Spot check** (30 Nov 2026, risk R7), at the end: 3 random players to compare with the FPL site once a week.
    Only players you can pick in FPL, who played this season or are owned by 0.1% or more of managers (step 5.1): a person must find them on the FPL site.
    Columns: Player (position · club) · Price · Flag (with FPL's news) · Next match · last gameweek's points.
    A note gives the player list's save time. A button "Pick 3 other players".

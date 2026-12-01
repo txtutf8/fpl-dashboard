@@ -5,7 +5,9 @@
   the saved files in data/projections/ (the form factor), config/variants.json (roles and start gameweeks);
 - step 4: record.tables("live") and record.tables("backtest");
 - the saved files' own save times (freshness.py: the header's data age and the warnings, risk R12);
-- step 2 only, for the spot check (risk R7): the newest player list, fixtures, last gameweek's points and who played.
+- step 2 only, for the spot check (risk R7): the newest player list, fixtures, last gameweek's points and who played;
+- step 2's prices (step 1.9): FPL's newest hourly price forecast, for the marks next to the price;
+- step 1.9's score (src.fpl.record.prices): FPL's forecast against the real changes, for the Track record.
 
 The back-test record takes about 1 minute, and the projections about 15 seconds. The page must not wait for them
 on every load. So a Background object makes them once per state of the data, in a thread, and keeps the newest
@@ -54,7 +56,7 @@ def fingerprint(paths: list[Path]) -> str:
 def projection_key(data_dir: Path = DATA_DIR, now: pd.Timestamp | None = None) -> str:
     """Changes with new data, and every hour (a deadline that passes changes the next gameweek)."""
     now = pd.Timestamp.now(tz="UTC") if now is None else now
-    folders = [data_dir / d for d in ("daily", "deadlines", "gameweeks", "projections")]
+    folders = [data_dir / d for d in ("daily", "deadlines", "gameweeks", "projections", "prices")]
     return f"{fingerprint(folders + [VARIANTS_FILE])}-{now:%Y%m%d%H}"
 
 
@@ -125,6 +127,13 @@ class ProjectionData:
     reference: pd.DataFrame | None = None  # a saved file of main from an earlier deadline (the form factor)
     reference_gameweek: int | None = None
     made_at: pd.Timestamp = field(default_factory=lambda: pd.Timestamp.now(tz="UTC"))
+    prices: pd.DataFrame | None = None  # step 1.9: step 2's prices, the newest hour file only (None: no file yet)
+
+
+def newest_prices(data_dir: Path = DATA_DIR) -> pd.DataFrame | None:
+    """Step 1.9: FPL's newest price forecast (step 2's prices table, the newest hour file only). None: no file."""
+    files = load.price_files(data_dir=data_dir)
+    return load.prices(data_dir=data_dir, hours=files["hour"].max()) if len(files) else None
 
 
 def newest_list(players: pd.DataFrame) -> pd.DataFrame:
@@ -163,7 +172,8 @@ def projection_data(data_dir: Path = DATA_DIR, variants_file: Path = VARIANTS_FI
     return ProjectionData(
         projections=proj, value=val, minutes=mins, players=plist, teams=load.teams(data_dir=data_dir),
         made_for=made_for, updated_after=updated_after(load.player_gameweeks(data_dir=data_dir)),
-        list_saved_at=plist["saved_at"].max() if len(plist) else None, reference=ref, reference_gameweek=ref_gw)
+        list_saved_at=plist["saved_at"].max() if len(plist) else None, reference=ref, reference_gameweek=ref_gw,
+        prices=newest_prices(data_dir))
 
 
 # ---------- the Track record tab ----------
@@ -190,6 +200,19 @@ def record_data(kind: str, data_dir: Path = DATA_DIR, variants_file: Path = VARI
 def newest_gameweek(data_dir: Path = DATA_DIR) -> int | None:
     """The header's "Data updated after GWNN", without waiting for the projections."""
     return updated_after(load.player_gameweeks(data_dir=data_dir))
+
+
+# ---------- step 1.9: the score of FPL's price forecast ----------
+
+def price_score_key(data_dir: Path | None = None) -> str:
+    data_dir = DATA_DIR if data_dir is None else Path(data_dir)
+    return f"prices-{fingerprint([data_dir / 'prices'])}"
+
+
+def price_score(data_dir: Path | None = None):
+    """Step 1.9's score (src.fpl.record.prices.score): per night, per likelihood and in total."""
+    from src.fpl.record import prices
+    return prices.score(DATA_DIR if data_dir is None else Path(data_dir))
 
 
 # ---------- the age of the data and its warnings (risk R12) ----------

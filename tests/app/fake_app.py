@@ -21,6 +21,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "record"))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "load"))
 
 import fake_data  # noqa: E402
+import fake_prices  # noqa: E402
 import fake_record  # noqa: E402
 
 from app import sources  # noqa: E402
@@ -191,3 +192,30 @@ def deadline_copy(data_dir: Path, gw: int, saved_at: pd.Timestamp) -> None:
     fake_data.gz(folder / "fixtures.json.gz", fake_data.fixtures_json(), f"{saved_at:%Y-%m-%dT%H:%M:%SZ}")
     (folder / "meta.json").write_text(json.dumps({"gameweek": gw, "deadline_time": fake_data.DEADLINES[gw],
                                                   "saved_at": saved_at.isoformat(timespec="seconds")}))
+
+
+# ---------- step 1.9: FPL's price forecast ----------
+
+# player_id: (FPL's forecast for tonight, %, likelihood, extra). Striker rises, Mid One falls, Wall is locked past
+# tonight, Sub is calibrating (no mark), the rest have no change.
+PRICE_FORECAST = {11: (50.0, 3, {}), 12: (0.0, 0, {}), 21: (-120.0, -5, {}), 22: (-30.0, -1, {}),
+                  31: (130.0, 5, {}), 32: (150.0, 5, {"calibrating": True}),
+                  41: (110.0, 5, {"locked": "2026-08-14T15:00:05.123456Z"})}
+PRICES_SAVED = (2026, 8, 12, 10, 7)  # 10:07 UTC on 12 Aug, before FRESH (12:00): tonight is 13 Aug 00:00 UTC
+
+
+def price_elements() -> list[dict]:
+    return [fake_prices.element(pid, int(round(PLAYERS[pid][3] * 10)), pct, lik, **extra)
+            for pid, (pct, lik, extra) in PRICE_FORECAST.items()]
+
+
+def write_prices(data_dir: Path, when=PRICES_SAVED) -> Path:
+    """One hour file of FPL's price forecast for the 7 fake players, written by the collector."""
+    return fake_prices.write(Path(data_dir), fake_prices.at(*when), price_elements())
+
+
+def with_prices(data: sources.ProjectionData, data_dir: Path, when=PRICES_SAVED) -> sources.ProjectionData:
+    """The fake projection data with step 2's newest prices (sources.newest_prices) from one fake hour file."""
+    write_prices(data_dir, when)
+    data.prices = sources.newest_prices(Path(data_dir))
+    return data

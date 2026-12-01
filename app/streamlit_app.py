@@ -4,6 +4,8 @@ Two tabs (docs/design.md, "Version 1"): Projections and Track record. The number
 (see sources.py). Slow tables are made in the background, so a page load does not wait for them.
 Above the tabs: the age of the newest saved data and, when a save is missing or late, a warning (freshness.py, R12).
 At the end of the Track record tab: the spot check, 3 random players to compare with the FPL site (spot_check.py, R7).
+Step 1.9: a mark next to the price from FPL's price forecast, a sort by it, and a card in the Track record tab that
+scores FPL's forecast against the real changes.
 """
 
 from __future__ import annotations
@@ -96,7 +98,8 @@ def projections_tab(data: sources.ProjectionData):
         sort = st.segmented_control("Sort, highest first", list(PV.SORTS), default="To GW38", key="sort",
                                     required=True) or "To GW38"
         show_hidden = bool(st.session_state.get("show_hidden", False))  # the switch under the table (step 5.1)
-        rows = PV.table(data, position, search, show_hidden, sort)
+        now = freshness.utc_now()  # step 1.9: no price marks from a file before the last price change
+        rows = PV.table(data, position, search, show_hidden, sort, now)
         shown = st.session_state.setdefault("shown", PAGE_ROWS)
         picked = st.session_state.get("player")
         if picked is None or picked not in set(rows["player_id"]):
@@ -115,6 +118,7 @@ def projections_tab(data: sources.ProjectionData):
                 st.rerun()
         if rows.empty:
             st.caption(R.no_match(0 if show_hidden else PV.hidden_count(data, position, search)))
+        st.caption(PV.price_line(data, now))  # step 1.9: the source and the hour of the price marks
         st.toggle(f"Show players FPL hides ({PV.hidden_count(data)})", key="show_hidden",
                   help="FPL hides players who left the club, on loan or for good. You cannot pick them. "
                        "They show greyed, with FPL's news.")
@@ -219,6 +223,16 @@ def record_tab(bg: sources.Background):
     st.html(R.misses_list(RV.misses(t, variant, season), shown))
 
 
+# ---------- FPL's price forecast against the real changes (step 1.9) ----------
+
+def price_section(bg: sources.Background):
+    res, _ = bg.get("price_score", sources.price_score_key(), sources.price_score, wait=True)
+    if res is None or res.error:
+        show_error("FPL's price forecast", res.error if res else "no result")
+        return
+    st.html(R.price_card(res.value))
+
+
 # ---------- Spot check (risk R7) ----------
 
 def spot_check_section(bg: sources.Background):
@@ -271,6 +285,7 @@ def main():
             projections_tab(data)
     with tab2:
         record_tab(bg)
+        price_section(bg)
         spot_check_section(bg)
 
 

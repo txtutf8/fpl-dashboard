@@ -17,7 +17,7 @@ The system has three parts with different jobs. Each part can change without sto
 flowchart TD
     FPL[FPL website] --> C[Collector, 4 times an hour]
     PAST[Past seasons, saved once] --> L
-    C --> D[(Saved data: daily files, results, deadline copies and captures)]
+    C --> D[(Saved data: daily files, results, deadline copies and captures, hourly price forecast)]
     D --> L[Loader: clean tables as of a moment]
     subgraph S1[1. Data]
         C
@@ -76,6 +76,8 @@ The work is split into standalone steps. See `docs/steps/README.md`. This page e
 - Step 5b keeps bad data out of the frozen files. A failed collector run starts no save. A refresh must pass a sanity rule, or the older file stays. The same rule checks each new daily file.
 - Step 5c runs both hourly jobs on a copy of the real data in every test run, inside the next deadline's window. A change merges when the tests pass.
 - Step 1.7 keeps every capture before a deadline in its own folder. Only a capture that passes the data check replaces the deadline copy. The collector never waits for the model.
+- Step 5.1 hides the players FPL hides, and shows how many managers own each player.
+- Step 1.9 saves FPL's own price forecast every hour. The table marks who rises or falls tonight. The Track record scores the forecast against the real changes.
 
 ## Step 1: data collector (version 1.3)
 
@@ -95,8 +97,11 @@ flowchart TD
     A[Timer starts a run<br/>every hour] --> B[Get data from the FPL website]
     B --> C{No copy yet and deadline<br/>in 24 hours, or deadline<br/>in 3 hours?}
     C -- Yes --> D[Save deadline snapshot]
-    C -- No --> E
-    D --> E{Finished gameweek<br/>with no file?}
+    C -- No --> P
+    D --> P{First run in this<br/>UTC hour? Step 1.9}
+    P -- Yes --> Q[Save FPL's price forecast:<br/>one file for the hour]
+    P -- No --> E
+    Q --> E{Finished gameweek<br/>with no file?}
     E -- Yes --> F[Save gameweek results]
     E -- No --> G
     F --> G{First run after 03:00 UTC<br/>and no file for today?}
@@ -119,7 +124,8 @@ flowchart TD
 | Gameweek check | Finds finished and checked gameweeks that have no file yet. | Each gameweek is saved once. The first run saved GW1 to GW11. |
 | Daily table | Makes one row per player: price, status, news, ownership, FPL's projection, FPL's player code (from step 2.1), and the order of penalty, corner and free-kick takers (from step 1.6). | Shows how prices and injuries change from day to day. The player code stays the same in every season. The orders show a new set-piece taker on the day of the change. |
 | Daily fixtures and season info | Saves all fixtures, clubs and deadlines once a day. | Step 2 needs fixtures and club names. Before version 1.1, only deadline snapshots had them. |
-| Run | Does the three jobs in sequence. Makes a list of what it saved. | Keeps the jobs in a fixed order. |
+| Price forecast (step 1.9) | The first run in each UTC hour saves FPL's own price forecast for every player: `data/prices/YYYY-MM-DD/HH.csv.gz`. | FPL gives the forecast only for now. An hour that is not saved is lost. |
+| Run | Does the four jobs in sequence. Makes a list of what it saved. | Keeps the jobs in a fixed order. |
 | Start and report | Starts the run. Writes the list in the log. Reports an error if the website fails. | You can see each result on the GitHub "Actions" page. |
 | Data check | Checks for gaps, small files, late snapshots, old daily files, missing save times, missing player codes, missing set-piece orders and two first-choice takers at one club. From step 5b also the newest daily file: empty fields, a fall in players, missing clubs. Gives OK, PROBLEM or INFO per line. | You can see in one place that the data is complete. A PROBLEM makes the run red. A red check does not stop the save job (step 5b). |
 | Save time | Writes the run's start time into each file. | Step 2 reads this time. The time is always on the file's own day. |
@@ -2203,3 +2209,92 @@ flowchart TD
 | Ownership is old | "Owned" comes from the newest list. It can be up to a day old. | Nothing. The header shows the data age. |
 | Hidden players are hard to find with the switch on | They project 0 points, so they come last by To GW38. | Use the search, or sort by Owned. |
 | The table keeps old CSS after a merge | Found in this build: the greyed rows' news did not wrap until the app restarted. | Fixed: after a code change the page makes the table again (see "New code after a merge"). |
+
+## Step 1.9: FPL's price forecast (1 Dec 2026)
+
+**Result:** the collector saves FPL's own price forecast every hour. The table marks who rises or falls tonight. A score compares the forecast with the real changes.
+
+Why: FPL changes prices once a night, at 00:00 UK time. When you sell, you keep half of a rise and lose all of a fall.
+New in 2026/27, FPL gives its own forecast for every player. FPL gives only the forecast for now, so an hour we do not save is lost.
+Decision (1 Dec 2026): use FPL's forecast first, and score it. Build our own rule only if the score shows that FPL's forecast often misses.
+
+### What FPL gives, per player
+| Field | Meaning |
+|---|---|
+| `price_change_percent` | Progress to the next change, now. |
+| `projected_percent` (tonight, and the next two nights) | FPL's forecast. 100 or more: a rise is expected. −100 or less: a fall. |
+| `likelihood` (the same three nights) | FPL's own confidence, −5 to +5. |
+| `price_change_locked_until` | No change before this time (18 players on 30 Nov 2026). |
+| `price_change_calibrating` | True: the forecast is not ready. |
+
+FPL's own settings agree with 00:00 UK time: `price_change_deadlines` in the GW13 deadline copy are 00:00 UTC (winter).
+
+### Flow
+```mermaid
+flowchart TD
+    A[Collector run] --> B{First run in this UTC hour?}
+    B -- No --> Z[No price file]
+    B -- Yes --> C[Save prices/YYYY-MM-DD/HH.csv.gz:<br/>one row per player]
+    C --> D[Step 1 check: newest file,<br/>a field empty in every row = PROBLEM]
+    C --> E[Step 2: prices table, with as_of]
+    E --> F{Newest file forecasts<br/>a night still ahead?}
+    F -- Yes --> G[Table: ▲ tonight, ▼ tonight or locked<br/>next to the price; sort by price change]
+    F -- No --> H[No marks; the line says why]
+    E --> I[Score, each night: last file before midnight<br/>against the first file 3 h or more after it]
+    I --> J[Happened: forecast changes that came true<br/>Foreseen: real changes FPL forecast]
+    J --> K[Step 4 check: INFO lines]
+    J --> L[Track record: card<br/>FPL's price forecast]
+```
+
+### Chunks
+| Chunk | What it does | Why it is necessary |
+|---|---|---|
+| Save (`collector.py`) | The first run in each UTC hour writes the hour's file: 17 columns, one row per player. A later run in the same hour writes nothing. The three nights are matched by FPL's offset, not by their place in FPL's list. | The hourly forecast is lost if we do not save it. One file per hour keeps each file frozen. |
+| Check (`check.py`) | Reads the newest file. Every column is there, it has players, its save time is in its own hour, and no field is empty in every row. A missing hour is INFO. | A renamed or dropped field is otherwise silent (risk R14). GitHub skips timed runs, so missing hours are normal. |
+| Table (`load.prices`) | One row per player per hour file, with `as_of`. Price in £m. `forecast`: rise, fall, locked, calibrating or none. `next_change`: the UK midnight that the forecast is about. | The page and the score read one table with one rule. `as_of` stops look-ahead. |
+| Marks (`app/`) | "▲ tonight" (blue), "▼ tonight" (orange) or "locked" (grey) under the price. A sort "Price change". A line under the table: "FPL's price forecast, 22:00 UTC". | You see the rises and falls of tonight next to the points. Orange for a fall: it costs you more. |
+| Score (`record/prices.py`) | For each night: the players that FPL's last file before midnight forecast to change, against the price in the first file 3 hours or more after midnight. Per night, in total, and per likelihood value. | After 4 weeks, the chat decides from these numbers whether we need our own rule. |
+| Card (`app/`) | The Track record's card "FPL's price forecast": the totals, the newest 7 nights, the share per likelihood. | Shows the score without a terminal. |
+
+### Rules
+- A forecast change: tonight's projection 100% or more (rise) or −100% or less (fall).
+- A locked player (locked until after tonight's midnight) has no forecast change. The table shows "locked".
+- A player whose forecast is calibrating has no forecast change and no mark.
+- No marks from a file that is from before the last price change. Else last night's forecast would show as "tonight".
+- UK midnight is 00:00 UTC in winter and 23:00 UTC in summer. The table and the score use UK midnight.
+- The real change uses the first file 3 hours or more after midnight. FPL's change deadline is 00:00, but the new prices may show later (in past seasons about 01:30 UK time).
+  The price does not change again before the next night, so a later file costs nothing. The step 4 check says in which hour the new prices first showed.
+
+### Size (1 Dec 2026, FPL's real answer of 30 Nov)
+- One hour file: 16 KB (675 players). One full day (24 files): 0.39 MB.
+- The rest of 2026/27 (1 Dec to the end of May): about 71 MB. A full season (August to May): about 114 MB.
+- The step's limit is 100 MB per season. A full season at 24 files a day is over it. The chat decides how often to save.
+  Options: leave out `code` (step 2 gets it from the daily file): 95 MB; one file every 2 hours: 57 MB. GitHub skips many timed runs, so the real size is lower.
+
+### First real night (scratch run, 1 Dec 2026)
+FPL's forecast from the GW13 deadline copy (30 Nov 18:50 UTC, about 5 hours before midnight) against a live hour file (1 Dec 07:51 UTC, scratch copy of `data/`).
+- FPL forecast 13 changes: 6 rises, 7 falls. 12 happened (92%). The miss: King (−101.1%) did not fall.
+- The real changes: 6 rises, 6 falls. FPL forecast all 12 (100%).
+- Every forecast change had likelihood +5 or −5. No other likelihood had a change.
+- One night, and not from the last file before midnight. Too little to decide. The live file had 675 players and every field; the step 1 check said OK.
+
+### The tests
+45 tests for the save, the check, the table and the score, 12 for the page, and one more for the dry run.
+- Save: with FPL's real answer (the newest deadline copy): the first run of an hour writes one row per player; a second run in the same hour writes nothing, and the file stays byte for byte the same; the next hour writes a new file.
+- Save: the save time in the file's header; the UTC hour; the three nights by offset; FPL down leaves the hour missing; an answer with no players writes nothing; a new player starts his history in his first file.
+- Check: a dropped field and a renamed projection list give PROBLEM; no locked player is not a problem; missing hours are INFO; only the newest file counts; a file in the wrong hour.
+- Table: the columns and types; `as_of` hides a later file; a header with no time counts from the end of its hour; the forecast rule at exactly 100% and −100%, locked, a lock that ends before tonight, calibrating; UK midnight in winter, in summer and on both clock-change nights.
+- Score: three nights with known changes (only the last file before midnight counts; a file at 00:07 with the old prices is not used; the first file with new prices is named); locked and calibrating players; a new player; totals and the share per likelihood; a summer night (midnight 23:00 UTC); a night with no file before or after; `as_of`.
+- Page: the three marks, no mark while calibrating, the sort, a player with no forecast sorts last, the line, no marks from a file before the last change, no file at all, the card, and the whole page (Streamlit's test runner).
+- Dry run: every collector run writes the hour's file with one row per player in FPL's list, also after the deadline. A collector that writes no price file fails the dry run.
+
+### What can go wrong
+| Problem | How you see it | What to do |
+|---|---|---|
+| FPL renames or drops a forecast field | The step 1 check: PROBLEM "Price forecast: ... is empty in every row". The run is red. | Ask Claude to fix the collector. The hours until the fix are lost. |
+| GitHub skips the runs of an hour, or FPL does not answer ("The game is being updated") | The step 1 check: INFO "N of M hours have no file". A night with no file before or after midnight is "not scored". | Nothing. The next run saves the next hour. |
+| The collector stops for a day | The line under the table: "from before the last price change, so the table shows no marks". | See step 1: the run is red, and the daily-file check fails too. |
+| FPL's new prices show later than 03:00 UK time | The step 4 check: "the new prices first showed in the HH:00 UTC file". A late hour, or many forecast rises that did not happen, means the 3-hour rule is too short. | Ask the chat to change the rule (`SETTLE` in `src/fpl/record/prices.py`). |
+| FPL moves its change time in summer | The deadline copy's `price_change_deadlines` are not 23:00 UTC after 28 Mar 2027 (watch list). | Ask the chat to change the rule (`load.next_price_change`). |
+| The files grow past the limit | `du -sh data/prices` after a month. About 12 MB a month at 24 files a day. | The chat decides how often to save (see "Size"). |
+

@@ -98,10 +98,13 @@ flowchart LR
 | E2 | Defensive points | 10+ CBIT for defenders, 12+ CBIRT for midfielders and forwards, keepers none. | ✅ | Every match this season matched the rule (29 Nov 2026). |
 | E3 | Bonus points (ties, changes to the bonus system) | Bonus per 90 minutes from history. | 🟡 | Track record. |
 | E4 | Auto-subs, captain, vice-captain, chips | Not in version 1. | ⏳ 6 | Optimizer step. |
-| E5 | Price changes | Saved every day. | 🟡 | The value metric uses the price at the deadline. |
+| E5 | Price changes | Saved every day. From step 1.9 (1 Dec 2026): FPL's own forecast every hour, scored against the real changes. | 🟡 | The value metric uses the price at the deadline. Step 1.9's score (Track record). |
 | E6 | A substitute (or a player taken off early) sees 2+ goals conceded | FPL deducts 1 point per 2 goals conceded while on the pitch, at any minutes. Step 3d counts it in every playing bucket. The plan said 60+ minutes only: FPL's real points showed it is wrong. | ✅ | Step 3d's scoring test: all 113,888 saved matches (29 Nov 2026). |
 | E7 | Penalties saved and missed, own goals | Not projected. In past seasons they are −0.002 points per player-match (0.2% of matches). | 🔴 | Only if the Track record shows a pattern. Later: a penalty-taker input (B1). |
 | E8 | FPL counts more assists than xA predicts (1.36 to 1.42 per xA, 2023/24 to 2026/27): rebounds, deflections, won penalties | Step 3d scales team goals by FPL assists per goal. Step 4's luck table compares assists with xA × the season's ratio, not with raw xA. | ✅ | Step 4 (29 Nov 2026): the ratio per season. |
+| E9 | UK midnight, FPL's price change time, is 00:00 UTC in winter and 23:00 UTC in summer | Step 1.9: `load.next_price_change` uses the UK time zone. The marks and the score use it. FPL's `price_change_deadlines` were 00:00 UTC on 30 Nov 2026. | 🟡 | Tests: winter, summer, both clock-change nights, a summer night in the score. Watch list: FPL's summer time after 28 Mar 2027. |
+| E10 | A locked player (`price_change_locked_until`) cannot change before that time | Step 1.9: locked until after tonight's midnight = "locked" on the page and no forecast change in the score. A lock that ends before midnight does not count. | 🟡 | Tests (step 1.9). 18 players locked on 30 Nov 2026. |
+| E11 | FPL's forecast is calibrating (`price_change_calibrating` true) | Step 1.9: no mark on the page, no forecast change in the score. The sort still uses FPL's number. | 🟡 | Tests (step 1.9). None calibrating on 30 Nov 2026. |
 
 ## F. Data
 
@@ -135,6 +138,11 @@ flowchart LR
 | F25 | Two captures in the same minute (two runs back to back, or the dry run) | From step 1.7: the second gets the seconds in its name, a third in the same second `-2`. An old capture is never overwritten. Names then do not sort in time order: readers sort by `saved_at`. | 🟡 | Tested (three runs in one minute). |
 | F26 | A reader takes a capture for a deadline copy | From step 1.7: captures sit one level deeper (`gwNN/captures/<time>/`). Every reader looks only at `gwNN/` itself. | ✅ | `tests/test_capture_readers.py`: a scan finds every file that opens `data/deadlines/`; each gives the same answer with newer, different captures. A loader that read them fails the test (tried, 30 Nov 2026). |
 | F27 | A workflow file is not valid YAML (for example `run: x "data: y"` on one line) | GitHub refuses the whole file and runs nothing: no timer, no save. The only sign is a failed run named by the file path, with no jobs. | ✅ | Seen on step 1.7's first push (30 Nov 2026), all four data workflows. Fixed before the merge. `tests/test_workflows.py`: a rule with no extra package, and a full parse where PyYAML exists. |
+| F28 | FPL does not answer for some minutes around a deadline ("The game is being updated") | The run fails and saves nothing. Step 1.9: that hour's price file stays missing, unless a later run in the same hour works. The step 1 check counts missing hours as INFO. | 🟡 | Test: FPL down leaves the hour missing (step 1.9). |
+| F29 | A new player mid-season | Step 1.9: his first hour file starts his price history. The score uses players in both files of a night. | 🟡 | Tests (step 1.9). |
+| F30 | FPL renames or drops a price forecast field | Step 1.9: the hour file saves it empty; the step 1 check gives PROBLEM "is empty in every row" (the newest file). `price_change_locked_until` may be empty: no one locked. | 🟡 | Tests: a dropped field and a renamed projection list (step 1.9). |
+| F31 | FPL writes times with and without microseconds in one list (`price_change_locked_until`) | Step 1.9: the loader reads each as ISO 8601. Found in the build: pandas guessed one format and stopped. | ✅ | Test with both forms (step 1.9). |
+| F32 | FPL's new prices show some time after the change deadline (00:00 UK) | Step 1.9: the score's real change uses the first file 3 hours or more after midnight. It names the first file with a new price. | 🟡 | Test: a 00:07 file with the old prices is not used. Watch list: the first night. |
 
 ## Can we map every case?
 - **FPL's rules: yes.** They are a finite list. Step 3d tests them with hand-calculated examples.
