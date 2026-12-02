@@ -96,6 +96,7 @@ Rules between the spheres:
 2. **Projection model**: structural model only.
 3. **Track record**: compare frozen deadline projections with actual results.
 Out of scope for v1: pitch view, transfers, chips, emergency fix, other competitions, draft tool.
+Changed by "a finished version first" (30 Nov 2026): transfers and chips come with step 6. The pitch view comes with step 6a (2 Dec 2026), for your team and the model team (6a.1). Still out: emergency fix, other competitions, draft tool.
 The dashboard design (v1 and later tabs) is in `docs/design.md`. Build the dashboard to match it.
 
 ## Model decisions
