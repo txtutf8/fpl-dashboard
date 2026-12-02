@@ -8,6 +8,9 @@ Step 1.9: a mark next to the price from FPL's price forecast, a sort by it, and 
 scores FPL's forecast against the real changes.
 Step 1.8: a "Your team" tab, read live from FPL (src.fpl.team) with the team ID from the app's secrets (FPL_TEAM_ID).
 The ID never goes on the page; FPL's answers are kept 10 minutes.
+Step 4.5: during a live gameweek (its deadline passed, its results not saved yet), a provisional card "GWnn so far"
+above the Scoreboard and a line with your points so far in "Your team", read live from FPL (src.fpl.live) and kept
+10 minutes. Outside a live gameweek the page fetches nothing for them.
 """
 
 from __future__ import annotations
@@ -36,6 +39,7 @@ from app import sources  # noqa: E402
 from app import spot_check as SC  # noqa: E402
 from app import style as S  # noqa: E402
 from app import team_view as TV  # noqa: E402
+from src.fpl import live as L  # noqa: E402
 from src.fpl import team as T  # noqa: E402
 from src.fpl.record.scoreboard import IN_SAMPLE  # noqa: E402
 
@@ -84,10 +88,31 @@ def fpl_team(team_id: str) -> T.Answers:
     return T.fetch(team_id)
 
 
+@st.cache_data(ttl=600, show_spinner=False)
+def fpl_live(gameweek: int) -> L.Live:
+    """Step 4.5: FPL's live answers about the gameweek, kept 10 minutes. A failed read is not kept."""
+    return L.fetch(gameweek)
+
+
+@st.cache_data(ttl=600, show_spinner=False)
+def live_score(gameweek: int, fetched_at: str, record_key: str, _answers: L.Live):
+    """Step 4.5: the provisional score of one live read (about 1 second), kept with it."""
+    return sources.so_far(_answers)
+
+
+@st.cache_data(ttl=600, show_spinner=False)
+def fpl_free_hit_picks(team_id: str, gameweek: int):
+    """Step 4.5: your Free Hit squad at the live deadline (step 1.8 shows the squad that comes back)."""
+    return L.picks(team_id, gameweek)
+
+
 if CODE_CHANGED:  # the slow tables in memory were made with the old code
     background.clear()
     table_component.clear()  # the table keeps its CSS until it is made again (step 5.1 changed the CSS)
     fpl_team.clear()  # step 1.8: the answers were cleaned by the old code
+    fpl_live.clear()  # step 4.5: the same
+    live_score.clear()
+    fpl_free_hit_picks.clear()
 
 
 def show_error(what: str, error: str):
@@ -141,6 +166,7 @@ def projections_tab(data: sources.ProjectionData):
 # ---------- Your team tab (step 1.8) ----------
 
 TEAM_UNREADABLE = "Your team did not load: FPL's answer was not as expected. Try again later."
+LIVE_UNREADABLE = "did not load: FPL's answer was not as expected. Try again later."
 
 
 def secret_team_id() -> str | None:
@@ -153,9 +179,25 @@ def secret_team_id() -> str | None:
     return T.read_id(secret)
 
 
-def team_tab(data: sources.ProjectionData | None):
+def team_so_far(team_id: str, answers: T.Answers, mine: T.Team, gameweek: int):
+    """Step 4.5: (the line, the rows' live points or None). After a Free Hit at the live deadline the line counts the
+    Free Hit squad, and the table (the squad that comes back) gets no live column. Every failure: a fixed line."""
+    try:
+        now = fpl_live(gameweek)
+        free_hit = mine.free_hit == gameweek
+        picks, chip = fpl_free_hit_picks(team_id, gameweek) if free_hit else (answers.picks, answers.active_chip)
+        so = L.team_so_far(picks, chip, now)
+        return TV.live_line(so, free_hit), (None if free_hit else so)
+    except L.LiveError as exc:
+        return f"GW{gameweek} so far: {exc.message}", None
+    except Exception:  # no details: they could hold FPL's raw answer
+        return f"GW{gameweek} so far {LIVE_UNREADABLE}", None
+
+
+def team_tab(data: sources.ProjectionData | None, live_gw: int | None = None):
     """Your squad at the last deadline, with points, selling prices, free transfers and chips. Every failure shows a
-    fixed message and leaves the other tabs working. Never the ID, your name, team name or rank."""
+    fixed message and leaves the other tabs working. Never the ID, your name, team name or rank.
+    Step 4.5: during a live gameweek, your points so far (only when your team's last deadline is that gameweek)."""
     try:
         team_id = secret_team_id()
     except T.TeamError as exc:
@@ -182,7 +224,12 @@ def team_tab(data: sources.ProjectionData | None):
     if rows.empty:
         st.info(s["line"])
     else:
-        st.html(R.team_squad(rows, data.made_for, s["line"], R.team_tiles(s), R.team_differs(s["differs"])))
+        live_line = ""
+        if live_gw is not None and mine.last_gameweek == live_gw:
+            live_line, so = team_so_far(team_id, answers, mine, live_gw)
+            rows = TV.with_live(rows, so)
+        st.html(R.team_squad(rows, data.made_for, s["line"], R.team_tiles(s), R.team_differs(s["differs"]),
+                             live_line, live_gw))
     st.html(R.chips_card(mine.chips, mine.free_transfers.for_gameweek))
 
 
@@ -227,7 +274,26 @@ def scoreboard(live: sources.Result | None, bt: sources.Result | None) -> str:
     return R.scoreboard_card(*parts)
 
 
-def record_tab(bg: sources.Background):
+def so_far_section(gameweek: int):
+    """Step 4.5: the card "GWnn so far (provisional)" above the Scoreboard. A failure shows in the card; the rest of
+    the tab works."""
+    try:
+        with st.spinner(f"Reading GW{gameweek} from FPL…"):
+            answers = fpl_live(gameweek)
+            s = live_score(gameweek, str(answers.fetched_at), sources.record_key("live"), answers)
+    except L.LiveError as exc:
+        st.html(R.so_far_card(gameweek=gameweek, message=exc.message))
+        return
+    except Exception as exc:  # FPL's live answers hold no personal data: the details help
+        st.html(R.so_far_card(gameweek=gameweek, message=f"The numbers {LIVE_UNREADABLE} Details: "
+                                                          f"{type(exc).__name__}: {exc}"))
+        return
+    st.html(R.so_far_card(s))
+
+
+def record_tab(bg: sources.Background, live_gw: int | None = None):
+    if live_gw is not None:  # step 4.5: only during a live gameweek; else nothing is fetched
+        so_far_section(live_gw)
     live, _ = bg.get("live", sources.record_key("live"), lambda: sources.record_data("live"), wait=True)
     bt_key = sources.record_key("backtest")
     bt, bt_stale = bg.get("backtest", bt_key, lambda: sources.record_data("backtest"))
@@ -334,6 +400,11 @@ def main():
     head.html(R.header(data.updated_after if data else None, status.newest_save, status.now))
     if stale and bg.busy("projections"):
         st.caption("Updating with new data…")
+    try:  # step 4.5: the gameweek being played, from saved data only (no fetch)
+        newest = data.updated_after if data is not None else sources.newest_gameweek()
+        live_gw = sources.live_gameweek(newest, now=status.now)
+    except Exception:  # the live cards are extra: they never stop the page
+        live_gw = None
     tab1, tab_team, tab2 = st.tabs(["Projections", "Your team", "Track record"])
     with tab1:
         if data is None:
@@ -343,9 +414,9 @@ def main():
         else:
             projections_tab(data)
     with tab_team:
-        team_tab(data)
+        team_tab(data, live_gw)
     with tab2:
-        record_tab(bg)
+        record_tab(bg, live_gw)
         price_section(bg)
         spot_check_section(bg)
 

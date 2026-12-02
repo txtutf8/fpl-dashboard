@@ -76,6 +76,14 @@ Shows for the selected player. On a phone, it shows below the table.
 4. **Total:** "Projected points" in large text.
 5. **Comparison box:** "Points per minute method: X · difference: ±Y", and one sentence on why they differ.
 
+### Pitch view: your team and the model team (decided 2 Dec 2026; built in step 6a, reused in step 6a.1)
+Two tabs look the same, so you can watch the model play its own team and then see what it suggests for yours.
+- **The pitch:** the best 11 in rows (GK, DEF, MID, FWD), the bench in order below. Each card: short name, next gameweek's points, a C or V badge, an orange edge for an FPL flag.
+- **The move on the pitch:** the out player's card marked OUT; under the pitch: "Suggested: X → Y, +2.4 points over 6 gameweeks, better in 8 of 10", or "Hold: save the transfer".
+- **Your team tab (6a):** the pitch of your squad with the suggested move. **Model team tab (6a.1):** the pitch of the model's own team, the move it makes at the next deadline,
+  its points per gameweek and in total, against two teams: the same optimizer on FPL's numbers, and no transfers.
+- Phone first: a row of 5 cards fits 390 px.
+
 ### Tab: Your team (step 1.8, 2 Dec 2026)
 Your FPL team, read live from FPL. The team ID is a secret of the app (`FPL_TEAM_ID`). The page never shows your name, team name, rank or ID.
 Anyone with the app's link can see the squad, but not whose it is.
@@ -101,8 +109,15 @@ The points come first, as in the step file: on a phone they show without a sidew
 - **Messages instead of the team:** "FPL did not answer. Try again later." · "FPL has no team with the ID in the app's secrets. Check the ID." ·
   "The team ID in the app's secrets is not a whole number. Check the ID." · "Your team has no gameweek yet. It shows here after its first deadline."
   The other tabs always work.
+- **This gameweek so far (step 4.5, 2 Dec 2026):** during a live gameweek, a bold line above the squad:
+  "GW14 so far: 30 points (provisional), 5 of 11 players' matches finished. Bench: 3 points, not added: FPL makes automatic substitutions only at the end. Read from FPL at 16:40 UTC."
+  Triple Captain, Bench Boost and Free Hit change the line's words. A column "GW14 so far" after "GWnn": the points that count, with a note ("×2 · finished", "playing", "not started", "1 of 2 finished · not added").
+  The line shows only when your team's last deadline is the live gameweek. After a Free Hit: the line only (the table shows the squad that comes back). FPL down: "GW14 so far: FPL did not answer. Try again later."
 
 ### Tab 2: Track record
+**GWnn so far (provisional)** card above the Scoreboard, only during a live gameweek (step 4.5, 2 Dec 2026). "6 of 10 matches finished, 312 players counted. 1 match postponed. Read from FPL at 16:40 UTC."
+Four tiles: typical error, average error (ours against FPL's and the season average's), our top 20 (and the best), our captain (and the best). Note: "Provisional. Bonus points can still change.
+The official score comes when FPL locks the gameweek. Only players whose every match has finished count; a match not started or still on is left out, never counted as 0. Not part of the bar." Before the first match ends: the count only. No saved file: "No saved projection for GW14, so there is nothing to score."
 **Scoreboard** card at the very top (step 4.2, 30 Nov 2026). Live first: four tiles (our top 20 against FPL's, the season average's and the best; our captain; typical error; range share),
 the bar's verdict, one row per scored gameweek, and the typical error by real points (did not play; played, 2 or less; 3–4; 5+). Then the back-test, marked "in-sample".
 Before the first live result: "No live gameweek is scored yet."

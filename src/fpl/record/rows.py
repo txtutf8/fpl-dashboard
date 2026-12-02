@@ -186,11 +186,13 @@ def _lists_at(lists: pd.DataFrame, deadline) -> pd.DataFrame:
     return pd.concat([found, rest], ignore_index=True).astype({"player_id": "int64"}).set_index("player_id")
 
 
-def live_rows(data_dir: Path = load.DATA_DIR, variant_list: list | None = None, checker="git"
-              ) -> tuple[pd.DataFrame, Notes]:
+def live_rows(data_dir: Path = load.DATA_DIR, variant_list: list | None = None, checker="git",
+              pg: pd.DataFrame | None = None) -> tuple[pd.DataFrame, Notes]:
     """The live record's scored rows, and the notes on what was left out.
     variant_list: the active variants (default: config/variants.json), for the missing gameweeks from each start.
-    checker: how to find a gameweek's live commit, for rebuilt files (see rebuilt_files)."""
+    checker: how to find a gameweek's live commit, for rebuilt files (see rebuilt_files).
+    pg: the results (step 2's player_gameweeks form); default: step 2's saved results. Step 4.5 passes the saved
+    results plus the players of the live gameweek whose every match has finished (src.fpl.record.live)."""
     notes = Notes()
     files = saved_files(data_dir)
     folder = rebuild.rebuilt_dir(data_dir)
@@ -214,7 +216,7 @@ def live_rows(data_dir: Path = load.DATA_DIR, variant_list: list | None = None, 
             use.append({"variant": r.variant, "gameweek": key[1], "path": r.path, "source": REBUILT,
                         "data_age_hours": r.data_age_hours})
     use = pd.DataFrame(use, columns=["variant", "gameweek", "path", "source", "data_age_hours"])
-    pg = load.player_gameweeks(data_dir=data_dir)
+    pg = load.player_gameweeks(data_dir=data_dir) if pg is None else pg
     done = set(pg["gameweek"].dropna().astype(int))
     have = set(zip(use["variant"], use["gameweek"]))
     for v in active_variants() if variant_list is None else variant_list:

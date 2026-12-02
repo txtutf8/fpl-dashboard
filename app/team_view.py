@@ -4,13 +4,16 @@ Your team comes live from FPL (src.fpl.team): the 15 players at the last passed 
 free transfers and chips. This module adds, from the page's other data (sources.ProjectionData):
 - step 2's newest player list: name, position, club, price now, FPL's flag and news, hidden by FPL (step 5.1);
 - step 3d's projections made now: next gameweek's points with the range and the label (step 3d.1), and To GW38;
-- step 1.9's price forecast: "▲ tonight", "▼ tonight" or "locked" under the price.
+- step 1.9's price forecast: "▲ tonight", "▼ tonight" or "locked" under the price;
+- step 4.5: during a live gameweek, your points so far (src.fpl.live.team_so_far): a line, and a column per player.
 Never your name, team name, rank or ID: FPL's answers here hold none of them.
 """
 
 from __future__ import annotations
 
 import pandas as pd
+
+from src.fpl import live as L
 
 from . import projections_view as PV
 from . import selectable
@@ -103,3 +106,59 @@ def line(team) -> str:
     if team.fetched_at is not None:
         text += f" Read from FPL at {team.fetched_at:%H:%M} UTC."
     return text
+
+
+# ---------- step 4.5: this gameweek so far ----------
+
+def _points(n: int) -> str:
+    return f"{n} point" if n == 1 else f"{n} points"
+
+
+def live_line(s: L.TeamSoFar, free_hit: bool = False) -> str:
+    """The line above the squad: "GW14 so far: 38 points (provisional), 7 of 11 players' matches finished."
+    A player with no match counts as finished: he has nothing left to play."""
+    whose = "provisional, your Free Hit squad" if free_hit else "provisional"
+    text = (f"GW{s.gameweek} so far: {_points(s.points)} ({whose}), {s.done} of {s.players} players' matches "
+            "finished.")
+    if s.chip == L.TRIPLE_CAPTAIN:
+        text += " Triple Captain: the captain counts three times."
+    if s.chip == L.BENCH_BOOST:
+        text += " Bench Boost: the bench counts."
+    else:
+        text += (f" Bench: {_points(s.bench_points)}, not added: FPL makes automatic substitutions only at the end.")
+    if s.fetched_at is not None:
+        text += f" Read from FPL at {s.fetched_at:%H:%M} UTC."
+    return text
+
+
+def live_note(state: str, matches: int, finished: int, multiplier: int, counts: bool) -> str:
+    """Under a player's points so far: "×2 · finished", "1 of 2 finished", "not started · not added", "no match"."""
+    if state == L.NO_MATCH:
+        text = "no match"
+    elif matches > 1 and state != L.FINISHED:
+        text = f"{finished} of {matches} finished"
+    else:
+        text = state
+    if multiplier > 1:
+        text = f"×{multiplier} · {text}"
+    if not counts:
+        text += " · not added"
+    return text
+
+
+def with_live(rows: pd.DataFrame, s: L.TeamSoFar | None) -> pd.DataFrame:
+    """The squad's rows with live_pts (the points that count: x2 for the captain; a bench player's own points) and
+    live_note. Without s (no live gameweek, or a Free Hit: the table shows another squad): the rows as they are."""
+    if s is None or rows.empty:
+        return rows
+    r = s.rows.set_index("player_id")
+    pts, notes = [], []
+    for pid in rows["player_id"]:
+        if pid not in r.index:
+            pts.append(float("nan"))
+            notes.append("")
+            continue
+        x = r.loc[pid]
+        pts.append(float(x["counted_points"] if x["counts"] else x["points"]))
+        notes.append(live_note(x["state"], int(x["matches"]), int(x["finished"]), int(x["multiplier"]), bool(x["counts"])))
+    return rows.assign(live_pts=pts, live_note=notes)

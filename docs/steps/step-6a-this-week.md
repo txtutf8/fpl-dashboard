@@ -53,20 +53,25 @@ Reason for the start values: a guess, written down. The season replay (rule 7) t
 - **Price breaks a tie, never more:** between moves within 0.1 points of expected gain, prefer the one whose out player shows "▼ tonight" or in player "▲ tonight" (step 1.9), then the one that leaves more money in the bank.
 
 ### 4. Show (the dashboard)
-- A card **"This week"** at the top of the "Your team" tab: best 11 and bench in order, captain and vice, and the move or "hold", each with its gain and "better in N of 10".
-  Reason for a card, not a new tab: one place for your team on a phone. A tab of its own can come with 6b.
-- **Alerts** above the card, one line per flagged player in your 15 (FPL's status not "available" or a chance below 100%): name, FPL's flag in words and news,
+- **A pitch view** at the top of the "Your team" tab (decided 2 Dec 2026): the best 11 on a pitch in rows (GK, DEF, MID, FWD), the bench in order below it.
+  Each player card: short name, next gameweek's points, a **C** or **V** badge, and an orange edge when FPL flags him.
+  The suggested move shows on the pitch: the out player's card marked **OUT**, and under the pitch "Suggested: X → Y, +2.4 points over 6 gameweeks, better in 8 of 10". Or "Hold: save the transfer", with the best move's numbers.
+  Captain and vice show "better in N of 10" under the pitch.
+- **One component** (`app/pitch.py`): step 6a.1's "Model team" tab uses the same pitch view for the model's own team. Reason: the two tabs look the same, so you see the model play and then see what it suggests for you.
+- **Phone first:** at 390 px wide, a row of 5 cards fits without a sideways scroll (about 70 px a card). Names are FPL's short names.
+- **Alerts** above the pitch, one line per flagged player in your 15 (FPL's status not "available" or a chance below 100%): name, FPL's flag in words and news,
   and whether he starts in the best 11. The projections already use FPL's chance (step 3b); the alert says so.
-- A line under the card: "For your squad at the GW12 deadline. Settings: horizon 6, 7 of 10, 1.0 point." With the time of the projections.
-- Rule 8: when the data is stale (the header's banner) or a starter's confidence is low, the card says so next to the advice. No confident number without a note.
-- No team ID: the card is not shown (the tab already says how to add the ID).
+- A line under the pitch: "For your squad at the GW12 deadline. Settings: horizon 6, 7 of 10, 1.0 point." With the time of the projections.
+- Rule 8: when the data is stale (the header's banner) or a starter's confidence is low, the advice says so next to it. No confident number without a note.
+- No team ID: the pitch is not shown (the tab already says how to add the ID).
 
 ## Done when
 - [ ] Tests with hand-made squads and projections: formation rules, blanks, bench order, captain, the club limit, the budget, hold below the margin, a clear move above it, the price tie-break, the same advice for the same seed.
 - [ ] A test: the draws are shared, so two teammates' points move together (team-first).
 - [ ] If `ranges.py` changed: a test proves the saved ranges are the same; the dry run passes.
 - [ ] The boundary test puts `src/fpl/optimizer/` in sphere 2. It imports nothing from sphere 3, and it takes your team as an argument (it does not read FPL itself).
-- [ ] The card shows on a phone without a sideways scroll. It takes under 30 seconds to build, also on Streamlit Cloud (report the time).
+- [ ] The pitch view shows on a phone (390 px) without a sideways scroll: a screenshot in the pull request. The advice takes under 30 seconds to build, also on Streamlit Cloud (report the time).
+- [ ] `app/pitch.py` takes a squad, a captain, a vice and a move as plain inputs, so step 6a.1 can reuse it for the model team.
 - [ ] All tests pass. `docs/how-it-works.md`, `docs/design.md`, `CLAUDE.md` and the status table are updated.
 - [ ] After the merge, by hand (watch list): the card on your real team. The captain is one of your top two by `xpts`; the 11 follows the formation rules; a suggested move fits the bank.
 
