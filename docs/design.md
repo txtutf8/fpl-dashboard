@@ -27,7 +27,7 @@ Colours that must differ also differ in lightness. Use blue against orange, neve
 
 ---
 
-## Version 1: two tabs
+## Version 1: three tabs (Your team from step 1.8, 2 Dec 2026)
 
 ### Header (always visible)
 - Title: **FPL Projections**
@@ -35,7 +35,7 @@ Colours that must differ also differ in lightness. Use blue against orange, neve
   (the age of the newest saved data; 30 Nov 2026, risk R12).
 - Under it, only when a save is missing or late: an orange banner "Check the data", one line per problem (30 Nov 2026, risk R12).
   White card, orange left edge, dark-orange title. The rules: `docs/how-it-works.md`, "Data age, warnings and spot check".
-- Tab bar: **Projections** | **Track record**
+- Tab bar: **Projections** | **Your team** (step 1.8, 2 Dec 2026) | **Track record**
 
 ### Tab 1: Projections
 
@@ -75,6 +75,32 @@ Shows for the selected player. On a phone, it shows below the table.
    Appearance · Goals · Assists · Clean sheet · Saves (goalkeepers) · Defensive contributions · Bonus · Cards and goals conceded (negative, orange).
 4. **Total:** "Projected points" in large text.
 5. **Comparison box:** "Points per minute method: X · difference: ±Y", and one sentence on why they differ.
+
+### Tab: Your team (step 1.8, 2 Dec 2026)
+Your FPL team, read live from FPL. The team ID is a secret of the app (`FPL_TEAM_ID`). The page never shows your name, team name, rank or ID.
+Anyone with the app's link can see the squad, but not whose it is.
+- **No secret:** a card "Your team" says how to add the ID (two steps: the number after `/entry/` on FPL's Points page; share.streamlit.io › the app's settings › Secrets).
+- **The line:** "Your team at the GW12 deadline. Moves you made since show after the next deadline. Read from FPL at 14:05 UTC."
+  After a Free Hit: "GW13 was your Free Hit. This is your squad from the GW12 deadline: it comes back for GW14."
+- **Four tiles:** In the bank · Squad value if sold (the 15 selling prices) · Free transfers (for GWnn) · Chips left (both sets).
+  When FPL's transfer cost differs from the rule in a gameweek: a note "Check the free transfers in the FPL app", with the gameweek.
+- **Starting 11**, then **Bench, in order**. Columns:
+
+| Column | Content |
+|---|---|
+| Player | Name, with **(C)** or **(V)**; below it: position · club. A player FPL hides: greyed, "Hidden by FPL. Still in your squad." |
+| GWnn | Next gameweek's projected points, and below it "range 2–11 · high". A double gameweek: "2 matches". A blank: 0 and "no match" |
+| To GW38 | Projected points to the end of the season |
+| Flag | FPL's flag in words ("No flag", "Doubtful, 75%"), FPL's news below it |
+| Price | £X.Xm, with step 1.9's mark (▲ tonight, ▼ tonight, locked) |
+| Selling | What FPL pays you now, in bold. Below it: "bought GW8 at £6.0m" or "first squad, £4.5m" |
+
+The points come first, as in the step file: on a phone they show without a sideways scroll.
+
+- **Chips:** one row per set (GW1–GW19, GW20–GW38), one column per chip: "Used GW8", "Left" (blue), "From GW20", "Ended".
+- **Messages instead of the team:** "FPL did not answer. Try again later." · "FPL has no team with the ID in the app's secrets. Check the ID." ·
+  "The team ID in the app's secrets is not a whole number. Check the ID." · "Your team has no gameweek yet. It shows here after its first deadline."
+  The other tabs always work.
 
 ### Tab 2: Track record
 **Scoreboard** card at the very top (step 4.2, 30 Nov 2026). Live first: four tiles (our top 20 against FPL's, the season average's and the best; our captain; typical error; range share),
@@ -139,7 +165,7 @@ Build these only after version 1 works and the Track record shows good projectio
 
 | Tab | What it shows |
 |---|---|
-| My team | The team on a pitch, the bench, and suggested transfers as head-to-head cards (out vs in, with bars per metric). Players flagged out have an orange ring. |
+| My team | The team on a pitch, the bench, and suggested transfers as head-to-head cards (out vs in, with bars per metric). Players flagged out have an orange ring. Step 1.8 (2 Dec 2026) shows the squad as two tables, with selling prices, free transfers and chips; the pitch and the transfer cards come later (step 6). |
 | Transfer plan | A 6-gameweek plan: transfers, free transfers, captain, chips, and a lineup grid (start, bench, sold, bought, buy back). Includes "sell and buy back" moves, with the cost of 2 transfers and the price change. |
 | Chips & doubles | Both chip sets (set 1 must be used before the GW19 deadline), a season strip GW1–GW38 with predicted double and blank gameweeks, and the planned chip for each. |
 | Other comps | European and cup form in EPL terms: opponent strength from ClubElo, xG for and against, a signal from "Strong ++" to "Poor −−". |

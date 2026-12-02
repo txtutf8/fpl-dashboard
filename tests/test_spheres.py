@@ -1,6 +1,7 @@
 """Step 3e, chunk 1: the boundary between the three spheres (CLAUDE.md, "Three spheres").
 
-1. Data (src/fpl/collect, src/fpl/load, src/fpl/past) imports nothing from the model, tracking or the dashboard.
+1. Data (src/fpl/collect, src/fpl/load, src/fpl/past, and step 1.8's src/fpl/team) imports nothing from the model,
+   tracking or the dashboard.
 2. Model (src/fpl/model) imports nothing from tracking or the dashboard.
 3. No file under src/ imports the dashboard (app).
 src.fpl.accepted, src.fpl.version and src.fpl.sanity (step 5b) are shared: every sphere may import them.
@@ -15,7 +16,7 @@ import ast
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-DATA = ("src/fpl/collect", "src/fpl/load", "src/fpl/past")
+DATA = ("src/fpl/collect", "src/fpl/load", "src/fpl/past", "src/fpl/team")  # step 1.8: your team, read live
 MODEL = ("src/fpl/model",)
 TRACKING = ("src.fpl.record", "src.fpl.stats")
 DASHBOARD = ("app",)

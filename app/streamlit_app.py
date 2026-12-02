@@ -6,6 +6,8 @@ Above the tabs: the age of the newest saved data and, when a save is missing or 
 At the end of the Track record tab: the spot check, 3 random players to compare with the FPL site (spot_check.py, R7).
 Step 1.9: a mark next to the price from FPL's price forecast, a sort by it, and a card in the Track record tab that
 scores FPL's forecast against the real changes.
+Step 1.8: a "Your team" tab, read live from FPL (src.fpl.team) with the team ID from the app's secrets (FPL_TEAM_ID).
+The ID never goes on the page; FPL's answers are kept 10 minutes.
 """
 
 from __future__ import annotations
@@ -33,6 +35,8 @@ from app import render as R  # noqa: E402
 from app import sources  # noqa: E402
 from app import spot_check as SC  # noqa: E402
 from app import style as S  # noqa: E402
+from app import team_view as TV  # noqa: E402
+from src.fpl import team as T  # noqa: E402
 from src.fpl.record.scoreboard import IN_SAMPLE  # noqa: E402
 
 PAGE_ROWS = 20  # rows of the table at first; "Show more" adds this many
@@ -74,9 +78,16 @@ def table_component():
                                       css=S.TABLE_CSS, js=TABLE_JS)
 
 
+@st.cache_data(ttl=600, show_spinner=False)
+def fpl_team(team_id: str) -> T.Answers:
+    """Step 1.8: FPL's answers about your team, kept 10 minutes. A failed read is not kept: the next load tries again."""
+    return T.fetch(team_id)
+
+
 if CODE_CHANGED:  # the slow tables in memory were made with the old code
     background.clear()
     table_component.clear()  # the table keeps its CSS until it is made again (step 5.1 changed the CSS)
+    fpl_team.clear()  # step 1.8: the answers were cleaned by the old code
 
 
 def show_error(what: str, error: str):
@@ -125,6 +136,54 @@ def projections_tab(data: sources.ProjectionData):
         st.html(R.card(f"<p class='note' style='margin:0'>{R.value_note(PV.replacements(data))}</p>"))
     with right:
         st.html("<div id='panel-anchor'></div>" + R.panel(PV.panel(data, picked) if picked is not None else None))
+
+
+# ---------- Your team tab (step 1.8) ----------
+
+TEAM_UNREADABLE = "Your team did not load: FPL's answer was not as expected. Try again later."
+
+
+def secret_team_id() -> str | None:
+    """The team ID from the app's secrets, else the FPL_TEAM_ID environment variable (a local run). None: not set.
+    T.TeamError when it is not a whole number (the message never holds the value)."""
+    try:
+        secret = st.secrets.get(T.ENV) if st.secrets.load_if_toml_exists() else None
+    except Exception:  # no secrets file, or one that cannot be read
+        secret = None
+    return T.read_id(secret)
+
+
+def team_tab(data: sources.ProjectionData | None):
+    """Your squad at the last deadline, with points, selling prices, free transfers and chips. Every failure shows a
+    fixed message and leaves the other tabs working. Never the ID, your name, team name or rank."""
+    try:
+        team_id = secret_team_id()
+    except T.TeamError as exc:
+        st.warning(exc.message)
+        return
+    if team_id is None:
+        st.html(R.team_setup(TV.SETUP))
+        return
+    if data is None:
+        st.info(TV.NO_PROJECTIONS)
+        return
+    try:
+        with st.spinner("Reading your team from FPL…"):
+            answers = fpl_team(team_id)
+        mine = T.build(answers, TV.prices_now(data))
+        rows = TV.rows(mine, data, freshness.utc_now())
+    except T.TeamError as exc:
+        st.warning(exc.message)
+        return
+    except Exception:  # no details: they could hold FPL's raw answer
+        st.warning(TEAM_UNREADABLE)
+        return
+    s = TV.summary(mine)
+    if rows.empty:
+        st.info(s["line"])
+    else:
+        st.html(R.team_squad(rows, data.made_for, s["line"], R.team_tiles(s), R.team_differs(s["differs"])))
+    st.html(R.chips_card(mine.chips, mine.free_transfers.for_gameweek))
 
 
 # ---------- Track record tab ----------
@@ -275,7 +334,7 @@ def main():
     head.html(R.header(data.updated_after if data else None, status.newest_save, status.now))
     if stale and bg.busy("projections"):
         st.caption("Updating with new data…")
-    tab1, tab2 = st.tabs(["Projections", "Track record"])
+    tab1, tab_team, tab2 = st.tabs(["Projections", "Your team", "Track record"])
     with tab1:
         if data is None:
             show_error("The projections", proj.error if proj else "no result")
@@ -283,6 +342,8 @@ def main():
             st.info("No projections: the season has no gameweek left.")
         else:
             projections_tab(data)
+    with tab_team:
+        team_tab(data)
     with tab2:
         record_tab(bg)
         price_section(bg)

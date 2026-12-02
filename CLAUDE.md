@@ -71,7 +71,7 @@ The engine has two parts:
 The system has three parts with different jobs. Each part can change without stopping the others. The map and the flowchart: `docs/how-it-works.md`.
 | Sphere | Job | Code and files |
 |---|---|---|
-| 1. Data | Collect and save every input. Never stop, never edit a saved file. | `src/fpl/collect/`, `src/fpl/load/`, `src/fpl/past/`, `collect.yml`, `past.yml`; `data/` except the folders below |
+| 1. Data | Collect and save every input. Never stop, never edit a saved file. | `src/fpl/collect/`, `src/fpl/load/`, `src/fpl/past/`, `collect.yml`, `past.yml`; `data/` except the folders below; `src/fpl/team/` (step 1.8: your team, read live, never saved) |
 | 2. Model and optimizer | Turn the saved data into projections, later into moves. Can be swapped or rebuilt. | `src/fpl/model/`, later the optimizer (step 6); `config/variants.json`; `projections.yml`, `rebuild.yml` (step 3e); `data/projections/`, `data/rebuilt/` |
 | 3. Tracking | Judge the model honestly. | `src/fpl/record/`, later `src/fpl/stats/` (4.4) and step 4.3; `config/bar.json`, `config/accepted.json`; the risk review |
 The dashboard (`app/`) shows all three. `src/fpl/accepted.py` is shared: every check uses it. `src/fpl/version.py` is shared too: it gives the code version of a saved file (step 3e).
@@ -247,6 +247,8 @@ The dashboard design (v1 and later tabs) is in `docs/design.md`. Build the dashb
 ### Rules
 - **Your team (1 Dec 2026, step 1.8):** the dashboard reads it live from FPL. The team ID is an app secret (`FPL_TEAM_ID`, Streamlit's secret settings).
   No file in the repo holds your team, name, rank or ID. Reasons: the repo is public, and FPL keeps the season's history, so nothing is lost.
+  Built 2 Dec 2026: the tab "Your team" (`src.fpl.team`, `app/team_view.py`). Each FPL answer is cut to the needed fields as it arrives (no ID, rank or points); every failure is a fixed message.
+  Tests use hand-made FPL answers and a team ID FPL does not have (`tests/team/fake_fpl.py`). Never put a real team ID or a real manager's answer in a test.
 - **Price changes (1 Dec 2026, step 1.9):** FPL's own price forecast (new in 2026/27, in `bootstrap-static`) is saved every hour and scored against the real changes.
   Our own rule only if FPL's forecast often misses. The optimizer uses price only to break a tie inside the margin.
 - Never change files under `data/` by hand. Only automated jobs (the collector, later the projection job) write there.
@@ -299,5 +301,7 @@ The roadmap is a list of standalone steps. See `docs/steps/README.md` for the st
    and a score of the forecast against the real changes (Track record card, step 4 check). Nine changes to accept (step file), for example: the real change uses the first file 3 hours or more after midnight.
    3e.1 (built 1 Dec 2026): one model clock per save. The save job fixes the model's clock at its start; the meta records it (`model_clock`); compare mode replays at it, so the ranges replay too.
    Scratch save: every column equal. GW13's file (saved before): `xpts` OK, ranges INFO. Done after compare passes on GW14's file (watch list). Five changes to accept (step file).
-   Order: `docs/plan.md` (30 Nov 2026), build steps and risks in one list. Next (finished version first): 5.1 Players tab ✅ → 1.9 price changes ✅ built (FPL's forecast; before 1.8, decided 1 Dec 2026) → 3e.1 one model clock per save ✅ built (before 1.8, decided 1 Dec 2026: GW13's compare replayed xpts but not the ranges) → 1.8 your team (read live) → 6a best 11, captain, one move → 6b plan to GW38 and chips → 6c risk mode, overrides, decision journal → then 4.4 → 4.3 → challengers.
+   1.8 (built 2 Dec 2026): your team, read live from FPL, in a new tab: the squad at the last deadline (before a Free Hit: the one before it), selling prices, bank,
+   free transfers (Wildcard and Free Hit keep the saved ones, with no new one), chips per set. Not on the hourly jobs' path. Twelve changes to accept (step file).
+   Order: `docs/plan.md` (30 Nov 2026), build steps and risks in one list. Next (finished version first): 5.1 Players tab ✅ → 1.9 price changes ✅ built (FPL's forecast; before 1.8, decided 1 Dec 2026) → 3e.1 one model clock per save ✅ built (before 1.8, decided 1 Dec 2026: GW13's compare replayed xpts but not the ranges) → 1.8 your team (read live) ✅ built → 6a best 11, captain, one move → 6b plan to GW38 and chips → 6c risk mode, overrides, decision journal → then 4.4 → 4.3 → challengers.
 6. Later: optimizer (design rules in `docs/steps/step-6-optimizer.md`), ML minutes model, Polymarket blend, team news and predicted line-ups (step 12), the other tabs in `docs/design.md`.

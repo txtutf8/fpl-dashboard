@@ -51,6 +51,7 @@ flowchart TD
     S1 --> APP[Dashboard: shows all three]
     S2 --> APP
     S3 --> APP
+    FPL -. Your team: read live, never saved .-> APP
 ```
 
 The work is split into standalone steps. See `docs/steps/README.md`. This page explains the steps that are built:
@@ -78,6 +79,7 @@ The work is split into standalone steps. See `docs/steps/README.md`. This page e
 - Step 1.7 keeps every capture before a deadline in its own folder. Only a capture that passes the data check replaces the deadline copy. The collector never waits for the model.
 - Step 5.1 hides the players FPL hides, and shows how many managers own each player.
 - Step 1.9 saves FPL's own price forecast every hour. The table marks who rises or falls tonight. The Track record scores the forecast against the real changes.
+- Step 1.8 shows your FPL team in its own tab, read live from FPL: the squad, selling prices, bank, free transfers and chips. Nothing about your team is saved.
 
 ## Step 1: data collector (version 1.3)
 
@@ -2374,3 +2376,94 @@ FPL's forecast from the GW13 deadline copy (30 Nov 18:50 UTC, about 5 hours befo
 | FPL moves its change time in summer | The deadline copy's `price_change_deadlines` are not 23:00 UTC after 28 Mar 2027 (watch list). | Ask the chat to change the rule (`load.next_price_change`). |
 | The files grow past the limit | `du -sh data/prices` after a month. About 12 MB a month at 24 files a day. | The chat decides how often to save (see "Size"). |
 
+## Step 1.8: your team, read live from FPL (2 Dec 2026)
+
+**Result:** a new tab "Your team" shows your 15 players with their points, the bank, selling prices, free transfers and chips left.
+
+Why: step 6 (the optimizer) needs your squad, your money and your free transfers. The tab also lets you check them against the FPL app.
+Decision (1 Dec 2026): read your team live from FPL; save nothing. The repo is public, and FPL keeps your season's history.
+
+### Where the team ID goes
+- It is a secret of the app: `FPL_TEAM_ID` in Streamlit's secret settings. For a local run: the `FPL_TEAM_ID` environment variable.
+- It goes only into the address of FPL's requests. It never goes into a file, a log, an error message, the memory cache or the page.
+- Each FPL answer is cut to the needed fields as it arrives. Rank, points and the ID (each transfer row holds it) go at once.
+- The page never calls `entry/{id}/` (your name, team name and rank) or `my-team/{id}/` (it needs your password).
+- Anyone with the app's link can see the squad, but not whose it is.
+
+### What the page shows
+| Part | Content |
+|---|---|
+| The line | "Your team at the GW12 deadline. Moves you made since show after the next deadline. Read from FPL at 14:05 UTC." |
+| Four tiles | In the bank · Squad value if sold · Free transfers (for the next gameweek) · Chips left |
+| Starting 11, Bench in order | Player (C)/(V) · next gameweek's points with "range 2–11 · high" · To GW38 · Flag and news · Price with "▲ tonight"/"▼ tonight" · Selling (and the buy price) |
+| Chips | One row per set (GW1–GW19, GW20–GW38): "Used GW8", "Left", "From GW20" or "Ended" |
+| No ID set | How to add it, in two steps |
+
+### The rules
+- **Bank:** the history's row of the squad's gameweek (the last row, or the row before a Free Hit).
+- **Buy price:** his newest transfer in. For your first squad: his price in your first gameweek's match (FPL's element-summary). With no match then: the newest earlier match, else the first later one.
+  Transfers in a Free Hit gameweek never count: that squad goes back.
+- **Selling price:** at or below the buy price, the price now. Above it, the buy price plus half the rise, rounded down to £0.1m (FPL's sell-on fee, 0.5, from FPL's settings).
+  The price now is step 2's newest player list, the same price as in the Projections table.
+- **Free transfers:** 1 after your first gameweek. One more per gameweek, at most 5 (1 + FPL's `max_extra_free_transfers`, 4). Each extra transfer costs 4 points.
+  A Wildcard or Free Hit keeps the saved ones, with no new one (the Premier League's example: four saved, Free Hit in GW29, four for GW30).
+  A gameweek where FPL charged points starts the next one from 1. A gameweek where FPL's cost differs from the rule's is named on the page.
+- **Chips:** FPL's chip sets from its settings: two sets, GW1–GW19 and GW20–GW38. A chip is used when you played it inside its set. An unused first-set chip ends at the GW19 deadline.
+- **After a Free Hit at the last deadline:** the page shows the squad from the gameweek before, and says so. That squad comes back next gameweek.
+- **Public data shows the squad at the last deadline.** Moves you make in the FPL app show after the next deadline.
+
+### Flow
+```mermaid
+flowchart TD
+    A[Page load] --> B{Team ID in the app's secrets?}
+    B -- No --> C[Card: how to add it]
+    B -- Not a number --> D[Message, no value shown]
+    B -- Yes --> E{FPL's answers in the 10-minute memory?}
+    E -- Yes --> H
+    E -- No --> F[Ask FPL: settings, history, picks, transfers,<br/>prices of the first squad]
+    F -- FPL fails --> G[FPL did not answer. Try again later.<br/>Not kept: the next load tries again]
+    F -- answers --> CL[Cut each answer to the needed fields:<br/>no ID, rank or points]
+    CL --> H{Free Hit at the last deadline?}
+    H -- Yes --> I[Squad, bank and buy prices<br/>from the gameweek before]
+    H -- No --> J[Squad at the last deadline]
+    I --> K[Selling prices, free transfers, chips]
+    J --> K
+    P[Step 2: newest player list<br/>Step 3d: projections<br/>Step 1.9: price marks] --> L
+    K --> L[Your team tab: line, tiles,<br/>starting 11, bench, chips]
+```
+
+### Chunks
+| Chunk | What it does | Why it is necessary |
+|---|---|---|
+| Read (`src/fpl/team/read.py`) | Reads the team ID, asks FPL's five public endpoints, and turns every failure into a fixed message. | The web library's errors hold the address, and so the ID. |
+| Clean (`src/fpl/team/tables.py`) | Cuts each answer to the needed fields, in FPL's unit (£0.1m). | Nothing kept in memory names you or ranks you. Whole numbers round exactly. |
+| Compute (`src/fpl/team/compute.py`) | Bank, buy and selling prices, free transfers, chips. Pure functions with FPL's rules and their sources. | Step 6 needs selling prices and free transfers (risk R11). |
+| Show (`app/team_view.py`, `app/render.py`, `app/streamlit_app.py`) | Joins your squad to step 2's names, prices and flags, step 3d's points and step 1.9's marks. A tab "Your team". | You see your squad next to the model's numbers. |
+| Boundary (`tests/test_spheres.py`) | Puts `src/fpl/team/` in sphere 1. | It must not import the model, the tracking or the dashboard. |
+
+### The tests
+71 new tests, all with hand-made FPL answers (`tests/team/fake_fpl.py`). The fake team ID is one FPL does not have. No test asks FPL.
+- Clean: rank, points and the ID go; the cleaned answers hold no ID as a number or as text; FPL's settings, with FPL's values for a missing field.
+- Selling price: no change, a fall, rises of £0.1m to £0.7m, the fee.
+- Buy price: the newest transfer in; a player bought back in a Free Hit keeps his old price; the first squad's price with a blank first gameweek or only later matches.
+- Free transfers: up to 5 and no more; FPL's maximum; extra transfers with their cost; using all of them; Wildcard and Free Hit keep them with no new one;
+  Bench Boost does not; a team that started in GW7; no gameweek yet; FPL's cost that differs from the rule.
+- Chips: used, left and ended per set; a chip counts once, in its own set; the names.
+- A whole season by hand: a team from GW3 with a Wildcard, a hit and a Free Hit at the last deadline: 15 selling prices, the bank, the squad value, 1 free transfer, 6 chips left.
+- Read: the squad before a Free Hit; only the first squad's prices are asked; never `entry/{id}/` or `my-team/`; FPL down just after a deadline; an unknown team.
+- Errors: no connection, a timeout, "The game is being updated", 404 and an answer that is not JSON: a fixed message, with no address in the message or `repr`. Our code logs nothing.
+- The tab: the rows in FPL's order, captain and vice, prices, points, "range 1–9 · high", "2 matches", "no match", a player FPL hides, the price marks, the tiles, the Free Hit line, the chips card.
+- The whole page (Streamlit's test runner): no secret (the page works and says how to add the ID); a fake ID (the team shows, and no element of any tab holds the ID);
+  the environment variable; FPL down; an unknown ID and a bad ID (no value shown); an unexpected answer. The step 5 page tests stop any real FPL call.
+
+### What can go wrong
+| Problem | How you see it | What to do |
+|---|---|---|
+| FPL does not answer (just after a deadline, "The game is being updated") | The tab says "FPL did not answer. Try again later." The other tabs work. | Reload in a few minutes. |
+| Wrong ID | "FPL has no team with the ID in the app's secrets." | Check the number after `/entry/` on FPL's Points page, then the app's secrets. |
+| The free transfers differ from the FPL app | The tile shows another number. Maybe a note names a gameweek where FPL's cost differs from the rule. | Trust the FPL app. Tell the chat: a one-off top-up, or the Wildcard/Free Hit rule (change 2 of the step file), may be the cause. |
+| A selling price differs by £0.1m | The FPL app shows another selling price. Likely a first-squad player whose price changed between your deadline and his match, or a price list a night old. | Tell the chat with the player's name. The header shows the age of the price list. |
+| Moves you made this week do not show | The squad is the one at the last deadline. | Nothing: FPL shows them publicly only after the next deadline. |
+| FPL changes an answer's fields | "Your team did not load: FPL's answer was not as expected." | Ask Claude to fix `src/fpl/team/tables.py`. |
+| Someone learns the ID | Only the app's secret holds it. It is not in the repo, the page or the logs. | Nothing to do on the page. FPL teams are public by ID anyway. |
+| Debug logging is switched on | The web library (urllib3) writes each request's address, with the ID, to its debug log. Streamlit's default level does not show it. | Leave the app's log level at its default. |
