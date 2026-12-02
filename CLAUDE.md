@@ -80,7 +80,9 @@ The dashboard (`app/`) shows all three. `src/fpl/accepted.py` is shared: every c
 Rules between the spheres:
 1. **Data never waits for the model.** Sphere 1 imports nothing from spheres 2 and 3. Sphere 2 imports nothing from sphere 3. A test proves it (step 3e).
 2. **The model reads data only through step 2's and step 2b's tables, with `as_of`.** So it can run again for any past moment, with no look-ahead.
-3. **Every saved file records its code version (step 3e):** the commit of the job's checkout. The code and data of a commit can make the file again. Two runs with the same data and code differed by at most 0.00000035 points (30 Nov 2026).
+3. **Every saved file records its code version (step 3e) and its model clock (step 3e.1):** the commit of the job's checkout, and the one clock the model used in the run.
+   The code and data of a commit, at that clock, make the file again, ranges included: a scratch save replayed with every column equal (1 Dec 2026).
+   Files saved before step 3e.1 have no model clock: they replay `xpts` (GW13: largest gap 0.00000033), not the ranges. That cannot be fixed later.
 4. **Tracking scores; it does not edit.** Main changes only through a challenger that passes its live test.
 5. **Rebuilt files (step 3e; decided 30 Nov 2026, changed the same day after the risk review):** every passed deadline with no saved file is rebuilt, by rule.
    A rebuild runs the code and the data of the newest commit on `main` before the deadline (from git), with `as_of` = the deadline. It never replaces a saved file.
@@ -216,11 +218,16 @@ The dashboard design (v1 and later tabs) is in `docs/design.md`. Build the dashb
   They are what the Track record (step 4) scores.
 - From step 3e (built 30 Nov 2026): both meta files (the deadline copy's and each projection's) hold `code_version`, the commit of the job's checkout (`git rev-parse HEAD`, else "unknown").
   Files saved before it have none; their commit comes from git (the newest `main` commit before their save time).
+- From step 3e.1 (built 1 Dec 2026): each projection's meta holds `model_clock` (ISO time, UTC, to the second): the one clock the model used in the run.
+  The save job fixes it at its start: its now (with `--now`: that time), rounded down to the whole second. The four model modules read "now" only through `src/fpl/model/clock.py`.
+  The deadline guard and `saved_at` still use the real clock at write time. The checks and the dashboard keep the real clock. Files saved before step 3e.1 have none.
   `data/rebuilt/<variant>/gwNN.csv.gz` + meta: a live file made again after the deadline, for every passed deadline with no saved file (rule 5 of "Three spheres").
   `python -m src.fpl.model.points.rebuild --mode fill`, run by hand by `.github/workflows/rebuild.yml` (Actions › Rebuild projections). Written only by that job. Never overwrites `data/projections/` or a rebuilt file.
-  The meta adds `rebuilt: true`, `as_of` (the deadline), `code_version` (the live commit), `has_deadline_copy`, `newest_input_at`, `data_age_hours` and `rebuilt_at`.
+  The meta adds `rebuilt: true`, `as_of` (the deadline), `code_version` (the live commit), `model_clock` (the deadline: the model's clock in the rebuild, step 3e.1), `has_deadline_copy`, `newest_input_at`, `data_age_hours` and `rebuilt_at`.
   The Track record scores it only when its meta meets rule 5. A gameweek with results and no saved or scored rebuilt file counts as a fail in the bar.
-  `--mode compare` makes a saved file again (its commit, no `as_of`, the model's clock at its `saved_at`) and compares. It writes nothing.
+  `--mode compare` makes a saved file again (its commit, no `as_of`, the model's clock at its meta's `model_clock`) and compares. It writes nothing.
+  With a model clock every column must match (numbers within 0.000001, ranges and text equal), else PROBLEM.
+  Without one (saved before step 3e.1) the clock is `saved_at`: `xpts` and the labels are judged, the ranges give INFO "saved before step 3e.1: no model clock, ranges cannot be replayed".
 - Save-job safety (step 5b, built 30 Nov 2026; risks R2, R14): the save job saves only after a collector run whose "Collect data" step passed (`gate.py`; a red data check alone does not stop it).
   Before a refresh overwrites a saved file it must pass the sanity rule (`src/fpl/sanity.py`): players fell 5% at most, 20 clubs, no empty `xpts` or model field, newest data under 6 hours old. Else the file stays and the run is red.
   The step 1 check runs the same rule on the newest daily file (10% fall). All four data jobs have `queue: max`.
@@ -228,9 +235,9 @@ The dashboard design (v1 and later tabs) is in `docs/design.md`. Build the dashb
   The jobs can push at the same time, so every push goes through `.github/scripts/push.sh`: up to 3 tries, each a `git pull --rebase` and a push.
 - Dry run (step 5c): `tests/test_dry_run.py` runs in every test run. It copies the folders of `data/` that the jobs read, finds the next deadline,
   and runs the collector and the save job at 2 hours and 1 hour before it and 1 minute after it. FPL's answer is replayed from the newest deadline copy (no network).
-  The model's clock is the job's clock. Its report: `python -m pytest -q -s tests/test_dry_run.py`. A new folder in `data/` must be named in the test (copied or not).
+  The model's clock is the job's clock: the save job fixes it (step 3e.1), and the test checks `model_clock` in each meta. Its report: `python -m pytest -q -s tests/test_dry_run.py`. A new folder in `data/` must be named in the test (copied or not).
 - Dry run by hand (step 3e), for a chosen time: `python -m src.fpl.collect --now <UTC time> --data-dir <copy>`, then `python -m src.fpl.model.points.save --now <UTC time> --data-dir <copy>`.
-  `--now` sets the job's clock (what to save, the save time); the model still reads every file in the folder, and the collector fetches from FPL now. Use it only on a copy of `data/`.
+  `--now` sets the job's clock (what to save, the save time) and the model's clock (step 3e.1); the model still reads every file in the folder, and the collector fetches from FPL now. Use it only on a copy of `data/`.
 
 ### Past seasons (`python -m src.fpl.past.fetch`, run once by hand by `.github/workflows/past.yml`)
 - `data/past/<season>/`: vaastav raw files for 2022-23 to 2025-26, gzip-compressed, with `meta.json` (source commit, save time, SHA-256 per file).
@@ -290,5 +297,7 @@ The roadmap is a list of standalone steps. See `docs/steps/README.md` for the st
    The value column's replacement and the spot check use only players you can pick. Dashboard only (`app/`). Eight choices to accept (step file).
    1.9 (built 1 Dec 2026): FPL's price forecast saved every hour (`data/prices/`), "▲ tonight", "▼ tonight" and "locked" next to the price, a sort by price change,
    and a score of the forecast against the real changes (Track record card, step 4 check). Nine changes to accept (step file), for example: the real change uses the first file 3 hours or more after midnight.
-   Order: `docs/plan.md` (30 Nov 2026), build steps and risks in one list. Next (finished version first): 5.1 Players tab ✅ → 1.9 price changes ✅ built (FPL's forecast; before 1.8, decided 1 Dec 2026) → 1.8 your team (read live) → 6a best 11, captain, one move → 6b plan to GW38 and chips → 6c risk mode, overrides, decision journal → then 4.4 → 4.3 → challengers.
+   3e.1 (built 1 Dec 2026): one model clock per save. The save job fixes the model's clock at its start; the meta records it (`model_clock`); compare mode replays at it, so the ranges replay too.
+   Scratch save: every column equal. GW13's file (saved before): `xpts` OK, ranges INFO. Done after compare passes on GW14's file (watch list). Five changes to accept (step file).
+   Order: `docs/plan.md` (30 Nov 2026), build steps and risks in one list. Next (finished version first): 5.1 Players tab ✅ → 1.9 price changes ✅ built (FPL's forecast; before 1.8, decided 1 Dec 2026) → 3e.1 one model clock per save ✅ built (before 1.8, decided 1 Dec 2026: GW13's compare replayed xpts but not the ranges) → 1.8 your team (read live) → 6a best 11, captain, one move → 6b plan to GW38 and chips → 6c risk mode, overrides, decision journal → then 4.4 → 4.3 → challengers.
 6. Later: optimizer (design rules in `docs/steps/step-6-optimizer.md`), ML minutes model, Polymarket blend, team news and predicted line-ups (step 12), the other tabs in `docs/design.md`.

@@ -15,11 +15,16 @@ fill: every passed deadline, from each variant's start gameweek, with no file in
     the model uses the daily files of that commit, and the meta records how old the newest player list was.
     It writes data/rebuilt/<variant>/gwNN.csv.gz and gwNN.meta.json. It never writes to data/projections/, and it
     never overwrites a rebuilt file. If the old code fails: nothing is written, and the report says PROBLEM.
+    Step 3e.1: the model's clock is the deadline too, and the meta records it (model_clock).
 compare: make a saved file again and compare. The commit is the one in its meta (code_version); for older files, the
     newest main commit before its saved_at. It replays the save as it ran: no as_of (every file in that checkout),
-    with the clock set to its saved_at. (With as_of = saved_at, step 2 would hide the last gameweek's results: they
-    count from the next deadline. The save job reads with no as_of.) It writes nothing. OK when the largest gap in
-    xpts is at most 0.000001 points and the range and label columns are equal.
+    with the model's clock fixed to the meta's model_clock (step 3e.1). (With as_of = saved_at, step 2 would hide the
+    last gameweek's results: they count from the next deadline. The save job reads with no as_of.) It writes nothing.
+    - A file with model_clock: every column must match. xpts and the other numbers within 0.000001 points,
+      the range columns equal, the labels and the other text equal. Else PROBLEM.
+    - A file without model_clock (saved before step 3e.1): the clock is its saved_at, as before. xpts within
+      0.000001 points and the labels equal, else PROBLEM. The range columns give INFO, not PROBLEM: the model read
+      the clock at other moments than saved_at, and the simulation's draws follow its inputs, so they cannot replay.
 
 The old code runs through step 3d's Outputs only: engine.live_inputs, engine.project, variants.active and (if the
 commit has them) save.table_problems, ranges.settings and confidence.settings. The packages are this checkout's.
@@ -45,10 +50,11 @@ import numpy as np
 import pandas as pd
 
 from src.fpl import load
+from src.fpl.model import clock as model_clock
 from src.fpl.version import SHA, code_version
 
 ROOT = Path(__file__).resolve().parents[4]
-XPTS_LIMIT = 1e-6  # compare mode: the largest gap allowed in xpts (points)
+XPTS_LIMIT = 1e-6  # compare mode: the largest gap allowed in xpts (with a model clock: in every number column)
 EXACT_COLUMNS = ["xpts_sd", "xpts_p10", "xpts_p50", "xpts_p90", "p_6plus"]  # compare mode: must be equal
 LABEL_COLUMNS = ["confidence", "confidence_reason"]
 KEYS = ["variant", "player_id", "fixture_id"]
@@ -154,20 +160,30 @@ def checkout(repo_dir: Path, commit: str):
 # ---------- the old code, in its own process ----------
 
 # Runs inside the old checkout, with only that checkout on the import path (python -I). It uses step 3d's Outputs.
-# clock: compare mode replays a save at its saved_at, so the model's "now" (pd.Timestamp.now) is set to that time.
+# clock: the model's "now" for the whole run (compare: the meta's model_clock, or saved_at; fill: the deadline).
+# A commit with step 3e.1's src/fpl/model/clock.py: its own fixed() sets it, as in the save job. An older commit read
+# pd.Timestamp.now in the model: that is set instead.
 DRIVER = r'''
-import json, sys
+import contextlib, json, sys
 from pathlib import Path
 args = json.loads(sys.argv[1])
 root = Path(args["checkout"])
 sys.path.insert(0, str(root))
 import pandas as pd
+try:
+    from src.fpl.model import clock as model_clock
+except ImportError:
+    model_clock = None
+fixed_clock = contextlib.nullcontext()
 if args["clock"]:
     fixed = pd.Timestamp(args["clock"])
     fixed = fixed.tz_localize("UTC") if fixed.tzinfo is None else fixed.tz_convert("UTC")
-    def _now(cls, tz=None):
-        return fixed.tz_convert(tz) if tz is not None else fixed.tz_convert("UTC").tz_localize(None)
-    pd.Timestamp.now = classmethod(_now)
+    if model_clock is not None and hasattr(model_clock, "fixed"):
+        fixed_clock = model_clock.fixed(fixed)
+    else:
+        def _now(cls, tz=None):
+            return fixed.tz_convert(tz) if tz is not None else fixed.tz_convert("UTC").tz_localize(None)
+        pd.Timestamp.now = classmethod(_now)
 from src.fpl.model.points import engine, variants
 def optional(name):
     try:
@@ -179,14 +195,16 @@ by_name = {v.name: v for v in variants.active(root / "config" / "variants.json")
 missing = [n for n in args["variants"] if n not in by_name]
 if missing:
     sys.exit("not active in config/variants.json at this commit: " + ", ".join(missing))
-inputs = engine.live_inputs(args["as_of"], root / "data")
+with fixed_clock:
+    inputs = engine.live_inputs(args["as_of"], root / "data")
+    tables = {name: engine.project(inputs, by_name[name].name, by_name[name].settings) for name in args["variants"]}
 newest = None
 if len(inputs.players) and "saved_at" in inputs.players:
     newest = pd.Timestamp(inputs.players["saved_at"].max()).isoformat()
 out = {"made_for": None if inputs.made_for is None else int(inputs.made_for), "newest_input_at": newest, "variants": {}}
 for name in args["variants"]:
     v = by_name[name]
-    table = engine.project(inputs, v.name, v.settings)
+    table = tables[name]
     problems = list(save.table_problems(table)) if save is not None and hasattr(save, "table_problems") else []
     if table.empty:
         problems.append("no rows")
@@ -219,7 +237,8 @@ def has_deadline_copy(data_dir: Path, gameweek: int) -> bool:
 
 def run_old_code(repo_dir: Path, commit: str, gameweek: int, names: list[str], as_of, clock) -> Made:
     """Run the commit's own code on the commit's own data/, in a separate checkout and process.
-    as_of: the deadline (fill) or None (compare). clock: the model's "now" (compare) or None. Raises RebuildError."""
+    as_of: the deadline (fill) or None (compare). clock: the model's "now" for the whole run (step 3e.1: fill, the
+    deadline; compare, the meta's model_clock or saved_at), or None (the real clock). Raises RebuildError."""
     try:
         with checkout(repo_dir, commit) as path:
             return _run_in(path, repo_dir, commit, gameweek, names, as_of, clock)
@@ -354,7 +373,7 @@ def fill(gameweek: int | None = None, variant: str | None = None, repo_dir: Path
         if not todo:
             continue
         try:
-            made = runner(repo_dir, commit, gw, todo, deadline, None)
+            made = runner(repo_dir, commit, gw, todo, deadline, deadline)  # step 3e.1: the model's clock too
             if made.made_for != gw:
                 raise RebuildError(f"the code at {commit[:7]} made projections for GW{made.made_for}, not GW{gw}")
         except RebuildError as err:
@@ -376,6 +395,7 @@ def fill(gameweek: int | None = None, variant: str | None = None, repo_dir: Path
                     "settings": info.get("settings"), "rows": info.get("rows"),
                     **{k: info[k] for k in ("ranges", "confidence") if k in info},
                     "rebuilt": True, "as_of": _iso(deadline), "code_version": commit,
+                    "model_clock": model_clock.text(deadline),  # step 3e.1: the deadline's clock that the run used
                     "has_deadline_copy": made.has_deadline_copy,
                     "newest_input_at": None if made.newest_input_at is None else _iso(made.newest_input_at),
                     "data_age_hours": age, "rebuilt_at": when.isoformat(timespec="seconds").replace("+00:00", "Z"),
@@ -412,8 +432,12 @@ def _read_csv(source) -> pd.DataFrame:
     return pd.read_csv(source, keep_default_na=True)
 
 
-def compare_tables(saved: pd.DataFrame, made: pd.DataFrame) -> tuple[list[str], bool]:
-    """The largest gap per column, and whether the rebuilt table equals the saved one within the limits."""
+def compare_tables(saved: pd.DataFrame, made: pd.DataFrame, has_model_clock: bool = True) -> tuple[list[str], bool]:
+    """The largest gap per column, and whether the rebuilt table equals the saved one within the limits.
+    has_model_clock (step 3e.1): the saved file records the model's clock, so the replay used the same clock.
+    Then every column must match: the numbers within XPTS_LIMIT, the range columns equal, the text equal.
+    Without it (a file saved before step 3e.1): xpts within XPTS_LIMIT and the labels equal; the range columns and the
+    other columns are only reported (compare() gives the ranges an INFO line)."""
     lines, ok = [], True
     if list(saved.columns) != list(made.columns):
         return [f"the columns differ: saved {len(saved.columns)}, rebuilt {len(made.columns)}"], False
@@ -431,12 +455,14 @@ def compare_tables(saved: pd.DataFrame, made: pd.DataFrame) -> tuple[list[str], 
             same_empty = a.isna() & b.isna()
             gap = float(np.nanmax(diff.where(~same_empty, 0.0).fillna(np.inf).to_numpy())) if len(diff) else 0.0
             gaps.append((col, gap))
-            if (col == "xpts" and gap > XPTS_LIMIT) or (col in EXACT_COLUMNS and gap != 0):
-                ok = False
+            if col in EXACT_COLUMNS:
+                ok = ok and (gap == 0 or not has_model_clock)
+            elif col == "xpts" or has_model_clock:
+                ok = ok and gap <= XPTS_LIMIT
         else:
             differ = int((a.astype("object").fillna("") != b.astype("object").fillna("")).sum())
             gaps.append((col, f"{differ} rows differ"))
-            if differ and col in LABEL_COLUMNS:
+            if differ and (col in LABEL_COLUMNS or has_model_clock):
                 ok = False
     lines.append(f"{len(both):,} rows in both. Largest gap per column: "
                  + ", ".join(f"{c} {g if isinstance(g, str) else f'{g:.2g}'}" for c, g in gaps) + ".")
@@ -465,6 +491,11 @@ def compare(gameweek: int | None = None, variant: str | None = None, repo_dir: P
             lines.append(f"PROBLEM: {name}, GW{gw}: the meta file has no saved_at. Cannot compare.")
             continue
         saved_at = _utc(meta["saved_at"])
+        try:  # step 3e.1: the one clock the model used in the save run
+            clock = _utc(meta["model_clock"]) if meta.get("model_clock") else None
+        except (ValueError, TypeError):
+            lines.append(f"PROBLEM: {name}, GW{gw}: the meta's model_clock is not a time: {meta['model_clock']!r}.")
+            continue
         commit = meta.get("code_version")
         source = "its meta"
         if not isinstance(commit, str) or not SHA.match(commit):
@@ -473,17 +504,26 @@ def compare(gameweek: int | None = None, variant: str | None = None, repo_dir: P
             lines.append(f"PROBLEM: {name}, GW{gw}: no commit on main before its saved_at. Cannot compare.")
             continue
         try:
-            made = runner(repo_dir, commit, gw, [name], None, saved_at)
+            made = runner(repo_dir, commit, gw, [name], None, clock if clock is not None else saved_at)
         except RebuildError as err:
             lines.append(f"PROBLEM: {name}, GW{gw}: {err}.")
             continue
-        found, ok = compare_tables(_read_csv(csv_path), _read_csv(io.StringIO(made.tables[name])))
-        head = f"{name}, GW{gw} (commit {commit[:7]} from {source}, clock {_iso(saved_at)})"
+        found, ok = compare_tables(_read_csv(csv_path), _read_csv(io.StringIO(made.tables[name])),
+                                   has_model_clock=clock is not None)
+        if clock is not None:
+            head = f"{name}, GW{gw} (commit {commit[:7]} from {source}, model clock {_iso(clock)} from its meta)"
+            same = (f"every column matches: the numbers within {XPTS_LIMIT:g} points, the ranges and the text "
+                    "equal")
+        else:
+            head = f"{name}, GW{gw} (commit {commit[:7]} from {source}, clock {_iso(saved_at)}: its saved_at)"
+            same = f"xpts within {XPTS_LIMIT:g} points, labels equal"
         if ok:
-            lines.append(f"OK: {head}: the rebuilt file equals the saved one (xpts within {XPTS_LIMIT:g} points, "
-                         f"ranges and labels equal). {' '.join(found)}")
+            lines.append(f"OK: {head}: the rebuilt file equals the saved one ({same}). {' '.join(found)}")
         else:
             lines.append(f"PROBLEM: {head}: the rebuilt file differs. {' '.join(found)}")
+        if clock is None:
+            lines.append(f"INFO: {name}, GW{gw}: saved before step 3e.1: no model clock, ranges cannot be replayed "
+                         f"({', '.join(EXACT_COLUMNS)} are not judged).")
     return lines
 
 

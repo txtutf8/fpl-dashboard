@@ -37,6 +37,7 @@ import numpy as np
 import pandas as pd
 
 from src.fpl import load
+from src.fpl.model import clock
 
 from . import scoring
 
@@ -115,9 +116,9 @@ def _frame(table: str, df) -> pd.DataFrame:
 
 
 def _as_of(as_of) -> pd.Timestamp:
-    """as_of as a UTC time. None means now."""
+    """as_of as a UTC time. None means now: the model clock (step 3e.1: the fixed clock during a save run)."""
     if as_of is None:
-        return pd.Timestamp.now(tz="UTC")
+        return clock.now()
     ts = pd.Timestamp(as_of)
     return ts.tz_localize("UTC") if ts.tzinfo is None else ts.tz_convert("UTC")
 

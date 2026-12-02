@@ -155,3 +155,26 @@ def test_no_finished_match_gives_a_clear_error():
     as_of = START - pd.Timedelta(days=1)
     with pytest.raises(ValueError, match="No finished matches"):
         model.fit(known(build(), as_of), as_of)
+
+
+def test_a_fixed_model_clock_sets_the_time_decay(monkeypatch):
+    """Step 3e.1: with as_of=None the model reads the model clock. A save fixes it for the whole run.
+    The fixed clock gives the same ratings as that time given as as_of. A clock 120 days later makes every match
+    older: each weighs less against the pull toward average, so the clubs move closer together (time decay).
+    A clock in mid-season counts only the matches before it."""
+    from src.fpl.model import clock
+
+    install(monkeypatch, build())
+    later = AFTER_ALL + pd.Timedelta(days=120)
+    mid = START + pd.Timedelta(days=7 * 6)  # the GW7 deadline: GW1 to GW6 are known
+    with clock.fixed(AFTER_ALL):
+        at_save = teams.team_ratings()
+    with clock.fixed(later):
+        at_later = teams.team_ratings()
+    with clock.fixed(mid):
+        at_mid = model.fit(known(build(), None), None)
+    pd.testing.assert_frame_equal(at_save, teams.team_ratings(AFTER_ALL))
+    pd.testing.assert_frame_equal(at_later, teams.team_ratings(later))
+    spread = {name: float(t["attack"].std() + t["defence"].std()) for name, t in (("save", at_save), ("later", at_later))}
+    assert spread["later"] < spread["save"] - 1e-3, spread
+    assert at_mid.last_gameweek == 6 and at_mid.n_matches == 12  # 2 matches per gameweek before the GW7 deadline

@@ -1863,6 +1863,7 @@ flowchart TD
 - Step 2 counts a gameweek's results only from the next deadline. So `as_of` = the save time hides the last gameweek's results.
 - Seen on the dry run's data: with `as_of` = 1 Dec 17:00 the newest results are GW11. With no `as_of`, GW12.
 - So compare mode uses no `as_of`. It sets the model's clock to the file's save time. Team ratings decay with time, so the clock matters.
+  Since step 3e.1 it uses the model clock in the meta instead (`model_clock`). See "Step 3e.1".
 - Fill mode uses `as_of` = the deadline. At the deadline, the last gameweek's results count, and no later file exists in the checkout.
 
 ### The dry run (merge check)
@@ -1896,6 +1897,81 @@ Since step 5c the tests run this dry run on every pull request, with no network.
 | No full git history (a shallow clone) | The step 4 check says the code version was "not checked here". | Run the check in a full checkout (Actions, or `git fetch --unshallow`). |
 | Compare shows a gap | PROBLEM: "the rebuilt file differs", with the largest gap per column. | Same code and data should give the same file. Look for a new random part or a clock read in the model. |
 
+
+## Step 3e.1: one model clock per save (1 Dec 2026)
+
+Each save runs the whole model on one fixed clock and writes it in the meta file. So compare mode makes the same file again, ranges included.
+
+### Why
+- The model reads "now" in four places: team strength, player rates, minutes, and the points engine.
+- Before this step, one save read the clock four times, at slightly different moments. The meta did not record any of them.
+- Compare mode set the clock to `saved_at`. That is the write time, later than the model's run.
+- Team ratings decay with time, so the inputs moved by about 0.0000003. The simulation's draws follow the inputs, so many draws changed.
+- Found on the first real compare (GW13): `xpts` replayed (gap 0.00000033), the ranges did not (`xpts_sd` up to 0.44, p10 to p90 by 1 to 2 points).
+
+| Part | File | What it does |
+|---|---|---|
+| Model clock | `src/fpl/model/clock.py` | Gives the model's "now": the fixed clock during a save, else the real clock. |
+| Four readers | `teams/model.py`, `rates/model.py`, `minutes/model.py`, `points/engine.py` | Each asks the model clock when it gets no `as_of`. |
+| Save job | `src/fpl/model/points/save.py` | Fixes the clock at the run's start. Writes `model_clock` in each meta. |
+| Rebuild | `src/fpl/model/points/rebuild.py` | Fill: the clock is the deadline. Compare: the clock is the meta's `model_clock`. |
+
+### Flow
+```mermaid
+flowchart TD
+    A[Save job starts] --> B[Fix the model clock:<br/>its now, rounded down<br/>to the whole second]
+    B --> C[Teams, rates, minutes, points engine<br/>all read this one clock]
+    C --> D[Each variant: projections<br/>and ranges]
+    D --> E{Real clock at the write:<br/>before the deadline?}
+    E -- no --> F[Write nothing: frozen]
+    E -- yes --> G[Write the file. Meta: saved_at,<br/>code_version, model_clock]
+    G --> H[Compare mode, later]
+    H --> I{model_clock<br/>in the meta?}
+    I -- yes --> J[Replay at model_clock.<br/>Every column must match]
+    I -- no: saved before 3e.1 --> K[Replay at saved_at.<br/>xpts and labels judged.<br/>Ranges: INFO]
+    J -- match --> OK[OK]
+    J -- differ --> P[PROBLEM]
+    K --> OK2[OK or PROBLEM on xpts and labels,<br/>plus the INFO line]
+```
+
+### Chunks
+| Chunk | What it does | Why it is necessary |
+|---|---|---|
+| One clock | The save job fixes one clock at its start: its now, rounded down to the whole second (UTC). With `--now`, that time. | One run must read one clock. Four reads at four moments cannot be made again. |
+| One way to read it | The four model modules ask `clock.now()`. A test scan finds any other clock read in the model, the loader or the past-season tables. | A new clock read elsewhere would break the replay without a sign. |
+| Rounded down | 17:00:00.9 becomes 17:00:00. | The meta holds whole seconds. Rounded down, the clock is never later than the run. |
+| Record it | Each projection's meta gets `model_clock`. A rebuilt file's meta gets it too: the deadline. | Compare mode needs the clock the run used. A save without it can never replay its ranges. |
+| Compare with it | With `model_clock`: replay at it; every column must match. Without it: replay at `saved_at`; the ranges give INFO. | Old files are frozen: their missing clock cannot be added. INFO keeps their check green when `xpts` matches. |
+| Real clock elsewhere | The deadline guard and `saved_at` use the real clock at the write. The checks and the dashboard use the real clock. | A slow run must still not write after the deadline. Only a save run needs a fixed clock. |
+
+### Compare mode's rules
+| The saved file | The clock of the replay | Judged | Not judged |
+|---|---|---|---|
+| With `model_clock` (from step 3e.1) | `model_clock` | Every column. Numbers within 0.000001 points, ranges equal, text equal. | Nothing. |
+| Without it (before step 3e.1) | `saved_at` | `xpts` within 0.000001 points, labels equal, rows. | The ranges (INFO line) and the other columns (printed only). |
+
+### Results (1 Dec 2026)
+- Scratch save with this code (copy of `data/`, GW14, 16,875 rows). Model clock 09:00:07.6 → `09:00:07Z`; written 45 seconds later.
+  Compare: OK, every column's largest gap is 0.
+- Control: the same file without `model_clock`, so the replay ran at `saved_at` (45 seconds later): PROBLEM, `xpts` gap 0.0000011. The old way fails even on `xpts`.
+- The real GW13 file (saved before this step): `xpts` gap 0.00000033 (OK), labels equal, ranges INFO, exit code 0.
+
+### The tests
+- The clock: the real clock outside a save; one value inside; back after an error; rounded down in five forms; not seen by another thread; each of the four modules reads it.
+- No other clock read: a scan of the model, the loader and the past-season tables. A hand-made file with three clock reads proves the scan finds them.
+- Save: two runs with the same model clock write the same file, although the real clock ticks during each run. A run one second later writes another file.
+  Every read of the four modules in a save gets the one clock, for two variants. A run that starts just before a whole second is rounded down.
+- Time decay (teams): a fixed clock gives the same ratings as that time as `as_of`. A clock 120 days later pulls the clubs together. A mid-season clock counts only earlier matches.
+- Compare (a hand-made git repo): an old file gives INFO for its ranges; a file with a model clock replays every column; a changed range is PROBLEM; a clock read that bypasses the model clock is found; a model clock that is not a time is PROBLEM.
+- The dry run: each saved meta's `model_clock` equals the job's clock.
+
+### What can go wrong
+| Problem | How you see it | What to do |
+|---|---|---|
+| A new clock read in the model, outside `clock.py` | The scan test fails and names the file and function. | Read the clock through `clock.now()`, or pass `as_of`. |
+| A clock read that the scan cannot see (for example inside a library) | Compare on a file with `model_clock`: PROBLEM, with gaps in the numbers or ranges. | Find the read. Same code, data and clock must give the same file. |
+| A save made before step 3e.1 | Compare prints INFO "saved before step 3e.1: no model clock, ranges cannot be replayed". | Nothing. The file is frozen. Only its `xpts` and labels are judged. |
+| A new random part without a fixed seed | Compare on a file with `model_clock`: PROBLEM on the ranges. | Give it a fixed seed. Record the seed in the meta. |
 
 ## Step 5b: safety for the save job (30 Nov 2026; risks R2, R14)
 
@@ -2024,7 +2100,7 @@ flowchart TD
 | Target | Finds the next deadline in step 2's gameweeks table. After the last deadline: the last one, with INFO. | The test checks the window that comes next. |
 | Saved FPL answer | Gives the collector the newest deadline copy's answer. Sets FPL's gameweek flags for the clock. Refuses any other request. | The test needs no network. The flags tell the collector which deadline is next. |
 | Network guard | Blocks name lookups and connections, and records each try. | It proves that no call leaves the test. |
-| Model clock | Sets the model's "now" to the job's clock. | Team ratings decay with time. The model finds its gameweek from its own "now". |
+| Model clock | Checks that each saved meta's `model_clock` is the job's clock. Since step 3e.1 the save job sets the model's "now" itself; the test no longer does. | Team ratings decay with time. The model finds its gameweek from its own "now". |
 | First save | Collector, then save job, at 2 hours before the deadline. | The safety copy is the first file of each window. |
 | Contract check | Checks columns, values, ranges, labels, every player in FPL's list, and one row per match. Also the meta: save time, rows, code version. | It catches a wrong file that the save job writes without an error, for example a dropped player. |
 | Refresh | Collector, then save job, at 1 hour before the deadline. The refresh must pass step 5b's sanity rule. | The last refresh is the file that freezes. |
