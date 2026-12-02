@@ -4,8 +4,8 @@
 Each choice shows its gain and "better in N of 10 simulations". Flagged players in your squad get an alert.
 
 **Status:** Built (2 Dec 2026). The first part of the optimizer (step 6, "a finished version first"). Simple form now; tuned later on the season replay and the decision journal.
-Not on the hourly jobs' path: `ranges.py` did not change. 78 new tests, hand-made squads only. Real data (scratch run): 2,200 candidate moves in 1.9 s; 390 px with no sideways scroll.
-Done after the card on your real team and the time on Streamlit Cloud (watch list). Ten changes to accept and two open points (below).
+Not on the hourly jobs' path: `ranges.py` did not change. 81 new tests, hand-made squads only. Real data (scratch run): 2,200 candidate moves in 1.9 s; 390 px with no sideways scroll.
+Done after the card on your real team and the time on Streamlit Cloud (watch list). Eleven changes to accept and one open point (below).
 
 **Depends on:** step 1.8 (your team: squad, bank, selling prices, free transfers), step 3d (projections), step 3d.1 (the team-first draws),
 step 1.9 (price marks), step 5 (the dashboard). Only their Outputs. Design rules: `docs/steps/step-6-optimizer.md` (rules 1, 2, 3 and 8 apply here).
@@ -48,8 +48,11 @@ Reason for the start values: a guess, written down. The season replay (rule 7) t
   and the new squad keeps max 3 players per club. No player already in the squad.
 - **Gain of a move:** for each gameweek of the horizon, pick the best 11 and captain of the squad (with and without the move) on `xpts`, then score both on the same draws.
   Gain per draw = the squad's points with the move − without it, summed over the horizon. Expected gain = the mean; "better in N of 10" = the share of draws with a gain above 0.
-- **Suggest** the move with the highest expected gain if it passes both `min_share` and `min_gain`. Else **hold**: "Save the transfer. The best move gains X points, better in N of 10."
-  Show the best three moves either way, with their numbers.
+- **Suggest** the best move among the moves that pass both `min_share` and `min_gain`: the highest expected gain, with the price tie-break below.
+  If no move passes, **hold**: "Save the transfer. The best move gains X points, better in N of 10." It names the move with the highest expected gain.
+  Show three moves either way, with their numbers. With a suggestion: the suggestion first, then the other moves with the highest expected gain.
+  Decided 2 Dec 2026 (review of the pull request). Before: only the move with the highest expected gain was judged, so a higher gain that failed the margin hid a smaller move that passed.
+  Reason: a move that passes is a move to make. A higher gain that fails the margin is not a reason to hold.
 - One transfer only, so no points hit: free transfers are at least 1. (More moves, hits and saving transfers: step 6b.)
 - **Price breaks a tie, never more:** between moves within 0.1 points of expected gain, prefer the one whose out player shows "▼ tonight" or in player "▲ tonight" (step 1.9), then the one that leaves more money in the bank.
 
@@ -83,12 +86,18 @@ Reason for the start values: a guess, written down. The season replay (rule 7) t
 10. **Fixed messages in place of a move:** an unknown bank ("The bank is not known, so no move is worked out."), no free transfer ("You have no free transfer, …"),
     and a squad with players the list does not know (no pitch; "The best 11 needs 1 goalkeeper, …"). A player with no known selling price is not sold.
     Why: the step says "one transfer, free transfers at least 1". The optimizer never guesses money.
+11. **The suggestion is the best move that passes the margin** (decided 2 Dec 2026; chunk 3). The table then shows the suggestion first, then the other moves with the highest expected gain.
+    Why the order: the first row always matches the line above the table. The next rows show what failed the margin, and why ("better in 6 of 10").
+    On "hold", the table is as before: the moves with the highest expected gain. The tie-break (change 4) works the same inside the moves that pass.
 
-## Open points for the chat (2 Dec 2026, scratch runs on 20 random squads of real players)
-1. **The margin holds often.** 8 moves, 12 holds. The holds' best moves gained 6.4 to 11.0 points over 6 gameweeks, better in 6.1 to 7.0 of 10.
+## Open point for the chat (2 Dec 2026, scratch runs on 20 random squads of real players)
+1. **The margin holds often.** First build: 8 moves, 12 holds. With change 11 (2 Dec 2026, 23:49 UTC, the same 20 squads, newer data): 10 moves, 10 holds.
+   The rule changed the advice for 1 squad: it suggests +9.6 points, better in 7 of 10, where the old rule held on +11.0 points, better in 6 of 10.
+   The 10 holds: no move passes. Their best moves gained 6.4 to 12.5 points over 6 gameweeks, better in 6 of 10 (shares 0.61 to 0.70).
    A 6-gameweek sum of FPL points is noisy, so a share above 0.8 is rare. Random squads are weaker than real ones, so real gains are smaller. The start values stay; the season replay tunes them.
-2. **The tie-break can hide a move that passes.** One squad: the first move (+7.3, 6.5 of 10) holds, but a tied move (+7.3, 7.2 of 10) would pass.
-   The step's rule ranks a tie by price and bank, then the margin judges only the first. Built as the step says. A change ("among tied moves, prefer one that passes") is the chat's choice.
+
+Decided 2 Dec 2026 (the second open point of the first build): the suggestion is the best move that passes the margin (chunk 3, change 11).
+Before, a tied move that failed the margin could hide a move that passed (one squad: +7.3 at 6.5 of 10 held; a tied +7.3 at 7.2 of 10 passed).
 
 ## Done when
 - [x] Tests with hand-made squads and projections: formation rules, blanks, bench order, captain, the club limit, the budget, hold below the margin, a clear move above it, the price tie-break, the same advice for the same seed.

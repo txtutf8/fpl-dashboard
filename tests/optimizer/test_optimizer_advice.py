@@ -8,6 +8,7 @@ import pytest
 
 import fake_optimizer as fake
 from src.fpl import optimizer as O
+from src.fpl.optimizer import moves as M
 from src.fpl.model.points import engine
 
 SETTINGS = O.Settings(horizon=6, draws=400, seed=20261130, min_share=0.7, min_gain=1.0)
@@ -52,6 +53,19 @@ def test_hold_when_the_margin_is_not_met():
     assert a.status == O.HOLD and a.suggested is None and a.moves  # the best three still show
     b = advise(settings=replace(SETTINGS, min_share=1.0))
     assert b.status == O.HOLD or b.suggested.share == 1.0
+
+
+def test_the_advice_suggests_the_best_move_that_passes_the_margin(monkeypatch):
+    """Decided 2 Dec 2026: a move with a higher gain that fails the margin never hides a smaller move that passes.
+    The moves' numbers are set by hand here; test_optimizer_moves.py works them out from hand-made draws."""
+    big = M.Move(112, 201, 9.0, 0.6, 0.0)  # the highest gain, better in 6 of 10: fails the margin
+    small = M.Move(107, 205, 2.0, 0.9, 0.5)  # a smaller gain, better in 9 of 10: passes
+    monkeypatch.setattr(M, "gains", lambda *a, **k: [big, small])
+    a = advise()
+    assert a.status == O.MOVE and a.suggested == small and a.moves == [small, big]
+    monkeypatch.setattr(M, "gains", lambda *a, **k: [big])
+    hold = advise()
+    assert hold.status == O.HOLD and hold.suggested is None and hold.moves == [big]
 
 
 def test_the_same_seed_gives_the_same_advice():

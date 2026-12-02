@@ -93,6 +93,8 @@ Two tabs look the same, so you can watch the model play its own team and then se
    Or "Hold: no move fits the bank." / "Hold: you have no free transfer, so no move is worked out."
 4. The captain line: "Captain X, vice Y. The captain scores at least as much as the vice in 6 of 10 simulations."
 5. **Best moves**, a table of three: Best moves (X → Y, "(suggested)" on the suggestion) · Gain · Better in · Bank after.
+   With a suggestion, it is the first row; the other rows are the moves with the highest gain. On hold: the moves with the highest gain.
+   The suggestion is the best move that passes the margin (decided 2 Dec 2026), so a row above 7 of 10 can have less gain than a row below it.
 6. Notes in orange (rule 8): "The data check found a problem … Check the advice before you use it." · "Low confidence: X (new player). These numbers stand on little data."
 7. A small grey line: "For your squad at the GW13 deadline. Settings: horizon 6, 7 of 10, 1.0 point. Projections made 14:05 UTC. Built in 2 s." Then what "Gain" and "Better in" mean.
 - Messages in place of the card: "The advice needs the model's rows, and they did not load. The other tabs say why." · "The optimizer's settings did not load (config/optimizer.json). Details: …" ·

@@ -10,7 +10,8 @@
 - Rank: the highest expected gain first. Price breaks a tie, never more: between moves within TIE points of expected
   gain, prefer the one whose out player shows "falls tonight" or whose in player shows "rises tonight" (step 1.9), then
   the one that leaves more money in the bank.
-- Suggest the first move if it passes both min_share and min_gain. Else hold.
+- Suggest the best move among the moves that pass both min_share and min_gain: the highest expected gain, with the
+  price tie-break (decided 2 Dec 2026). If no move passes: hold, and show the moves with the highest expected gain.
 One transfer only, so no points hit: free transfers are at least 1. (More moves, hits and saving transfers: step 6b.)
 Money is counted in FPL's unit, £0.1m, as whole numbers, so a sum never rounds wrong.
 """
@@ -162,3 +163,17 @@ def rank(moves: list[Move], n: int = SHOWN, tie: float = TIE) -> list[Move]:
 def passes(move: Move | None, min_share: float, min_gain: float) -> bool:
     """A move is suggested only if it is better in at least min_share of the draws and gains at least min_gain."""
     return move is not None and move.share + 1e-12 >= min_share and move.gain + 1e-12 >= min_gain
+
+
+def choose(moves: list[Move], min_share: float, min_gain: float, n: int = SHOWN) -> tuple[Move | None, list[Move]]:
+    """(the suggestion or None, the moves to show).
+    The suggestion: the best move among the moves that pass the margin, ranked as rank() ranks (the highest expected
+    gain, price breaks a tie). A move with a higher gain that fails the margin never hides a move that passes.
+    The moves to show: the suggestion first, then the other moves with the highest expected gain. If no move passes:
+    no suggestion (hold), and the n moves with the highest expected gain, as rank() gives them."""
+    passing = [m for m in moves if passes(m, min_share, min_gain)]
+    if not passing:
+        return None, rank(moves, n)
+    pick = rank(passing, 1)[0]
+    others = [m for m in rank(moves, n + 1) if m != pick][:n - 1]
+    return pick, [pick] + others

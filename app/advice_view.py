@@ -141,7 +141,8 @@ def captain_line(advice: O.Advice, data) -> str:
 
 
 def move_rows(advice: O.Advice, data) -> list[dict]:
-    """The best three moves: out, in, gain, better in N of 10, bank after, and whether it is the suggestion."""
+    """The moves shown (the suggestion first, else by gain): out, in, gain, better in N of 10, bank after, and whether it
+    is the suggestion."""
     n = names(data)
     return [{"out": n.get(m.out_id, str(m.out_id)), "in": n.get(m.in_id, str(m.in_id)), "gain": m.gain,
              "better_in": m.better_in, "bank_after": m.bank_after, "signal": m.signal,

@@ -4,8 +4,8 @@ advise() joins the three chunks:
 1. draws.py: step 3d.1's team-first draws for your 15 and the candidates, `horizon` gameweeks.
 2. lineup.py: the best 11, bench, captain and vice for the next gameweek, and "better in N of 10" for the captain
    against the vice (the share of draws where the captain's points >= the vice's).
-3. moves.py: every move that fits FPL's rules, its gain over the horizon on the same draws, the best three, and the
-   suggestion or "hold".
+3. moves.py: every move that fits FPL's rules and its gain over the horizon on the same draws. The suggestion is the
+   best move that passes the margin; if none passes, "hold". Three moves show either way.
 Your team comes in as an argument (Squad): the optimizer never reads FPL. It reads the model's rows and changes none
 of them. The settings it used go into the advice, so the decision journal (step 6c) can score them.
 """
@@ -51,7 +51,7 @@ class Advice:
     lineup: Lineup | None = None
     xpts: dict = field(default_factory=dict)  # player_id -> next gameweek's expected points (your 15)
     captain_share: float | None = None  # the share of draws where the captain's points >= the vice's
-    moves: list = field(default_factory=list)  # the best three moves (moves.Move), ranked
+    moves: list = field(default_factory=list)  # the moves shown (moves.Move): the suggestion first, else by gain
     suggested: M.Move | None = None
     problem: str = ""  # why there is no lineup or no move, in words
     settings: dict = field(default_factory=dict)
@@ -120,13 +120,10 @@ def advise(squad: Squad, players: pd.DataFrame, rows: pd.DataFrame, made_for: in
     if not squad.free_transfers or squad.free_transfers < 1:
         out.status, out.problem = NO_MOVE, NO_FREE
         return out
-    ranked = M.rank(M.gains(ids, positions, pts, cands, price_marks))
-    if not ranked:
+    found = M.gains(ids, positions, pts, cands, price_marks)
+    if not found:
         out.status, out.problem = NO_MOVE, NO_FIT
         return out
-    out.moves = ranked
-    if M.passes(ranked[0], settings.min_share, settings.min_gain):
-        out.status, out.suggested = MOVE, ranked[0]
-    else:
-        out.status = HOLD
+    out.suggested, out.moves = M.choose(found, settings.min_share, settings.min_gain)
+    out.status = MOVE if out.suggested is not None else HOLD
     return out

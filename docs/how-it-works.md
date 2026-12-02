@@ -2575,7 +2575,7 @@ At the top of "Your team", above the squad's tables:
 | The bench | In order: the other keeper first, then the three outfield players by next gameweek's points. |
 | The move line | "Suggested: X → Y, +2.4 points over 6 gameweeks, better in 8 of 10." Or "Hold: save the transfer. The best move (X → Y) gains …". |
 | The captain line | "Captain X, vice Y. The captain scores at least as much as the vice in 6 of 10 simulations." |
-| Best moves | The best three moves: gain, better in N of 10, bank after. The suggestion is marked. |
+| Best moves | Three moves: gain, better in N of 10, bank after. With a suggestion: the suggestion first (marked), then the other moves with the highest gain. On hold: the moves with the highest gain. |
 | Notes (rule 8) | A stale-data note when the header warns. A low-confidence note for a starter or the best move's in player. |
 | The settings line | The squad's deadline, the settings, the time of the projections, and how long the advice took. |
 
@@ -2588,7 +2588,9 @@ At the top of "Your team", above the squad's tables:
 - **Gain of a move:** for each gameweek of the horizon, the best 11 and captain, with and without the move, are picked on expected points.
   Both are scored on the same simulated points. The gain per draw is the difference, summed over the horizon.
 - **Better in N of 10:** the share of draws with a gain above 0, rounded down. 6.9 of 10 shows "6 of 10".
-- **Suggest or hold:** the best move is suggested if it is better in at least 7 of 10 draws and gains at least 1.0 point. Else hold.
+- **Suggest or hold (decided 2 Dec 2026):** a move passes the margin if it is better in at least 7 of 10 draws and gains at least 1.0 point.
+  The suggestion is the move with the highest gain among the moves that pass. A higher gain that fails the margin does not hide it.
+  If no move passes: hold. The hold line names the move with the highest gain.
 - **Price breaks a tie, never more:** between moves within 0.1 points, a "▼ tonight" out player or a "▲ tonight" in player goes first. Then more money in the bank.
 - **One transfer, no points hit.** No move is worked out with no free transfer or an unknown bank. More moves, hits and chips: step 6b.
 - **The bench scores 0.** No automatic substitutions in the gain. A move between bench players gains nothing.
@@ -2617,9 +2619,9 @@ flowchart TD
     G --> H[Step 3d.1's team-first draws:<br/>one shared set, seed fixed]
     H --> I[Best 11 and captain each gameweek,<br/>with and without each move]
     I --> J[Gain per draw, summed:<br/>mean and share]
-    J --> K{Better in 7 of 10<br/>and 1.0 point or more?}
-    K -- Yes --> L[Suggested: X → Y]
-    K -- No --> M[Hold: save the transfer]
+    J --> K{Any move better in 7 of 10<br/>and 1.0 point or more?}
+    K -- Yes --> L[Suggested: the highest gain<br/>among the moves that pass]
+    K -- No --> M[Hold: save the transfer.<br/>Name the highest gain]
     L --> N[Pitch, move line, captain line,<br/>best three, notes, settings]
     M --> N
 ```
@@ -2629,7 +2631,7 @@ flowchart TD
 |---|---|---|
 | Draws (`src/fpl/optimizer/draws.py`) | Runs step 3d.1's team-first simulation for the needed rows only. Adds a double's two matches. A blank is 0. | Teammates move together, as in the ranges. `ranges.py` does not change, so the hourly jobs do not change. |
 | Best 11 (`lineup.py`) | Tries the 8 formations. Picks the 11, the bench order, the captain and the vice. | FPL's rules, on the model's expected points. |
-| Moves (`moves.py`) | Lists the candidates. Scores every move on the same draws. Ranks them, with the tie-break. | One move, judged on the whole horizon, with a margin. |
+| Moves (`moves.py`) | Lists the candidates. Scores every move on the same draws. Picks the best move that passes the margin, with the tie-break. | One move, judged on the whole horizon, with a margin. |
 | Advice (`advice.py`, `settings.py`) | Joins the parts. Gives move, hold, or a fixed message. Checks the settings file. | One function takes your team as an argument. It never asks FPL. |
 | Pitch (`app/pitch.py`) | Draws a pitch from plain inputs: cards, captain, vice, out player. | Step 6a.1's model team uses the same view. |
 | Words (`app/advice_view.py`, `render.py`, `style.py`) | Turns the advice into the alerts, the lines and the table. | Plain English, rule 8's notes, phone first. |
@@ -2641,18 +2643,21 @@ A random squad of real players, picked by a script, with a fake team ID. No mana
 - **Size:** 675 players, 106 hidden. 2,200 candidate moves (531 in players), GW14 to GW19, 2,000 draws.
 - **Time:** the model's rows 6 seconds (the page already makes them), the advice 1.9 seconds. On the page: "Built in 2 s". The pitch showed 2.3 seconds after the tab click.
 - **Phone:** at 390 px the page is 390 px wide: no sideways scroll. A row of 5 cards fits (64 px a card).
-- **20 random squads:** 8 moves, 12 holds. The holds' best moves gained 6.4 to 11.0 points over 6 gameweeks, better in 6 of 10 (one: 7.0, rounded).
+- **20 random squads (23:49 UTC, both rules on the same moves):** 10 moves and 10 holds. The old rule (judge only the highest gain) gave 9 moves.
+  The new rule changed 1 squad: it suggests +9.6 points, better in 7 of 10, where the old rule held on +11.0 points, better in 6 of 10.
+  In the 10 holds no move passes. Their best moves gained 6.4 to 12.5 points over 6 gameweeks, better in 6 of 10.
   A 6-gameweek sum of FPL points is noisy, so a share above 0.8 is rare. Random squads are weaker than real ones, so real gains are smaller.
 
 ### The tests
-78 new tests (60 optimizer, 17 page, 1 boundary). Every squad is hand-made: no real team ID and no real manager's data.
+81 new tests (63 optimizer, 17 page, 1 boundary). Every squad is hand-made: no real team ID and no real manager's data.
 - **Best 11** (`tests/optimizer/test_optimizer_lineup.py`): FPL's 8 formations; a squad by hand; the formation limits; the bench order; captain and vice;
   a blank player; blanks for several players; fewer than 11 with a match; two keepers with no match; a double.
 - **Moves** (`test_optimizer_moves.py`): the bank, the position, a full club, a hidden player, no move fits, an unknown selling price, money in tenths;
-  a clear move by hand; a bench move gains 0; the horizon and the captain; a blank in the horizon; hold below the margin; rounding down; the price and bank tie-breaks; the best three.
+  a clear move by hand; a bench move gains 0; the horizon and the captain; a blank in the horizon; hold below the margin; rounding down; the price and bank tie-breaks; the best three;
+  a higher gain that fails the margin, worked out from hand-made draws, does not hide a smaller move that passes; the suggestion first in the table.
 - **Draws** (`test_optimizer_draws.py`): the draws give exactly step 3d.1's ranges (1,200 rows). Teammates move together (correlation above 0.5); other clubs do not (below 0.1).
   A double adds up; a blank is 0; the same seed gives the same draws; no row changes.
-- **Advice** (`test_optimizer_advice.py`): rows to advice with FPL's rules; the clear move; hold; the same seed; no move fits; no bank or no free transfer; a hidden squad player; unknown players; a double; GW38.
+- **Advice** (`test_optimizer_advice.py`): rows to advice with FPL's rules; the clear move; hold; the best move that passes is suggested; the same seed; no move fits; no bank or no free transfer; a hidden squad player; unknown players; a double; GW38.
 - **Settings** (`test_optimizer_settings.py`): the start values; a bad file is refused.
 - **Page** (`tests/app/test_app_advice.py`): the pitch takes plain inputs; the cards, the alerts, the lines and the table; the pitch shows above the squad;
   no ID, no pitch; no rows or a bad settings file gives a message, and the rest works; the advice is built once per state; the team ID is nowhere on the page.

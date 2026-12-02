@@ -136,3 +136,33 @@ def test_the_price_signal_comes_from_step_1_9s_marks():
 def test_only_the_best_three_show():
     moves = [M.Move(8, i, float(i), 0.8, 0.0) for i in range(30, 36)]
     assert [m.in_id for m in M.rank(moves)] == [35, 34, 33]
+
+
+# ---------- the suggestion: the best move that passes the margin (decided 2 Dec 2026) ----------
+
+# 21 for 12 (bench): 21 has 7 expected points, 14 in 5 draws and 0 in 5. He starts in a 3-5-2; defender 6 (3) goes to
+# the bench. Gain per draw = 21's points - 3: +11 in 5 draws, -3 in 5. Gain 4.0, better in 5 of 10: it fails.
+RISKY = (7.0, [14] * 5 + [0] * 5)
+
+
+def test_a_higher_gain_that_fails_the_margin_does_not_hide_a_smaller_move_that_passes():
+    # 25 for 7 (both defenders): 25 scores 5 in every draw and starts in the 4-4-2 in place of 6 (3). Gain +2 in
+    # every draw: gain 2.0, better in 10 of 10. It passes.
+    pts = fake.hand_points({**fake.squad_spec(), 21: [RISKY], 25: [(5.0, 5)]})
+    found = {m.in_id: m for m in M.gains(fake.SQUAD, fake.positions(), pts, [(12, 21, 0), (7, 25, 15)])}
+    big, small = found[21], found[25]
+    assert big.gain == pytest.approx(4.0) and big.share == pytest.approx(0.5) and not M.passes(big, 0.7, 1.0)
+    assert small.gain == pytest.approx(2.0) and small.share == 1.0 and M.passes(small, 0.7, 1.0)
+    suggested, shown = M.choose([big, small], 0.7, 1.0)
+    assert suggested == small and shown == [small, big]  # the suggestion first, then the highest gain
+    # No move passes (a minimum gain of 3 points): hold, and the highest expected gain shows first, as before.
+    assert M.choose([big, small], 0.7, 3.0) == (None, [big, small])
+
+
+def test_the_suggestion_comes_first_then_the_highest_gains():
+    fail = [M.Move(8, i, float(i), 0.6, 0.0) for i in range(30, 34)]  # gains 30 to 33, better in 6 of 10: all fail
+    ok = M.Move(9, 25, 2.0, 0.9, 1.5)
+    tied = M.Move(10, 26, 2.05, 0.9, 0.0)  # passes too, within 0.1 of ok: ok leaves more money in the bank
+    suggested, shown = M.choose(fail + [tied, ok], 0.7, 1.0)
+    assert suggested == ok and [m.in_id for m in shown] == [25, 33, 32]
+    assert M.choose([], 0.7, 1.0) == (None, [])
