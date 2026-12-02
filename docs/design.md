@@ -76,6 +76,14 @@ Shows for the selected player. On a phone, it shows below the table.
 4. **Total:** "Projected points" in large text.
 5. **Comparison box:** "Points per minute method: X · difference: ±Y", and one sentence on why they differ.
 
+### Pitch view: your team and the model team (decided 2 Dec 2026; built in step 6a, reused in step 6a.1)
+Two tabs look the same, so you can watch the model play its own team and then see what it suggests for yours.
+- **The pitch:** the best 11 in rows (GK, DEF, MID, FWD), the bench in order below. Each card: short name, next gameweek's points, a C or V badge, an orange edge for an FPL flag.
+- **The move on the pitch:** the out player's card marked OUT; under the pitch: "Suggested: X → Y, +2.4 points over 6 gameweeks, better in 8 of 10", or "Hold: save the transfer".
+- **Your team tab (6a):** the pitch of your squad with the suggested move. **Model team tab (6a.1):** the pitch of the model's own team, the move it makes at the next deadline,
+  its points per gameweek and in total, against two teams: the same optimizer on FPL's numbers, and no transfers.
+- Phone first: a row of 5 cards fits 390 px.
+
 ### Tab: Your team (step 1.8, 2 Dec 2026)
 Your FPL team, read live from FPL. The team ID is a secret of the app (`FPL_TEAM_ID`). The page never shows your name, team name, rank or ID.
 Anyone with the app's link can see the squad, but not whose it is.
