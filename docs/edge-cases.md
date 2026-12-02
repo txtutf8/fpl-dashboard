@@ -89,6 +89,8 @@ flowchart LR
 | D3 | Match abandoned (replayed, or the result stands) | FPL's handling is not known to us. | 🔴 | When it happens: read FPL's rule, then add the case. |
 | D4 | League Cup final weekend | The two finalists have a blank gameweek: no row, 0 points (step 3d). | 🟡 | Watch list: blank gameweeks. |
 | D5 | A double or blank gameweek at the next deadline: the saved file | Step 3d gives one row per match. From step 5c, every test run checks the saved file: one row per match of the player's club in FPL's fixtures. | 🟡 | Test with a double and a blank. Scratch dry run with a GW15 match moved into GW14: 58 players with 2 rows, contract OK (30 Nov 2026). Watch list: the first real double gameweek. |
+| D6 | A match is postponed during a live gameweek (step 4.5) | The provisional card compares FPL's live list with step 2's list as of the deadline and says "1 match postponed". Its players have no match now: left out of the error, 0 in your team. A double-gameweek club that lost one match is left out by D2's rule (one match where the file projected two). | 🟡 | Tests: `test_a_postponed_match_is_named_and_its_players_left_out`, `test_progress_counts_matches_and_names_the_postponed_one`. Watch list: the first postponed match. |
+| D7 | A match is on, or not started, during a live gameweek (step 4.5) | Its players are left out of the provisional score, never counted as 0. A double gameweek counts when both matches have finished. Your team's points so far still include FPL's live points of a match that is on. | 🟡 | Tests (hand-made answers): not started, still on, a double half played. |
 
 ## E. FPL rules
 
@@ -112,6 +114,9 @@ flowchart LR
 | E16 | A first-squad player's price changed between your first deadline and his first match | Step 1.8 takes his price in the match (FPL's element-summary). With no match in your first gameweek: the newest earlier match, else the first later one. | 🟡 | Tests: a blank first gameweek, and only later matches. Watch list: the selling prices against the FPL app. |
 | E17 | A player in your squad whom FPL now hides (status `u`) | Step 1.8: he stays in the squad, greyed, with "Hidden by FPL. Still in your squad." and FPL's news. | 🟡 | Test with a hidden player in the fake squad. |
 | E18 | The start of a season: your team has no gameweek yet | Step 1.8: "Your team has no gameweek yet. It shows here after its first deadline." No free transfers; every chip left. | 🟡 | Test with an empty history. GW1 of 2027/28. |
+| E19 | A match finished but not locked by FPL (`finished_provisional` true, `finished` false; step 4.5) | Its players count in the provisional score. The card says "Provisional. Bonus points can still change." The official score waits for the results file, saved after FPL's check. | 🟡 | Test: the final provisional score equals the official one on the same data (GW3 and GW4 of step 4's fake world). Watch list: GW14, provisional against official. |
+| E20 | A player came on for 1 minute (step 4.5) | His match has finished, so he counts, with his real points. | 🟡 | Test: player 301 in `tests/live/fake_live.py`. |
+| E21 | Chips and the captain during a live gameweek (step 4.5) | Your points so far: captain ×2, Triple Captain ×3, Bench Boost adds the bench; else the bench is not added. A captain with 0 minutes keeps ×2 until the end: FPL moves it to the vice-captain only then, as with automatic substitutions. After a Free Hit at the live deadline, the line counts the Free Hit squad. | 🟡 | Tests: captain, another captain, Triple Captain, Bench Boost, Free Hit (page test). Watch list: your points against the FPL app during GW14. |
 
 ## F. Data
 

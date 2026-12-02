@@ -52,6 +52,7 @@ flowchart TD
     S2 --> APP
     S3 --> APP
     FPL -. Your team: read live, never saved .-> APP
+    FPL -. This gameweek so far: read live, never saved, step 4.5 .-> APP
 ```
 
 The work is split into standalone steps. See `docs/steps/README.md`. This page explains the steps that are built:
@@ -80,6 +81,7 @@ The work is split into standalone steps. See `docs/steps/README.md`. This page e
 - Step 5.1 hides the players FPL hides, and shows how many managers own each player.
 - Step 1.9 saves FPL's own price forecast every hour. The table marks who rises or falls tonight. The Track record scores the forecast against the real changes.
 - Step 1.8 shows your FPL team in its own tab, read live from FPL: the squad, selling prices, bank, free transfers and chips. Nothing about your team is saved.
+- Step 4.5 shows the gameweek being played, read live from FPL: how the saved projections do as each match ends, and your points so far. It is provisional, and nothing is saved.
 
 ## Step 1: data collector (version 1.3)
 
@@ -2467,3 +2469,89 @@ flowchart TD
 | FPL changes an answer's fields | "Your team did not load: FPL's answer was not as expected." | Ask Claude to fix `src/fpl/team/tables.py`. |
 | Someone learns the ID | Only the app's secret holds it. It is not in the repo, the page or the logs. | Nothing to do on the page. FPL teams are public by ID anyway. |
 | Debug logging is switched on | The web library (urllib3) writes each request's address, with the ID, to its debug log. Streamlit's default level does not show it. | Leave the app's log level at its default. |
+
+## Step 4.5: this gameweek so far (2 Dec 2026)
+
+**Result:** while a gameweek is played, the page shows a provisional score of the saved projections and your points so far. Nothing is saved.
+
+Why: feedback comes as each match ends, not a week later. The official score stays the locked gameweek file, and only it counts for the bar.
+Decision (2 Dec 2026): the model never reads these live numbers. No decision waits on them, and FPL keeps the final numbers.
+
+### What the page shows
+| Where | Content |
+|---|---|
+| Track record tab, above the Scoreboard | A card "GW14 so far (provisional)": "6 of 10 matches finished, 312 players counted. 1 match postponed." Four tiles: typical error, average error, our top 20, our captain, each against FPL's projection and the season average (and the real best). A note: "Provisional. Bonus points can still change." |
+| Your team tab, above the squad | "GW14 so far: 30 points (provisional), 5 of 11 players' matches finished. Bench: 3 points, not added: FPL makes automatic substitutions only at the end." |
+| Your team tab, the table | A column "GW14 so far": each player's points that count, with a note ("×2 · finished", "playing", "not started", "1 of 2 finished · not added"). |
+| Outside a live gameweek | Nothing. The page asks FPL nothing. |
+
+### The rules
+- **Live gameweek:** from its deadline until the collector saves its results file. The rule uses saved data only, so it needs no request.
+- **Who counts:** a player whose every match of the gameweek has finished (FPL's `finished_provisional`). A match that is on or not started leaves its players out. They never count as 0.
+- **A double gameweek** counts when both matches have finished. A player with no match is left out of the error.
+- **One rule with the official score:** step 4's row builder and step 4.2's scoreboard functions score the counted players. Only the results differ: FPL's live answer instead of the saved file.
+- **Postponed:** a match in step 2's fixture list at the deadline that FPL's live list no longer has.
+- **Your points:** FPL's live points. Captain ×2, Triple Captain ×3. The bench is not added, except with Bench Boost. After a Free Hit at the live deadline, the line counts the Free Hit squad.
+- **Not applied:** automatic substitutions and the vice-captain rule. FPL applies them only at the end.
+- **FPL's answers stay in the page's memory for 10 minutes.** The Track record and Your team share them.
+
+### Flow
+```mermaid
+flowchart TD
+    A[Page load] --> B{Live gameweek?<br/>a passed deadline with<br/>no saved results file}
+    B -- No --> C[No card. No request to FPL]
+    B -- Yes --> D{FPL's answers in the<br/>10-minute memory?}
+    D -- No --> E[Ask FPL: event/N/live/<br/>and fixtures/?event=N]
+    E -- FPL fails --> F[Both places say:<br/>FPL did not answer. Try again later]
+    E -- answers --> G[Clean: player points,<br/>matches, match states]
+    D -- Yes --> G
+    G --> H[Who counts: every match<br/>of the player has finished]
+    H --> I[Step 4's rows and step 4.2's<br/>functions with the saved file]
+    I --> J[Track record card:<br/>errors, top 20, captain]
+    G --> K{Your team's last<br/>deadline = this gameweek?}
+    K -- Yes --> L[Your points: captain x2,<br/>bench apart, chips]
+    K -- No --> M[No line yet]
+    L --> N[Your team: line and column]
+```
+
+### Chunks
+| Chunk | What it does | Why it is necessary |
+|---|---|---|
+| Read live (`src/fpl/live/read.py`, `tables.py`) | Asks FPL's two public endpoints. Turns each answer into step 2's form. Every failure is a fixed message. | Sphere 1. The same form as the saved results, so step 4's rules read it. |
+| Match states (`src/fpl/live/status.py`) | Finds the live gameweek from saved data. Marks each player: no match, not started, playing, finished. Counts the matches. | Only finished players count. "Before and after, fetch nothing" needs a rule with no request. |
+| Your points (`src/fpl/live/score.py`) | Adds your players' live points with FPL's multipliers. Keeps the bench apart. | FPL's own rules: captain, Triple Captain, Bench Boost. |
+| Score so far (`src/fpl/record/live.py`) | Runs step 4's rows and step 4.2's functions on the counted players. Writes nothing. | Sphere 3. One rule: the last provisional score equals the official one on the same data. |
+| Row builder (`src/fpl/record/rows.py`) | Takes the results as an optional argument. The default is unchanged. | The provisional score runs through the same code as the record. |
+| Show (`app/`) | The card above the Scoreboard. The line and the column in Your team. One fetch, kept 10 minutes, for both tabs. | You see the gameweek as it is played. |
+| Boundary (`tests/test_spheres.py`) | Puts `src/fpl/live/` in sphere 1 and `src/fpl/record/live.py` in sphere 3. | Data must not import the model, the tracking or the dashboard. |
+
+### Result on real data (2 Dec 2026, 22:37 UTC, scratch run, nothing saved)
+FPL's GW13 answer, scored against the saved GW13 file: 9 of 10 matches finished, 605 players counted, about 1 second.
+| | Ours | FPL's | Season average | Best |
+|---|---|---|---|---|
+| Typical error | 1.82 | 2.21 | 2.05 | |
+| Average error | 0.97 | 1.15 | 1.17 | |
+| Top 20, points per player | 4.55 | 2.95 | 4.30 | 9.70 |
+| Captain | 16 | 20 | | 30 |
+These numbers are provisional. The official GW13 score comes from the saved results file.
+
+### The tests
+46 new tests, all with hand-made FPL answers (`tests/live/fake_live.py`). The fake team ID is one FPL does not have. No test asks FPL.
+- Read: the two requests; FPL down; an answer in the wrong form; a bad team ID. The message holds no address.
+- Match states: the live gameweek before, at and after the deadline, and after the results file; finished, locked, playing, not started; a double; a blank; a postponed match; a 1-minute player.
+- Your points: captain ×2, another captain, Triple Captain, Bench Boost, the bench apart, players done.
+- Score so far: the last provisional score equals the official one (GW3 with 24 players; GW4 with a double and a blank). It calls step 4's and step 4.2's own functions.
+  A match not started or still on leaves its players out. A double counts after both matches. A postponed match is named. No saved file says so. Nothing is written.
+- The page: outside a live gameweek nothing is fetched and no card shows; both cards show, above the Scoreboard, with one fetch; the ID is nowhere on the page;
+  the team line waits for the team's own deadline; FPL down shows in both places and the rest works; the Free Hit line.
+
+### What can go wrong
+| Problem | How you see it | What to do |
+|---|---|---|
+| FPL does not answer (often just after a deadline) | Both places say "FPL did not answer. Try again later." The rest of the page works. | Reload in a few minutes. |
+| FPL changes the live answer's fields | "FPL's answer was not as expected." | Ask Claude to fix `src/fpl/live/tables.py`. |
+| Bonus points change after the match | The card's numbers move a little. | Nothing: the card says "provisional". The official score comes from the locked file. |
+| Your points differ from the FPL app | The app applied automatic substitutions or the vice-captain rule at the end, or FPL's answer is up to 10 minutes old. | Compare after the gameweek. Else tell the chat, with the player. |
+| The card stays after FPL locks the gameweek | The results file is not saved yet. | Nothing: the next collector run saves it, and the card goes. |
+| A match moves after the deadline | "1 match postponed". Its players are left out. | Nothing: step 4's rule D2 does the same in the official score. |
+| No saved projection for the gameweek | "No saved projection for GW14, so there is nothing to score." | Run Actions › Rebuild projections (step 3e). |

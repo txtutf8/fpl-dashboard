@@ -10,6 +10,7 @@ from streamlit.testing.v1 import AppTest
 import fake_app as fake
 from app import freshness, sources
 from src.fpl import team
+from src.fpl.team import read as team_read
 
 APP = str(Path(__file__).resolve().parents[2] / "app" / "streamlit_app.py")
 
@@ -38,6 +39,8 @@ def page(monkeypatch, tmp_path):
     # Step 1.8: no test reads a real team from FPL, also when FPL_TEAM_ID is set on the computer that runs the tests.
     monkeypatch.delenv(team.ENV, raising=False)
     monkeypatch.setattr(team, "fetch", no_real_fpl)
+    # Step 4.5: no test reads FPL's live answers or picks (src.fpl.live looks up this reader at each call).
+    monkeypatch.setattr(team_read, "get_json", no_real_fpl)
     st.cache_resource.clear()
     yield
     st.cache_resource.clear()

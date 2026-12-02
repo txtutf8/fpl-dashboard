@@ -71,9 +71,9 @@ The engine has two parts:
 The system has three parts with different jobs. Each part can change without stopping the others. The map and the flowchart: `docs/how-it-works.md`.
 | Sphere | Job | Code and files |
 |---|---|---|
-| 1. Data | Collect and save every input. Never stop, never edit a saved file. | `src/fpl/collect/`, `src/fpl/load/`, `src/fpl/past/`, `collect.yml`, `past.yml`; `data/` except the folders below; `src/fpl/team/` (step 1.8: your team, read live, never saved) |
+| 1. Data | Collect and save every input. Never stop, never edit a saved file. | `src/fpl/collect/`, `src/fpl/load/`, `src/fpl/past/`, `collect.yml`, `past.yml`; `data/` except the folders below; `src/fpl/team/` (step 1.8: your team, read live, never saved); `src/fpl/live/` (step 4.5: this gameweek so far, read live, never saved) |
 | 2. Model and optimizer | Turn the saved data into projections, later into moves. Can be swapped or rebuilt. | `src/fpl/model/`, later the optimizer (step 6); `config/variants.json`; `projections.yml`, `rebuild.yml` (step 3e); `data/projections/`, `data/rebuilt/` |
-| 3. Tracking | Judge the model honestly. | `src/fpl/record/`, later `src/fpl/stats/` (4.4) and step 4.3; `config/bar.json`, `config/accepted.json`; the risk review |
+| 3. Tracking | Judge the model honestly. | `src/fpl/record/` (with `live.py`, step 4.5: the provisional score, written nowhere), later `src/fpl/stats/` (4.4) and step 4.3; `config/bar.json`, `config/accepted.json`; the risk review |
 The dashboard (`app/`) shows all three. `src/fpl/accepted.py` is shared: every check uses it. `src/fpl/version.py` is shared too: it gives the code version of a saved file (step 3e).
 `src/fpl/sanity.py` is shared too: one sanity rule for new player data, used by the step 1 check and the save job (step 5b).
 
@@ -192,6 +192,7 @@ The dashboard design (v1 and later tabs) is in `docs/design.md`. Build the dashb
 | Polymarket `gamma-api.polymarket.com` (markets), `clob.polymarket.com` (price history) | team-level match markets | public, no key |
 | FPL API: `leagues-classic/314/standings`, `entry/{id}/event/{gw}/picks` | top managers' picks after each deadline (step 1.5): saved as totals only, never one manager | public, no key |
 | FPL API: `entry/{id}/history/`, `entry/{id}/event/{gw}/picks/`, `entry/{id}/transfers/` | your team (step 1.8): read live by the dashboard, never saved | public, no key; the ID is an app secret |
+| FPL API: `event/{gw}/live/`, `fixtures/?event={gw}` | this gameweek so far (step 4.5): read live by the dashboard during a live gameweek, never saved | public, no key |
 
 ### What the collector saves (`python -m src.fpl.collect`, run by `.github/workflows/collect.yml` every hour)
 - `data/deadlines/gwNN/`: full `bootstrap.json.gz` + `fixtures.json.gz` + `meta.json`. A safety copy up to 24 h before each
@@ -303,5 +304,7 @@ The roadmap is a list of standalone steps. See `docs/steps/README.md` for the st
    Scratch save: every column equal. GW13's file (saved before): `xpts` OK, ranges INFO. Done after compare passes on GW14's file (watch list). Five changes to accept (step file).
    1.8 (built 2 Dec 2026): your team, read live from FPL, in a new tab: the squad at the last deadline (before a Free Hit: the one before it), selling prices, bank,
    free transfers (Wildcard and Free Hit keep the saved ones, with no new one), chips per set. Not on the hourly jobs' path. Twelve changes to accept (step file).
-   Order: `docs/plan.md` (30 Nov 2026), build steps and risks in one list. Next (finished version first): 5.1 Players tab ✅ → 1.9 price changes ✅ built (FPL's forecast; before 1.8, decided 1 Dec 2026) → 3e.1 one model clock per save ✅ built (before 1.8, decided 1 Dec 2026: GW13's compare replayed xpts but not the ranges) → 1.8 your team (read live) ✅ built → 4.5 this gameweek so far (a provisional score, read live; before 6a, decided 2 Dec 2026) → 6a best 11, captain, one move → 6b plan to GW38 and chips → 6c risk mode, overrides, decision journal → then 4.4 → 4.3 → challengers.
+   4.5 (built 2 Dec 2026): this gameweek so far, read live from FPL, nothing saved. A card "GWnn so far (provisional)" above the Scoreboard and your points so far in "Your team".
+   Only players whose every match has finished count; step 4's rows and step 4.2's functions score them. Not part of the bar. Not on the hourly jobs' path. Twelve changes to accept (step file).
+   Order: `docs/plan.md` (30 Nov 2026), build steps and risks in one list. Next (finished version first): 5.1 Players tab ✅ → 1.9 price changes ✅ built (FPL's forecast; before 1.8, decided 1 Dec 2026) → 3e.1 one model clock per save ✅ built (before 1.8, decided 1 Dec 2026: GW13's compare replayed xpts but not the ranges) → 1.8 your team (read live) ✅ built → 4.5 this gameweek so far (a provisional score, read live; before 6a, decided 2 Dec 2026) ✅ built → 6a best 11, captain, one move → 6b plan to GW38 and chips → 6c risk mode, overrides, decision journal → then 4.4 → 4.3 → challengers.
 6. Later: optimizer (design rules in `docs/steps/step-6-optimizer.md`), ML minutes model, Polymarket blend, team news and predicted line-ups (step 12), the other tabs in `docs/design.md`.

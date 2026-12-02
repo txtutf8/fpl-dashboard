@@ -463,6 +463,57 @@ def scoreboard_card(live: str, backtest: str) -> str:
                 "points between p10 and p90; points are whole numbers, so about 93% is expected, not 80%.")
 
 
+# ---------- step 4.5: this gameweek so far (provisional) ----------
+
+SO_FAR_NOTE = ("Provisional. Bonus points can still change. The official score comes when FPL locks the gameweek. "
+               "Only players whose every match has finished count; a match not started or still on is left out, "
+               "never counted as 0. Not part of the bar.")
+
+
+def so_far_progress(p: dict, players: int | None = None) -> str:
+    """"6 of 10 matches finished, 312 players counted. 1 match postponed." """
+    text = f"{p['finished']} of {p['matches']} matches finished"
+    if players is not None:
+        text += f", {players:,} players counted"
+    text += "."
+    if p.get("postponed"):
+        text += f" {p['postponed']} match{'es' if p['postponed'] > 1 else ''} postponed."
+    return text
+
+
+def so_far_card(s=None, gameweek: int | None = None, message: str | None = None) -> str:
+    """Step 4.5: "GW14 so far (provisional)" above the Scoreboard. s: src.fpl.record.live.SoFar. message: why the
+    numbers do not show (FPL did not answer, ...)."""
+    gw = s.gameweek if s is not None else gameweek
+    title = f"GW{gw} so far (provisional)"
+    if s is None:
+        return card(f"<p class='muted' style='margin:0'>{escape(message or '')}</p>", title, SO_FAR_NOTE)
+    read = f" Read from FPL at {s.fetched_at:%H:%M} UTC." if s.fetched_at is not None else ""
+    if not s.has_file:
+        return card(f"<p class='muted' style='margin:0'>No saved projection for GW{gw}, so there is nothing to score. "
+                    f"{escape(so_far_progress(s.progress))}{read}</p>", title, SO_FAR_NOTE)
+    if not s.players:
+        return card(f"<p class='muted' style='margin:0'>{escape(so_far_progress(s.progress, 0))} The numbers show "
+                    f"when the first match has finished.{read}</p>", title, SO_FAR_NOTE)
+    e, m, t, c = s.errors["rmse"], s.errors["mae"], s.top20, s.captain
+    best = c["best"]["name"]
+    cap = c["ours"]
+
+    def who(x: dict) -> str:
+        return "–" if x["name"] is None else f"{escape(x['name'])} {num(x['points'], 0)}"
+
+    top_sub = (_vs([("FPL", t["fpl"]), ("avg", t["average"]), ("best", t["best"])])
+               if not pd.isna(t["ours"]) else "needs 20 players counted")
+    tiles = ("<div class='tiles'>"
+             + tile("Typical error", num(e["ours"], 2), _vs([("FPL", e["fpl"]), ("season avg", e["average"])]) or "–")
+             + tile("Average error", num(m["ours"], 2), _vs([("FPL", m["fpl"]), ("season avg", m["average"])]) or "–")
+             + tile("Our top 20", num(t["ours"], 2), "points per player · " + top_sub)
+             + tile("Our captain", who(cap), f"FPL: {who(c['fpl'])} · best: {who(c['best'])}" if best else "")
+             + "</div>")
+    lead = f"<p class='note' style='margin:0 0 6px 0'>{escape(so_far_progress(s.progress, s.players))}{read}</p>"
+    return card(lead + tiles, title, SO_FAR_NOTE)
+
+
 # ---------- step 1.9: FPL's price forecast against the real changes ----------
 
 PRICE_NIGHTS = 7  # the newest nights in the card
@@ -588,13 +639,16 @@ def team_differs(gameweeks: list[int]) -> str:
             "transfers differs from FPL's rules as this page knows them, so the number may be wrong.</p>")
 
 
-def team_table(rows: pd.DataFrame, gameweek: int | None) -> str:
+def team_table(rows: pd.DataFrame, gameweek: int | None, live_gameweek: int | None = None) -> str:
     """One table of your players (the starting 11, or the bench in order), in the step file's order: Player · next
     gameweek's points with the range · To GW38 · Flag · Price (with step 1.9's mark) · Selling (and the buy price).
-    The points come first: on a phone they show without a scroll."""
+    The points come first: on a phone they show without a scroll.
+    Step 4.5: with live_pts in the rows, a first points column "GWnn so far" (provisional)."""
     nxt = f"GW{gameweek}" if gameweek else "Next GW"
-    head = (f"<tr><th class='sticky'>Player</th><th class='num'>{nxt}</th><th class='num'>To GW38</th><th>Flag</th>"
-            "<th class='num'>Price</th><th class='num'>Selling</th></tr>")
+    live = "live_pts" in rows
+    so_far = f"<th class='num'>GW{live_gameweek} so far</th>" if live else ""
+    head = (f"<tr><th class='sticky'>Player</th>{so_far}<th class='num'>{nxt}</th><th class='num'>To GW38</th>"
+            "<th>Flag</th><th class='num'>Price</th><th class='num'>Selling</th></tr>")
     body = []
     for r in rows.to_dict("records"):
         role = f" <b>({escape(r['role'])})</b>" if r["role"] else ""
@@ -608,7 +662,9 @@ def team_table(rows: pd.DataFrame, gameweek: int | None) -> str:
         body.append(
             f"<tr class='{'off' if r['hidden'] else ''}'><td class='sticky'><span class='name'>{escape(str(r['name']))}"
             f"</span>{role}<span class='sub'>{escape(club)}</span>{gone}</td>"
-            f"<td class='num plain'><b>{num(r['next_pts'])}</b><span class='sub'>{escape(str(r['next_range']))}</span></td>"
+            + (f"<td class='num plain'><b>{num(r['live_pts'], 0)}</b><span class='sub'>{escape(str(r['live_note']))}"
+               "</span></td>" if live else "")
+            + f"<td class='num plain'><b>{num(r['next_pts'])}</b><span class='sub'>{escape(str(r['next_range']))}</span></td>"
             f"<td class='num plain'>{num(r['to_gw38'])}</td>"
             f"<td class='wrap plain'>{escape(str(r['flag']))}{news}</td>"
             f"<td class='num plain'>{money(r['price'])}{price_mark(r['price_mark'])}</td>"
@@ -616,19 +672,25 @@ def team_table(rows: pd.DataFrame, gameweek: int | None) -> str:
     return f"<div class='scroll'><table class='fpl'><thead>{head}</thead><tbody>{''.join(body)}</tbody></table></div>"
 
 
-def team_squad(rows: pd.DataFrame, gameweek: int | None, line: str, tiles: str, differs: str) -> str:
-    """The card "Your team": the line, the tiles, the starting 11 and the bench."""
+def team_squad(rows: pd.DataFrame, gameweek: int | None, line: str, tiles: str, differs: str, live_line: str = "",
+               live_gameweek: int | None = None) -> str:
+    """The card "Your team": the line, step 4.5's line (this gameweek so far), the tiles, the starting 11 and the
+    bench."""
     start = rows[rows["starting"]] if len(rows) else rows
     bench = rows[~rows["starting"]] if len(rows) else rows
-    body = (f"<p class='note' style='margin:0 0 8px 0'>{escape(line)}</p>{tiles}{differs}"
+    so_far = f"<p class='note' style='margin:0 0 8px 0'><b>{escape(live_line)}</b></p>" if live_line else ""
+    body = (f"<p class='note' style='margin:0 0 8px 0'>{escape(line)}</p>{so_far}{tiles}{differs}"
             "<h4 class='hd' style='margin:12px 0 4px 0;font-size:15px'>Starting 11</h4>"
-            f"{team_table(start, gameweek)}"
+            f"{team_table(start, gameweek, live_gameweek)}"
             "<h4 class='hd' style='margin:12px 0 4px 0;font-size:15px'>Bench, in order</h4>"
-            f"{team_table(bench, gameweek)}")
+            f"{team_table(bench, gameweek, live_gameweek)}")
+    live_note = (f" GW{live_gameweek} so far: FPL's live points, provisional; the captain's are doubled. If the "
+                 "captain does not play, FPL gives the vice-captain his points at the end."
+                 if "live_pts" in rows else "")
     return card(body, "Your team",
                 "Selling: what FPL pays you if you sell him now. Above his buy price, you keep half the rise, rounded "
                 "down to £0.1m. A fall counts in full. (C) captain, (V) vice-captain. The range holds about 9 in 10 "
-                "outcomes; a double gameweek shows its matches instead.")
+                "outcomes; a double gameweek shows its matches instead." + live_note)
 
 
 CHIP_STATUS = {"used": "Used GW{used}", "left": "Left", "later": "From GW{start}", "ended": "Ended"}

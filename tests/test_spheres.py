@@ -1,7 +1,7 @@
 """Step 3e, chunk 1: the boundary between the three spheres (CLAUDE.md, "Three spheres").
 
-1. Data (src/fpl/collect, src/fpl/load, src/fpl/past, and step 1.8's src/fpl/team) imports nothing from the model,
-   tracking or the dashboard.
+1. Data (src/fpl/collect, src/fpl/load, src/fpl/past, step 1.8's src/fpl/team and step 4.5's src/fpl/live) imports
+   nothing from the model, tracking or the dashboard.
 2. Model (src/fpl/model) imports nothing from tracking or the dashboard.
 3. No file under src/ imports the dashboard (app).
 src.fpl.accepted, src.fpl.version and src.fpl.sanity (step 5b) are shared: every sphere may import them.
@@ -16,7 +16,8 @@ import ast
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-DATA = ("src/fpl/collect", "src/fpl/load", "src/fpl/past", "src/fpl/team")  # step 1.8: your team, read live
+# step 1.8: your team, read live; step 4.5: this gameweek so far, read live
+DATA = ("src/fpl/collect", "src/fpl/load", "src/fpl/past", "src/fpl/team", "src/fpl/live")
 MODEL = ("src/fpl/model",)
 TRACKING = ("src.fpl.record", "src.fpl.stats")
 DASHBOARD = ("app",)
@@ -77,6 +78,16 @@ def test_the_scan_sees_files_of_every_sphere():
     """A wrong folder name would make the test above pass on nothing."""
     for folder in [*DATA, *MODEL]:
         assert list((ROOT / folder).rglob("*.py")), folder
+
+
+def test_step_4_5_reads_in_sphere_1_and_scores_in_sphere_3():
+    """src/fpl/live/ is data (it reads FPL); src/fpl/record/live.py is tracking (it scores the saved projections)."""
+    assert "src/fpl/live" in DATA and list((ROOT / "src/fpl/live").rglob("*.py"))
+    tracking = ROOT / "src/fpl/record/live.py"
+    assert module_name(tracking, ROOT) == "src.fpl.record.live" and module_name(tracking, ROOT).startswith(TRACKING[0])
+    assert "src.fpl.live" in imported_names(tracking, ROOT)  # tracking may read data
+    names = [n for f in (ROOT / "src/fpl/live").rglob("*.py") for n in imported_names(f, ROOT)]
+    assert not [n for n in names if n.startswith(("src.fpl.record", "src.fpl.model", "app"))]
 
 
 def _write(root: Path, rel: str, text: str) -> None:

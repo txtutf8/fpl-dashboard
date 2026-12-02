@@ -7,7 +7,9 @@
 - the saved files' own save times (freshness.py: the header's data age and the warnings, risk R12);
 - step 2 only, for the spot check (risk R7): the newest player list, fixtures, last gameweek's points and who played;
 - step 2's prices (step 1.9): FPL's newest hourly price forecast, for the marks next to the price;
-- step 1.9's score (src.fpl.record.prices): FPL's forecast against the real changes, for the Track record.
+- step 1.9's score (src.fpl.record.prices): FPL's forecast against the real changes, for the Track record;
+- step 4.5: the live gameweek (from step 2's deadlines and saved results) and its provisional score
+  (src.fpl.record.live) from FPL's live answers (src.fpl.live, read by the page and kept 10 minutes).
 
 The back-test record takes about 1 minute, and the projections about 15 seconds. The page must not wait for them
 on every load. So a Background object makes them once per state of the data, in a thread, and keeps the newest
@@ -200,6 +202,26 @@ def record_data(kind: str, data_dir: Path = DATA_DIR, variants_file: Path = VARI
 def newest_gameweek(data_dir: Path = DATA_DIR) -> int | None:
     """The header's "Data updated after GWNN", without waiting for the projections."""
     return updated_after(load.player_gameweeks(data_dir=data_dir))
+
+
+# ---------- step 4.5: this gameweek so far ----------
+
+def live_gameweek(newest_saved: int | None, data_dir: Path | None = None,
+                  now: pd.Timestamp | None = None) -> int | None:
+    """The gameweek being played now: its deadline has passed and its results are not saved yet. From saved data
+    only (step 2's deadlines), so outside a live gameweek the page fetches nothing. newest_saved: the newest gameweek
+    with saved results (ProjectionData.updated_after, or newest_gameweek())."""
+    from src.fpl import live
+    data_dir = DATA_DIR if data_dir is None else Path(data_dir)
+    now = freshness.utc_now() if now is None else now
+    return live.live_gameweek(load.gameweeks(data_dir=data_dir), newest_saved, now)
+
+
+def so_far(live_answers, data_dir: Path | None = None, variants_file: Path | None = None):
+    """Step 4.5's provisional score of main's saved projection (src.fpl.record.live.so_far). About 1 second."""
+    from src.fpl.record import live
+    return live.so_far(live_answers, DATA_DIR if data_dir is None else Path(data_dir),
+                       VARIANTS_FILE if variants_file is None else Path(variants_file))
 
 
 # ---------- step 1.9: the score of FPL's price forecast ----------
