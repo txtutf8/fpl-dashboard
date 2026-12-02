@@ -9,8 +9,13 @@ from streamlit.testing.v1 import AppTest
 
 import fake_app as fake
 from app import freshness, sources
+from src.fpl import team
 
 APP = str(Path(__file__).resolve().parents[2] / "app" / "streamlit_app.py")
+
+
+def no_real_fpl(*args, **kwargs):
+    raise AssertionError("A test asked FPL for a real team")
 
 
 @pytest.fixture
@@ -30,6 +35,9 @@ def page(monkeypatch, tmp_path):
     monkeypatch.setattr(sources, "DATA_DIR", fake.saved_data(tmp_path / "saved"))
     monkeypatch.setattr(sources, "VARIANTS_FILE", vf)
     monkeypatch.setattr(freshness, "utc_now", lambda: fake.FRESH)
+    # Step 1.8: no test reads a real team from FPL, also when FPL_TEAM_ID is set on the computer that runs the tests.
+    monkeypatch.delenv(team.ENV, raising=False)
+    monkeypatch.setattr(team, "fetch", no_real_fpl)
     st.cache_resource.clear()
     yield
     st.cache_resource.clear()
@@ -53,7 +61,7 @@ def test_page_shows_both_tabs_with_every_element(page):
     time.sleep(0.3)  # the back-test thread (fake: instant)
     run(at)
     page_text = texts(at)
-    assert [t.label for t in at.tabs] == ["Projections", "Track record"]
+    assert [t.label for t in at.tabs] == ["Projections", "Your team", "Track record"]
     assert "FPL Projections" in page_text and "Data updated after <b>GW11</b>" in page_text
     # Projections tab
     for text in ("Low", "High", "Tap a player to see how the number is built", "Pts per extra £m",
@@ -104,7 +112,7 @@ def test_old_data_shows_the_warning_banner(page, monkeypatch):
                  "GW3: the deadline is in 22 h, and the projection file is missing.",
                  "run Actions › Collect FPL data, then Actions › Save projections"):
         assert text in page_text, text
-    assert [t.label for t in at.tabs] == ["Projections", "Track record"]  # the rest of the page still shows
+    assert [t.label for t in at.tabs] == ["Projections", "Your team", "Track record"]  # the rest of the page still shows
 
 
 def test_spot_check_shows_3_players_and_picks_others(page):
@@ -129,7 +137,7 @@ def test_a_failed_data_check_does_not_stop_the_page(page, monkeypatch):
     page_text = texts(at)
     assert "The data check did not run. Details: OSError: disk gone" in page_text
     assert "Data saved" not in page_text and "No data saved yet" not in page_text
-    assert [t.label for t in at.tabs] == ["Projections", "Track record"]
+    assert [t.label for t in at.tabs] == ["Projections", "Your team", "Track record"]
 
 
 def test_players_fpl_hides_and_the_switch(page, monkeypatch):

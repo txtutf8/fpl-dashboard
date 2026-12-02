@@ -8,6 +8,8 @@ from html import escape
 
 import pandas as pd
 
+from src.fpl.team import CHIP_NAMES, chip_name
+
 from . import style as S
 from .freshness import age_text, stamp
 from .projections_view import BUCKET_NOTE, PRICE_MARKS
@@ -548,3 +550,113 @@ def spot_check(rows: list[dict], gameweek: int | None, last_gameweek: int | None
     table = (f"<div class='scroll'><table class='fpl spot'><thead>{head}</thead><tbody>{''.join(body)}</tbody>"
              "</table></div>")
     return card(table, "Spot check", note)
+
+
+# ---------- step 1.8: your team ----------
+
+def money(x) -> str:
+    """£5.5m, or "–" when unknown."""
+    return "–" if x is None or pd.isna(x) else f"£{float(x):.1f}m"
+
+
+def team_setup(steps: list[str]) -> str:
+    """No team ID in the app's secrets: how to add it (the step file, "How you add your team ID")."""
+    items = "".join(f"<li>{escape(s)}</li>" for s in steps)
+    return card("<p style='margin:0 0 6px 0'>Your team is not set up. To show it, add your FPL team ID to the app's "
+                f"secrets:</p><ol style='margin:0;padding-left:20px'>{items}</ol>", "Your team",
+                "Anyone with the app's link can see the squad, but not whose it is. "
+                "The page never shows your name, team name, rank or ID.")
+
+
+def team_tiles(s: dict) -> str:
+    """Bank, squad value if sold, free transfers and chips left."""
+    free = "–" if s["free_transfers"] is None else str(s["free_transfers"])
+    free_sub = f"for GW{s['free_for']}" if s["free_for"] else ""
+    return ("<div class='tiles'>"
+            + tile("In the bank", money(s["bank"]))
+            + tile("Squad value if sold", money(s["squad_value"]), "the 15 selling prices")
+            + tile("Free transfers", free, free_sub)
+            + tile("Chips left", str(s["chips_left"]), "both sets") + "</div>")
+
+
+def team_differs(gameweeks: list[int]) -> str:
+    """A note when FPL's cost of transfers differs from the free-transfer rule in some gameweeks."""
+    if not gameweeks:
+        return ""
+    gws = ", ".join(f"GW{g}" for g in gameweeks)
+    return (f"<p class='note'><b>Check the free transfers in the FPL app.</b> In {gws}, FPL's points cost for "
+            "transfers differs from FPL's rules as this page knows them, so the number may be wrong.</p>")
+
+
+def team_table(rows: pd.DataFrame, gameweek: int | None) -> str:
+    """One table of your players (the starting 11, or the bench in order), in the step file's order: Player · next
+    gameweek's points with the range · To GW38 · Flag · Price (with step 1.9's mark) · Selling (and the buy price).
+    The points come first: on a phone they show without a scroll."""
+    nxt = f"GW{gameweek}" if gameweek else "Next GW"
+    head = (f"<tr><th class='sticky'>Player</th><th class='num'>{nxt}</th><th class='num'>To GW38</th><th>Flag</th>"
+            "<th class='num'>Price</th><th class='num'>Selling</th></tr>")
+    body = []
+    for r in rows.to_dict("records"):
+        role = f" <b>({escape(r['role'])})</b>" if r["role"] else ""
+        club = " · ".join(x for x in (str(r["position"]), str(r["club"])) if x)
+        gone = "<span class='sub news'>Hidden by FPL. Still in your squad.</span>" if r["hidden"] else ""
+        news = f"<span class='sub news'>{escape(str(r['news']))}</span>" if r["news"] else ""
+        if r["bought"] is not None and not pd.isna(r["bought"]):
+            bought = f"bought GW{int(r['bought'])} at {money(r['buy_price'])}"
+        else:
+            bought = f"first squad, {money(r['buy_price'])}" if not pd.isna(r["buy_price"]) else "buy price unknown"
+        body.append(
+            f"<tr class='{'off' if r['hidden'] else ''}'><td class='sticky'><span class='name'>{escape(str(r['name']))}"
+            f"</span>{role}<span class='sub'>{escape(club)}</span>{gone}</td>"
+            f"<td class='num plain'><b>{num(r['next_pts'])}</b><span class='sub'>{escape(str(r['next_range']))}</span></td>"
+            f"<td class='num plain'>{num(r['to_gw38'])}</td>"
+            f"<td class='wrap plain'>{escape(str(r['flag']))}{news}</td>"
+            f"<td class='num plain'>{money(r['price'])}{price_mark(r['price_mark'])}</td>"
+            f"<td class='num plain'><b>{money(r['selling_price'])}</b><span class='sub'>{escape(bought)}</span></td></tr>")
+    return f"<div class='scroll'><table class='fpl'><thead>{head}</thead><tbody>{''.join(body)}</tbody></table></div>"
+
+
+def team_squad(rows: pd.DataFrame, gameweek: int | None, line: str, tiles: str, differs: str) -> str:
+    """The card "Your team": the line, the tiles, the starting 11 and the bench."""
+    start = rows[rows["starting"]] if len(rows) else rows
+    bench = rows[~rows["starting"]] if len(rows) else rows
+    body = (f"<p class='note' style='margin:0 0 8px 0'>{escape(line)}</p>{tiles}{differs}"
+            "<h4 class='hd' style='margin:12px 0 4px 0;font-size:15px'>Starting 11</h4>"
+            f"{team_table(start, gameweek)}"
+            "<h4 class='hd' style='margin:12px 0 4px 0;font-size:15px'>Bench, in order</h4>"
+            f"{team_table(bench, gameweek)}")
+    return card(body, "Your team",
+                "Selling: what FPL pays you if you sell him now. Above his buy price, you keep half the rise, rounded "
+                "down to £0.1m. A fall counts in full. (C) captain, (V) vice-captain. The range holds about 9 in 10 "
+                "outcomes; a double gameweek shows its matches instead.")
+
+
+CHIP_STATUS = {"used": "Used GW{used}", "left": "Left", "later": "From GW{start}", "ended": "Ended"}
+
+
+def chips_card(chips: pd.DataFrame, next_gameweek: int | None) -> str:
+    """Chips per set: used (with the gameweek), left, from a later gameweek, or ended (not used in time)."""
+    if chips.empty:
+        return card("<p class='muted' style='margin:0'>FPL lists no chips.</p>", "Chips")
+    names = list(CHIP_NAMES) + sorted(set(chips["name"]) - set(CHIP_NAMES))
+    names = [n for n in names if n in set(chips["name"])]
+    head = ("<tr><th class='sticky'>Set</th>" + "".join(f"<th>{escape(chip_name(n))}</th>" for n in names) + "</tr>")
+    body = []
+    for _, s in chips.groupby("set", sort=True):
+        label = f"GW{int(s['start'].min())}–GW{int(s['stop'].max())}"
+        cells = []
+        for n in names:
+            c = s[s["name"] == n]
+            if c.empty:
+                cells.append("<td class='plain muted'>–</td>")
+                continue
+            c = c.iloc[0]
+            key = c["status"]
+            if key == "left" and next_gameweek is not None and c["start"] > next_gameweek:
+                key = "later"
+            text = CHIP_STATUS[key].format(used=c["used_in"], start=int(c["start"]))
+            cls = "good" if key == "left" else ("muted" if key in ("used", "ended") else "")
+            cells.append(f"<td class='plain'><span class='{cls}'>{escape(text)}</span></td>")
+        body.append(f"<tr><td class='sticky'><b>{label}</b></td>{''.join(cells)}</tr>")
+    table = f"<div class='scroll'><table class='fpl'><thead>{head}</thead><tbody>{''.join(body)}</tbody></table></div>"
+    return card(table, "Chips", "Two sets, one per half. A chip of the first set ends at the GW19 deadline.")
