@@ -9,7 +9,9 @@
 - step 2's prices (step 1.9): FPL's newest hourly price forecast, for the marks next to the price;
 - step 1.9's score (src.fpl.record.prices): FPL's forecast against the real changes, for the Track record;
 - step 4.5: the live gameweek (from step 2's deadlines and saved results) and its provisional score
-  (src.fpl.record.live) from FPL's live answers (src.fpl.live, read by the page and kept 10 minutes).
+  (src.fpl.record.live) from FPL's live answers (src.fpl.live, read by the page and kept 10 minutes);
+- step 6a: the engine's rows behind the projections (kept with them, so the optimizer does not make them again) and
+  config/optimizer.json, for the advice in "Your team" (advice_view.py).
 
 The back-test record takes about 1 minute, and the projections about 15 seconds. The page must not wait for them
 on every load. So a Background object makes them once per state of the data, in a thread, and keeps the newest
@@ -35,6 +37,7 @@ ROOT = Path(__file__).resolve().parents[1]
 DATA_DIR = load.DATA_DIR
 VARIANTS_FILE = ROOT / "config" / "variants.json"
 BAR_FILE = ROOT / "config" / "bar.json"  # step 4.2: the pass/fail bar (written by the chat)
+OPTIMIZER_FILE = ROOT / "config" / "optimizer.json"  # step 6a: the optimizer's settings
 FORM_GAMEWEEKS = 4  # the form factor compares with the projections saved about 4 deadlines ago
 
 
@@ -130,6 +133,8 @@ class ProjectionData:
     reference_gameweek: int | None = None
     made_at: pd.Timestamp = field(default_factory=lambda: pd.Timestamp.now(tz="UTC"))
     prices: pd.DataFrame | None = None  # step 1.9: step 2's prices, the newest hour file only (None: no file yet)
+    engine_rows: pd.DataFrame | None = None  # step 6a: the engine's rows behind `projections` (engine.live_inputs)
+    engine_settings: object = None  # step 6a: main's engine settings (config/variants.json)
 
 
 def newest_prices(data_dir: Path = DATA_DIR) -> pd.DataFrame | None:
@@ -160,10 +165,16 @@ def selectable_value(proj: pd.DataFrame, plist: pd.DataFrame) -> pd.DataFrame:
 
 
 def projection_data(data_dir: Path = DATA_DIR, variants_file: Path = VARIANTS_FILE) -> ProjectionData:
-    """Everything the Projections tab needs, made now with the newest data (about 15 seconds)."""
-    from src.fpl.model import minutes, points
+    """Everything the Projections tab needs, made now with the newest data (about 15 seconds).
+    The projections are step 3d's points.projections() in its two steps (engine.live_inputs, then engine.project), so
+    the engine's rows can be kept for the optimizer (step 6a): the same rows, the same numbers."""
+    from src.fpl.model import minutes
+    from src.fpl.model.points import engine
+    from src.fpl.model.points import variants as model_variants
     variant = main_variant(variants_file)
-    proj = points.projections(variant=variant, data_dir=data_dir, variants_file=variants_file)
+    settings = model_variants.get(variant, variants_file).settings
+    inputs = engine.live_inputs(data_dir=data_dir)
+    proj = engine.project(inputs, variant, settings)
     mins = minutes.minute_probs(data_dir=data_dir)[["player_id", "gameweek", "expected_minutes"]]
     plist = newest_list(load.players(data_dir=data_dir))
     val = selectable_value(proj, plist)
@@ -175,7 +186,7 @@ def projection_data(data_dir: Path = DATA_DIR, variants_file: Path = VARIANTS_FI
         projections=proj, value=val, minutes=mins, players=plist, teams=load.teams(data_dir=data_dir),
         made_for=made_for, updated_after=updated_after(load.player_gameweeks(data_dir=data_dir)),
         list_saved_at=plist["saved_at"].max() if len(plist) else None, reference=ref, reference_gameweek=ref_gw,
-        prices=newest_prices(data_dir))
+        prices=newest_prices(data_dir), engine_rows=inputs.rows, engine_settings=settings)
 
 
 # ---------- the Track record tab ----------
@@ -330,8 +341,10 @@ class Background:
             if self._running.get(name, ("", None))[0] == key:
                 del self._running[name]
 
-    def get(self, name: str, key: str, fn, wait: bool = False) -> tuple[Result | None, bool]:
-        """(the newest result, True if it is for an older key or a new one is being made)."""
+    def get(self, name: str, key: str, fn, wait: bool = False, fresh: bool = False) -> tuple[Result | None, bool]:
+        """(the newest result, True if it is for an older key or a new one is being made).
+        fresh: wait for the result of this key, also when an older one exists (step 6a: advice for another squad
+        must never show)."""
         with self._lock:
             done = self._done.get(name)
             if done is not None and done.key == key:
@@ -343,11 +356,11 @@ class Background:
                 self._running[name] = (key, thread)
                 thread.start()
                 running = self._running[name]
-        if done is None and wait:
+        if (done is None and wait) or fresh:
             running[1].join()
             with self._lock:
                 done = self._done.get(name)
-            return done, False
+            return done, done is None or done.key != key
         return done, True
 
     def busy(self, name: str) -> bool:

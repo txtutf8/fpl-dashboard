@@ -11,6 +11,8 @@ The ID never goes on the page; FPL's answers are kept 10 minutes.
 Step 4.5: during a live gameweek (its deadline passed, its results not saved yet), a provisional card "GWnn so far"
 above the Scoreboard and a line with your points so far in "Your team", read live from FPL (src.fpl.live) and kept
 10 minutes. Outside a live gameweek the page fetches nothing for them.
+Step 6a: at the top of "Your team", the best 11 on a pitch, the bench order, the captain and vice, and one move or
+"hold", each with "better in N of 10" (src.fpl.optimizer, advice_view.py, pitch.py). Flagged players get an alert.
 """
 
 from __future__ import annotations
@@ -31,7 +33,9 @@ from app import fresh  # noqa: E402
 # so the imports below read the new files.
 CODE_CHANGED = fresh.reload_if_code_changed()
 
+from app import advice_view as AV  # noqa: E402
 from app import freshness  # noqa: E402
+from app import pitch as P  # noqa: E402
 from app import projections_view as PV  # noqa: E402
 from app import record_view as RV  # noqa: E402
 from app import render as R  # noqa: E402
@@ -40,6 +44,7 @@ from app import spot_check as SC  # noqa: E402
 from app import style as S  # noqa: E402
 from app import team_view as TV  # noqa: E402
 from src.fpl import live as L  # noqa: E402
+from src.fpl import optimizer as O  # noqa: E402
 from src.fpl import team as T  # noqa: E402
 from src.fpl.record.scoreboard import IN_SAMPLE  # noqa: E402
 
@@ -194,10 +199,47 @@ def team_so_far(team_id: str, answers: T.Answers, mine: T.Team, gameweek: int):
         return f"GW{gameweek} so far {LIVE_UNREADABLE}", None
 
 
-def team_tab(data: sources.ProjectionData | None, live_gw: int | None = None):
+def advice_section(bg: sources.Background, proj_key: str, mine: T.Team, data: sources.ProjectionData,
+                   warnings: list[str] | None):
+    """Step 6a: the flagged players' alerts, then the best 11 on a pitch with one move or "hold". Made once per
+    projection state, squad and settings (about 2 seconds), and kept. A failure shows a message; the rest works."""
+    try:
+        settings = O.load_settings(sources.OPTIMIZER_FILE)
+    except Exception as exc:  # the file holds no personal data: the details help
+        st.html(R.advice_message(f"The optimizer's settings did not load (config/optimizer.json). Details: {exc}"))
+        return
+    now = freshness.utc_now()
+    squad = AV.squad(mine)
+    key = "|".join([proj_key, str(mine.fetched_at), str(squad.player_ids), str(squad.bank),
+                    str(squad.free_transfers), str(settings.to_dict())])
+    with st.spinner("Working out the best 11 and the best move…"):
+        res, _ = bg.get("advice", key, lambda: AV.build(mine, data, settings, now), fresh=True)
+    if res is None or res.key != key or res.error:
+        detail = res.error if res is not None and res.error else "no result"
+        if detail.startswith("AdviceError: "):
+            st.html(R.advice_message(detail.removeprefix("AdviceError: ")))
+        else:
+            show_error("The advice", detail)
+        return
+    advice: O.Advice = res.value
+    st.html(R.flag_alerts(AV.alerts(mine, advice, data), AV.CHANCE_NOTE))
+    if advice.lineup is None:
+        st.html(R.advice_message(advice.problem))
+        return
+    starters, bench = AV.cards(advice, data)
+    out = advice.suggested.out_id if advice.suggested is not None else None
+    html = P.pitch(starters, bench, advice.lineup.captain, advice.lineup.vice, out)
+    st.html(R.advice_card(advice.gameweek, html, AV.move_line(advice, data), AV.captain_line(advice, data),
+                          R.moves_table(AV.move_rows(advice, data)), AV.notes(advice, data, warnings),
+                          AV.settings_line(advice, data, res.seconds), int(advice.settings["draws"])))
+
+
+def team_tab(data: sources.ProjectionData | None, live_gw: int | None = None, bg: sources.Background | None = None,
+             proj_key: str = "", warnings: list[str] | None = None):
     """Your squad at the last deadline, with points, selling prices, free transfers and chips. Every failure shows a
     fixed message and leaves the other tabs working. Never the ID, your name, team name or rank.
-    Step 4.5: during a live gameweek, your points so far (only when your team's last deadline is that gameweek)."""
+    Step 4.5: during a live gameweek, your points so far (only when your team's last deadline is that gameweek).
+    Step 6a: above the squad, the best 11 on a pitch with one move or "hold" (advice_section)."""
     try:
         team_id = secret_team_id()
     except T.TeamError as exc:
@@ -224,6 +266,8 @@ def team_tab(data: sources.ProjectionData | None, live_gw: int | None = None):
     if rows.empty:
         st.info(s["line"])
     else:
+        if bg is not None:
+            advice_section(bg, proj_key, mine, data, warnings)
         live_line = ""
         if live_gw is not None and mine.last_gameweek == live_gw:
             live_line, so = team_so_far(team_id, answers, mine, live_gw)
@@ -414,7 +458,7 @@ def main():
         else:
             projections_tab(data)
     with tab_team:
-        team_tab(data, live_gw)
+        team_tab(data, live_gw, bg, proj.key if proj is not None else "", status.warnings)
     with tab2:
         record_tab(bg, live_gw)
         price_section(bg)

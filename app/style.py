@@ -59,6 +59,36 @@ table.fpl td.wrap {{ white-space: normal; min-width: 80px; }}
 table.fpl.spot th {{ white-space: normal; vertical-align: bottom; }}
 """
 
+# Step 6a: the pitch view (app/pitch.py). A row of 5 cards fits 390 px: the cards shrink, never the page.
+PITCH = "#0F766E"  # the accent's teal, in stripes
+PITCH_STRIPE = "#13827A"
+PITCH_CSS = f"""
+.card.pitch-card {{ padding: 12px 8px; }}
+.card.pitch-card h3, .card.pitch-card .pnote {{ padding: 0 6px; }}
+.pitch {{ background: repeating-linear-gradient(180deg, {PITCH} 0 36px, {PITCH_STRIPE} 36px 72px); border-radius: 10px;
+  padding: 12px 4px; display: flex; flex-direction: column; gap: 12px; }}
+.prow {{ display: flex; justify-content: center; gap: 4px; min-width: 0; }}
+.pc {{ position: relative; flex: 0 1 72px; min-width: 0; background: {CARD}; border: 2px solid {CARD};
+  border-radius: 8px; padding: 6px 3px 4px 3px; text-align: center; font-family: Inter, sans-serif; color: {TEXT}; }}
+.pc.flag {{ border-color: {ORANGE}; box-shadow: 0 0 0 1px {ORANGE}; }}
+.pc.out {{ background: {BACKGROUND}; color: {MUTED}; }}
+.pc .nm {{ font-size: 11.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }}
+.pc .pt {{ font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 15px; line-height: 1.2; }}
+.pc .badge {{ position: absolute; top: -8px; right: -5px; width: 18px; height: 18px; border-radius: 50%;
+  font-size: 11px; font-weight: 700; line-height: 16px; border: 1px solid {TEXT}; }}
+.pc .badge.c {{ background: {TEXT}; color: {CARD}; }}
+.pc .badge.v {{ background: {CARD}; color: {TEXT}; }}
+.pc .tag {{ position: absolute; top: -8px; left: 50%; transform: translateX(-50%); background: {ORANGE_DARK}; color: {CARD}; font-size: 9.5px;
+  font-weight: 700; padding: 1px 4px; border-radius: 4px; letter-spacing: 0.3px; }}
+.pc .ord {{ position: absolute; top: 1px; left: 5px; line-height: 12px; font-size: 9.5px; color: {MUTED}; }}
+.bench .pc {{ padding-top: 12px; }}  /* room for the order number above a long name */
+.bench {{ background: {BACKGROUND}; border-radius: 10px; padding: 6px 4px 8px 4px; margin-top: 8px; }}
+.bench .blbl {{ color: {MUTED}; font-size: 12px; margin: 0 0 8px 4px; }}
+.pnote {{ font-size: 13.5px; margin: 8px 0 0 0; line-height: 1.45; }}
+.pnote.muted {{ font-size: 12.5px; }}
+table.fpl.moves td, table.fpl.moves th {{ white-space: normal; }}
+"""
+
 PAGE_CSS = f"""
 @import url('{FONTS}');
 .stApp {{ background: {BACKGROUND}; }}
@@ -109,4 +139,5 @@ h1, h2, h3, h4, .hd {{ font-family: 'Space Grotesk', sans-serif !important; font
 .warn li {{ margin: 2px 0; line-height: 1.4; }}
 .warn .note {{ color: {MUTED}; font-size: 12.5px; margin: 6px 0 0 0; }}
 {TABLE_CSS}
+{PITCH_CSS}
 """

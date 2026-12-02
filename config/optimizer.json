@@ -1,0 +1,8 @@
+{
+  "about": "Step 6a: the optimizer's settings (docs/steps/step-6a-this-week.md). Start values of 2 Dec 2026: a guess, written down. The season replay tunes them later. The hourly jobs do not read this file.",
+  "horizon": 6,
+  "draws": 2000,
+  "seed": 20261130,
+  "min_share": 0.7,
+  "min_gain": 1.0
+}
