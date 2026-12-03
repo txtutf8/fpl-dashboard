@@ -22,10 +22,12 @@ Build every block of the dashboard sketch that real data can feed now. Then run 
 | 3b | 4.5 | This gameweek so far: a provisional score, read live from FPL, nothing saved. The Track record card and your team's points fill as each match ends. Before 6a, so it is live for GW14 | Data, Tracking | Record, Team |
 | 4 | 6a built 2 Dec 2026 | Best 11, bench order, captain, and the best move with its margin ("better in N of 10"). Alerts when FPL flags one of your players | Model | This week, Team |
 | 4b | 6a.1 | The model team: a virtual FPL team run by the model and 6a, saved before each deadline, scored on real results against no transfers and FPL's numbers. Its own tab with the same pitch | Model, Tracking | Model team |
-| 5 | 6b | Plan to GW38: transfers, free transfers, chips, double and blank gameweeks | Model | Plan |
+| 5 | 6b | A transfer plan over the horizon: saving transfers, several moves, hits (a −4 needs a clear win). Only this week is fixed. Your team and the model team | Model | Team, Model team |
+| 5b | 6b.1 | Chips: Wildcard, Free Hit, Bench Boost, Triple Captain, the best week for each, before each set ends (first set: GW19 deadline, 1 Jan 2027). Split from 6b on 3 Dec 2026 | Model | Team, Model team |
 | 6 | 6c | Risk mode, lock/ban/mark-out overrides, decision journal | Model, Tracking | This week, Players, Record |
 | 7 | 9 | Other competitions in a simple form: cup and European matches from ClubElo (free) | Data, Model | Players |
 | 8 | Tuning: 4.4, 4.3, challengers, markets (8) | After the finished version has run for a while | Tracking, Model | Record |
+Split (3 Dec 2026): 6b is the transfer plan, 6b.1 the chips, so each session stays small. Both before the GW19 deadline (1 Jan 2027), when the first chip set ends.
 Order change (2 Dec 2026): 4.5 before 6a. Feedback as each match ends, live for GW14's matches (5–6 Dec). Dashboard only; the model does not use it.
 Order change (1 Dec 2026, evening): 3e.1 before 1.8. A save without its model clock can never replay its ranges (build-now rule 1).
 Order change (1 Dec 2026): 1.9 before 1.8. FPL's hourly price forecast is lost until we save it; your team's history stays at FPL (build-now rule 1).
