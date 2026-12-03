@@ -19,6 +19,8 @@ During a live gameweek, each team's points so far (step 4.5), from the same live
 Step 6b: a transfer plan over the horizon (src.fpl.optimizer.plan). Under the pitch of both tabs, a strip "Plan": one
 row per gameweek with the moves or "save", the hit, the captain and the free transfers. Only this week is fixed.
 The pitch marks this week's moves: OUT in "Your team", IN in "Model team" (one or two).
+Step 5.2: the neon space look (style.py, .streamlit/config.toml): the name FPL·ORBIT, the data age in a pill, neon cards,
+"better in N of 10" as dots in the move card, and the bar's six gameweeks as boxes. No number, label or order changed.
 """
 
 from __future__ import annotations
@@ -251,7 +253,7 @@ def advice_section(bg: sources.Background, proj_key: str, mine: T.Team, data: so
     st.html(R.advice_card(advice.gameweek, html, AV.move_line(plan, data), AV.captain_line(plan, data),
                           R.moves_table(AV.move_rows(advice, data, plan.moves)), AV.notes(plan, data, warnings),
                           AV.settings_line(advice, data, res.seconds, plan), int(advice.settings["draws"]),
-                          R.plan_strip(AV.plan_rows(plan, data))))
+                          R.plan_strip(AV.plan_rows(plan, data)), moved=AV.makes_move(plan)))
 
 
 def team_tab(data: sources.ProjectionData | None, live_gw: int | None = None, bg: sources.Background | None = None,
@@ -327,7 +329,7 @@ def model_team_tab(bg: sources.Background, live_gw: int | None = None):
                        incoming=MV.incoming(decision))
         st.html(R.model_team_card(MV.when_line(decision, freshness.utc_now()), html, MV.move_line(decision),
                                   MV.captain_line(decision), MV.detail_line(decision),
-                                  R.plan_strip(MV.plan_rows(decision))))
+                                  R.plan_strip(MV.plan_rows(decision)), moved=MV.makes_move(decision)))
     else:
         st.html(R.model_team_message(MV.NO_FILE))
         if score.rows.empty:
@@ -370,7 +372,8 @@ def scoreboard(live: sources.Result | None, bt: sources.Result | None) -> str:
         if kind == "live":
             parts.append(R.scoreboard_part(
                 f"Live · {RV.season_label(season)}" if season else "Live", totals, empty,
-                bar=R.bar_line(rec.bar, RV.bar_total(t, variant), rec.bar_problems),
+                bar=R.bar_line(rec.bar, RV.bar_total(t, variant), rec.bar_problems)
+                + ("" if rec.bar_problems else R.bar_boxes(rec.bar, RV.bar_gameweeks(t, variant, rec.bar))),
                 gameweeks=R.scoreboard_gameweeks(RV.scoreboard_gameweeks(t, variant, season)) if totals else "",
                 bands=bands))
         else:
@@ -485,7 +488,7 @@ def spot_check_section(bg: sources.Background):
 # ---------- the page ----------
 
 def main():
-    st.set_page_config(page_title="FPL Projections", page_icon="⚽", layout="wide")
+    st.set_page_config(page_title=R.NAME, page_icon="⚽", layout="wide")
     st.html(f"<style>{S.PAGE_CSS}</style>")
     bg = background()
     # The data age and the warnings first: they are fast, and they show while the projections load (risk R12).
@@ -495,14 +498,15 @@ def main():
         status = freshness.Status(now=None, newest_save=None,
                                   warnings=[f"The data check did not run. Details: {type(exc).__name__}: {exc}"])
     head = st.empty()
-    head.html(R.header(None, status.newest_save, status.now))
+    head.html(R.header(None, status.newest_save, status.now, stale=bool(status.warnings)))
     if status.warnings:
         st.html(R.warning_banner(status.warnings, freshness.FIX if status.fix else None))
     bg.get("spot", sources.spot_key(), sources.spot_data)  # starts in the background; shown in the Track record tab
     with st.spinner("Making projections from the newest data (about 15 seconds)…"):
         proj, stale = bg.get("projections", sources.projection_key(), sources.projection_data, wait=True)
     data = proj.value if proj is not None and not proj.error else None
-    head.html(R.header(data.updated_after if data else None, status.newest_save, status.now))
+    head.html(R.header(data.updated_after if data else None, status.newest_save, status.now,
+                       stale=bool(status.warnings)))
     if stale and bg.busy("projections"):
         st.caption("Updating with new data…")
     try:  # step 4.5: the gameweek being played, from saved data only (no fetch)

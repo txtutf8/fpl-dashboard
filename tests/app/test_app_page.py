@@ -65,7 +65,7 @@ def test_page_shows_both_tabs_with_every_element(page):
     run(at)
     page_text = texts(at)
     assert [t.label for t in at.tabs] == ["Projections", "Your team", "Model team", "Track record"]
-    assert "FPL Projections" in page_text and "Data updated after <b>GW11</b>" in page_text
+    assert "FPL·ORBIT" in page_text and "Data updated after <b>GW11</b>" in page_text  # step 5.2: the page's name
     # Projections tab
     for text in ("Low", "High", "Tap a player to see how the number is built", "Pts per extra £m",
                  "How the number is built", "Expected minutes", "Fixture factor", "Form factor",

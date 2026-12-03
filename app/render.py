@@ -4,6 +4,7 @@ Every text from the data (names, clubs) is escaped."""
 from __future__ import annotations
 
 import math
+import re
 from html import escape
 
 import pandas as pd
@@ -39,26 +40,34 @@ def pct(x, d: int = 0) -> str:
     return f"{100 * x:.{d}f}%"
 
 
-def card(body: str, title: str | None = None, note: str | None = None) -> str:
+def card(body: str, title: str | None = None, note: str | None = None, kind: str = "plain") -> str:
+    """A card. kind (step 5.2): its edge colour, one per card kind (style.CARDS)."""
     head = f"<h3>{escape(title)}</h3>" if title else ""
     foot = f"<p class='note'>{note}</p>" if note else ""
-    return f"<div class='card'>{head}{body}{foot}</div>"
+    return f"<div class='card k-{kind}'>{head}{body}{foot}</div>"
 
 
 # ---------- header ----------
 
-def header(updated_after: int | None, saved_at: pd.Timestamp | None = None, now: pd.Timestamp | None = None) -> str:
-    """Title and subtitle. With now: the age of the newest saved data ("Data saved 3 h ago", risk R12)."""
+NAME = "FPL·ORBIT"  # step 5.2: the page's name (was "FPL Projections")
+
+
+def header(updated_after: int | None, saved_at: pd.Timestamp | None = None, now: pd.Timestamp | None = None,
+           stale: bool = False) -> str:
+    """The name, the line under it and, with now, the age of the newest saved data in a pill ("Data saved 3 h ago",
+    risk R12). The pill's edge is teal when the data check finds nothing, orange when it warns (stale)."""
     gw = f"GW{updated_after}" if updated_after else "–"
     if now is None:
         saved = ""
     elif saved_at is None:
-        saved = " · No data saved yet"
+        saved = "<span class='pill stale'>No data saved yet</span>"
     else:
-        saved = f" · Data saved <b>{age_text(now - saved_at)} ago</b>"
-    return ("<div><p class='title'>FPL Projections</p>"
+        saved = (f"<span class='pill {'stale' if stale else 'fresh'}'>Data saved <b>{age_text(now - saved_at)} ago</b>"
+                 "</span>")
+    name = NAME.replace("·", "<span class='dot'>·</span>")
+    return (f"<div class='hdr'><p class='title' aria-label='{NAME}'>{name}</p>{saved}"
             f"<p class='subtitle'>Projected points for every player, every gameweek · Data updated after "
-            f"<b>{gw}</b>{saved}</p></div>")
+            f"<b>{gw}</b></p><div class='planet' aria-hidden='true'></div></div>")
 
 
 def warning_banner(warnings: list[str], fix: str | None = None) -> str:
@@ -73,13 +82,13 @@ def warning_banner(warnings: list[str], fix: str | None = None) -> str:
 # ---------- the Projections tab ----------
 
 def legend() -> str:
-    sw = "".join(f"<span class='sw' style='background:{c}'></span>" for c in S.BLUE)
+    sw = "".join(f"<span class='sw' style='background:{c}'></span>" for c in S.HEAT)
     return (f"<div class='legend'><span>Low</span>{sw}<span>High</span>"
             "<span style='margin-left:8px'>· Tap a player to see how the number is built</span></div>")
 
 
 def gw_cell(pts, fixtures: str, off: bool = False) -> str:
-    """One gameweek cell. off: a player FPL hides (step 5.1), grey instead of blue."""
+    """One gameweek cell. off: a player FPL hides (step 5.1), grey instead of the heat colours."""
     if pts is None or pd.isna(pts):
         return "<td class='gw blank'><span class='pts'>–</span><span class='opp'>no match</span></td>"
     if off:
@@ -91,8 +100,8 @@ def gw_cell(pts, fixtures: str, off: bool = False) -> str:
 
 
 def price_mark(mark) -> str:
-    """Step 1.9: the mark under the price. "▲ tonight" in blue (a rise), "▼ tonight" in orange (a fall: it costs you
-    more, design "Bad / low"), "locked" in grey. Empty for no mark."""
+    """Step 1.9: the mark under the price: "▲ tonight" (a rise), "▼ tonight" (a fall), "locked" (grey). Step 5.2: both
+    arrows in yellow ("look here"); the arrow and the word say which way. Empty for no mark."""
     if mark not in PRICE_MARKS:
         return ""
     cls = {"rise": "sub good", "fall": "sub bad"}.get(mark, "sub")
@@ -144,15 +153,26 @@ def value_note(replacements: list[dict]) -> str:
             "to GW38. The replacement is the best cheap player at his position who starts most games, "
             "from the players you can pick in FPL. "
             f"Replacements this week: {repl}. "
-            "<span style='color:%s;font-weight:600'>Below floor</span> = he scores less than the replacement. "
+            "<span class='floor'>Below floor</span> = he scores less than the replacement. "
             "\"With captain\" counts the gameweeks in which he has the top projection twice. "
-            "Lower-case opponent = easier fixture (a match worth more to him than his average match)."
-            % S.ORANGE_DARK)
+            "Lower-case opponent = easier fixture (a match worth more to him than his average match).")
 
 
-def tile(label: str, value: str, sub: str = "") -> str:
+def tile(label: str, value: str, sub: str = "", tone: str = "") -> str:
+    """A tile. tone (step 5.2): "good" (lime) when ours beats FPL's, "bad" (pink) when it does not, "" otherwise."""
     s = f"<div class='sub'>{sub}</div>" if sub else ""
-    return f"<div class='tile'><div class='lbl'>{label}</div><div class='val'>{value}</div>{s}</div>"
+    t = f" {tone}" if tone else ""
+    return f"<div class='tile{t}'><div class='lbl'>{label}</div><div class='val{t}'>{value}</div>{s}</div>"
+
+
+def tone(ours, fpl, lower_is_better: bool, ties_win: bool = False) -> str:
+    """Step 5.2: "good" when ours beats FPL's number, "bad" when it does not, "" when either is missing.
+    ties_win: an equal number counts as a win (the bar's "matches or beats")."""
+    if ours is None or fpl is None or pd.isna(ours) or pd.isna(fpl):
+        return ""
+    if ours == fpl:
+        return "good" if ties_win else "bad"
+    return "good" if (ours < fpl) == lower_is_better else "bad"
 
 
 def factor(x) -> str:
@@ -182,7 +202,7 @@ def panel(p: dict | None) -> str:
              + tile("Fixture factor", factor(p["fixture_factor"]), "against his average match")
              + tile("Form factor", factor(p["form_factor"]), form_sub) + "</div>")
     rows = "".join(
-        f"<tr><td>{b['bucket']}</td><td style='width:38%'>{bar(b['chance'], S.BLUE[2])}"
+        f"<tr><td>{b['bucket']}</td><td style='width:38%'>{bar(b['chance'], S.CYAN)}"
         f"<span class='sub'>{pct(b['chance'])}</span></td><td class='num'>{num(b['points'], 2)}</td>"
         f"<td class='num'>{num(b['weighted'], 2)}</td></tr>" for b in p["buckets"])
     buckets = ("<h4 class='hd' style='margin:12px 0 4px 0;font-size:15px'>Step 1 · Minute buckets</h4>"
@@ -193,7 +213,7 @@ def panel(p: dict | None) -> str:
     parts = "".join(
         "<div class='diverge' style='grid-template-columns:150px 1fr 48px'>"
         f"<span>{escape(x['part'])}</span>"
-        f"{bar(abs(x['points']) / biggest, S.ORANGE if x['points'] < 0 else S.BLUE[2])}"
+        f"{bar(abs(x['points']) / biggest, S.BAD if x['points'] < 0 else S.CYAN)}"
         f"<span class='num' style='text-align:right'>{signed(x['points'], 2) if x['points'] < 0 else num(x['points'], 2)}"
         "</span></div>" for x in p["parts"])
     parts = ("<h4 class='hd' style='margin:12px 0 4px 0;font-size:15px'>Step 2 · Where the points come from</h4>"
@@ -215,7 +235,8 @@ def kpis(k: dict | None, fpl_note: str) -> str:
     if k["fpl"] is None:
         fpl_val, fpl_sub = "–", fpl_note
     else:
-        fpl_val = f"±{k['ours_on_fpl']:.2f} vs ±{k['fpl']:.2f}"
+        t = tone(k["ours_on_fpl"], k["fpl"], lower_is_better=True)
+        fpl_val = f"<span class='{t}'>±{k['ours_on_fpl']:.2f}</span> vs ±{k['fpl']:.2f}"
         fpl_sub = f"ours vs FPL's own projection, on {k['fpl_rows']:,} player-gameweeks"
     items = [
         ("Average error per player", f"±{k['mae']:.2f}",
@@ -240,11 +261,11 @@ def calibration_chart(c: pd.DataFrame) -> str:
         hp, ha = 100 * r.projected / top, 100 * r.actual / top
         groups.append(
             f"<div class='grp'><div class='diff'>{signed(r.difference)}</div><div class='pair'>"
-            f"<div class='b' title='projected {r.projected:.2f}' style='height:{max(hp, 1):.0f}%;background:{S.BLUE[1]}'></div>"
-            f"<div class='b' title='actual {r.actual:.2f}' style='height:{max(ha, 1):.0f}%;background:{S.BLUE[3]}'></div>"
+            f"<div class='b' title='projected {r.projected:.2f}' style='height:{max(hp, 1):.0f}%;background:{S.LIME}'></div>"
+            f"<div class='b' title='actual {r.actual:.2f}' style='height:{max(ha, 1):.0f}%;background:{S.FAINT}'></div>"
             f"</div><div class='lbl'>{r.group}<br><span style='font-size:10px'>{int(r.rows):,}</span></div></div>")
-    legend = (f"<div class='legend' style='margin-top:6px'><span class='sw' style='background:{S.BLUE[1]}'></span>"
-              f"Average projected <span class='sw' style='background:{S.BLUE[3]};margin-left:8px'></span>"
+    legend = (f"<div class='legend' style='margin-top:6px'><span class='sw' style='background:{S.LIME}'></span>"
+              f"Average projected <span class='sw' style='background:{S.FAINT};margin-left:8px'></span>"
               "Average actual</div>")
     return card(f"<div class='cal'>{''.join(groups)}</div>{legend}", "Calibration",
                 "Groups by projected points. The number above each pair: projected − actual. "
@@ -260,13 +281,13 @@ def bias_chart(b: pd.DataFrame, text) -> str:
         else:
             w = 50 * abs(r.bias) / big
             left = 50 if r.bias >= 0 else 50 - w
-            colour = S.BLUE[2] if r.bias >= 0 else S.ORANGE
+            colour = S.TOO_HIGH if r.bias >= 0 else S.TOO_LOW  # a direction, not good or bad
             fill = (f"<div style='position:absolute;top:0;height:14px;left:{left:.1f}%;width:{w:.1f}%;"
                     f"background:{colour};border-radius:3px'></div>")
         rows.append(f"<div class='diverge'><b>{r.position}</b><div class='axis'>{fill}<div class='mid'></div></div>"
                     f"<span class='muted' style='font-size:12px'>{escape(text(r.bias))}</span></div>")
     return card("".join(rows), "Bias by position",
-                "Orange to the left = too low. Blue to the right = too high.")
+                "Purple to the left = too low. Cyan to the right = too high.")
 
 
 def reasons_bar(r: pd.DataFrame) -> str:
@@ -274,14 +295,14 @@ def reasons_bar(r: pd.DataFrame) -> str:
     Nine reasons are too many for one stacked bar (thin slices, nine colours)."""
     top = max([float(x) for x in r["share"]] + [1e-9])
     rows = "".join(f"<div class='reason'><span>{escape(x.label)}</span><div class='bar-track'><div class='bar-fill' "
-                   f"style='width:{100 * x.share / top:.1f}%;background:{S.BLUE[2]}'></div></div>"
+                   f"style='width:{100 * x.share / top:.1f}%;background:{S.LIME}'></div></div>"
                    f"<b>{pct(x.share)}</b></div>" for x in r.itertuples(index=False))
     body = rows or "<p class='muted'>No scored gameweeks yet.</p>"
     return card(body, "Why we missed",
                 "Share of the total error per reason. Injury after the deadline: a 75%+ chance to play, then 0 minutes. "
                 "Minutes and rotation: 0 minutes, or the appearance points differ most. Else the part of the "
                 "points that differs most in the direction of the miss: goals, assists, clean sheets, goals conceded "
-                "and cards, defensive contributions, bonus or saves.")
+                "and cards, defensive contributions, bonus or saves.", kind="why")
 
 
 def _luck_cell(gap, score) -> str:
@@ -333,7 +354,7 @@ def misses_list(m: pd.DataFrame, season: str = "") -> str:
     labels = dict(REASONS)
     rows = []
     for r in m.itertuples(index=False):
-        cls = "good" if r.error > 0 else "bad"
+        cls = "toohigh" if r.error > 0 else "toolow"  # a direction, not good or bad
         rows.append(f"<tr><td class='plain'>GW{int(r.gameweek)}</td><td class='plain'><span class='name'>"
                     f"{escape(str(r.name))}</span><span class='sub'>projected {r.projected:.1f}, scored "
                     f"{int(r.actual)}</span></td><td class='plain'>{escape(labels.get(r.reason, str(r.reason)))}</td>"
@@ -342,7 +363,7 @@ def misses_list(m: pd.DataFrame, season: str = "") -> str:
     return card(f"<div class='scroll'><table class='fpl'><thead>{head}</thead><tbody>{''.join(rows)}</tbody>"
                 "</table></div>", title,
                 "The 5 largest errors of the last 3 scored gameweeks. Miss = projected − scored: "
-                "+ blue = too high, − orange = too low.")
+                "+ cyan = too high, − purple = too low.")
 
 
 def comparison_card(c: pd.DataFrame | None) -> str:
@@ -386,10 +407,13 @@ def scoreboard_tiles(s: dict) -> str:
            if r else tile("Range p10–p90", "–", "no saved file with ranges yet"))
     return ("<div class='tiles'>"
             + tile("Our top 20", num(t["ours"], 2), "points per player · " + _vs([("FPL", t["fpl"]), ("avg", t["average"]),
-                                                                                ("best", t["best"])]) + share)
+                                                                                ("best", t["best"])]) + share,
+                   tone(t["ours"], t["fpl"], lower_is_better=False, ties_win=True))
             + tile("Our captain", num(c["ours"], 1), "points per gameweek · " + _vs([("FPL", c["fpl"]), ("avg", c["average"]),
-                                                                                    ("best", c["best"])], 1))
-            + tile("Typical error", num(e["ours"], 2), _vs([("FPL", e["fpl"]), ("season avg", e["average"])]) or "–")
+                                                                                    ("best", c["best"])], 1),
+                   tone(c["ours"], c["fpl"], lower_is_better=False, ties_win=True))
+            + tile("Typical error", num(e["ours"], 2), _vs([("FPL", e["fpl"]), ("season avg", e["average"])]) or "–",
+                   tone(e["ours"], e["fpl"], lower_is_better=True))
             + rng + "</div>")
 
 
@@ -406,6 +430,25 @@ def bar_line(bar: dict | None, total: dict | None, problems: list | None = None)
     return (f"<p class='note'><b>Bar {window}:</b> <span class='{cls}' style='font-weight:700'>"
             f"{escape(str(total['result']).upper())}</span> · {int(total['gameweeks_passed'])} of "
             f"{int(total['gameweeks_needed'])} needed passes · {int(total['gameweeks_left'])} gameweeks left</p>")
+
+
+BAR_WORDS = {"pass": "pass", "fail": "fail", "no data": "no data"}  # step 4.2's result per gameweek
+
+
+def bar_boxes(bar: dict | None, results: dict[int, str]) -> str:
+    """Step 5.2: the bar's gameweeks (GW13 to GW18) as boxes: lime edge for a pass, pink for a fail, a dashed faint edge
+    for no data or a gameweek not scored yet. Each box holds its gameweek and the word (nothing before the results).
+    results: gameweek -> step 4.2's result ("pass", "fail" or "no data"). Empty text without a bar."""
+    if not bar:
+        return ""
+    first, last = int(bar["first_gameweek"]), int(bar["last_gameweek"])
+    boxes = []
+    for g in range(first, last + 1):
+        r = str(results.get(g) or "")
+        word = BAR_WORDS.get(r, "")
+        cls = r if r in ("pass", "fail") else "none"
+        boxes.append(f"<div class='gwb {cls}' role='listitem'><b>GW{g}</b><span>{escape(word)}</span></div>")
+    return f"<div class='gwbar' role='list' aria-label='Bar GW{first}–GW{last}'>{''.join(boxes)}</div>"
 
 
 def scoreboard_gameweeks(g: pd.DataFrame) -> str:
@@ -456,11 +499,12 @@ def scoreboard_part(title: str, totals: dict | None, empty: str, *, note: str = 
 
 
 def scoreboard_card(live: str, backtest: str) -> str:
+    """Step 5.2: a pink edge (the card of the bar)."""
     return card(live + backtest, "Scoreboard",
                 "Top 20: the average real points per player of the 20 players with the highest projection, against "
                 "FPL's top 20, the season-average top 20 and the real best 20. Captain: real points × 2 of the number 1 "
                 "(0 if he did not play). Typical error: on the same players as FPL's number. Range: the share of real "
-                "points between p10 and p90; points are whole numbers, so about 93% is expected, not 80%.")
+                "points between p10 and p90; points are whole numbers, so about 93% is expected, not 80%.", kind="bar")
 
 
 # ---------- step 4.5: this gameweek so far (provisional) ----------
@@ -487,14 +531,14 @@ def so_far_card(s=None, gameweek: int | None = None, message: str | None = None)
     gw = s.gameweek if s is not None else gameweek
     title = f"GW{gw} so far (provisional)"
     if s is None:
-        return card(f"<p class='muted' style='margin:0'>{escape(message or '')}</p>", title, SO_FAR_NOTE)
+        return card(f"<p class='muted' style='margin:0'>{escape(message or '')}</p>", title, SO_FAR_NOTE, "live")
     read = f" Read from FPL at {s.fetched_at:%H:%M} UTC." if s.fetched_at is not None else ""
     if not s.has_file:
         return card(f"<p class='muted' style='margin:0'>No saved projection for GW{gw}, so there is nothing to score. "
-                    f"{escape(so_far_progress(s.progress))}{read}</p>", title, SO_FAR_NOTE)
+                    f"{escape(so_far_progress(s.progress))}{read}</p>", title, SO_FAR_NOTE, "live")
     if not s.players:
         return card(f"<p class='muted' style='margin:0'>{escape(so_far_progress(s.progress, 0))} The numbers show "
-                    f"when the first match has finished.{read}</p>", title, SO_FAR_NOTE)
+                    f"when the first match has finished.{read}</p>", title, SO_FAR_NOTE, "live")
     e, m, t, c = s.errors["rmse"], s.errors["mae"], s.top20, s.captain
     best = c["best"]["name"]
     cap = c["ours"]
@@ -505,13 +549,17 @@ def so_far_card(s=None, gameweek: int | None = None, message: str | None = None)
     top_sub = (_vs([("FPL", t["fpl"]), ("avg", t["average"]), ("best", t["best"])])
                if not pd.isna(t["ours"]) else "needs 20 players counted")
     tiles = ("<div class='tiles'>"
-             + tile("Typical error", num(e["ours"], 2), _vs([("FPL", e["fpl"]), ("season avg", e["average"])]) or "–")
-             + tile("Average error", num(m["ours"], 2), _vs([("FPL", m["fpl"]), ("season avg", m["average"])]) or "–")
-             + tile("Our top 20", num(t["ours"], 2), "points per player · " + top_sub)
-             + tile("Our captain", who(cap), f"FPL: {who(c['fpl'])} · best: {who(c['best'])}" if best else "")
+             + tile("Typical error", num(e["ours"], 2), _vs([("FPL", e["fpl"]), ("season avg", e["average"])]) or "–",
+                    tone(e["ours"], e["fpl"], lower_is_better=True))
+             + tile("Average error", num(m["ours"], 2), _vs([("FPL", m["fpl"]), ("season avg", m["average"])]) or "–",
+                    tone(m["ours"], m["fpl"], lower_is_better=True))
+             + tile("Our top 20", num(t["ours"], 2), "points per player · " + top_sub,
+                    tone(t["ours"], t["fpl"], lower_is_better=False, ties_win=True))
+             + tile("Our captain", who(cap), f"FPL: {who(c['fpl'])} · best: {who(c['best'])}" if best else "",
+                    tone(cap["points"], c["fpl"]["points"], lower_is_better=False, ties_win=True))
              + "</div>")
     lead = f"<p class='note' style='margin:0 0 6px 0'>{escape(so_far_progress(s.progress, s.players))}{read}</p>"
-    return card(lead + tiles, title, SO_FAR_NOTE)
+    return card(lead + tiles, title, SO_FAR_NOTE, "live")
 
 
 # ---------- step 1.9: FPL's price forecast against the real changes ----------
@@ -530,7 +578,7 @@ def price_card(score) -> str:
     score: src.fpl.record.prices.Score, or None while it loads."""
     title = "FPL's price forecast"
     if score is None:
-        return card("<p class='muted' style='margin:0'>Loading…</p>", title)
+        return card("<p class='muted' style='margin:0'>Loading…</p>", title, kind="price")
     from src.fpl.record import prices
     text = prices.summary(score)
     lead = f"<p class='note' style='margin:0 0 6px 0'>{escape(text[:1].upper() + text[1:])}</p>"
@@ -539,7 +587,7 @@ def price_card(score) -> str:
             "came true. <b>Foreseen</b>: real changes that FPL forecast. Locked players have no forecast change.")
     n = score.nights
     if n.empty:
-        return card(lead, title, note)
+        return card(lead, title, note, "price")
     head = ("<tr><th class='sticky'>Night</th><th class='num'>Forecast</th><th class='num'>Happened</th>"
             "<th class='num'>Real</th><th class='num'>Foreseen</th></tr>")
     body = []
@@ -571,7 +619,7 @@ def price_card(score) -> str:
                  "<div class='scroll'><table class='fpl'><thead><tr><th class='sticky'>Likelihood</th>"
                  "<th class='num'>Players</th><th class='num'>Happened</th><th class='num'>Foreseen</th></tr></thead>"
                  f"<tbody>{rows}</tbody></table></div>")
-    return card(lead + nights + by_lk, title, note)
+    return card(lead + nights + by_lk, title, note, "price")
 
 
 # ---------- the spot check (risk R7) ----------
@@ -678,7 +726,7 @@ def team_squad(rows: pd.DataFrame, gameweek: int | None, line: str, tiles: str, 
     bench."""
     start = rows[rows["starting"]] if len(rows) else rows
     bench = rows[~rows["starting"]] if len(rows) else rows
-    so_far = f"<p class='note' style='margin:0 0 8px 0'><b>{escape(live_line)}</b></p>" if live_line else ""
+    so_far = f"<p class='note prov' style='margin:0 0 8px 0'><b>{escape(live_line)}</b></p>" if live_line else ""
     body = (f"<p class='note' style='margin:0 0 8px 0'>{escape(line)}</p>{so_far}{tiles}{differs}"
             "<h4 class='hd' style='margin:12px 0 4px 0;font-size:15px'>Starting 11</h4>"
             f"{team_table(start, gameweek, live_gameweek)}"
@@ -731,7 +779,7 @@ def flag_alerts(lines: list[str], note: str) -> str:
     if not lines:
         return ""
     items = "".join(f"<li>{escape(x)}</li>" for x in lines)
-    return (f"<div class='warn' role='alert'><p class='warn-title'>Flagged by FPL</p><ul>{items}</ul>"
+    return (f"<div class='warn flags' role='alert'><p class='warn-title'>Flagged by FPL</p><ul>{items}</ul>"
             f"<p class='note'>{escape(note)}</p></div>")
 
 
@@ -777,18 +825,41 @@ def plan_strip(rows: list[dict], note: str = PLAN_NOTE) -> str:
     return f"<div class='plan' role='list' aria-label='Plan'><div class='plbl'>Plan</div>{''.join(out)}{tail}</div>"
 
 
+BETTER_IN = re.compile(r"better in (\d+) of 10")
+
+
+def better_dots(move: str) -> str:
+    """Step 5.2: the move line's first "better in N of 10" as ten dots, N filled (lime), the rest empty, with "N of 10"
+    next to them and one role="img" label with the same words. The number comes from the line itself, so the dots
+    always show what the line says. Empty text when the line has no such number."""
+    found = BETTER_IN.search(move or "")
+    if not found:
+        return ""
+    n = max(0, min(10, int(found.group(1))))
+    dots = "".join(f"<span class='d{' on' if i < n else ''}'></span>" for i in range(10))
+    return (f"<div class='dots' role='img' aria-label='Better in {n} of 10'>{dots}"
+            f"<span class='dtxt'>{n} of 10</span></div>")
+
+
+def _move_box(move: str, moved: bool, body: str) -> str:
+    """Step 5.2: the move card: lime when it makes or suggests a move, cyan when it saves or holds."""
+    return (f"<div class='card movebox k-{'move' if moved else 'hold'}'><p class='pnote mv'><b>{escape(move)}</b></p>"
+            f"{better_dots(move)}{body}</div>")
+
+
 def advice_card(gameweek: int | None, pitch_html: str, move: str, captain: str, moves: str, notes: list[str],
-                settings: str, draws: int = 2000, plan_html: str = "") -> str:
+                settings: str, draws: int = 2000, plan_html: str = "", moved: bool = False) -> str:
     """The card at the top of "Your team": the best 11 on a pitch, this week's moves or "save", the captain, the plan
-    strip (step 6b), rule 8's notes, the best three single moves and the settings used."""
+    strip (step 6b), rule 8's notes, the best three single moves and the settings used.
+    Step 5.2: the move and everything under it sit in the move card (moved: this week's plan makes a move)."""
     title = f"Best 11 for GW{gameweek}" if gameweek else "Best 11"
-    warn = "".join(f"<p class='pnote' style='color:{S.ORANGE_DARK}'>{escape(n)}</p>" for n in notes)
+    warn = "".join(f"<p class='pnote warnnote'>{escape(n)}</p>" for n in notes)
     cap = f"<p class='pnote'>{escape(captain)}</p>" if captain else ""
-    return (f"<div class='card pitch-card'><h3>{escape(title)}</h3>{pitch_html}"
-            f"<p class='pnote'><b>{escape(move)}</b></p>{cap}{plan_html}{warn}{moves}"
+    body = (f"{cap}{plan_html}{warn}{moves}"
             f"<p class='pnote muted'>{escape(settings)} Gain: the points of your best 11 (the captain twice) with the "
             f"plan minus holding every week, hits taken off, over the gameweeks counted. Better in: the share of "
-            f"{draws:,} simulated runs where it gains.</p></div>")
+            f"{draws:,} simulated runs where it gains.</p>")
+    return f"<div class='card pitch-card'><h3>{escape(title)}</h3>{pitch_html}{_move_box(move, moved, body)}</div>"
 
 
 def advice_message(text: str) -> str:
@@ -798,21 +869,24 @@ def advice_message(text: str) -> str:
 
 # ---------- step 6a.1: the model team ----------
 
-def model_team_card(when: str, pitch_html: str, move: str, captain: str, detail: str, plan_html: str = "") -> str:
+def model_team_card(when: str, pitch_html: str, move: str, captain: str, detail: str, plan_html: str = "",
+                    moved: bool = False) -> str:
     """The card at the top of "Model team": the newest saved decision on the pitch, its moves or hold, the captain,
-    its plan (step 6b; a file of step 6a.1 has none), and when and on what it was decided."""
-    return (f"<div class='card pitch-card'><h3>Model team</h3><p class='pnote'>{escape(when)}</p>{pitch_html}"
-            f"<p class='pnote'><b>{escape(move)}</b></p><p class='pnote'>{escape(captain)}</p>{plan_html}"
+    its plan (step 6b; a file of step 6a.1 has none), and when and on what it was decided.
+    Step 5.2: the move and everything under it sit in the move card (moved: the decision makes a move)."""
+    body = (f"<p class='pnote'>{escape(captain)}</p>{plan_html}"
             f"<p class='pnote muted'>{escape(detail)} The model team plays FPL by FPL's rules: £100m, one free "
             "transfer a gameweek (up to 5 saved), 4 points for each move beyond the free ones, no chips yet. Its plan "
-            "must pass the same margin as your advice; only this week's moves are made.</p></div>")
+            "must pass the same margin as your advice; only this week's moves are made.</p>")
+    return (f"<div class='card pitch-card'><h3>Model team</h3><p class='pnote'>{escape(when)}</p>{pitch_html}"
+            f"{_move_box(move, moved, body)}</div>")
 
 
 def model_team_record(tiles: list[tuple[str, str, str]], rows: list[dict], names: dict, live_line: str = "",
                       live_note: str = "", empty: str = "", note: str = "") -> str:
     """The score: the three teams' totals, then one row per gameweek (newest first). During a live gameweek, a line
     with each team's points so far (provisional)."""
-    live = (f"<p class='note' style='margin:0 0 8px 0'><b>{escape(live_line)}</b> {escape(live_note)}</p>"
+    live = (f"<p class='note prov' style='margin:0 0 8px 0'><b>{escape(live_line)}</b> {escape(live_note)}</p>"
             if live_line else "")
     if not rows:
         return card(f"{live}<p class='muted' style='margin:0'>{escape(empty)}</p>", "Model team: points", note)
