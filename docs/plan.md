@@ -22,7 +22,7 @@ Build every block of the dashboard sketch that real data can feed now. Then run 
 | 3b | 4.5 | This gameweek so far: a provisional score, read live from FPL, nothing saved. The Track record card and your team's points fill as each match ends. Before 6a, so it is live for GW14 | Data, Tracking | Record, Team |
 | 4 | 6a built 2 Dec 2026 | Best 11, bench order, captain, and the best move with its margin ("better in N of 10"). Alerts when FPL flags one of your players | Model | This week, Team |
 | 4b | 6a.1 | The model team: a virtual FPL team run by the model and 6a, saved before each deadline, scored on real results against no transfers and FPL's numbers. Its own tab with the same pitch | Model, Tracking | Model team |
-| 5 | 6b | A transfer plan over the horizon: saving transfers, several moves, hits (a −4 needs a clear win). Only this week is fixed. Your team and the model team | Model | Team, Model team |
+| 5 | 6b built 3 Dec 2026 | A transfer plan over the horizon: saving transfers, several moves, hits (a −4 needs a clear win). Only this week is fixed. Your team and the model team | Model | Team, Model team |
 | 5b | 6b.1 | Chips: Wildcard, Free Hit, Bench Boost, Triple Captain, the best week for each, before each set ends (first set: GW19 deadline, 1 Jan 2027). Split from 6b on 3 Dec 2026 | Model | Team, Model team |
 | 6 | 6c | Risk mode, lock/ban/mark-out overrides, decision journal | Model, Tracking | This week, Players, Record |
 | 7 | 9 | Other competitions in a simple form: cup and European matches from ClubElo (free) | Data, Model | Players |

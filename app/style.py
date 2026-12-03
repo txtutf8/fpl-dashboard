@@ -88,6 +88,19 @@ PITCH_CSS = f"""
 .pnote {{ font-size: 13.5px; margin: 8px 0 0 0; line-height: 1.45; }}
 .pnote.muted {{ font-size: 12.5px; }}
 table.fpl.moves td, table.fpl.moves th {{ white-space: normal; }}
+/* Step 6b: the plan strip, one row per gameweek. The text wraps, so 390 px never scrolls sideways. */
+.plan {{ margin-top: 10px; padding: 0 2px; }}
+.plan .plbl {{ color: {MUTED}; font-size: 12px; margin: 0 0 4px 4px; }}
+.plan .wk {{ display: grid; grid-template-columns: 74px minmax(0, 1fr); gap: 8px; align-items: start;
+  padding: 6px 6px; border-top: 1px solid {LINE}; font-size: 13px; line-height: 1.4; }}
+.plan .wk.fixed {{ background: {ACCENT_LIGHT}; border-top-color: transparent; border-radius: 8px; }}
+.plan .wk .g {{ font-family: 'Space Grotesk', sans-serif; font-weight: 700; }}
+.plan .wk .st {{ display: block; font-family: Inter, sans-serif; font-size: 11px; font-weight: 400; color: {MUTED}; }}
+.plan .wk.fixed .st {{ color: {ACCENT}; font-weight: 600; }}
+.plan .wk .mv {{ font-weight: 600; overflow-wrap: anywhere; }}
+.plan .wk .mv.save {{ font-weight: 500; color: {MUTED}; }}
+.plan .wk .hit {{ color: {ORANGE_DARK}; font-weight: 700; white-space: nowrap; }}
+.plan .wk .meta {{ display: block; color: {MUTED}; font-size: 12px; overflow-wrap: anywhere; }}
 """
 
 PAGE_CSS = f"""

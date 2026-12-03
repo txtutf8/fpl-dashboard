@@ -138,6 +138,31 @@ def test_a_missed_deadline_plays_the_last_decision(season):
     assert rows.loc[16, "subs"] == "P13 → P12" and rows.loc[16, "doubled_name"] == "P14"
 
 
+def test_a_hit_is_taken_off_once_in_the_gameweek_it_was_made(season):
+    """Step 6b: two moves with one free transfer cost 4 points in GW14. GW15 (missed) plays GW14's file with no hit."""
+    made = [{"out": 7, "in": 98, "out_name": "P7", "in_name": "P98"},
+            {"out": 12, "in": 99, "out_name": "P12", "in_name": "P99"}]
+    d = {**decision(14), "move": None, "transfers": made, "hit": 4, "status": T.MOVE,
+         "plan": {"followed": {"gain": 5.2, "share": 0.9, "better_in": 9, "hits": 4}}}
+    del d["move"]
+    write(season, d)
+    rows = RM.score(season).rows.set_index("gameweek")
+    assert rows.loc[14, "points"] == sum(STARTERS) + 13 - 4 and rows.loc[14, "hit"] == 4
+    assert rows.loc[14, "move"] == "P7 → P98, P12 → P99 (−4)" and rows.loc[14, "move_gain"] == 5.2
+    assert rows.loc[15, "points"] == sum(STARTERS) + 13 and rows.loc[15, "hit"] == 0 and rows.loc[15, "move"] == ""
+    assert RM.play(decision(14), all_played(), POINTS, hit=8).points == sum(STARTERS) + 13 - 8
+
+
+def test_a_file_of_step_6a_1_still_reads(season):
+    """A file with one `move`, no `transfers`, no `hit` and no `plan`: its move shows, and no hit is taken off."""
+    move = {"out": 7, "in": 99, "out_name": "P7", "in_name": "P99", "gain": 2.4}
+    write(season, decision(14, move=move))
+    rows = RM.score(season).rows.set_index("gameweek")
+    assert rows.loc[14, "move"] == "P7 → P99" and rows.loc[14, "move_gain"] == 2.4 and rows.loc[14, "hit"] == 0
+    assert rows.loc[14, "points"] == sum(STARTERS) + 13
+    assert T.transfers_of(decision(14, move=move)) == [move] and T.transfers_of(decision(14)) == []
+
+
 def test_a_file_saved_after_its_deadline_is_not_played(season):
     write(season, decision(14))
     write(season, decision(15, captain=14, saved_hours=-1))  # saved after the deadline: does not count

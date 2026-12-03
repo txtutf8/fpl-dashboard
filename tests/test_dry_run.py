@@ -270,6 +270,26 @@ def team_problems(d: dict, gameweek: int, want: dict) -> list[str]:
     return out
 
 
+def plan_problems(d: dict, team: str, gameweek: int) -> list[str]:
+    """Step 6b: the model team and FPL's numbers save their plan (this gameweek first, fixed); the no-transfers team
+    has none. This week's moves in the plan are the moves made, and the hit is 4 points per move beyond the free ones."""
+    plan = d.get("plan")
+    if team == model_team.HOLD:
+        return [] if plan is None else ["the no-transfers team has a plan"]
+    if not plan or not plan.get("weeks"):
+        return ["no plan saved"]
+    first = plan["weeks"][0]
+    out = []
+    if first["gameweek"] != gameweek or not first["fixed"] or any(w["fixed"] for w in plan["weeks"][1:]):
+        out.append("the plan's first week is not this gameweek, fixed")
+    if [(m["out"], m["in"]) for m in first["moves"]] != [(m["out"], m["in"]) for m in d.get("transfers") or []]:
+        out.append("the plan's first week is not the moves made")
+    free, n = d.get("free_transfers"), len(d.get("transfers") or [])
+    if d.get("hit") != (0 if free is None else 4 * max(0, n - free)):
+        out.append(f"the hit is {d.get('hit')}, not 4 per move beyond {free} free")
+    return out
+
+
 # ---------- step 3d's contract for a saved file ----------
 
 def expected_rows(elements: list[dict], fixtures: list[dict], gameweek: int) -> pd.Series:
@@ -454,9 +474,14 @@ def dry_run(work: Path, source: Path = REAL_DATA, today: datetime | None = None,
                                      f"The job said: {' '.join(out)}")
                 d = json.loads(path.read_text(encoding="utf-8"))
                 found = team_problems(d, gameweek, {"saved_at": stamp, "code_version": me, "model_clock": stamp})
+                found += plan_problems(d, t, gameweek)
                 if found:
                     fail(part, when, f"the model team's {t}/{path.name} breaks FPL's rules: {'; '.join(found)}.")
-                done.append(f"{t} ({d['status']}, bank £{d['bank']:.1f}m)")
+                said_line = next(line for line in out if line.startswith(said))
+                took = said_line.rsplit("decided in ", 1)[-1].split(" s)")[0] if "decided in " in said_line else "?"
+                weeks = len((d.get("plan") or {}).get("weeks") or [])
+                done.append(f"{t} ({d['status']}, bank £{d['bank']:.1f}m, plan {weeks} gameweek"
+                            f"{'' if weeks == 1 else 's'}, {took} s)")
             return f"model team {kind}: {', '.join(done)}, FPL's rules OK"
 
         # 3. Collector at deadline - 2 h.

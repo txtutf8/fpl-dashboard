@@ -85,9 +85,21 @@ def add_captures(data_dir: Path) -> None:
             "check": {"result": "fail", "problems": ["test"]}, "deadline_copy": False}))
 
 
+FIXED_SAVE = "2026-08-15T07:00:00Z"  # the save time of every file the fake season would save "now"
+
+
+def fixed_save_time(monkeypatch) -> None:
+    """fake_data saves some gzip files with no save time, so their header holds "now". Two builds a clock tick apart
+    then differ in the newest save, and the page's check differs (a flaky test, found 3 Dec 2026). One fixed time."""
+    write = fake_data.write_gz
+    monkeypatch.setattr(fake_data, "write_gz", lambda path, text, saved_at=None: write(
+        path, text, FIXED_SAVE if saved_at is None else saved_at))
+
+
 @pytest.fixture
-def worlds(tmp_path):
-    """The fake season twice: without captures, and with them."""
+def worlds(tmp_path, monkeypatch):
+    """The fake season twice: without captures, and with them. Both with the same save times (fixed_save_time)."""
+    fixed_save_time(monkeypatch)
     plain = fake_data.build(tmp_path / "plain")
     with_captures = fake_data.build(tmp_path / "captures")
     add_captures(with_captures)
@@ -141,6 +153,7 @@ def test_the_rebuild_sees_the_copy_only(worlds, tmp_path):
 
 def test_the_page_ignores_captures(worlds):
     plain, with_captures = worlds
+    assert freshness.newest_save(plain) == pd.Timestamp("2026-08-15T08:00:00Z")  # the deadline copy; no file is "now"
     now = pd.Timestamp("2026-08-15T09:45:00Z")
     assert freshness.deadline_copy_saved_at(plain, GW3) == freshness.deadline_copy_saved_at(with_captures, GW3)
     assert freshness.newest_save(plain) == freshness.newest_save(with_captures)

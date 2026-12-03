@@ -2,8 +2,10 @@
 out (no Streamlit here). The step file is docs/steps/step-6a.1-model-team.md.
 
 The model team's newest saved decision (src/fpl/optimizer/team.py) on the same pitch as "Your team" (pitch.py):
-- the squad that plays, after the move: the best 11, the bench in order, the captain and vice, the new player marked IN;
+- the squad that plays, after the moves: the best 11, the bench in order, the captain and vice, the new players marked IN;
 - the move line ("Move: X → Y, +2.4 points over 6 gameweeks, better in 8 of 10" or "Hold: …");
+- step 6b: the strip "Plan", one row per gameweek of the saved plan (this week fixed, the later weeks can change).
+  A file of step 6a.1 (one `move`, no plan) still reads: its move line as before, and no strip.
 - before the deadline "Plan for GW15, fixed at the deadline"; after it "Played in GW15".
 Under it the score (src/fpl/record/model_team.py): the three teams' totals, then one row per gameweek; during a live
 gameweek each team's points so far (step 4.5), marked provisional.
@@ -59,10 +61,33 @@ def cards(decision: dict) -> tuple[list[Card], list[Card]]:
     return [one(p) for p in decision["starters"]], [one(p) for p in decision["bench"]]
 
 
-def incoming(decision: dict) -> int | None:
-    """The player the move bought: marked IN on the pitch."""
-    m = decision.get("move")
-    return int(m["in"]) if m else None
+def incoming(decision: dict) -> list[int]:
+    """The players this week's moves bought: marked IN on the pitch (step 6b: one or two)."""
+    return [int(m["in"]) for m in T.transfers_of(decision)]
+
+
+def _pairs(moves: list[dict]) -> str:
+    return ", ".join(f"{m['out_name']} → {m['in_name']}" for m in moves)
+
+
+def _gain(gain: float, better_in, over: str, hits: int = 0) -> str:
+    """"+2.4 points over 6 gameweeks (hits taken off), better in 8 of 10"."""
+    text = f"{'+' if gain >= 0 else ''}{_pts(gain)} points over {over}" + (" (hits taken off)" if hits else "")
+    return text + (f", better in {better_in} of 10" if better_in is not None else "")
+
+
+def _alone(c: dict, moves: int, over: str) -> str:
+    """Rule (b)'s numbers (the file's `this_week`): "These moves, then hold, gain …". None in a file saved before."""
+    now = c.get("this_week")
+    if not now:
+        return ""
+    one = moves == 1
+    return (f"{'This move' if one else 'These moves'}, then hold, gain{'s' if one else ''} "
+            f"{_gain(now['gain'], now['better_in'], over, now['hits'])}.")
+
+
+def _moves(n: int) -> str:
+    return f"{n} move" if n == 1 else f"{n} moves"
 
 
 def name(decision: dict, pid) -> str:
@@ -79,16 +104,37 @@ def when_line(decision: dict, now: pd.Timestamp) -> str:
 
 
 def move_line(decision: dict) -> str:
-    """The move or hold, in words."""
-    status, m = decision["status"], decision.get("move")
+    """This week's moves or hold, in words. Step 6b's file: the plan's numbers; step 6a.1's file: its one move's."""
+    status = decision["status"]
+    made, plan = T.transfers_of(decision), decision.get("plan") or {}
     over = _gws(len(decision.get("horizon") or [])) if decision.get("numbers") == "xpts" else "next gameweek"
     if status == T.FIRST_SQUAD:
         return f"First squad: picked fresh for £100m. £{decision['bank']:.1f}m left in the bank."
     if status == T.NO_TRANSFERS:
         return "No transfers: this team keeps its first squad all season."
-    if m is not None:
-        text = f"Move: {m['out_name']} → {m['in_name']}, {'+' if m['gain'] >= 0 else ''}{_pts(m['gain'])} points over {over}"
-        return text + (f", better in {m['better_in']} of 10." if m.get("better_in") is not None else ".")
+    if made:
+        hit = f" (−{decision['hit']})" if decision.get("hit") else ""
+        f = plan.get("followed")
+        if f:
+            gain, better, hits, later = f["gain"], f["better_in"], f["hits"], f["later"]
+        else:  # step 6a.1's file
+            gain, better, hits, later = made[0]["gain"], made[0].get("better_in"), 0, 0
+        head = f"Move{'s' if len(made) > 1 else ''}: {_pairs(made)}{hit}"
+        if not later:
+            return f"{head}, {_gain(gain, better, over, hits)}."
+        parts = [f"{head}.", _alone(f, len(made), over), f"The whole plan gains {_gain(gain, better, over, hits)}.",
+                 f"It makes {_moves(later)} later."]
+        return " ".join(x for x in parts if x)
+    f, b = plan.get("followed"), plan.get("best")
+    if status == T.HOLD_STATUS and plan.get("status") == "save" and f:
+        return (f"Save the transfer: the plan makes {_moves(f['later'])} later and gains "
+                f"{_gain(f['gain'], f['better_in'], over, f['hits'])}.")
+    if status == T.HOLD_STATUS and b:
+        what = f"{_pairs(b['now'])} this week" if b["now"] else "save this week, move later"
+        text = (f"Hold: save the transfer. No plan passes the margin. The best plan ({what}) gains "
+                f"{_gain(b['gain'], b['better_in'], over, b['hits'])}.")
+        alone = _alone(b, len(b["now"]), over) if b["now"] and b.get("later") else ""
+        return f"{text} {alone}" if alone else text
     best = (decision.get("moves") or [None])[0]
     if status == T.HOLD_STATUS and best is not None:
         text = (f"Hold: save the transfer. The best move ({best['out_name']} → {best['in_name']}) gains "
@@ -112,11 +158,34 @@ def detail_line(decision: dict) -> str:
     s = decision.get("settings") or {}
     if "min_share" in s:
         text += (f" Settings: horizon {s['horizon']}, {s['min_share'] * 10:g} of 10, {s['min_gain']:.1f} "
-                 f"point{'' if s['min_gain'] == 1 else 's'}.")
+                 f"point{'' if s['min_gain'] == 1 else 's'}")
+        if "hit_min_share" in s:  # step 6b
+            text += (f"; with a hit {s['hit_min_share'] * 10:g} of 10, {s['hit_min_gain']:.1f} point"
+                     f"{'' if s['hit_min_gain'] == 1 else 's'}; up to {_moves(s['max_moves'])} a week")
+        text += "."
     if decision.get("missed"):
         text += (f" Missed deadlines before it: {', '.join(f'GW{g}' for g in decision['missed'])} (the team kept its "
                  "squad, 11 and captain, and gained a free transfer).")
     return text
+
+
+def plan_rows(decision: dict) -> list[dict]:
+    """Step 6b's strip: one row per gameweek of the saved plan (advice_view.plan_rows' shape). A file of step 6a.1 has
+    no plan: no rows. A first squad's week says "First squad". This week's row names the file's own captain, the one
+    on the pitch and in the captain line (one captain per card)."""
+    weeks = (decision.get("plan") or {}).get("weeks") or []
+    out = []
+    for k, w in enumerate(weeks):
+        if w["moves"]:
+            moves = _pairs(w["moves"])
+        else:
+            moves = "First squad" if k == 0 and decision["status"] == T.FIRST_SQUAD else "Save"
+        captain = w.get("captain_name") or "–"
+        if k == 0 and decision.get("captain") is not None:
+            captain = name(decision, decision["captain"])
+        out.append({"gameweek": int(w["gameweek"]), "moves": moves, "hit": int(w.get("hit") or 0),
+                    "free": w.get("free_transfers"), "captain": captain, "fixed": bool(w.get("fixed"))})
+    return out
 
 
 def tiles(totals: dict) -> list[tuple[str, str, str]]:

@@ -9,6 +9,8 @@ results file (data/gameweeks/gwNN.json.gz, step 2's player_gameweeks):
    forwards). Keeper for keeper: only the bench keeper replaces the keeper.
 3. The points: the final 11's FPL points. The captain's count twice. If the captain played 0 minutes, the vice's count
    twice instead; if both played 0 minutes, no one's count twice.
+4. Step 6b: minus the decision's hit (4 points per move beyond the free ones), in the gameweek it was made. A missed
+   deadline plays the earlier file again, with no new hit. A file of step 6a.1 has no hit (0).
 Per gameweek and in total. The model team against the other two, over the gameweeks both have.
 During a live gameweek: step 4.5's points so far (src.fpl.live.team_so_far): the 11, the captain twice, no automatic
 substitutions until the end. Provisional.
@@ -33,7 +35,7 @@ TEAMS = T.TEAMS
 NAMES = T.TEAM_NAMES
 SAVED, MISSED = "saved", "missed"
 ROW_COLUMNS = ["team", "gameweek", "source", "decided_in", "points", "bench_points", "captain", "captain_name",
-               "doubled", "doubled_name", "vice_used", "subs", "move", "move_gain", "status"]
+               "doubled", "doubled_name", "vice_used", "subs", "move", "move_gain", "status", "hit"]
 
 
 @dataclass
@@ -45,6 +47,7 @@ class Played:
     doubled: int | None  # whose points count twice: the captain, else the vice, else None
     vice_used: bool
     bench_points: int  # the points of the bench after the substitutions (not added)
+    hit: int = 0  # step 6b: taken off `points`
 
 
 def valid(eleven: list[int], pos: dict[int, str]) -> bool:
@@ -77,9 +80,9 @@ def auto_subs(starters: list[int], bench: list[int], pos: dict[int, str], played
     return eleven, subs
 
 
-def play(decision: dict, minutes: dict[int, int], points: dict[int, int]) -> Played:
+def play(decision: dict, minutes: dict[int, int], points: dict[int, int], hit: int = 0) -> Played:
     """One decision against one gameweek's results. minutes and points: player_id -> his gameweek's total (a double
-    gameweek: both matches; no row: 0)."""
+    gameweek: both matches; no row: 0). hit: the points the decision's moves cost (step 6b), taken off."""
     pos = {int(p["player_id"]): p["position"] for p in decision["squad"]}
     starters = [int(p) for p in decision["starters"]]
     bench = [int(p) for p in decision["bench"]]
@@ -90,10 +93,10 @@ def play(decision: dict, minutes: dict[int, int], points: dict[int, int]) -> Pla
     eleven, subs = auto_subs(starters, bench, pos, did)
     captain, vice = int(decision["captain"]), int(decision["vice"])
     doubled = captain if did(captain) else (vice if did(vice) else None)
-    total = sum(points.get(p, 0) for p in eleven) + (points.get(doubled, 0) if doubled is not None else 0)
+    total = sum(points.get(p, 0) for p in eleven) + (points.get(doubled, 0) if doubled is not None else 0) - hit
     left = [p for p in starters + bench if p not in eleven]
     return Played(int(total), eleven, subs, doubled, doubled is not None and doubled != captain,
-                  int(sum(points.get(p, 0) for p in left)))
+                  int(sum(points.get(p, 0) for p in left)), int(hit))
 
 
 def decision_for(files: dict[int, dict], gameweek: int) -> tuple[dict | None, str]:
@@ -121,11 +124,18 @@ def _name(decision: dict, pid) -> str | None:
     return next((p["name"] for p in decision["squad"] if int(p["player_id"]) == int(pid)), f"Player {pid}")
 
 
+def hit_of(decision: dict, source: str) -> int:
+    """The hit of a saved decision (step 6b); 0 for a missed deadline (the move was made, and paid, once)."""
+    return int(decision.get("hit") or 0) if source == SAVED else 0
+
+
 def _move(decision: dict, source: str) -> tuple[str, float | None]:
-    m = decision.get("move") if source == SAVED else None
-    if not m:
+    made = T.transfers_of(decision) if source == SAVED else []
+    if not made:
         return "", None
-    return f"{m['out_name']} → {m['in_name']}", float(m["gain"])
+    text = ", ".join(f"{m['out_name']} → {m['in_name']}" for m in made)
+    hit = hit_of(decision, source)
+    return text + (f" (−{hit})" if hit else ""), T.plan_gain(decision)
 
 
 @dataclass
@@ -149,7 +159,7 @@ def score(data_dir: Path = load.DATA_DIR) -> Score:
             if decision is None:
                 continue
             minutes, points = results[g]
-            p = play(decision, minutes, points)
+            p = play(decision, minutes, points, hit_of(decision, source))
             move, gain = _move(decision, source)
             rows.append({"team": team, "gameweek": g, "source": source, "decided_in": int(decision["gameweek"]),
                          "points": p.points, "bench_points": p.bench_points, "captain": int(decision["captain"]),
@@ -157,7 +167,7 @@ def score(data_dir: Path = load.DATA_DIR) -> Score:
                          "doubled_name": _name(decision, p.doubled), "vice_used": p.vice_used,
                          "subs": "; ".join(f"{_name(decision, a)} → {_name(decision, b)}" for a, b in p.subs),
                          "move": move, "move_gain": gain, "status": decision.get("status", "") if source == SAVED
-                         else MISSED})
+                         else MISSED, "hit": p.hit})
     table = pd.DataFrame(rows, columns=ROW_COLUMNS)
     newest = {t: (max(f), f[max(f)]) for t, f in files.items() if f}
     return Score(table, files, newest)
