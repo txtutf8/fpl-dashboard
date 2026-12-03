@@ -281,13 +281,13 @@ def bias_chart(b: pd.DataFrame, text) -> str:
         else:
             w = 50 * abs(r.bias) / big
             left = 50 if r.bias >= 0 else 50 - w
-            colour = S.GOOD if r.bias >= 0 else S.BAD
+            colour = S.TOO_HIGH if r.bias >= 0 else S.TOO_LOW  # a direction, not good or bad
             fill = (f"<div style='position:absolute;top:0;height:14px;left:{left:.1f}%;width:{w:.1f}%;"
                     f"background:{colour};border-radius:3px'></div>")
         rows.append(f"<div class='diverge'><b>{r.position}</b><div class='axis'>{fill}<div class='mid'></div></div>"
                     f"<span class='muted' style='font-size:12px'>{escape(text(r.bias))}</span></div>")
     return card("".join(rows), "Bias by position",
-                "Pink to the left = too low. Lime to the right = too high.")
+                "Purple to the left = too low. Cyan to the right = too high.")
 
 
 def reasons_bar(r: pd.DataFrame) -> str:
@@ -354,7 +354,7 @@ def misses_list(m: pd.DataFrame, season: str = "") -> str:
     labels = dict(REASONS)
     rows = []
     for r in m.itertuples(index=False):
-        cls = "good" if r.error > 0 else "bad"
+        cls = "toohigh" if r.error > 0 else "toolow"  # a direction, not good or bad
         rows.append(f"<tr><td class='plain'>GW{int(r.gameweek)}</td><td class='plain'><span class='name'>"
                     f"{escape(str(r.name))}</span><span class='sub'>projected {r.projected:.1f}, scored "
                     f"{int(r.actual)}</span></td><td class='plain'>{escape(labels.get(r.reason, str(r.reason)))}</td>"
@@ -363,7 +363,7 @@ def misses_list(m: pd.DataFrame, season: str = "") -> str:
     return card(f"<div class='scroll'><table class='fpl'><thead>{head}</thead><tbody>{''.join(rows)}</tbody>"
                 "</table></div>", title,
                 "The 5 largest errors of the last 3 scored gameweeks. Miss = projected − scored: "
-                "+ lime = too high, − pink = too low.")
+                "+ cyan = too high, − purple = too low.")
 
 
 def comparison_card(c: pd.DataFrame | None) -> str:

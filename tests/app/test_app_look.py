@@ -242,3 +242,35 @@ def test_nothing_moves_and_no_glow_on_table_cells():
     assert "animation" not in css and "@keyframes" not in css and "transition" not in css
     for rule in re.findall(r"([^{}]+)\{([^{}]*)\}", S.TABLE_CSS):
         assert "box-shadow" not in rule[1] or "inset" in rule[1], rule  # a still edge on the tapped row only
+
+
+# ---------- step 5.2 fix (3 Dec 2026): a miss's direction is not good or bad; no star behind text ----------
+
+def test_the_bias_chart_and_the_misses_use_the_direction_colours():
+    """Too high and too low are both errors: cyan and purple, never lime or pink. The sign stays."""
+    assert (S.TOO_HIGH, S.TOO_LOW) == (S.CYAN, S.PURPLE)
+    assert not {S.TOO_HIGH, S.TOO_LOW} & {S.LIME, S.PINK, S.GOOD, S.BAD}
+    b = pd.DataFrame({"position": ["GK", "DEF", "MID", "FWD"], "bias": [0.4, -0.3, 0.1, None]})
+    html = R.bias_chart(b, RV.bias_text)
+    assert f"background:{S.TOO_HIGH}" in html and f"background:{S.TOO_LOW}" in html
+    assert S.LIME not in html and S.PINK not in html
+    assert "Purple to the left = too low. Cyan to the right = too high." in html
+    m = pd.DataFrame({"gameweek": [12, 13], "name": ["Over", "Under"], "projected": [7.0, 1.0], "actual": [1, 9],
+                      "reason": ["minutes", "luck"], "error": [6.0, -8.0]})
+    html = R.misses_list(m, "2026/27")
+    assert "<span class='toohigh'>+6.0</span>" in html and "<span class='toolow'>−8.0</span>" in html
+    assert "class='good'" not in html and "class='bad'" not in html
+    assert "+ cyan = too high, − purple = too low." in html
+    for cls, colour in (("toohigh", S.TOO_HIGH), ("toolow", S.TOO_LOW)):
+        assert re.search(rf"table\.fpl \.{cls}, \.{cls} \{{ color: {colour};", S.TABLE_CSS), cls
+
+
+def test_no_star_behind_text():
+    """The star field is on the page only; the main column is solid over its content box, so stars show only in
+    its padding (the band above the header, the side margins). A star between two words reads like the "·"."""
+    css = S.PAGE_CSS
+    assert css.count(S.STAR_FIELD) == 1
+    assert re.search(rf"\.stApp \{{ background-color: {S.PAGE}; background-image: radial-gradient", css)
+    assert re.search(rf'\[data-testid="stMainBlockContainer"\] \{{ background-color: {S.PAGE}; '
+                     r"background-clip: content-box; \}", css)
+    assert all(r <= 1.2 for _, _, r, _ in S.STARS)  # small, still dots

@@ -2,7 +2,7 @@
 
 **Result:** the live dashboard gets the look of the design sketch: a dark star-field page, neon cards, and the name FPL·ORBIT. No number, label order, model or saved file changes.
 
-**Status:** Built (3 Dec 2026). Done after the live app check on a phone (watch list). Seventeen changes to accept: see "Changes to accept" below.
+**Status:** Built (3 Dec 2026). Done after the live app check on a phone (watch list). Eighteen changes to accept: see "Changes to accept" below.
 Planned 3 Dec 2026: after 6b, before 6b.1. Dashboard only: `app/`, `.streamlit/config.toml`, the docs and their tests.
 Not on the hourly jobs' path, so the dry run does not change. It merges when the tests pass.
 
@@ -116,7 +116,9 @@ The Code session may tune the values. The steps must rise in lightness, and the 
 ## Changes to accept (built 3 Dec 2026)
 The build follows the rules above. These points differ from the plan or add to it. Each has its reason.
 1. **The move word is not in Bungee.** The move line is one sentence that tests read. Reason: a split line breaks the text tests (rule 1).
-2. **Two notes name the new colours.** Bias: "Pink to the left = too low. Lime to the right = too high." Misses: "+ lime = too high, − pink = too low." Reason: the old notes named the old colours; a wrong colour word is worse.
+2. **A miss's direction has its own two colours** (review, 3 Dec 2026): too high = cyan, too low = purple (`TOO_HIGH`, `TOO_LOW` in `app/style.py`), in the bias chart and Biggest misses. Their notes name them: "Purple to the left = too low. Cyan to the right = too high." and "+ cyan = too high, − purple = too low."
+   Reason: a miss either way is an error, so lime (good) and pink (bad) said something false. The signs stay. Cyan and purple differ in lightness (1.8:1); the side and the sign say the direction too.
+   The other good and bad colours stay (luck score, negative points, chips left, the tiles). A test checks both lists (`test_the_bias_chart_and_the_misses_use_the_direction_colours`).
 3. **"Provisional" shows as a yellow left edge** on the provisional lines (Your team, Model team), not as a yellow word. The "so far" card is cyan (chunk 3). Reason: the word sits inside a sentence that tests read.
 4. **The pill has two colours.** Teal when the data check finds nothing; orange when it warns (the banner shows too). Reason: a teal "fresh" pill above an orange banner says two things.
 5. **The data age moved into the pill** ("Data saved 1 min ago"). The subtitle keeps "Data updated after GWnn". Reason: the sketch shows the age in the pill. The words are the same.
@@ -132,10 +134,14 @@ The build follows the rules above. These points differ from the plan or add to i
 15. **The model team's tiles get no tone.** Reason: they compare three teams, not ours against FPL's projection.
 16. **Ties in the tiles:** an error is lime only when it is strictly lower than FPL's. The top 20 and the captain are lime on a tie. Reason: the bar uses "at least FPL's" for these two.
 17. **Bungee has capitals only.** "£14.3m" in a tile shows as "£14.3M". Reason: the font has no small letters. The text is the same.
+18. **No star behind text** (review, 3 Dec 2026). The main column has a solid page background over its content box. The stars show only in its padding: the band above the header, the 16 px side margins (four stars sit there on a phone) and the bottom.
+   Reason: a star between two words read like the "·" separator ("how the·number", "updated·after"). The header got 6 px of top padding: the line box of FPL·ORBIT reached 4 px into the star band.
+   Checked at 390 px on the four tabs: every visible text box lies inside the solid column (0 outside; text in a table's own scroll box counts only where you can see it). A test checks the CSS (`test_no_star_behind_text`).
 
 ## Edge cases (built)
 - A long name on a player card ends in "…" (as before). Tested at 390 px with "B.Fernandes" and "Gibbs-White".
 - Below 375 px the tab pills take two rows. No sideways scroll.
+- A star between two words reads like the "·" separator. Fixed: no star behind text (change 18).
 
 ## What can go wrong, and how it shows
 - **Streamlit renames its inner CSS names** in an update: the tab pills or card styles stop matching. The page falls back to the dark theme of chunk 1, so it stays readable. Use stable selectors (`data-testid`, `data-baseweb`), not generated class names.

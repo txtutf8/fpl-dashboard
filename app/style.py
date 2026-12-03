@@ -32,6 +32,9 @@ PURPLE = "#BB77FF"  # frame: the pitch, section labels (Bench, Plan)
 TEAL = "#33CC99"  # fresh: the data-age pill
 
 GOOD, BAD = LIME, PINK  # the pair that must stay apart: green against magenta, 2.4:1 in lightness
+# The direction of a miss (step 5.2 fix, 3 Dec 2026): too high and too low are both errors, so neither colour means
+# good or bad. The bias chart and the biggest misses use them; the sign (+, −) and the side say the direction too.
+TOO_HIGH, TOO_LOW = CYAN, PURPLE
 SELECTED_ROW = "#13230B"  # a tapped row of the projections table (a lime tint, dark enough for pink text)
 FIXED_ROW = "#12220A"  # this week's row of the plan strip (a lime tint, dark enough for the pink −4)
 COMPARE_BG = "#1E1036"  # the "points per minute" box (a purple tint)
@@ -83,7 +86,8 @@ TEXT_ON = ([(fg, bg) for fg, bg in product(TEXT_COLOURS, BACKGROUNDS)]
 # Marks that carry meaning (3:1): empty dots and "not yet" boxes, filled dots, pass and fail boxes, player-card edges,
 # flag edges and the pitch frame, on each background they sit on.
 MARKS = (FAINT, LIME, PINK, CYAN, YELLOW, PURPLE)
-MARKS_ON = [(m, bg) for m, bg in product(MARKS, BACKGROUNDS)]
+MARKS_ON = ([(m, bg) for m, bg in product(MARKS, BACKGROUNDS)]
+            + [(TOO_HIGH, LINE), (TOO_LOW, LINE)])  # the bias bars sit on a line-coloured track
 
 # ---------- fonts and radii ----------
 
@@ -94,10 +98,15 @@ BODY = "'Space Grotesk', system-ui, sans-serif"  # everything else, tables inclu
 R_CARD, R_TILE, R_PLAYER, R_CELL, R_PILL = "20px", "14px", "14px", "6px", "999px"
 
 # ---------- still stars: a 390 x 200 px pattern behind the page (CSS only, no image) ----------
+# No star sits behind text (step 5.2 fix, 3 Dec 2026): a star between two words reads like the "·" separator.
+# The main column has a solid page background over its content box, so the stars show only in its padding
+# (the band above the header, the side margins, the bottom) and outside it. Text never sits there.
+# The last four stars fall in the 16 px side margins of a phone.
 
 STARS = [(18, 22, 1.0, TEXT), (74, 140, 0.8, MUTED), (121, 58, 1.2, CYAN), (168, 176, 0.8, TEXT),
          (214, 12, 0.9, PURPLE), (262, 96, 1.0, MUTED), (305, 160, 1.2, TEXT), (352, 44, 0.8, CYAN),
-         (40, 92, 0.7, PURPLE), (192, 120, 0.7, TEXT), (378, 120, 0.9, MUTED), (98, 194, 0.7, CYAN)]
+         (40, 92, 0.7, PURPLE), (192, 120, 0.7, TEXT), (378, 120, 0.9, MUTED), (98, 194, 0.7, CYAN),
+         (6, 64, 0.9, CYAN), (11, 168, 0.8, TEXT), (384, 36, 0.9, PURPLE), (381, 186, 0.8, MUTED)]
 STAR_FIELD = ", ".join(f"radial-gradient(circle at {x}px {y}px, {alpha(c, 0.7)} 0 {r}px, transparent {r + 0.7}px)"
                        for x, y, r, c in STARS)
 
@@ -142,6 +151,9 @@ table.fpl .good, .good {{ color: {GOOD}; font-weight: 700; }}
 table.fpl .bad, .bad {{ color: {BAD}; font-weight: 700; }}
 /* Step 1.9's price marks: "look here" in yellow, the arrow and the word say which way (rule: colour never alone). */
 table.fpl .sub.good, table.fpl .sub.bad {{ color: {YELLOW}; font-weight: 500; }}
+/* The direction of a miss: not good or bad, so cyan (too high) and purple (too low). The sign says it too. */
+table.fpl .toohigh, .toohigh {{ color: {TOO_HIGH}; font-weight: 700; }}
+table.fpl .toolow, .toolow {{ color: {TOO_LOW}; font-weight: 700; }}
 table.fpl .muted, .muted {{ color: {MUTED}; }}
 table.fpl td.wrap {{ white-space: normal; min-width: 80px; }}
 table.fpl.spot th {{ white-space: normal; vertical-align: bottom; }}
@@ -209,6 +221,8 @@ table.fpl.moves td, table.fpl.moves th {{ white-space: normal; }}
 STREAMLIT_CSS = f"""
 .stApp {{ background-color: {PAGE}; background-image: {STAR_FIELD}; background-size: 390px 200px; }}
 [data-testid="stHeader"] {{ background: transparent; }}
+/* No star behind text: the main column is solid over its content box; stars show only in its padding. */
+[data-testid="stMainBlockContainer"] {{ background-color: {PAGE}; background-clip: content-box; }}
 [data-testid="stCaptionContainer"] {{ color: {MUTED}; }}
 /* The tabs as pills. Four fit one row at 390 px; on a narrower phone they wrap to a second row, never sideways. */
 [data-testid="stTabs"] [role="tablist"] {{ gap: 4px; flex-wrap: wrap; border: 0; padding: 4px 1px 10px 1px;
@@ -240,7 +254,7 @@ h1, h2, h3, h4, .hd {{ font-family: {BODY} !important; font-weight: 700 !importa
 /* The header: the name, the data-age pill, the line under it and one still planet (aria-hidden, in its own cell, so it
    never covers text or a control). */
 .hdr {{ display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "title pill" "sub planet";
-  column-gap: 10px; align-items: center; margin-bottom: 4px; }}
+  column-gap: 10px; align-items: center; margin-bottom: 4px; padding-top: 6px; }}
 .title {{ grid-area: title; font-family: {DISPLAY}; font-size: 30px; line-height: 1.1; color: {PINK}; margin: 0;
   text-shadow: 0 0 14px {alpha(PINK, 0.55)}; white-space: nowrap; }}
 .title .dot {{ color: {LIME}; text-shadow: 0 0 10px {alpha(LIME, 0.6)}; }}

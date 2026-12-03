@@ -17,7 +17,7 @@ No colour value is written anywhere else in `app/` (a test checks it).
 
 | Name | Value | Use |
 |---|---|---|
-| Page | `#07040D` | Page background, under a still star field (CSS only, a 390 × 200 px pattern) |
+| Page | `#07040D` | Page background, under a still star field (CSS only, a 390 × 200 px pattern). The stars show only in the band above the header and in the page margins: no star behind text (fix, 3 Dec 2026) |
 | Card | `#140A22`; pitch `#120826`; tinted per card kind, from `#0A1420` to `#1A1408` | Card backgrounds |
 | Text | `#F0F0F0` | Body text |
 | Muted | `#CBC3FF` | Notes, labels, second lines |
@@ -27,8 +27,8 @@ No colour value is written anywhere else in `app/` (a test checks it).
 | Pink | `#FF00AA` | Bad values (−4, worse than FPL's, "Below floor"), the C badge, the OUT tag, the name |
 | Yellow | `#FFFF00` | Look here: FPL flags (card edge, the "Flagged by FPL" box), "▲ tonight" and "▼ tonight", provisional lines (a yellow edge) |
 | Orange | `#FD971F` | Problem: the "Check the data" banner (R12), notes that warn, error and warning boxes |
-| Cyan | `#66D9EF` | Neutral highlight: player-card edges, the V badge, the move card when it holds, links, info boxes |
-| Purple | `#BB77FF` | Frame: the pitch, section labels (Bench, Plan), plain card titles |
+| Cyan | `#66D9EF` | Neutral highlight: player-card edges, the V badge, the move card when it holds, links, info boxes. Also "too high" (a direction, see below) |
+| Purple | `#BB77FF` | Frame: the pitch, section labels (Bench, Plan), plain card titles. Also "too low" (a direction, see below) |
 | Teal | `#33CC99` | The data-age pill when the data check finds nothing |
 | Fonts | Bungee (the name, card titles, big numbers, points on player cards); Space Grotesk 400/500/700 (everything else, tables with tabular numbers) | Both from Google Fonts, SIL Open Font License; no font files in the repo |
 | Shapes | Cards: radius 20 px, a 1.5 px edge, a still glow (20 px, 40%) on coloured kinds. Player cards: radius 14 px. Pills: radius 999 px, a 1 px edge, no fill | Glow on cards and the pitch only, never on table cells. Nothing moves |
@@ -37,6 +37,8 @@ Card kinds (edge colour): pitch purple · Flagged by FPL yellow · the move card
 the Scoreboard (with the bar) pink · FPL's price forecast yellow · Why we missed teal · "Check the data" orange · other cards line.
 
 Lime against pink is the good-against-bad pair: green against magenta stays apart for colour-blind readers, and the two differ in lightness (2.4:1).
+The direction of a miss is not good or bad (fix, 3 Dec 2026): a miss either way is an error. The bias chart and Biggest misses use cyan for too high
+and purple for too low (`TOO_HIGH`, `TOO_LOW` in `app/style.py`). They differ in lightness (1.8:1); the side of the centre line and the sign (+, −) say the direction too.
 Colours that must differ also differ in lightness, and never red against green. Colour never carries meaning alone: a sign, an arrow or a word goes with it.
 Contrast: text 4.5:1 or more on its own background, a mark 3:1 or more (`tests/app/test_app_look.py`).
 Before (light look, step 5 to 3 Dec 2026): page `#F4F5F7`, white cards, Inter, a teal accent, a blue scale for good and orange for bad.
@@ -205,7 +207,7 @@ Subtitle: "Each projection is saved at the deadline and cannot change later".
 2. **Calibration chart:** groups by projected points: 0–2, 2–4, 4–6, 6–8, 8+.
    Two bars per group: average projected (lime) and average actual (faint mark colour). The difference shows above each pair.
    Text: "Equal bars = well calibrated."
-3. **Bias by position:** GK, DEF, MID, FWD. A bar from a centre line. Pink to the left = too low. Lime to the right = too high. Text: "Too high by 0.6".
+3. **Bias by position:** GK, DEF, MID, FWD. A bar from a centre line. Purple to the left = too low. Cyan to the right = too high. Text: "Too high by 0.6".
 4. **Why we missed:** one bar per reason with its share of the total error, largest first (step 4.1, 30 Nov 2026; before: one stacked bar of four reasons).
    - Injury after the deadline: the player had a 75%+ chance at the deadline and played 0 minutes.
    - Minutes and rotation: 0 minutes, or the appearance points differ most.
@@ -218,7 +220,7 @@ Subtitle: "Each projection is saved at the deadline and cannot change later".
    The luck score shows only with 2+ xG (or 2+ expected assists). Below that, one goal gives a big score that means nothing.
    The note ends: "A big luck score usually does not last. Most players return toward their xG."
 6. **Biggest misses:** the 5 largest errors of the last gameweeks.
-   Each row: GW · player · "projected X, scored Y" · reason · miss (+ lime, − pink).
+   Each row: GW · player · "projected X, scored Y" · reason · miss (+ cyan = too high, − purple = too low).
 7. **FPL's price forecast** (step 1.9, 1 Dec 2026), before the spot check: how good FPL's own price forecast was.
    One sentence with the totals: "N nights scored. X of FPL's Y forecast changes happened (Z%). FPL forecast X of the W real changes (V%)."
    A table of the newest 7 nights: Night · Forecast (▲ rises ▼ falls) · Happened · Real (▲ ▼) · Foreseen. A night that is not scored says why.

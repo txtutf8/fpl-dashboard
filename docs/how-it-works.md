@@ -2946,7 +2946,7 @@ The step file is `docs/steps/step-5.2-neon-look.md`; the sketch is `docs/img/ste
 ### What changes on the page
 | Part | Before | Now |
 |---|---|---|
-| Page | Light grey, white cards, Inter | Dark (`#07040D`) under still stars; dark cards with neon edges; Space Grotesk and Bungee |
+| Page | Light grey, white cards, Inter | Dark (`#07040D`); still stars above the header and in the margins, never behind text; dark cards with neon edges; Space Grotesk and Bungee |
 | Header | "FPL Projections"; the data age at the end of the line | "FPL·ORBIT" in pink Bungee; the data age in a pill (teal; orange when the data check warns); a still planet (decor) |
 | Tabs | Streamlit's underlined tabs | Pills: the selected one lime with dark text. Same names, same order |
 | Cards | One look | One edge colour per kind: pitch purple, flags yellow, move card lime or cyan, so far cyan, Scoreboard pink, price forecast yellow, why we missed teal, "Check the data" orange, others line |
@@ -2957,6 +2957,7 @@ The step file is `docs/steps/step-5.2-neon-look.md`; the sketch is `docs/img/ste
 | Tiles | Plain numbers | Bungee; ours lime when it beats FPL's, pink when it does not |
 | Projected-points cells | A light blue scale | Four dark-to-light cyan steps, the same edges (3.5, 5, 7) |
 | Good and bad | Blue against orange | Lime against pink; orange means a problem; yellow means "look here" |
+| A miss's direction (bias, Biggest misses) | Blue (too high) against orange (too low) | Cyan (too high) against purple (too low): a direction, not good or bad |
 
 ### The rules
 - **Only the look changes.** Every number, label and order stays. The exceptions: the name, the dots and the six boxes (they show numbers the page already has).
@@ -2964,6 +2965,8 @@ The step file is `docs/steps/step-5.2-neon-look.md`; the sketch is `docs/img/ste
 - **Colour never carries meaning alone.** A sign, an arrow or a word goes with it (+2.4, −4, ▲, "pass", "fixed").
 - **Contrast:** text 4.5:1 or more on its own background; a mark that carries meaning (an empty dot, a flag edge) 3:1 or more. A test checks every text colour on every background.
 - **Nothing moves.** Glows and stars are still. Glow only on cards and the pitch, never on table cells (slow on phones).
+- **No star behind text.** A star between two words reads like the "·" separator. The main column is solid over its content box, so stars show only in its padding: above the header, in the side margins, at the bottom.
+- **A miss's direction is not good or bad.** Too high and too low are both errors: cyan and purple, not lime and pink. The sign and the side say the direction too.
 - **Phone first.** At 390 px no tab scrolls sideways; wide tables scroll inside their box. The four tab pills fit one row at 390 px and wrap on a narrower phone.
 - **Stable selectors.** The CSS for Streamlit's parts uses `data-testid`, `role` and `aria-selected`, never Streamlit's generated class names.
 
@@ -2987,6 +2990,8 @@ flowchart TD
     J --> M
     K --> M
     L --> M
+    F --> O[a miss's direction: cyan too high, purple too low]
+    O --> M
     A --> N[tests/app/test_app_look.py: contrast, heat steps, one place for colours]
 ```
 
@@ -3001,15 +3006,19 @@ flowchart TD
 | Tones (`render.tone`, `render.tile`) | Ours lime when it beats FPL's number, pink when it does not. | The key comparison is quick to find. The numbers stay next to each other. |
 | Dots (`render.better_dots`) | Ten dots for the move line's first "better in N of 10". The number comes from the line itself. | The margin at a glance; the dots can never disagree with the line. |
 | The bar's boxes (`render.bar_boxes`, `record_view.bar_gameweeks`) | Six boxes from step 4.2's result per gameweek in the bar's season. | The bar's six gameweeks at a glance (risks R4, R5). |
-| Two notes | Bias by position and Biggest misses name the new colours ("Pink to the left = too low", "+ lime = too high"). | Their old colour words would be wrong. |
+| Direction colours (`style.TOO_HIGH`, `style.TOO_LOW`) | Bias by position and Biggest misses: too high cyan, too low purple. Their notes name them ("Purple to the left = too low", "+ cyan = too high"). | A miss either way is an error. Lime and pink would say good and bad. |
+| Stars (`style.STREAMLIT_CSS`, `style.STARS`) | The stars stay on the page background. The main column is solid over its content box. Four stars sit in a phone's 16 px margins. | No star behind text: a star between two words reads like "·". |
 | Tests (`tests/app/test_app_look.py`) | Contrast of every pair, the heat steps rise in lightness, no colour value outside `style.py`, the theme matches `style.py`, the header, the card kinds, the tones, the dots, the boxes, nothing moves. | The rules of the step, checked on each push. |
 
 ### The tests
-- **Contrast** (WCAG 2.2): 9 text colours on 16 backgrounds, dark text on lime and pink, each heat step with its own text colour: all 4.5:1 or more. 6 mark colours on the 16 backgrounds: 3:1 or more.
+- **Contrast** (WCAG 2.2): 9 text colours on 16 backgrounds, dark text on lime and pink, each heat step with its own text colour: all 4.5:1 or more. 6 mark colours on the 16 backgrounds, and the two direction colours on the bias track: 3:1 or more.
   The test found two real faults while building: on the first lime-tinted rows, pink (the −4 on this week's plan row) was 4.4:1 and the faint mark 2.9:1. Both tints are darker now.
 - **The theme** uses only colours of `style.py`, and its text, link and box colours pass 4.5:1 on their backgrounds.
 - **One place:** no `#hex`, `rgb()` or `hsl()` value and no named colour in any file of `app/` but `style.py`.
 - **Heat steps:** the four steps rise in lightness; the edges stay 3.5, 5 and 7.
+- **Direction colours:** the bias chart and Biggest misses use cyan and purple, never lime or pink; the notes name them.
+- **No star behind text:** the star field sits on the page only, and the main column is solid over its content box.
+  By hand at 390 px, on the four tabs: every visible text box lies inside the solid column (0 outside).
 - **Two changed tests,** both about the look: the page test looks for "FPL·ORBIT" instead of "FPL Projections" (the name, the step's exception);
   the cell colour test uses the new heat names. No test about text or numbers changed.
 - **By hand (scratch copy):** the four tabs at 390 px (page width 390 px: no sideways scroll), Projections at 1200 px, with a hand-made squad of real players and a team ID FPL does not have.
