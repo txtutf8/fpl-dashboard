@@ -80,24 +80,46 @@ def test_the_model_team_needs_no_move():
 
 def test_cards_follow_the_best_11_and_flag_fpls_flags():
     mine, data, advice, plan = world()
-    starters, bench = AV.cards(advice, data)
-    assert [c.player_id for c in starters] == list(advice.lineup.starters)
-    assert [c.player_id for c in bench] == list(advice.lineup.bench) and bench[0].position == "GK"
+    starters, bench = AV.cards(plan, data)  # the 11 after this week's moves
+    assert [c.player_id for c in starters] == list(plan.lineup.starters)
+    assert [c.player_id for c in bench] == list(plan.lineup.bench) and bench[0].position == "GK"
     flagged = {c.player_id for c in starters + bench if c.flagged}
     assert flagged == {105}
-    assert starters[0].points == pytest.approx(advice.xpts[starters[0].player_id])
-    # the points on a card are next gameweek's points in the tab's table
+    assert starters[0].points == pytest.approx(plan.xpts[starters[0].player_id])
+    # the points on a card are next gameweek's points in the tab's table, on the same draws as step 6a
     rows = TV.rows(mine, data).set_index("player_id")
-    assert advice.xpts[113] == pytest.approx(rows.loc[113, "next_pts"])
+    assert plan.xpts[113] == pytest.approx(rows.loc[113, "next_pts"]) == pytest.approx(advice.xpts[113])
+
+
+def test_the_pitch_the_captain_line_and_the_strip_show_one_captain():
+    """Review of 3 Dec 2026: one 11 and one captain per card, after this week's moves. Here the in player Star Mid
+    (201) becomes the captain; before the moves it was Striker A (113)."""
+    mine, data, advice, plan = world()
+    assert plan.moves == ((104, 204), (111, 201)) and advice.lineup.captain == 113  # step 6a's 11: before the moves
+    lu = plan.lineup
+    assert lu is plan.weeks[0].lineup and lu.captain == 201 and lu.vice == 113
+    assert {201, 204} <= set(lu.starters + lu.bench) and not {104, 111} & set(lu.starters + lu.bench)
+    assert AV.captain_line(plan, data) == ("Captain Star Mid, vice Striker A. The captain scores at least as much as "
+                                           f"the vice in {plan.captain_better_in} of 10 simulations.")
+    assert AV.plan_rows(plan, data)[0]["captain"] == "Star Mid"
+    starters, bench = AV.cards(plan, data)
+    html = P.pitch(starters, bench, lu.captain, lu.vice, incoming=AV.incoming(plan))
+    star = html.split("data-pid='201'")[1].split("</div></div>")[0]
+    assert "badge c" in star and "<span class='tag in'>IN</span>" in star and "in this week&#x27;s moves" in html
+    assert html.count("<span class='tag in'>IN</span>") == 2 and "OUT" not in html
+    assert "data-pid='104'" not in html and "data-pid='111'" not in html  # the players out are in the move line
 
 
 def test_the_alerts_name_each_flagged_player_and_whether_he_starts():
     flags = {105: ("d", 75, "Knee injury - 75% chance of playing"), 112: ("i", 0, "Hamstring injury"),
              109: ("a", 100, "")}  # 109: available, 100%: no alert
     mine, data, advice, plan = world(fake_pitch.projection_data(flags=flags))
-    lines = AV.alerts(mine, advice, data)
+    lines = AV.alerts(mine, plan, data)
     assert lines == ["Back C: Doubtful, 75%. Knee injury - 75% chance of playing. Starts in the best 11.",
                      "Mid E: Injured, 0%. Hamstring injury. On the bench."]
+    sold = PL.Plan(PL.MOVE, weeks=[replace(plan.weeks[0], moves=((105, 204),))])
+    assert AV.alerts(mine, sold, data)[0] == ("Back C: Doubtful, 75%. Knee injury - 75% chance of playing. Sold in "
+                                              "this week's moves.")
     html = R.flag_alerts(lines, AV.CHANCE_NOTE)
     assert "Flagged by FPL" in html and "The projections already use FPL&#x27;s chance of playing." in html
     assert R.flag_alerts([], AV.CHANCE_NOTE) == ""
@@ -106,7 +128,8 @@ def test_the_alerts_name_each_flagged_player_and_whether_he_starts():
 def test_a_hidden_player_in_your_squad_gets_an_alert_and_can_be_sold():
     flags = {112: ("u", 0, "Has joined Getafe on loan")}
     mine, data, advice, plan = world(fake_pitch.projection_data(flags=flags))
-    assert "Mid E: Unavailable, 0%. Has joined Getafe on loan. On the bench." in AV.alerts(mine, advice, data)
+    assert any(line.startswith("Mid E: Unavailable, 0%. Has joined Getafe on loan.") for line in
+               AV.alerts(mine, plan, data))
     assert any(m.out_id == 112 for m in advice.moves) and all(m.in_id != 203 for m in advice.moves)
 
 
@@ -116,13 +139,14 @@ def test_the_move_line_the_captain_line_and_the_table():
     assert advice.status == O.MOVE and advice.suggested.out_id == 112 and advice.suggested.in_id == 201
     assert plan.status == PL.MOVE and plan.moves == ((104, 204), (111, 201)) and plan.hit == 0
     c = plan.chosen
-    later = sum(len(w) for w in c.weeks[1:])
-    assert AV.move_line(plan, data) == (f"This week: Back B → Club 1 Def, Mid D → Star Mid. The plan gains "
-                                        f"+{c.gain:.1f} points over 6 gameweeks, better in {c.better_in} of 10. "
-                                        f"It makes {later} more moves later.")
+    later, now = sum(len(w) for w in c.weeks[1:]), c.this_week
+    assert later and now.weeks == (plan.moves,) + ((),) * 5  # rule (b): this week's moves, then hold
+    assert AV.move_line(plan, data) == (f"This week: Back B → Club 1 Def, Mid D → Star Mid. These moves, then hold, "
+                                        f"gain +{now.gain:.1f} points over 6 gameweeks, better in {now.better_in} of "
+                                        f"10. The whole plan gains +{c.gain:.1f} points over 6 gameweeks, better in "
+                                        f"{c.better_in} of 10. It makes {later} more moves later.")
     assert c.gain >= advice.suggested.gain  # never worse than step 6a
-    assert AV.captain_line(advice, data) == ("Captain Striker A, vice Mid A. The captain scores at least as much as "
-                                             f"the vice in {advice.captain_better_in} of 10 simulations.")
+    assert AV.captain_line(plan, data).startswith("Captain Star Mid, vice Striker A.")  # after this week's moves
     rows = AV.move_rows(advice, data, plan.moves)
     assert len(rows) == 3 and not any(r["suggested"] for r in rows)  # this week is a pair, not one of the singles
     table = R.moves_table(rows)
@@ -133,7 +157,8 @@ def test_one_move_a_week_marks_step_6as_move():
     """max_moves 1: this week's move is step 6a's suggestion, marked in the table."""
     mine, data, advice, plan = world(settings=replace(SETTINGS, max_moves=1))
     assert plan.moves == ((advice.suggested.out_id, advice.suggested.in_id),)
-    assert AV.move_line(plan, data).startswith("This week: Mid E → Star Mid. The plan gains +")
+    line = AV.move_line(plan, data)
+    assert line.startswith("This week: Mid E → Star Mid. This move, then hold, gains +") and "whole plan" in line
     rows = AV.move_rows(advice, data, plan.moves)
     assert rows[0]["suggested"] and not rows[1]["suggested"]
     assert "Mid E → Star Mid <b>(this week)</b>" in R.moves_table(rows)
@@ -182,11 +207,11 @@ def test_rule_8_notes_stale_data_and_low_confidence():
     rows = fake_pitch.world.engine_rows()
     rows.loc[rows["player_id"] == 113, "history_matches"] = 0  # the captain is a new signing: low, "new player"
     mine, data, advice, plan = world(fake_pitch.projection_data(rows=rows))
-    assert AV.notes(advice, data, None) == ["Low confidence: Striker A (new player). These numbers stand on little "
-                                            "data."]
-    _, data2, advice2, _ = world()
-    assert AV.notes(advice2, data2, []) == []
-    assert AV.notes(advice2, data2, ["The daily file is 31 hours old."]) == [AV.STALE_NOTE]
+    assert AV.notes(plan, data, None) == ["Low confidence: Striker A (new player). These numbers stand on little "
+                                          "data."]
+    _, data2, _, plan2 = world()
+    assert AV.notes(plan2, data2, []) == []
+    assert AV.notes(plan2, data2, ["The daily file is 31 hours old."]) == [AV.STALE_NOTE]
 
 
 def test_the_settings_line_records_what_the_page_used():
@@ -200,16 +225,17 @@ def test_the_settings_line_records_what_the_page_used():
 
 def test_the_advice_card():
     mine, data, advice, plan = world()
-    starters, bench = AV.cards(advice, data)
-    html = R.advice_card(13, P.pitch(starters, bench, 113, 108, [o for o, _ in plan.moves]), AV.move_line(plan, data),
-                         AV.captain_line(advice, data), R.moves_table(AV.move_rows(advice, data, plan.moves)),
+    starters, bench = AV.cards(plan, data)
+    pitch = P.pitch(starters, bench, plan.lineup.captain, plan.lineup.vice, incoming=AV.incoming(plan))
+    html = R.advice_card(13, pitch, AV.move_line(plan, data),
+                         AV.captain_line(plan, data), R.moves_table(AV.move_rows(advice, data, plan.moves)),
                          ["A note."], AV.settings_line(advice, data, None, plan), 2000,
                          R.plan_strip(AV.plan_rows(plan, data)))
-    for text in ("Best 11 for GW13", "This week: Back B → Club 1 Def, Mid D → Star Mid", "Captain Striker A",
+    for text in ("Best 11 for GW13", "This week: Back B → Club 1 Def, Mid D → Star Mid", "Captain Star Mid",
                  "Best single moves", "A note.", "Settings: horizon 6", "share of 2,000 simulated runs",
                  "aria-label='Plan'", "planned, can change", "hits taken off"):
         assert text in html, text
-    assert html.count("<span class='tag'>OUT</span>") == 2
+    assert html.count("<span class='tag in'>IN</span>") == 2 and "<span class='tag'>OUT</span>" not in html
     assert html.index("class='pitch'") < html.index("aria-label='Plan'") < html.index("Best single moves")
 
 
@@ -259,8 +285,8 @@ def test_the_pitch_shows_at_the_top_of_your_team(pitch_page):
     at = run(with_secret())
     page_text = texts(at)
     for text in ("Best 11 for GW13", "This week: Back B → Club 1 Def, Mid D → Star Mid",
-                 "<span class='tag'>OUT</span>", "Flagged by FPL", "Back C: Doubtful, 75%",
-                 "already use FPL&#x27;s chance of playing", "Captain Striker A",
+                 "<span class='tag in'>IN</span>", "Flagged by FPL", "Back C: Doubtful, 75%",
+                 "already use FPL&#x27;s chance of playing", "Captain Star Mid, vice Striker A",
                  "For your squad at the GW12 deadline. Settings: horizon 6, 7 of 10, 1.0 point;", "Starting 11",
                  "aria-label='Plan'", "planned, can change", "How the number is built"):
         assert text in page_text, text

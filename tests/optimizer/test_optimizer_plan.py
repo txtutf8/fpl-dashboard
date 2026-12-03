@@ -10,7 +10,7 @@ hand (every draw equals the expected points unless a test says so), and a few ca
 Each squad player sells for 50; the bank holds 5. Best 11 by hand (fake_optimizer.py): 4-4-2, 61 points, captain 13.
 """
 
-from dataclasses import replace
+from dataclasses import dataclass, replace
 
 import pandas as pd
 import pytest
@@ -174,6 +174,63 @@ def test_hold_when_no_plan_passes_shows_the_best_plans_numbers():
     assert p.status == PL.HOLD and p.chosen is None and p.moves == ()
     assert p.best is not None and p.best.gain > 0  # the line names it
     assert not p.followed.now  # the plan shown holds this week
+
+
+@dataclass(frozen=True)
+class WholePlanOnly(PL.Margin):
+    """The rule before the review of 3 Dec 2026: (a) only, the whole plan against hold every week."""
+    def passes(self, c):
+        return self.beats_hold(c)
+
+
+def ride_world() -> dict:
+    """GW13: 31 (FWD) and 33 (MID) for bench players 15 and 12, a pair with a hit: better in 7 of 10 alone (draws 8 to
+    10 lose). GW14: 31 and 33 have no match; 34 (FWD, 7) adds a few points in every draw, which lifts the whole plan to
+    8 of 10. The single 31 alone is better in 8 of 10."""
+    d31, d33 = [12, 12, 12, 12, 12, 12, 12, 9, 4, 4], [11, 11, 11, 11, 11, 11, 11, 1, 6, 1]
+    return spec(2, p31=[(sum(d31) / 10, d31), None], p33=[(sum(d33) / 10, d33), None], p34=[None, (7, 7)])
+
+
+def test_this_weeks_pair_with_a_hit_must_pass_the_hit_margin_alone():
+    """Rule (b): the pair rides on next week's move. The whole plan passes; the pair alone (then hold) does not."""
+    rule = PL.margin(SETTINGS)
+    old = run(ride_world(), rule=WholePlanOnly(**vars(rule)))
+    ride = old.chosen  # the old rule makes the pair this week, with a −4
+    assert two_in(ride, 0, {31, 33}) and ride.hits == 4 and ride.weeks[1]
+    assert rule.beats_hold(ride) and ride.better_in == 8  # (a): the whole plan passes the hit margin
+    alone = ride.this_week
+    assert alone.weeks == (ride.now, ()) and alone.hits == 4 and alone.better_in == 7 and alone.gain >= 2.0
+    assert not rule.beats_hold(alone) and not rule.passes(ride)  # (b) fails: 7 of 10 is below the hit margin
+
+    p = run(ride_world())
+    assert p.best == ride  # still the plan with the highest gain
+    assert p.status == PL.MOVE and p.hit == 0 and p.moves == ((15, 31),)  # the pair is not made this week
+
+
+def test_a_single_move_that_passes_alone_is_still_made():
+    """31 alone (then hold) is better in 8 of 10: step 6a's margin. The plan makes it, with next week's move after it."""
+    p = run(ride_world())
+    c = p.chosen
+    assert c.now == ((15, 31),) and c.weeks[1] and c.hits == 0
+    assert c.this_week.weeks == (((15, 31),), ()) and c.this_week.better_in == 8 and c.this_week.gain >= 1.0
+    assert PL.margin(SETTINGS).passes(c)
+
+
+def test_a_stepping_stone_is_not_made_this_week():
+    """The written limit: 31 now is better in 6 of 10 alone, so it fails step 6a's margin. Next week 31 (no match)
+    goes for 34, and the whole plan is better in 10 of 10. The plan saves the transfer instead."""
+    d31 = [12, 12, 12, 12, 12, 12, 4, 4, 4, 4]
+    world = spec(2, p31=[(sum(d31) / 10, d31), None], p34=[None, (7, 7)])
+    rule = PL.margin(SETTINGS)
+    stone = run(world, rule=WholePlanOnly(**vars(rule))).chosen
+    assert stone.now == ((15, 31),) and stone.better_in == 10 and stone.this_week.better_in == 6
+    p = run(world)
+    assert p.status == PL.SAVE and p.moves == () and not rule.passes(stone)
+
+
+def test_with_a_horizon_of_1_rule_b_is_rule_a():
+    p = run(pair_world(), gameweeks=(13,), settings=replace(SETTINGS, horizon=1, hit_min_gain=0.0))
+    assert p.chosen.alone is None and p.chosen.this_week is p.chosen
 
 
 def test_fpls_numbers_need_a_gain_only():

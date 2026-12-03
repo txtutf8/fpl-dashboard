@@ -2802,15 +2802,17 @@ Every world is hand-made: no real team ID and no real manager's data.
 
 Only this gameweek's moves are fixed. The later weeks are a plan that changes with new data.
 "Your team" and the model team both use it. The step file is `docs/steps/step-6b-transfer-plan.md`.
+Review fixes (3 Dec 2026): this week's moves must pass the margin alone (rule b); one 11 and one captain per card; a flaky step 1.7 test fixed.
 
 ![The "Your team" card with the plan strip at 390 px, on real data, with a squad picked by a script. No manager's team.](img/step-6b-plan-390.png)
 
 ### What the page shows
 | Part | Content |
 |---|---|
-| The pitch | This week's decision: OUT on each player that this week's moves sell (one or two). The model team's pitch marks the new players IN. |
-| The move line | "This week: X → Y, A → B (−4). The plan gains +3.1 points over 6 gameweeks (hits taken off), better in 8 of 10. It makes 2 more moves later." |
-| | Or "This week: save the transfer. The plan gains …". Or "Hold: save the transfer. No plan passes the margin. The best plan (…) gains …". |
+| The pitch | The 11 after this week's moves, in both tabs. IN on each new player (one or two). Its captain is the captain line's and the strip's first row's. |
+| The move line | Names the players out: "This week: X → Y, A → B (−4). These moves, then hold, gain +2.2 points over 6 gameweeks (hits taken off), better in 8 of 10. The whole plan gains +3.1 points …, better in 9 of 10. It makes 2 more moves later." |
+| | With no later move: one set of numbers, "The plan gains …". Or "This week: save the transfer. The plan gains …". Or "Hold: save the transfer. No plan passes the margin. The best plan (…) gains …". |
+| The captain line | The captain and vice of the 11 after the moves, and "better in N of 10" for the captain against the vice. |
 | The strip "Plan" | One row per gameweek: the moves or "Save", the hit (−4), the captain and the free transfers. This week: "fixed". Later weeks: "planned, can change". |
 | Best single moves | Step 6a's best three single moves. "(this week)" marks one when this week's plan is that one move. |
 | The settings line | Adds the hit margin, the moves a week and the plans kept: "with a hit 8 of 10, 2.0 points; up to 2 moves a week, 20 plans kept". |
@@ -2826,6 +2828,11 @@ Only this gameweek's moves are fixed. The later weeks are a plan that changes wi
 - **The score:** each plan's points per draw over the horizon, minus hits, against "hold every week" on the same draws. The mean gives the gain; the share above 0 gives "better in N of 10".
 - **Step 6a is a plan too:** each of 6a's single moves (this week, then hold) joins the plans, with 6a's own numbers. So 6b never gives worse advice than 6a on the same data.
 - **The margin:** no hit in the plan: 6a's margin (7 of 10 and 1.0 point). A hit in any week: a clear win, 8 of 10 and 2.0 points after the hit.
+- **Rule (b), this week alone (review, 3 Dec 2026):** a plan that moves this week also needs "this week's moves, then hold" to beat "hold every week" on the same draws.
+  The margin is 6a's, or the hit margin if this week's moves take a hit. A plan that holds this week needs the whole-plan test only.
+  Why: real GW14 numbers, a test squad: a pair with a −4 was better in 7 of 10 alone. Later moves lifted the whole plan to 8 of 10.
+  "Move now" is not compared with "wait a week": waiting nearly always looks as good, so the model would never move.
+  A 6a single move is its own "alone", so its test does not change. With a horizon of 1, rule (b) is the whole-plan test.
 - **This week's decision:** the first week of the best plan that passes. "Best" is the highest gain; price breaks a tie inside 0.1 points (as in 6a), then more money left.
 - **No plan passes:** hold this week. The strip then shows the best plan that holds this week, if it gains; else "save" every week. The line names the best plan's numbers.
 - **The model team:** follows its plan. Only this week's moves are made. Its file saves the whole plan and the hit; the score takes the hit off once, in that gameweek.
@@ -2848,6 +2855,7 @@ All six are a guess, written down. The season replay and the model team tune the
 - **Pairs** come from the best single moves. A pair that sells two players to pay for a dearer one is not searched.
 - **Prices** stay as now over the horizon. A player bought in the plan sells at that price.
 - **FPL's numbers** cover one gameweek only, so that team cannot plan ahead.
+- **A stepping stone** (a move that pays only together with a later move) fails rule (b). It is not made this week.
 
 ### Flow
 ```mermaid
@@ -2864,11 +2872,14 @@ flowchart TD
     H --> I{A hit in the plan?}
     I -- No --> J[Margin: 7 of 10, 1.0 point]
     I -- Yes --> K[Margin: 8 of 10, 2.0 points]
-    J --> L{Any plan passes?}
-    K --> L
+    J --> R{Moves this week?}
+    K --> R
+    R -- Yes --> S[Rule b: this week's moves, then hold,<br/>must pass too: hit margin with a hit now]
+    R -- No --> L{Any plan passes?}
+    S --> L
     L -- Yes --> M[Best plan: make this week's moves<br/>or save]
     L -- No --> N[Hold: show the best plan's numbers]
-    M --> O[Your team: pitch, move line, strip]
+    M --> O[Your team: the 11 after the moves,<br/>move line, captain, strip]
     N --> O
     M --> P[Model team: file with plan and hit]
     N --> P
@@ -2879,11 +2890,14 @@ flowchart TD
 | Chunk | What it does | Why it is necessary |
 |---|---|---|
 | Plan search (`src/fpl/optimizer/plan.py`) | Plans the moves of each week, with free transfers and hits. Scores each plan against "hold every week" on the same draws. | One move a week cannot see that saving a transfer, or a −4, pays later. |
+| Rule (b) (`plan.py`: `Candidate.alone`, `Margin.passes`) | Scores "this week's moves, then hold" for each plan that moves now. Both tests must pass. | This week's moves must not ride on later moves that may never happen. |
+| This week's 11 (`plan.py`: `Plan.lineup`, `xpts`, `captain_share`) | Gives the 11, the captain and the card points after this week's moves, on the same draws. | One 11 and one captain per card: the pitch, the captain line and the strip agree. |
 | Shared inputs (`src/fpl/optimizer/advice.py`) | Step 6a's work in two parts: prepare the inputs once, then advise. The plan reuses the draws and 6a's scored moves. | Same draws, same numbers: 6b can never be worse than 6a. One preparation saves time. |
 | Settings (`config/optimizer.json`, `settings.py`) | Six new settings, checked when the file loads. | Every setting is in the file, so a change leaves a trace. |
-| Model team (`src/fpl/optimizer/team.py`) | Follows the plan: makes this week's moves, saves the plan and the hit. FPL's numbers: horizon 1. Reads 6a.1 files too. | The model team must play FPL with the same tools as your advice. |
+| Model team (`src/fpl/optimizer/team.py`) | Follows the plan: makes this week's moves, saves the plan and the hit, and rule (b)'s numbers (`this_week`). FPL's numbers: horizon 1. Reads 6a.1 files too. | The model team must play FPL with the same tools as your advice. |
 | Score (`src/fpl/record/model_team.py`) | Takes the hit off in the gameweek it was made. Shows two moves and the hit in the row. | A hit is part of the result. Sphere 3 judges; it changes nothing. |
-| Page (`app/advice_view.py`, `model_team_view.py`, `render.py`, `pitch.py`, `style.py`, `streamlit_app.py`) | The move line, the strip "Plan", one or two OUT or IN marks. | You see the whole plan, and which part is fixed. Phone first: the text wraps. |
+| Page (`app/advice_view.py`, `model_team_view.py`, `render.py`, `pitch.py`, `style.py`, `streamlit_app.py`) | The move line with rule (b)'s numbers, the strip "Plan", one or two IN marks on the 11 after the moves. | You see the whole plan, which part is fixed, and why this week's moves pass. Phone first: the text wraps. |
+| Test fix (`tests/test_capture_readers.py`) | Builds the two fake folders with one fixed save time. | A clock tick between the two builds changed the newest save and failed the test. |
 | Dry run (`tests/test_dry_run.py`) | Checks that the model team's files hold the plan: this week first and fixed, the moves made, the hit by FPL's rule. Reports each team's time. | The save job is on the hourly path: the dry run is its main test. |
 
 ### Result on real data (3 Dec 2026, scratch runs, nothing saved)
@@ -2900,9 +2914,13 @@ Every world is hand-made: no real team ID and no real manager's data.
   4 points per extra move; a blank gameweek; a pair before a double; a bank that allows no pair; a player bought and sold a week later; hold shows the best plan;
   FPL's numbers; a first squad; price breaks a tie; horizon 1 and one move give 6a's decision; never worse than 6a; a 6a move stays single; the same seed gives the same plan;
   the beam keeps "hold so far"; FPL's rules on the engine world; no bank or no free transfer; unknown players; no row changes.
-- **Model team** (`test_optimizer_team.py`): free transfers and hits after the plan's moves; a hit leaves 1 free transfer next week; FPL's numbers can take a hit.
+  Rule (b): a pair with a hit, better in 7 of 10 alone, that rides on a later move to 8 of 10 is not made this week (the old rule made it); a single move that passes alone is still made;
+  a stepping stone is not made (the plan saves); with a horizon of 1, rule (b) is the whole-plan test.
+- **Model team** (`test_optimizer_team.py`): free transfers and hits after the plan's moves; a hit leaves 1 free transfer next week; FPL's numbers can take a hit; the file holds rule (b)'s numbers.
 - **Score** (`tests/record/test_record_model_team.py`): the hit is taken off once; a file of step 6a.1 still reads.
-- **Page** (`tests/app/test_app_advice.py`, `test_app_model_team.py`): two OUT and two IN marks; every line; the strip; the card order; a 6b file and a 6a.1 file in the tab.
+- **Page** (`tests/app/test_app_advice.py`, `test_app_model_team.py`): two OUT and two IN marks; every line, with rule (b)'s numbers; the strip; the card order; a 6b file and a 6a.1 file in the tab.
+  One captain: in a hand-made world the in player (Star Mid) becomes the captain; the pitch, the captain line and the strip's first row all name him. The Model team strip's first row names the file's captain.
+- **Step 1.7 test fix:** two builds one second apart gave different newest saves before the fix, and the same after it (a scratch run).
 - **Dry run:** the model team's files hold a plan; the no-transfers team has none.
 
 ### What can go wrong
@@ -2914,3 +2932,5 @@ Every world is hand-made: no real team ID and no real manager's data.
 | The plan changes every week | The later weeks of the strip differ from last week's. | Expected: only this week is fixed. The watch list checks that the model team made last week's fixed moves. |
 | A dearer player is never planned | The plan never saves money for a big move. | A written limit. Tell the chat if it matters. |
 | An old file (step 6a.1) in the tab | The move line as before, no strip. | Nothing: old files still read. |
+| Rule (b) is too strict | The model team seldom moves; the move line of a hold names a best plan whose moves pass only with later moves. | Nothing now: a written limit (stepping stones). The model team's record shows the cost. |
+| The 11 on the pitch is not the one you have now | The pitch shows the in players (IN) and not the players out. | Expected: it is the 11 after this week's moves. The squad table below shows your 15 now. |

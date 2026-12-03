@@ -241,15 +241,15 @@ def advice_section(bg: sources.Background, proj_key: str, mine: T.Team, data: so
         return
     plan: PL.Plan = res.value
     advice: O.Advice = plan.advice
-    st.html(R.flag_alerts(AV.alerts(mine, advice, data), AV.CHANCE_NOTE))
-    if advice is None or advice.lineup is None:
+    st.html(R.flag_alerts(AV.alerts(mine, plan, data), AV.CHANCE_NOTE))
+    if advice is None or advice.lineup is None or plan.lineup is None:
         st.html(R.advice_message(plan.problem or (advice.problem if advice is not None else "")))
         return
-    starters, bench = AV.cards(advice, data)
-    html = P.pitch(starters, bench, advice.lineup.captain, advice.lineup.vice, out=[o for o, _ in plan.moves])
-    st.html(R.advice_card(advice.gameweek, html, AV.move_line(plan, data), AV.captain_line(advice, data),
-                          R.moves_table(AV.move_rows(advice, data, plan.moves)),
-                          AV.notes(advice, data, warnings, [i for _, i in plan.moves]),
+    # One 11 and one captain on the card: after this week's moves (pitch, captain line, the strip's first row).
+    starters, bench = AV.cards(plan, data)
+    html = P.pitch(starters, bench, plan.lineup.captain, plan.lineup.vice, incoming=AV.incoming(plan))
+    st.html(R.advice_card(advice.gameweek, html, AV.move_line(plan, data), AV.captain_line(plan, data),
+                          R.moves_table(AV.move_rows(advice, data, plan.moves)), AV.notes(plan, data, warnings),
                           AV.settings_line(advice, data, res.seconds, plan), int(advice.settings["draws"]),
                           R.plan_strip(AV.plan_rows(plan, data))))
 

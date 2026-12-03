@@ -4,8 +4,9 @@
 Only this gameweek's moves are fixed; the later weeks are a plan that changes with new data. Each choice shows its gain and "better in N of 10".
 
 **Status:** Built (3 Dec 2026). After 6a.1. On the hourly jobs' path (the model team uses it): the dry run is its main test. No collector or workflow change, so the merge check needs no real run by hand; the watch list checks the first real file.
-64 new tests, hand-made worlds only. Real data (scratch): about 7 seconds per squad; the dry run took 63 to 68 s (limit 120 s; the code before 6b: 56 s on the same machine). 390 px with no sideways scroll (`docs/img/step-6b-plan-390.png`).
-Done after the watch list's two lines (the first model-team file with a plan; the next file follows the fixed week). Sixteen changes to accept (below).
+69 new tests, hand-made worlds only. Real data (scratch): about 7 seconds per squad; the dry run took 63 to 68 s (limit 120 s; the code before 6b: 56 s on the same machine). 390 px with no sideways scroll (`docs/img/step-6b-plan-390.png`).
+Review fixes (3 Dec 2026): this week's moves must pass the margin alone (rule b); one 11 and one captain per card, after this week's moves; a fixed save time in a flaky step 1.7 test.
+Done after the watch list's two lines (the first model-team file with a plan; the next file follows the fixed week). Twenty-three changes to accept (below).
 Split from the old "6b plan to GW38 and chips" on 3 Dec 2026: chips are step 6b.1, so each session stays small. Both before the GW19 deadline (Fri 1 Jan 2027, 18:30 UTC), when the first chip set ends.
 
 **Depends on:** step 6a (`src/fpl/optimizer/`: draws, best 11, moves, margin), step 6a.1 (the model team, `team.py`), step 1.8 (your team). Only their Outputs.
@@ -23,6 +24,10 @@ Design rules: `docs/steps/step-6-optimizer.md`, rules 1, 2 ("a −4 hit needs a 
 - **This week's decision:** the first week of the best plan that passes the margin.
   - With no hit: the 6a margin (`min_share`, `min_gain`).
   - With a hit: a clear win: `hit_min_share` and `hit_min_gain` (start 0.8 and 2.0 points net of the hit).
+  - **Rule (b), from the review (3 Dec 2026):** a plan that moves this week passes only if (a) the whole plan passes, and (b) "this week's moves, then hold" beats "hold every week" on the same draws by the margin.
+    The margin of (b): 6a's, or the hit margin if this week's moves take a hit. A plan that holds this week needs (a) only. With a horizon of 1, (b) equals (a).
+    Why: this week's moves could pass on the strength of later moves. Real GW14 projections, a test squad, 1 free transfer: a pair with a −4 was better in 7 of 10 alone; later moves lifted the whole plan to 8 of 10.
+    "Move now" is not compared with "wait a week": waiting nearly always looks as good, so the model would never move.
   - No plan passes: hold this week (save the transfer), and show the best plan's numbers.
 - A plan that passes 6a's single move but not more stays a single move: 6b never gives worse advice than 6a on the same data. A test proves it.
 - Price breaks a tie only, as in 6a (the model team: money only, step 6a.1's choice 3).
@@ -40,7 +45,8 @@ Reason: a guess, written down; the season replay and the model team tune them. R
 
 ## Show
 - **Your team:** under the pitch, a strip "Plan" with one line per gameweek: the moves (or "save"), the hit, and the captain. This week: "fixed"; later weeks: "planned, can change".
-  The pitch shows this week's decision: OUT marks on the pitch as in 6a (one or two).
+  The pitch shows the 11 after this week's moves, with IN marks (one or two), as the Model team tab does. The move line names the players out.
+  The pitch, the captain line and the strip's first row show the same 11 and captain (review of 3 Dec 2026; before it, the pitch showed the 11 before the moves).
 - **Model team:** the same strip for its plan. Its file saves the whole plan; only this week's moves are made.
 
 ## Model team
@@ -69,6 +75,19 @@ Reason: a guess, written down; the season replay and the model team tune them. R
 15. **The page:** "Best moves" is now "Best single moves", and "(suggested)" is now "(this week)". The advice takes about 7 seconds to build (was 2), so the spinner says "the transfer plan".
 16. **The dry run takes about 10 seconds longer:** 63 to 68 s, against 56 s for the code before 6b on the same machine (limit 120). It also checks that the files hold the plan and reports each team's time.
 
+From the review of 3 Dec 2026:
+
+17. **Rule (b): this week's moves must pass the margin alone** ("this week's moves, then hold" against "hold every week", same draws): 6a's margin, or the hit margin with a hit this week. Rule (a) stays.
+    Why: a pair with a −4, better in 7 of 10 alone, rode on later moves to 8 of 10. A 6a single move is its own "alone", so its test is the same: 6b is still never worse than 6a.
+18. **Limit: a stepping stone fails rule (b).** A move that pays only together with a later move is not made this week. The plan saves instead, or makes another move.
+19. **Rule (b)'s numbers are saved and shown.** The file's `plan.followed` and `plan.best` add `this_week` (gain, share, better in, hits). The move line shows them first when the plan makes later moves.
+    Example: "This week: A → B (−4). These moves, then hold, gain … The whole plan gains … It makes 1 more move later." Files saved before have no `this_week`; the line leaves the sentence out.
+20. **"Your team" shows one 11 and one captain: after this week's moves.** The pitch (with IN marks, no OUT marks), the captain line, "better in N of 10" for the captain, the alerts and rule 8's notes use the plan's 11. The move line names the players out.
+    Why: the pitch showed the 11 before the moves and the strip the captain after them (real squads: Tavernier against B.Fernandes). Step 6a's 11 before the moves is no longer shown. A flagged player the moves sell says "Sold in this week's moves".
+21. **The Model team strip's first row names the file's captain** (the one on the pitch). The plan's own week can name another player when two players' numbers are nearly equal (it picks on the draws' projections, the file on the saved ones).
+22. **The IN mark's spoken label** is now "in this week's moves" (was "bought this gameweek"): on "Your team" the move is advice, not yet made.
+23. **A flaky test of step 1.7 is fixed:** `tests/test_capture_readers.py` builds its two fake folders with one fixed save time. Before, a clock tick between the two builds changed the newest save and failed the test.
+
 ## Done when
 - [x] Tests with hand-made worlds: saving a transfer pays when next week has a clear double move; a hit is taken only when it passes the hit margin; never more than 5 free transfers saved; hits counted 4 points per extra move.
   `tests/optimizer/test_optimizer_plan.py`: `test_saving_a_transfer_pays_when_next_week_has_a_clear_double_move`, `test_a_hit_is_taken_only_when_it_passes_the_hit_margin`, `test_never_more_than_5_free_transfers_are_saved`, `test_a_hit_is_counted_4_points_per_extra_move`.
@@ -78,6 +97,8 @@ Reason: a guess, written down; the season replay and the model team tune them. R
   Scratch runs (3 Dec 2026): about 7 seconds per squad, also on the page ("Built in 7 s"). Streamlit Cloud and the real save job: watch list.
 - [x] The dry run passes; the model team's files hold the plan; a file of 6a.1 (no plan) still reads (`test_a_file_of_step_6a_1_still_reads`, the tab's test with a 6a.1 file).
 - [x] The strip shows on a phone (390 px) without a sideways scroll: a screenshot in the pull request (`docs/img/step-6b-plan-390.png`).
+- [x] Review fixes (3 Dec 2026), hand-made worlds: `test_this_weeks_pair_with_a_hit_must_pass_the_hit_margin_alone`, `test_a_single_move_that_passes_alone_is_still_made`, `test_a_stepping_stone_is_not_made_this_week`, `test_with_a_horizon_of_1_rule_b_is_rule_a`;
+  one captain: `test_the_pitch_the_captain_line_and_the_strip_show_one_captain` (the in player becomes the captain).
 - [x] All tests pass. `CLAUDE.md`, `docs/how-it-works.md`, `docs/design.md` and the status table are updated.
 - [ ] After the merge (watch list): the first model-team file with a plan, saved before its deadline; the next week's file follows the fixed week.
 
@@ -87,3 +108,4 @@ Reason: a guess, written down; the season replay and the model team tune them. R
 - 5 free transfers saved: holding wastes one; the plan counts it.
 - The bank allows no pair: singles only.
 - A player bought this week and sold next week: allowed, at his selling price.
+- This week's moves that pass only with later moves (review, 3 Dec 2026): rule (b) does not make them. Edge case E35.

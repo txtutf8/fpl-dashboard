@@ -119,6 +119,9 @@ def test_a_move_updates_the_bank_the_buy_prices_and_the_free_transfers(tmp_path)
     m = d["transfers"][0]
     plan = d["plan"]["followed"]
     assert d["status"] == T.MOVE and plan["better_in"] >= 7 and plan["gain"] >= 1.0 and m["in"] == 201
+    now = plan["this_week"]  # rule (b)'s numbers: this week's move, then hold; they pass step 6a's margin too
+    assert set(now) == {"gain", "share", "better_in", "hits"} and now["better_in"] >= 7 and now["gain"] >= 1.0
+    assert now["hits"] == 0 and (plan["later"] or now == {k: plan[k] for k in now})
     out_now = w.price(m["out"])
     assert m["selling_price"] == (out_now - 2) / 10 and m["price"] == w.price(201) / 10
     assert d["bank"] == pytest.approx((5 + (out_now - 2) - w.price(201)) / 10) == d["plan"]["weeks"][0]["bank"]

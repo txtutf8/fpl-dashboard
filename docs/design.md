@@ -116,10 +116,12 @@ Two tabs look the same, so you can watch the model play its own team and then se
 - Phone (390 px): no sideways scroll; the table scrolls inside its box (`docs/img/step-6a.1-model-team-390.png`).
 
 **As built in step 6b (3 Dec 2026)**, the transfer plan, in both tabs (`docs/img/step-6b-plan-390.png`):
-- **The pitch** shows this week's decision: OUT on each player this week's moves sell, one or two ("Your team"); IN on each new player ("Model team").
-- **The move line** ("Your team"): "This week: X → Y, A → B (−4). The plan gains +3.1 points over 6 gameweeks (hits taken off), better in 8 of 10. It makes 2 more moves later."
-  Or "This week: save the transfer. The plan gains … It makes 2 moves later." Or "Hold: save the transfer. No plan passes the margin. The best plan (X → Y this week) gains …".
-  "Model team": "Moves: X → Y, A → B (−4), +3.1 points …" · "Save the transfer: the plan makes 2 moves later and gains …". A file of step 6a.1 keeps its old line.
+- **The pitch** shows the 11 after this week's moves, in both tabs: IN on each new player, one or two. One 11 and one captain per card: the pitch, the captain line and the strip's first row agree (review, 3 Dec 2026).
+  "Your team" before the review: the 11 before the moves with OUT marks, and the strip named the captain after them.
+- **The move line** ("Your team") names the players out (before each arrow): "This week: X → Y, A → B (−4). These moves, then hold, gain +2.2 points over 6 gameweeks (hits taken off), better in 8 of 10.
+  The whole plan gains +3.1 points …, better in 9 of 10. It makes 2 more moves later." With no later move, one set of numbers: "The plan gains …".
+  Or "This week: save the transfer. The plan gains … It makes 2 moves later." Or "Hold: save the transfer. No plan passes the margin. The best plan (X → Y this week) gains …" (and, when it makes later moves, "These moves, then hold, gain …": why it fails).
+  "Model team": "Moves: X → Y, A → B (−4). These moves, then hold, gain … The whole plan gains … It makes 1 move later." · "Save the transfer: the plan makes 2 moves later and gains …". A file of step 6a.1 keeps its old line.
 - **The strip "Plan"** under the captain line: one row per gameweek. Left: "GW15" and, below it, "fixed" (this week, teal on a light teal row) or "planned, can change" (grey).
   Right: the moves ("X → Y, A → B") or "Save" (grey), the hit in orange ("−4"), then a grey line "Captain X · 2 free transfers".
   The text wraps, so 390 px never scrolls sideways. A note: "Each move beyond the free transfers costs 4 points (a hit, shown as −4)." A file of step 6a.1 has no strip.

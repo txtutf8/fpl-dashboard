@@ -6,7 +6,9 @@ Step 6a.1: the model team's pitch shows the squad that plays, after its move: th
 - The 11 in rows: GK, DEF, MID, FWD. The bench in order below the pitch.
 - Each card: FPL's short name, next gameweek's points, a C or V badge, an orange edge when FPL flags him, and OUT when a
   move sells him.
-- Step 6b: this week's plan can make two moves, so `out` and `incoming` take one player ID or several.
+- Step 6b: this week's plan can make two moves, so `out` and `incoming` take one player ID or several. Both tabs show
+  the 11 after this week's moves, with IN marks (review of 3 Dec 2026: one 11 and one captain per card); the move line
+  names the players out. OUT stays for a pitch of the 11 before the moves.
 - Phone first (docs/design.md, "Pitch view"): a row of 5 cards fits 390 px without a sideways scroll. The cards shrink
   (about 64 px each at 390 px) and a long name ends in "…".
 Every text from the data is escaped.
@@ -65,7 +67,7 @@ def card(c: Card, captain: int | None = None, vice: int | None = None, out: Mark
         tag = "<span class='tag in'>IN</span>"
     place = f"<span class='ord'>{order}</span>" if order is not None else ""
     label = (f"{c.name}, {c.position}, {_points(c.points)} points" + (", flagged by FPL" if c.flagged else "")
-             + (", bought this gameweek" if tag.endswith("IN</span>") else ""))
+             + (", in this week's moves" if tag.endswith("IN</span>") else ""))
     return (f"<div class='{' '.join(classes)}' data-pid='{c.player_id}' aria-label='{escape(label)}'>{badge}{tag}{place}"
             f"<div class='nm'>{escape(c.name)}</div><div class='pt'>{_points(c.points)}</div></div>")
 

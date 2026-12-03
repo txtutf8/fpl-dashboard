@@ -427,9 +427,14 @@ def _pair(world: World, o: int, i: int) -> dict:
 def _candidate(c: PL.Candidate | None, world: World) -> dict | None:
     if c is None:
         return None
+    return {**_numbers(c), "now": [_pair(world, o, i) for o, i in c.now], "later": sum(len(w) for w in c.weeks[1:]),
+            "this_week": None if c.this_week is None else _numbers(c.this_week)}
+
+
+def _numbers(c: PL.Candidate) -> dict:
+    """A plan's numbers against hold every week. `this_week` (rule b): this week's moves, then hold."""
     return {"gain": round(c.gain, 4), "share": None if c.share is None else round(c.share, 4),
-            "better_in": c.better_in, "hits": c.hits, "now": [_pair(world, o, i) for o, i in c.now],
-            "later": sum(len(w) for w in c.weeks[1:])}
+            "better_in": c.better_in, "hits": c.hits}
 
 
 def plan_dict(plan: PL.Plan, world: World) -> dict:

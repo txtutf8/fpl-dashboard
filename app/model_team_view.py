@@ -76,6 +76,16 @@ def _gain(gain: float, better_in, over: str, hits: int = 0) -> str:
     return text + (f", better in {better_in} of 10" if better_in is not None else "")
 
 
+def _alone(c: dict, moves: int, over: str) -> str:
+    """Rule (b)'s numbers (the file's `this_week`): "These moves, then hold, gain …". None in a file saved before."""
+    now = c.get("this_week")
+    if not now:
+        return ""
+    one = moves == 1
+    return (f"{'This move' if one else 'These moves'}, then hold, gain{'s' if one else ''} "
+            f"{_gain(now['gain'], now['better_in'], over, now['hits'])}.")
+
+
 def _moves(n: int) -> str:
     return f"{n} move" if n == 1 else f"{n} moves"
 
@@ -109,16 +119,22 @@ def move_line(decision: dict) -> str:
             gain, better, hits, later = f["gain"], f["better_in"], f["hits"], f["later"]
         else:  # step 6a.1's file
             gain, better, hits, later = made[0]["gain"], made[0].get("better_in"), 0, 0
-        more = f" The plan makes {_moves(later)} later." if later else ""
-        return f"Move{'s' if len(made) > 1 else ''}: {_pairs(made)}{hit}, {_gain(gain, better, over, hits)}.{more}"
+        head = f"Move{'s' if len(made) > 1 else ''}: {_pairs(made)}{hit}"
+        if not later:
+            return f"{head}, {_gain(gain, better, over, hits)}."
+        parts = [f"{head}.", _alone(f, len(made), over), f"The whole plan gains {_gain(gain, better, over, hits)}.",
+                 f"It makes {_moves(later)} later."]
+        return " ".join(x for x in parts if x)
     f, b = plan.get("followed"), plan.get("best")
     if status == T.HOLD_STATUS and plan.get("status") == "save" and f:
         return (f"Save the transfer: the plan makes {_moves(f['later'])} later and gains "
                 f"{_gain(f['gain'], f['better_in'], over, f['hits'])}.")
     if status == T.HOLD_STATUS and b:
         what = f"{_pairs(b['now'])} this week" if b["now"] else "save this week, move later"
-        return (f"Hold: save the transfer. No plan passes the margin. The best plan ({what}) gains "
+        text = (f"Hold: save the transfer. No plan passes the margin. The best plan ({what}) gains "
                 f"{_gain(b['gain'], b['better_in'], over, b['hits'])}.")
+        alone = _alone(b, len(b["now"]), over) if b["now"] and b.get("later") else ""
+        return f"{text} {alone}" if alone else text
     best = (decision.get("moves") or [None])[0]
     if status == T.HOLD_STATUS and best is not None:
         text = (f"Hold: save the transfer. The best move ({best['out_name']} → {best['in_name']}) gains "
@@ -155,7 +171,8 @@ def detail_line(decision: dict) -> str:
 
 def plan_rows(decision: dict) -> list[dict]:
     """Step 6b's strip: one row per gameweek of the saved plan (advice_view.plan_rows' shape). A file of step 6a.1 has
-    no plan: no rows. A first squad's week says "First squad"."""
+    no plan: no rows. A first squad's week says "First squad". This week's row names the file's own captain, the one
+    on the pitch and in the captain line (one captain per card)."""
     weeks = (decision.get("plan") or {}).get("weeks") or []
     out = []
     for k, w in enumerate(weeks):
@@ -163,9 +180,11 @@ def plan_rows(decision: dict) -> list[dict]:
             moves = _pairs(w["moves"])
         else:
             moves = "First squad" if k == 0 and decision["status"] == T.FIRST_SQUAD else "Save"
+        captain = w.get("captain_name") or "–"
+        if k == 0 and decision.get("captain") is not None:
+            captain = name(decision, decision["captain"])
         out.append({"gameweek": int(w["gameweek"]), "moves": moves, "hit": int(w.get("hit") or 0),
-                    "free": w.get("free_transfers"), "captain": w.get("captain_name") or "–",
-                    "fixed": bool(w.get("fixed"))})
+                    "free": w.get("free_transfers"), "captain": captain, "fixed": bool(w.get("fixed"))})
     return out
 
 

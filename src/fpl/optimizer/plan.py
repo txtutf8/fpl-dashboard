@@ -21,13 +21,20 @@ draws: the expected gain (the mean) and "better in N of 10" (the share of draws 
 Every single move of step 6a is a plan too (the move this week, then hold), with 6a's own numbers. So 6b never gives
 worse advice than 6a on the same data: if 6a's move passes, a plan with at least its gain passes.
 
-This week's decision: the first week of the best plan that passes the margin.
-- No hit in the plan: step 6a's margin (min_share, min_gain).
-- A hit in any week of the plan: a clear win, hit_min_share and hit_min_gain (the gain counts the hit).
+This week's decision: the first week of the best plan that passes the margin. A plan passes when:
+(a) the whole plan beats "hold every week" by the margin: step 6a's margin (min_share, min_gain) with no hit; with a
+    hit in any week, a clear win (hit_min_share, hit_min_gain; the gain counts the hit); and
+(b) a plan that moves this week: "this week's moves, then hold" (its `alone`) beats "hold every week" on the same draws
+    by the margin too: step 6a's margin, or the hit margin if this week's moves take a hit. (Review of 3 Dec 2026: a
+    pair with a −4, better in 7 of 10 alone, rode on later moves that lifted the whole plan to 8 of 10.)
+A plan that holds this week needs (a) only. "Move now" is not compared with "wait a week": waiting nearly always looks
+as good, so the plan would never move.
 - No plan passes: hold this week (save the transfer). The plan shown is then the best plan that holds this week; the
   line names the best plan's numbers.
 "Best": the highest expected gain. Price breaks a tie only, as in step 6a (moves.rank's rule, on this week's moves).
 Only this gameweek's moves are fixed. The later weeks are a plan that changes with new data (rule 3).
+A step 6a single move is its own `alone`, so its test is the same as in 6a: 6b is never worse than 6a. With a horizon
+of 1, (b) equals (a).
 
 FPL's numbers (the model team's third team, step 6a.1): the same search on one number per player (FPL's ep_next, one
 gameweek), with no draws. A plan passes when it gains more than 0 and at least fpl_min_gain (hit_min_gain with a hit).
@@ -38,6 +45,7 @@ Limits (written down; the season replay tunes the search later):
 - Pairs come from the best singles. A pair that sells two players to pay for a dearer one is not searched: its cheap
   half loses points, so it is not among the best singles.
 - Prices stay as now over the horizon. A player bought in the plan sells at that price.
+- A move that pays only together with a later move (a stepping stone) fails (b): it is not made this week.
 
 Sphere 2 (model and optimizer): it reads the model's numbers and changes none of them. It never reads FPL.
 Money counts in FPL's unit, £0.1m, as whole numbers.
@@ -114,6 +122,15 @@ class Candidate:
     hits: int  # hit points over the plan
     signal: int = 0  # this week's price signal: out players that fall tonight, in players that rise (step 1.9)
     bank_after: int = 0  # £0.1m after this week's moves
+    alone: "Candidate | None" = None  # rule (b): this week's moves, then hold. None: the plan has no later move, so
+    #                                   it is its own `alone` (or it holds this week)
+
+    @property
+    def this_week(self) -> "Candidate | None":
+        """Rule (b)'s numbers: this week's moves, then hold. None for a plan that holds this week."""
+        if not self.now:
+            return None
+        return self.alone if self.alone is not None else self
 
     @property
     def better_in(self) -> int | None:
@@ -149,10 +166,22 @@ class Plan:
     settings: dict = field(default_factory=dict)
     problem: str = ""
     plans: int = 0  # plans judged (the beam's last plans and step 6a's single moves)
+    xpts: dict = field(default_factory=dict)  # player_id -> this gameweek's expected points (the 15 and the in players)
+    captain_share: float | None = None  # this week's 11 (after the moves): the share of draws with captain >= vice
 
     @property
     def moves(self) -> tuple:
         return self.weeks[0].moves if self.weeks else ()
+
+    @property
+    def lineup(self) -> Lineup | None:
+        """This gameweek's 11, bench, captain and vice, after this week's moves. The page shows only this one, so the
+        pitch, the captain line and the strip's first row agree (review of 3 Dec 2026)."""
+        return self.weeks[0].lineup if self.weeks else None
+
+    @property
+    def captain_better_in(self) -> int | None:
+        return None if self.captain_share is None else int(np.floor(10 * self.captain_share + 1e-9))
 
     @property
     def hit(self) -> int:
@@ -394,11 +423,20 @@ class Margin:
     hit_min_share: float | None
     hit_min_gain: float
 
-    def passes(self, c: Candidate) -> bool:
+    def beats_hold(self, c: Candidate) -> bool:
+        """c against "hold every week": the hit margin if c takes a hit in any week, else step 6a's margin."""
         share, gain = (self.hit_min_share, self.hit_min_gain) if c.hits > 0 else (self.min_share, self.min_gain)
         if c.share is None or share is None:
             return c.gain > EPS and c.gain + 1e-12 >= gain
         return c.share + 1e-12 >= share and c.gain + 1e-12 >= gain
+
+    def passes(self, c: Candidate) -> bool:
+        """(a) the whole plan beats hold every week; (b) a plan that moves this week: this week's moves alone, then
+        hold, beat it too (the hit margin if this week's moves take a hit)."""
+        if not self.beats_hold(c):
+            return False
+        now = c.this_week
+        return now is None or self.beats_hold(now)
 
 
 def margin(settings: Settings) -> Margin:
@@ -454,6 +492,21 @@ def search(board: Board, squad: list[int], positions: dict, selling: dict, bank:
                 cands[weeks] = Candidate(weeks, float(np.mean(gain)), share, sum(x.hit for x in plan), signal, after)
     for c in singles or []:
         cands[c.weeks] = c  # step 6a's own numbers (the same draws): its move is judged exactly as 6a judged it
+    alone: dict = {}  # this week's moves -> "these moves, then hold" (rule b)
+    for key, c in list(cands.items()):
+        if not c.now or not any(c.weeks[1:]):
+            continue  # holds this week, or has no later move: it is its own `alone`
+        got = alone.get(c.now)
+        if got is None:
+            weeks = (c.now,) + ((),) * (n - 1)
+            got = cands.get(weeks)  # step 6a's single move, or a plan the beam kept
+            if got is None:
+                plan = s.replay(squad, sell, bank, free, weeks)
+                gain = s.per_draw(plan) - hold_total
+                share = None if board.draws is None else float((gain > 0).mean())
+                got = Candidate(weeks, float(np.mean(gain)), share, sum(x.hit for x in plan), c.signal, plan[0].bank)
+            alone[c.now] = got
+        cands[key] = replace(c, alone=got)
     allc = list(cands.values())
     out = Plan(HOLD, settings=_used(settings), plans=len(allc))
     if not allc:
@@ -507,11 +560,22 @@ def make(squad: A.Squad, players, rows, made_for: int | None, engine_settings, s
     plan = search(board, prep.ids, prep.positions, prep.selling, prep.bank, free, prep.info, pool, settings,
                   margin(settings), singles, price_marks, first_squad)
     plan.advice = advice
+    _this_week(plan, prep.points)
     if advice is not None and advice.status == A.NO_MOVE:
         plan.status, plan.problem = NO_MOVE, advice.problem
     elif plan.status == NO_LINEUP:
         plan.problem = A.NO_ELEVEN.format(n=sum(p not in prep.info for p in prep.ids))
     return plan
+
+
+def _this_week(plan: Plan, pts: Points) -> None:
+    """The page's numbers for this gameweek on the same draws: each player's expected points, and "better in N of 10"
+    for the captain of the 11 after the moves against its vice (step 6a's rule)."""
+    plan.xpts = {p: float(pts.xpts[pts.row(p), 0]) for p in pts.players} if pts.gameweeks else {}
+    lu = plan.lineup
+    if lu is not None and pts.gameweeks and lu.captain in pts.index and lu.vice in pts.index:
+        c, v = pts.draws[pts.row(lu.captain), 0], pts.draws[pts.row(lu.vice), 0]
+        plan.captain_share = float((c >= v).mean())
 
 
 def on_numbers(squad: list[int], selling: dict, bank: int | None, free: int | None, info: dict, buyable: set,

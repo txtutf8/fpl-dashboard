@@ -4,7 +4,7 @@
 - build(): your team (step 1.8) as plain inputs for the optimizer (src.fpl.optimizer), with the page's data: step 2's
   newest player list, the engine's rows behind the projections, step 1.9's price marks and step 5.1's hidden players.
   Step 6b: it gives the transfer plan (src.fpl.optimizer.plan); step 6a's advice comes with it, on the same draws.
-- cards(): the pitch's cards (app/pitch.py) for the best 11 and the bench.
+- cards(): the pitch's cards (app/pitch.py) for the best 11 and the bench, after this week's moves (IN marks).
 - alerts(): one line per flagged player in your 15.
 - Lines: this week's moves or "save", the captain, the notes (rule 8: stale data, low confidence) and the settings used.
 - plan_rows(): step 6b's strip "Plan", one row per gameweek: the moves or "Save", the hit, the free transfers and the
@@ -80,23 +80,32 @@ def flagged(p) -> bool:
     return (pd.notna(status) and str(status) != "a") or (chance is not None and pd.notna(chance) and int(chance) < 100)
 
 
-def cards(advice: O.Advice, data) -> tuple[list[Card], list[Card]]:
-    """(the 11's cards, the bench's cards in order)."""
+def cards(plan: PL.Plan, data) -> tuple[list[Card], list[Card]]:
+    """(the 11's cards, the bench's cards in order): this gameweek's 11 after this week's moves (the plan's lineup), so
+    the in players are on the pitch and the out players are not."""
     info = _info(data)
 
     def one(pid: int) -> Card:
         p = info.loc[pid] if pid in info.index else None
         return Card(pid, str(p["name"]) if p is not None else f"Player {pid}",
-                    str(p["position"]) if p is not None else "", advice.xpts.get(pid), flagged(p))
+                    str(p["position"]) if p is not None else "", plan.xpts.get(pid), flagged(p))
 
-    lineup = advice.lineup
+    lineup = plan.lineup
     return [one(p) for p in lineup.starters], [one(p) for p in lineup.bench]
 
 
-def alerts(team, advice: O.Advice | None, data) -> list[str]:
-    """One line per flagged player in your 15: "Saka: Doubtful, 75%. Knee injury. Starts in the best 11." """
+def incoming(plan: PL.Plan) -> list[int]:
+    """The players this week's moves buy: marked IN on the pitch."""
+    return [i for _, i in plan.moves]
+
+
+def alerts(team, plan: PL.Plan | None, data) -> list[str]:
+    """One line per flagged player in your 15: "Saka: Doubtful, 75%. Knee injury. Starts in the best 11." The 11 is
+    the one after this week's moves; a player they sell says so."""
     info = _info(data)
-    starters = set(advice.lineup.starters) if advice is not None and advice.lineup is not None else None
+    lineup = plan.lineup if plan is not None else None
+    starters = set(lineup.starters) if lineup is not None else None
+    sold = {o for o, _ in plan.moves} if plan is not None else set()
     out = []
     for pid in team.squad["player_id"].astype("int64"):
         p = info.loc[pid] if pid in info.index else None
@@ -106,7 +115,9 @@ def alerts(team, advice: O.Advice | None, data) -> list[str]:
         text = f"{p['name']}: {word}."
         if news:
             text += f" {news.rstrip('.')}."
-        if starters is not None:
+        if pid in sold:
+            text += " Sold in this week's moves."
+        elif starters is not None:
             text += " Starts in the best 11." if pid in starters else " On the bench."
         out.append(text)
     return out
@@ -140,18 +151,28 @@ def _later(c: PL.Candidate) -> int:
     return sum(len(w) for w in c.weeks[1:])
 
 
+def _alone(c: PL.Candidate, over: str) -> str:
+    """Rule (b)'s numbers: "These moves, then hold, gain +2.0 points over 6 gameweeks …, better in 7 of 10."."""
+    one = len(c.now) == 1
+    return f"{'This move' if one else 'These moves'}, then hold, gain{'s' if one else ''} {_numbers(c.this_week, over)}."
+
+
 def move_line(plan: PL.Plan, data) -> str:
-    """This week's decision in words (step 6b):
-    "This week: X → Y, A → B (−4). The plan gains +3.1 points over 6 gameweeks …, better in 8 of 10. It makes 2 more
-    moves later.", "This week: save the transfer. The plan gains …", or "Hold: save the transfer. No plan passes …"."""
+    """This week's decision in words (step 6b). The out players come first in each pair (the pitch shows the 15 after
+    the moves): "This week: X → Y, A → B (−4). These moves, then hold, gain +2.0 points over 6 gameweeks …, better in
+    8 of 10. The whole plan gains +3.1 points …, better in 9 of 10. It makes 2 more moves later." (rule b's numbers
+    first; a plan with no later move has one set of numbers), "This week: save the transfer. The plan gains …", or
+    "Hold: save the transfer. No plan passes …"."""
     n = names(data)
     over = _gws(int(plan.settings.get("horizon", len(plan.weeks) or 1)))
     if plan.status == PL.MOVE:
         c = plan.chosen
         hit = f" (−{plan.hit})" if plan.hit else ""
         later = _later(c)
-        more = f" It makes {later} more move{'' if later == 1 else 's'} later." if later else ""
-        return f"This week: {pairs(plan.moves, n)}{hit}. The plan gains {_numbers(c, over)}.{more}"
+        if not later:
+            return f"This week: {pairs(plan.moves, n)}{hit}. The plan gains {_numbers(c, over)}."
+        return (f"This week: {pairs(plan.moves, n)}{hit}. {_alone(c, over)} The whole plan gains {_numbers(c, over)}. "
+                f"It makes {later} more move{'' if later == 1 else 's'} later.")
     if plan.status == PL.SAVE:
         c = plan.chosen
         later = _later(c)
@@ -162,18 +183,19 @@ def move_line(plan: PL.Plan, data) -> str:
         if b is None:
             return "Hold: save the transfer. No move is worked out."
         what = f"{pairs(b.now, n)} this week" if b.now else "save this week, move later"
-        return (f"Hold: save the transfer. No plan passes the margin. The best plan ({what}) gains "
-                f"{_numbers(b, over)}.")
+        text = f"Hold: save the transfer. No plan passes the margin. The best plan ({what}) gains {_numbers(b, over)}."
+        return text + (f" {_alone(b, over)}" if b.now and _later(b) else "")
     if plan.status == PL.NO_MOVE:
         return f"Hold: {plan.problem[0].lower()}{plan.problem[1:]}" if plan.problem else "Hold: no move is worked out."
     return plan.problem
 
 
-def captain_line(advice: O.Advice, data) -> str:
+def captain_line(plan: PL.Plan, data) -> str:
+    """The captain and vice of the 11 after this week's moves: the same as the pitch and the strip's first row."""
     n = names(data)
-    lineup = advice.lineup
+    lineup = plan.lineup
     return (f"Captain {n.get(lineup.captain, lineup.captain)}, vice {n.get(lineup.vice, lineup.vice)}. The captain "
-            f"scores at least as much as the vice in {advice.captain_better_in} of 10 simulations.")
+            f"scores at least as much as the vice in {plan.captain_better_in} of 10 simulations.")
 
 
 def move_rows(advice: O.Advice, data, made: tuple = ()) -> list[dict]:
@@ -195,16 +217,15 @@ def plan_rows(plan: PL.Plan, data) -> list[dict]:
              "fixed": w.fixed} for w in plan.weeks]
 
 
-def low_confidence(advice: O.Advice, data, incoming=None) -> list[str]:
-    """Rule 8: the starters (and the in players of this week's moves; without them, of the first move shown) whose
-    next projection is low confidence, as "Name (reason)". A double gameweek takes its lowest label."""
+def low_confidence(plan: PL.Plan, data) -> list[str]:
+    """Rule 8: the starters of the 11 after this week's moves, and this week's in players, whose next projection is
+    low confidence, as "Name (reason)". A double gameweek takes its lowest label."""
     proj = data.projections
-    if "confidence" not in proj.columns or advice.lineup is None:
+    lineup, advice = plan.lineup, plan.advice
+    if "confidence" not in proj.columns or lineup is None or advice is None:
         return []
     nxt = proj[proj["target_gameweek"] == advice.gameweek].dropna(subset=["confidence"])
-    if incoming is None:
-        incoming = [advice.moves[0].in_id] if advice.moves else []
-    who = list(advice.lineup.starters) + [p for p in incoming if p not in advice.lineup.starters]
+    who = list(lineup.starters) + [p for p in incoming(plan) if p not in lineup.starters]
     n = names(data)
     out = []
     for pid in who:
@@ -218,12 +239,12 @@ def low_confidence(advice: O.Advice, data, incoming=None) -> list[str]:
     return out
 
 
-def notes(advice: O.Advice, data, warnings: list[str] | None, incoming=None) -> list[str]:
+def notes(plan: PL.Plan, data, warnings: list[str] | None) -> list[str]:
     """Rule 8: say when the advice stands on stale data or low-confidence numbers."""
     out = []
     if warnings:
         out.append(STALE_NOTE)
-    low = low_confidence(advice, data, incoming)
+    low = low_confidence(plan, data)
     if low:
         out.append(f"Low confidence: {', '.join(low)}. These numbers stand on little data.")
     return out

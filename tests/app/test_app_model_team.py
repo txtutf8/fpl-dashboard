@@ -48,9 +48,17 @@ def week(gw, moves=(), free=1, hit=0, fixed=False, captain=13):
             "captain": captain, "captain_name": f"Player {captain}", "vice": 8, "expected": 50.0, "fixed": fixed}
 
 
-def candidate(gain, better_in, hits=0, now=(), later=0):
-    return {"gain": gain, "share": better_in / 10 + 0.05, "better_in": better_in, "hits": hits,
-            "now": [pair(o, i) for o, i in now], "later": later}
+def numbers(gain, better_in, hits=0):
+    return {"gain": gain, "share": better_in / 10 + 0.05, "better_in": better_in, "hits": hits}
+
+
+def candidate(gain, better_in, hits=0, now=(), later=0, this_week=None):
+    """A plan's numbers as the file saves them. this_week: rule (b)'s numbers (this week's moves, then hold); by
+    default the plan's own when it makes no later move."""
+    if this_week is None and now:
+        this_week = numbers(gain, better_in, hits) if not later else numbers(gain - 1.0, better_in, hits)
+    return {**numbers(gain, better_in, hits), "now": [pair(o, i) for o, i in now], "later": later,
+            "this_week": this_week}
 
 
 def plan_decision(status=T.MOVE, now=((16, 13),), hit=0, free=1, plan_status="move", followed=None, best=None,
@@ -84,7 +92,7 @@ def test_cards_and_the_new_player_marked_in():
     assert MV.incoming(d) == [13] and MV.incoming(decision(move=False)) == []
     assert MV.plan_rows(d) == []  # a file of step 6a.1 has no plan: no strip
     html = P.pitch(starters, bench, 13, 8, incoming=13)
-    assert html.count("class='tag in'>IN</span>") == 1 and "bought this gameweek" in html
+    assert html.count("class='tag in'>IN</span>") == 1 and "in this week&#x27;s moves" in html
     assert "Player &lt;8&gt;" in html and "Player <8>" not in html  # escaped
 
 
@@ -115,11 +123,19 @@ def test_a_file_with_a_plan():
     two = plan_decision(now=((16, 13), (7, 9)), hit=4, free=1,
                         later_weeks=[week(4, (), 1), week(5, ((3, 6),), 2), *[week(g, (), 1) for g in range(6, 9)]])
     assert MV.incoming(two) == [13, 9]
-    assert MV.move_line(two) == ("Moves: Out 16 → Player 13, Out 7 → Player 9 (−4), +3.1 points over 6 gameweeks "
-                                 "(hits taken off), better in 8 of 10. The plan makes 1 move later.")
+    assert MV.move_line(two) == ("Moves: Out 16 → Player 13, Out 7 → Player 9 (−4). These moves, then hold, gain "
+                                 "+2.1 points over 6 gameweeks (hits taken off), better in 8 of 10. The whole plan "
+                                 "gains +3.1 points over 6 gameweeks (hits taken off), better in 8 of 10. It makes "
+                                 "1 move later.")
+    assert two["plan"]["followed"]["this_week"] == numbers(2.1, 8, 4)  # rule (b)'s numbers, saved in the file
+    old = {**two, "plan": {**two["plan"], "followed": {**two["plan"]["followed"], "this_week": None}}}
+    assert MV.move_line(old).startswith("Moves: Out 16 → Player 13, Out 7 → Player 9 (−4). The whole plan gains")
     rows = MV.plan_rows(two)
     assert rows[0] == {"gameweek": 3, "moves": "Out 16 → Player 13, Out 7 → Player 9", "hit": 4, "free": 1,
                        "captain": "Player 13", "fixed": True}
+    other = {**two, "plan": {**two["plan"], "weeks": [{**two["plan"]["weeks"][0], "captain": 14,
+                                                       "captain_name": "Player 14"}, *two["plan"]["weeks"][1:]]}}
+    assert MV.plan_rows(other)[0]["captain"] == "Player 13"  # this week: the file's captain, as on the pitch
     assert [r["moves"] for r in rows[1:]] == ["Save", "Out 3 → Player 6", "Save", "Save", "Save"]
     html = R.plan_strip(rows)
     assert "<span class='hit'>−4</span>" in html and html.count("planned, can change") == 5
@@ -135,6 +151,11 @@ def test_a_file_with_a_plan():
                          best=candidate(0.6, 6, now=((16, 13),)))
     assert MV.move_line(hold) == ("Hold: save the transfer. No plan passes the margin. The best plan (Out 16 → "
                                   "Player 13 this week) gains +0.6 points over 6 gameweeks, better in 6 of 10.")
+    ride = plan_decision(status=T.HOLD_STATUS, now=(), plan_status="hold", followed=candidate(0.0, 0),
+                         best=candidate(9.0, 8, 4, now=((16, 13), (7, 9)), later=1, this_week=numbers(5.0, 7, 4)))
+    assert MV.move_line(ride).endswith("gains +9.0 points over 6 gameweeks (hits taken off), better in 8 of 10. "
+                                       "These moves, then hold, gain +5.0 points over 6 gameweeks (hits taken off), "
+                                       "better in 7 of 10.")  # why it fails: rule (b)
     first = {**plan_decision(status=T.FIRST_SQUAD, now=()), "free_transfers": None}
     first["plan"]["weeks"][0]["free_transfers"] = None
     assert MV.plan_rows(first)[0]["moves"] == "First squad"
