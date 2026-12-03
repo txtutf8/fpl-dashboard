@@ -29,7 +29,7 @@ flowchart TD
     V[Variants: main + max 3 challengers] --> M
     M --> S[Save job: frozen file before each deadline]
     M --> R[Rebuild: only when a save is missing]
-    M --> O[Optimizer, later: step 6]
+    M --> O[Optimizer: this week, step 6a]
     subgraph S2[2. Model and optimizer]
         V
         M
@@ -82,6 +82,7 @@ The work is split into standalone steps. See `docs/steps/README.md`. This page e
 - Step 1.9 saves FPL's own price forecast every hour. The table marks who rises or falls tonight. The Track record scores the forecast against the real changes.
 - Step 1.8 shows your FPL team in its own tab, read live from FPL: the squad, selling prices, bank, free transfers and chips. Nothing about your team is saved.
 - Step 4.5 shows the gameweek being played, read live from FPL: how the saved projections do as each match ends, and your points so far. It is provisional, and nothing is saved.
+- Step 6a shows your best 11 on a pitch, the captain, and the best single transfer or "hold". A move must win in 7 of 10 simulations. Nothing is saved.
 
 ## Step 1: data collector (version 1.3)
 
@@ -2555,3 +2556,120 @@ These numbers are provisional. The official GW13 score comes from the saved resu
 | The card stays after FPL locks the gameweek | The results file is not saved yet. | Nothing: the next collector run saves it, and the card goes. |
 | A match moves after the deadline | "1 match postponed". Its players are left out. | Nothing: step 4's rule D2 does the same in the official score. |
 | No saved projection for the gameweek | "No saved projection for GW14, so there is nothing to score." | Run Actions › Rebuild projections (step 3e). |
+
+## Step 6a: this week: best 11, captain and one move (2 Dec 2026)
+
+**Result:** the "Your team" tab shows your best 11 on a pitch, the captain, and the best single transfer or "hold".
+
+Why: this is the first part of the optimizer (step 6, "a finished version first"). It reads the model's numbers and changes none of them.
+Decision (2 Dec 2026): a simple form now. The season replay and the decision journal (step 6c) tune the settings later.
+
+![The pitch view at 390 px, on real data. A random squad of real players, picked by a script: no manager's team.](img/step-6a-pitch-390.png)
+
+### What the page shows
+At the top of "Your team", above the squad's tables:
+| Part | Content |
+|---|---|
+| Flagged by FPL | One line per flagged player in your 15: FPL's flag in words, the news, and "Starts in the best 11" or "On the bench". A note: the projections already use FPL's chance of playing. |
+| The pitch | The best 11 in rows (GK, DEF, MID, FWD). Each card: short name, next gameweek's points, a C or V badge, an orange edge for an FPL flag. The out player of a suggested move is marked OUT. |
+| The bench | In order: the other keeper first, then the three outfield players by next gameweek's points. |
+| The move line | "Suggested: X → Y, +2.4 points over 6 gameweeks, better in 8 of 10." Or "Hold: save the transfer. The best move (X → Y) gains …". |
+| The captain line | "Captain X, vice Y. The captain scores at least as much as the vice in 6 of 10 simulations." |
+| Best moves | Three moves: gain, better in N of 10, bank after. With a suggestion: the suggestion first (marked), then the other moves with the highest gain. On hold: the moves with the highest gain. |
+| Notes (rule 8) | A stale-data note when the header warns. A low-confidence note for a starter or the best move's in player. |
+| The settings line | The squad's deadline, the settings, the time of the projections, and how long the advice took. |
+
+### The rules
+- **Best 11:** the most expected points next gameweek, the captain counted twice. FPL's limits: 1 GK, 3–5 DEF, 2–5 MID, 1–3 FWD. All 8 formations are tried.
+- **A tie in points:** a player with a match goes before a player with none. Then the lower player ID. So the same data gives the same 11.
+- **Captain and vice:** the two players of the 11 with the most expected points.
+- **Candidates:** every out player of your 15 and every in player at the same position. The bank plus his selling price must pay the in player's price now.
+  The new squad keeps 3 players per club at most. No player already in the squad. No player FPL hides.
+- **Gain of a move:** for each gameweek of the horizon, the best 11 and captain, with and without the move, are picked on expected points.
+  Both are scored on the same simulated points. The gain per draw is the difference, summed over the horizon.
+- **Better in N of 10:** the share of draws with a gain above 0, rounded down. 6.9 of 10 shows "6 of 10".
+- **Suggest or hold (decided 2 Dec 2026):** a move passes the margin if it is better in at least 7 of 10 draws and gains at least 1.0 point.
+  The suggestion is the move with the highest gain among the moves that pass. A higher gain that fails the margin does not hide it.
+  If no move passes: hold. The hold line names the move with the highest gain.
+- **Price breaks a tie, never more:** between moves within 0.1 points, a "▼ tonight" out player or a "▲ tonight" in player goes first. Then more money in the bank.
+- **One transfer, no points hit.** No move is worked out with no free transfer or an unknown bank. More moves, hits and chips: step 6b.
+- **The bench scores 0.** No automatic substitutions in the gain. A move between bench players gains nothing.
+- **Money counts in whole £0.1m.** So £0.1m too little never passes by a rounding error.
+
+### The settings (`config/optimizer.json`)
+| Setting | Value | Meaning |
+|---|---|---|
+| `horizon` | 6 | Gameweeks in a move's gain: this one and the next 5. It stops at GW38. |
+| `draws` | 2000 | Simulated runs per match (step 3d.1's number) |
+| `seed` | 20261130 | Step 3d.1's seed. The same data gives the same advice. |
+| `min_share` | 0.7 | Suggest a move only if it is better in 7 of 10 draws or more |
+| `min_gain` | 1.0 | … and it gains 1.0 point or more over the horizon |
+The values are a guess, written down on 2 Dec 2026. The page shows the values it used. The hourly jobs do not read this file.
+
+### Flow
+```mermaid
+flowchart TD
+    A[Your team tab] --> B{Team ID in<br/>the app's secrets?}
+    B -- No --> C[No pitch. The tab says<br/>how to add the ID]
+    B -- Yes --> D[Your team from FPL, step 1.8:<br/>15 IDs, selling prices, bank, free transfers]
+    D --> E[Plain inputs only:<br/>no name, rank or ID]
+    P[The page's projections, step 5:<br/>the engine's rows kept] --> F
+    E --> F[Candidates: same position,<br/>bank, 3 per club, not hidden]
+    F --> G[Rows of the 15 and the<br/>candidates, horizon 6]
+    G --> H[Step 3d.1's team-first draws:<br/>one shared set, seed fixed]
+    H --> I[Best 11 and captain each gameweek,<br/>with and without each move]
+    I --> J[Gain per draw, summed:<br/>mean and share]
+    J --> K{Any move better in 7 of 10<br/>and 1.0 point or more?}
+    K -- Yes --> L[Suggested: the highest gain<br/>among the moves that pass]
+    K -- No --> M[Hold: save the transfer.<br/>Name the highest gain]
+    L --> N[Pitch, move line, captain line,<br/>best three, notes, settings]
+    M --> N
+```
+
+### Chunks
+| Chunk | What it does | Why it is necessary |
+|---|---|---|
+| Draws (`src/fpl/optimizer/draws.py`) | Runs step 3d.1's team-first simulation for the needed rows only. Adds a double's two matches. A blank is 0. | Teammates move together, as in the ranges. `ranges.py` does not change, so the hourly jobs do not change. |
+| Best 11 (`lineup.py`) | Tries the 8 formations. Picks the 11, the bench order, the captain and the vice. | FPL's rules, on the model's expected points. |
+| Moves (`moves.py`) | Lists the candidates. Scores every move on the same draws. Picks the best move that passes the margin, with the tie-break. | One move, judged on the whole horizon, with a margin. |
+| Advice (`advice.py`, `settings.py`) | Joins the parts. Gives move, hold, or a fixed message. Checks the settings file. | One function takes your team as an argument. It never asks FPL. |
+| Pitch (`app/pitch.py`) | Draws a pitch from plain inputs: cards, captain, vice, out player. | Step 6a.1's model team uses the same view. |
+| Words (`app/advice_view.py`, `render.py`, `style.py`) | Turns the advice into the alerts, the lines and the table. | Plain English, rule 8's notes, phone first. |
+| Page (`app/streamlit_app.py`, `sources.py`) | Shows the card in "Your team". Keeps the engine's rows from the page's projections. Builds the advice once per state, in the background. | No second model run: the advice adds about 2 seconds. |
+| Boundary (`tests/test_spheres.py`) | Puts `src/fpl/optimizer/` in sphere 2. | It must not read tracking, the dashboard or FPL. |
+
+### Result on real data (2 Dec 2026, scratch runs, nothing saved)
+A random squad of real players, picked by a script, with a fake team ID. No manager's team.
+- **Size:** 675 players, 106 hidden. 2,200 candidate moves (531 in players), GW14 to GW19, 2,000 draws.
+- **Time:** the model's rows 6 seconds (the page already makes them), the advice 1.9 seconds. On the page: "Built in 2 s". The pitch showed 2.3 seconds after the tab click.
+- **Phone:** at 390 px the page is 390 px wide: no sideways scroll. A row of 5 cards fits (64 px a card).
+- **20 random squads (23:49 UTC, both rules on the same moves):** 10 moves and 10 holds. The old rule (judge only the highest gain) gave 9 moves.
+  The new rule changed 1 squad: it suggests +9.6 points, better in 7 of 10, where the old rule held on +11.0 points, better in 6 of 10.
+  In the 10 holds no move passes. Their best moves gained 6.4 to 12.5 points over 6 gameweeks, better in 6 of 10.
+  A 6-gameweek sum of FPL points is noisy, so a share above 0.8 is rare. Random squads are weaker than real ones, so real gains are smaller.
+
+### The tests
+81 new tests (63 optimizer, 17 page, 1 boundary). Every squad is hand-made: no real team ID and no real manager's data.
+- **Best 11** (`tests/optimizer/test_optimizer_lineup.py`): FPL's 8 formations; a squad by hand; the formation limits; the bench order; captain and vice;
+  a blank player; blanks for several players; fewer than 11 with a match; two keepers with no match; a double.
+- **Moves** (`test_optimizer_moves.py`): the bank, the position, a full club, a hidden player, no move fits, an unknown selling price, money in tenths;
+  a clear move by hand; a bench move gains 0; the horizon and the captain; a blank in the horizon; hold below the margin; rounding down; the price and bank tie-breaks; the best three;
+  a higher gain that fails the margin, worked out from hand-made draws, does not hide a smaller move that passes; the suggestion first in the table.
+- **Draws** (`test_optimizer_draws.py`): the draws give exactly step 3d.1's ranges (1,200 rows). Teammates move together (correlation above 0.5); other clubs do not (below 0.1).
+  A double adds up; a blank is 0; the same seed gives the same draws; no row changes.
+- **Advice** (`test_optimizer_advice.py`): rows to advice with FPL's rules; the clear move; hold; the best move that passes is suggested; the same seed; no move fits; no bank or no free transfer; a hidden squad player; unknown players; a double; GW38.
+- **Settings** (`test_optimizer_settings.py`): the start values; a bad file is refused.
+- **Page** (`tests/app/test_app_advice.py`): the pitch takes plain inputs; the cards, the alerts, the lines and the table; the pitch shows above the squad;
+  no ID, no pitch; no rows or a bad settings file gives a message, and the rest works; the advice is built once per state; the team ID is nowhere on the page.
+- **Boundary** (`tests/test_spheres.py`): the optimizer imports no tracking, no dashboard, no FPL reader and no network module.
+
+### What can go wrong
+| Problem | How you see it | What to do |
+|---|---|---|
+| You made a transfer after the last deadline | The advice is for the old squad. The settings line names the deadline. | Wait for the next deadline, or judge the move by hand. |
+| The margin is too strict or too loose | Almost always "hold", or a suggestion that does not pay. | Nothing now. The season replay and the journal tune `min_share` and `min_gain`. |
+| A flagged starter | The orange box names him. His points already include FPL's chance. | Check the news before the deadline. Bench cover is step 6b. |
+| The engine's rows did not load | "The advice needs the model's rows, and they did not load." | The other tabs say why. Reload later. |
+| The settings file is broken | "The optimizer's settings did not load (config/optimizer.json)." | Fix the file: every key, whole numbers, values in range. |
+| A player FPL's list does not know | "The best 11 needs 1 goalkeeper, 3 defenders …". No pitch. | Wait for the next daily file. Else tell the chat. |
+| The advice is slow on Streamlit Cloud | "Built in N s" shows more than 30 s. | Tell the chat. Fewer draws or fewer candidates would help. |

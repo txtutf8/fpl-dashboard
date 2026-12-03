@@ -84,6 +84,23 @@ Two tabs look the same, so you can watch the model play its own team and then se
   its points per gameweek and in total, against two teams: the same optimizer on FPL's numbers, and no transfers.
 - Phone first: a row of 5 cards fits 390 px.
 
+**As built in step 6a (2 Dec 2026)**, at the top of "Your team", in this order:
+1. **Flagged by FPL** (an orange box), one line per flagged player in your 15: "Rice: Doubtful, 75%. Leg injury - 75% chance of playing. On the bench."
+   A note below: "The projections already use FPL's chance of playing." No box when no one is flagged.
+2. **Best 11 for GWnn** (a card): the pitch, then "Bench, in order" (numbers 1 to 4; the keeper first).
+   A card is 72 px wide at most and shrinks to 64 px in a row of 5. A long name ends with "…". The OUT tag sits at the top centre, so it never covers a C or V badge.
+3. The move line, in bold: "Suggested: X → Y, +2.4 points over 6 gameweeks, better in 8 of 10." Or "Hold: save the transfer. The best move (X → Y) gains 0.8 points over 6 gameweeks, better in 6 of 10."
+   Or "Hold: no move fits the bank." / "Hold: you have no free transfer, so no move is worked out."
+4. The captain line: "Captain X, vice Y. The captain scores at least as much as the vice in 6 of 10 simulations."
+5. **Best moves**, a table of three: Best moves (X → Y, "(suggested)" on the suggestion) · Gain · Better in · Bank after.
+   With a suggestion, it is the first row; the other rows are the moves with the highest gain. On hold: the moves with the highest gain.
+   The suggestion is the best move that passes the margin (decided 2 Dec 2026), so a row above 7 of 10 can have less gain than a row below it.
+6. Notes in orange (rule 8): "The data check found a problem … Check the advice before you use it." · "Low confidence: X (new player). These numbers stand on little data."
+7. A small grey line: "For your squad at the GW13 deadline. Settings: horizon 6, 7 of 10, 1.0 point. Projections made 14:05 UTC. Built in 2 s." Then what "Gain" and "Better in" mean.
+- Messages in place of the card: "The advice needs the model's rows, and they did not load. The other tabs say why." · "The optimizer's settings did not load (config/optimizer.json). Details: …" ·
+  "The best 11 needs 1 goalkeeper, 3 defenders, 2 midfielders and 1 forward that the player list knows." The squad's tables below always show.
+- No team ID: no pitch (the tab already says how to add the ID).
+
 ### Tab: Your team (step 1.8, 2 Dec 2026)
 Your FPL team, read live from FPL. The team ID is a secret of the app (`FPL_TEAM_ID`). The page never shows your name, team name, rank or ID.
 Anyone with the app's link can see the squad, but not whose it is.
@@ -180,7 +197,7 @@ Build these only after version 1 works and the Track record shows good projectio
 
 | Tab | What it shows |
 |---|---|
-| My team | The team on a pitch, the bench, and suggested transfers as head-to-head cards (out vs in, with bars per metric). Players flagged out have an orange ring. Step 1.8 (2 Dec 2026) shows the squad as two tables, with selling prices, free transfers and chips; the pitch and the transfer cards come later (step 6). |
+| My team | The team on a pitch, the bench, and suggested transfers as head-to-head cards (out vs in, with bars per metric). Players flagged out have an orange ring. Step 1.8 (2 Dec 2026) shows the squad as two tables, with selling prices, free transfers and chips. Step 6a (2 Dec 2026) adds the pitch, the best move and the flag alerts; the head-to-head cards come later. |
 | Transfer plan | A 6-gameweek plan: transfers, free transfers, captain, chips, and a lineup grid (start, bench, sold, bought, buy back). Includes "sell and buy back" moves, with the cost of 2 transfers and the price change. |
 | Chips & doubles | Both chip sets (set 1 must be used before the GW19 deadline), a season strip GW1–GW38 with predicted double and blank gameweeks, and the planned chip for each. |
 | Other comps | European and cup form in EPL terms: opponent strength from ClubElo, xG for and against, a signal from "Strong ++" to "Poor −−". |

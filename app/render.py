@@ -722,3 +722,49 @@ def chips_card(chips: pd.DataFrame, next_gameweek: int | None) -> str:
         body.append(f"<tr><td class='sticky'><b>{label}</b></td>{''.join(cells)}</tr>")
     table = f"<div class='scroll'><table class='fpl'><thead>{head}</thead><tbody>{''.join(body)}</tbody></table></div>"
     return card(table, "Chips", "Two sets, one per half. A chip of the first set ends at the GW19 deadline.")
+
+
+# ---------- step 6a: this week (the pitch, the move, the alerts) ----------
+
+def flag_alerts(lines: list[str], note: str) -> str:
+    """The box above the pitch: one line per flagged player in your 15. Empty text when no one is flagged."""
+    if not lines:
+        return ""
+    items = "".join(f"<li>{escape(x)}</li>" for x in lines)
+    return (f"<div class='warn' role='alert'><p class='warn-title'>Flagged by FPL</p><ul>{items}</ul>"
+            f"<p class='note'>{escape(note)}</p></div>")
+
+
+def moves_table(rows: list[dict]) -> str:
+    """The best three moves: out → in, gain, better in N of 10, bank after."""
+    if not rows:
+        return ""
+    body = []
+    for r in rows:
+        mark = " <b>(suggested)</b>" if r["suggested"] else ""
+        body.append(f"<tr><td class='plain'>{escape(r['out'])} → {escape(r['in'])}{mark}</td>"
+                    f"<td class='num'>{signed(r['gain'], 1)}</td><td class='num'>{r['better_in']} of 10</td>"
+                    f"<td class='num'>{money(r['bank_after'])}</td></tr>")
+    head = ("<tr><th>Best moves</th><th class='num'>Gain</th><th class='num'>Better in</th>"
+            "<th class='num'>Bank after</th></tr>")
+    return (f"<div class='scroll' style='margin-top:8px'><table class='fpl moves'><thead>{head}</thead>"
+            f"<tbody>{''.join(body)}</tbody></table></div>")
+
+
+def advice_card(gameweek: int | None, pitch_html: str, move: str, captain: str, moves: str, notes: list[str],
+                settings: str, draws: int = 2000) -> str:
+    """The card at the top of "Your team": the best 11 on a pitch, the move or hold, the captain, the best three
+    moves, rule 8's notes and the settings used."""
+    title = f"Best 11 for GW{gameweek}" if gameweek else "Best 11"
+    warn = "".join(f"<p class='pnote' style='color:{S.ORANGE_DARK}'>{escape(n)}</p>" for n in notes)
+    cap = f"<p class='pnote'>{escape(captain)}</p>" if captain else ""
+    return (f"<div class='card pitch-card'><h3>{escape(title)}</h3>{pitch_html}"
+            f"<p class='pnote'><b>{escape(move)}</b></p>{cap}{warn}{moves}"
+            f"<p class='pnote muted'>{escape(settings)} Gain: the points of your best 11 (the captain twice) with the "
+            f"move minus without it, over the gameweeks counted. Better in: the share of {draws:,} simulated runs where "
+            "it gains.</p></div>")
+
+
+def advice_message(text: str) -> str:
+    """The card when there is no pitch (for example, players the list does not know)."""
+    return card(f"<p class='muted' style='margin:0'>{escape(text)}</p>", "Best 11")

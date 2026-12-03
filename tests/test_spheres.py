@@ -2,7 +2,7 @@
 
 1. Data (src/fpl/collect, src/fpl/load, src/fpl/past, step 1.8's src/fpl/team and step 4.5's src/fpl/live) imports
    nothing from the model, tracking or the dashboard.
-2. Model (src/fpl/model) imports nothing from tracking or the dashboard.
+2. Model and optimizer (src/fpl/model, step 6a's src/fpl/optimizer) import nothing from tracking or the dashboard.
 3. No file under src/ imports the dashboard (app).
 src.fpl.accepted, src.fpl.version and src.fpl.sanity (step 5b) are shared: every sphere may import them.
 
@@ -18,7 +18,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 # step 1.8: your team, read live; step 4.5: this gameweek so far, read live
 DATA = ("src/fpl/collect", "src/fpl/load", "src/fpl/past", "src/fpl/team", "src/fpl/live")
-MODEL = ("src/fpl/model",)
+MODEL = ("src/fpl/model", "src/fpl/optimizer")  # step 6a: the optimizer is sphere 2
 TRACKING = ("src.fpl.record", "src.fpl.stats")
 DASHBOARD = ("app",)
 # folder (sphere) -> the module names that its files must not import
@@ -88,6 +88,16 @@ def test_step_4_5_reads_in_sphere_1_and_scores_in_sphere_3():
     assert "src.fpl.live" in imported_names(tracking, ROOT)  # tracking may read data
     names = [n for f in (ROOT / "src/fpl/live").rglob("*.py") for n in imported_names(f, ROOT)]
     assert not [n for n in names if n.startswith(("src.fpl.record", "src.fpl.model", "app"))]
+
+
+def test_step_6a_optimizer_is_sphere_2_and_never_reads_fpl():
+    """The optimizer takes your team as an argument: it imports no FPL reader (step 1.8's team, step 4.5's live, the
+    collector) and no web library. It may read the model (the same sphere)."""
+    assert "src/fpl/optimizer" in MODEL and RULES["src/fpl/optimizer"] == TRACKING + DASHBOARD
+    names = [n for f in (ROOT / "src/fpl/optimizer").rglob("*.py") for n in imported_names(f, ROOT)]
+    readers = ("src.fpl.team", "src.fpl.live", "src.fpl.collect", "requests", "urllib", "http", "socket")
+    assert names and not [n for n in names if n.startswith(readers)]
+    assert "src.fpl.model.points" in names
 
 
 def _write(root: Path, rel: str, text: str) -> None:
