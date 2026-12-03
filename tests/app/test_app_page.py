@@ -64,7 +64,7 @@ def test_page_shows_both_tabs_with_every_element(page):
     time.sleep(0.3)  # the back-test thread (fake: instant)
     run(at)
     page_text = texts(at)
-    assert [t.label for t in at.tabs] == ["Projections", "Your team", "Track record"]
+    assert [t.label for t in at.tabs] == ["Projections", "Your team", "Model team", "Track record"]
     assert "FPL Projections" in page_text and "Data updated after <b>GW11</b>" in page_text
     # Projections tab
     for text in ("Low", "High", "Tap a player to see how the number is built", "Pts per extra £m",
@@ -115,7 +115,7 @@ def test_old_data_shows_the_warning_banner(page, monkeypatch):
                  "GW3: the deadline is in 22 h, and the projection file is missing.",
                  "run Actions › Collect FPL data, then Actions › Save projections"):
         assert text in page_text, text
-    assert [t.label for t in at.tabs] == ["Projections", "Your team", "Track record"]  # the rest of the page still shows
+    assert [t.label for t in at.tabs] == ["Projections", "Your team", "Model team", "Track record"]  # the rest of the page still shows
 
 
 def test_spot_check_shows_3_players_and_picks_others(page):
@@ -140,7 +140,7 @@ def test_a_failed_data_check_does_not_stop_the_page(page, monkeypatch):
     page_text = texts(at)
     assert "The data check did not run. Details: OSError: disk gone" in page_text
     assert "Data saved" not in page_text and "No data saved yet" not in page_text
-    assert [t.label for t in at.tabs] == ["Projections", "Your team", "Track record"]
+    assert [t.label for t in at.tabs] == ["Projections", "Your team", "Model team", "Track record"]
 
 
 def test_players_fpl_hides_and_the_switch(page, monkeypatch):

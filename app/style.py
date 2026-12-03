@@ -81,6 +81,7 @@ PITCH_CSS = f"""
 .pc .tag {{ position: absolute; top: -8px; left: 50%; transform: translateX(-50%); background: {ORANGE_DARK}; color: {CARD}; font-size: 9.5px;
   font-weight: 700; padding: 1px 4px; border-radius: 4px; letter-spacing: 0.3px; }}
 .pc .ord {{ position: absolute; top: 1px; left: 5px; line-height: 12px; font-size: 9.5px; color: {MUTED}; }}
+.pc .tag.in {{ background: {BLUE[3]}; }}  /* step 6a.1: the model team's new player */
 .bench .pc {{ padding-top: 12px; }}  /* room for the order number above a long name */
 .bench {{ background: {BACKGROUND}; border-radius: 10px; padding: 6px 4px 8px 4px; margin-top: 8px; }}
 .bench .blbl {{ color: {MUTED}; font-size: 12px; margin: 0 0 8px 4px; }}

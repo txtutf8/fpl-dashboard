@@ -23,8 +23,9 @@ WORKFLOWS = sorted((ROOT / ".github" / "workflows").glob("*.yml"))
 PUSH = ROOT / ".github" / "scripts" / "push.sh"
 GROUPS = {"collect.yml": "collect", "past.yml": "collect-data", "projections.yml": "collect-data",
           "rebuild.yml": "collect-data"}
-# The data each job pushes: the last argument of its push.sh call.
-PUSHES = {"collect.yml": "data", "past.yml": "data/past", "projections.yml": "data/projections",
+# The data each job pushes: the paths after the message of its push.sh call. Step 6a.1: the save job also pushes the
+# model team's decisions.
+PUSHES = {"collect.yml": "data", "past.yml": "data/past", "projections.yml": "data/projections data/model_team",
           "rebuild.yml": "data/rebuilt"}
 
 
@@ -59,10 +60,10 @@ def test_the_rule_sees_a_missing_queue():
 
 
 def test_every_push_goes_through_the_retry_script():
-    """Each data job pushes once, through push.sh, and only its own folder. No workflow pushes on its own."""
+    """Each data job pushes once, through push.sh, and only its own folders. No workflow pushes on its own."""
     for path in WORKFLOWS:
         text = path.read_text()
-        calls = re.findall(r'bash \.github/scripts/push\.sh "[^"\n]+" (\S+)\n', text)
+        calls = re.findall(r'bash \.github/scripts/push\.sh "[^"\n]+" ([^\n]+)\n', text)
         if path.name in PUSHES:
             assert calls == [PUSHES[path.name]], path.name
         else:
@@ -222,3 +223,15 @@ def test_only_the_named_paths_are_pushed(repos):
     assert push(repos["job"], "data/projections").returncode == 0
     files = origin_files(repos["origin"])
     assert "data/projections/gw14.csv" in files and "data/stray.txt" not in files
+
+
+def test_two_paths_are_pushed_in_one_commit(repos):
+    """Step 6a.1: the save job pushes the projections and the model team's files together."""
+    head = git(repos["origin"], "rev-parse", "main")
+    for folder, name in (("projections", "gw14.csv"), ("model_team/model", "gw14.json")):
+        (repos["job"] / "data" / folder).mkdir(parents=True)
+        (repos["job"] / "data" / folder / name).write_text("x\n")
+    assert push(repos["job"], "data/projections", "data/model_team").returncode == 0
+    files = origin_files(repos["origin"])
+    assert {"data/projections/gw14.csv", "data/model_team/model/gw14.json"} <= files
+    assert git(repos["origin"], "rev-list", "--count", f"{head}..main") == "1"

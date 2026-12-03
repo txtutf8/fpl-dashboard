@@ -15,6 +15,8 @@ The step's rules:
 - The parts add up to xpts in every row of the current table, and the table follows the contract.
 - The variants file is valid: max 4 active, exactly 1 main.
 - The saved projections were saved before their deadline.
+- Step 6a.1: each team of the model team (data/model_team/) has a file for each passed deadline since its start,
+  saved before the deadline. A missed deadline is an INFO line: the team keeps its squad and gains a free transfer.
 - Back-test: our error is lower than the baseline's (his season average), and it is shown next to FPL's.
 - Calibration: in each projection group (0-2, 2-4, ...), the real average is inside the group's range.
 Step 3d.1 (ranges and confidence labels, back-test):
@@ -35,6 +37,8 @@ import numpy as np
 import pandas as pd
 
 from src.fpl import accepted, load, past
+
+from src.fpl.optimizer import team as model_team
 
 from . import backtest, confidence, engine, examples, ranges, save, scoring, variants
 
@@ -172,6 +176,35 @@ def check_saved(files: pd.DataFrame, data_dir: Path = load.DATA_DIR) -> list[tup
         names = ", ".join(f"{r.variant}/gw{r.gameweek:02d}" for r in old.itertuples())
         out.append(("INFO", f"Saved projections without ranges (saved before step 3d.1): {names}. They stay as they "
                             "are; step 4.2 can test ranges only on later files."))
+    return out
+
+
+def check_model_team(data_dir: Path = load.DATA_DIR, now: pd.Timestamp | None = None) -> list[tuple[str, str]]:
+    """Step 6a.1: a file per team for each passed deadline since its start, each saved before its deadline."""
+    now = pd.Timestamp.now(tz="UTC") if now is None else now
+    gameweeks = load.gameweeks(data_dir=data_dir)
+    found = model_team.coverage(data_dir, gameweeks, now)
+    if not any(c["files"] or c["error"] for c in found.values()):
+        nxt = save.next_deadline(gameweeks, now)
+        when = f" before the GW{nxt[0]} deadline ({nxt[1]:%a %d %b %Y %H:%M} UTC)" if nxt else ""
+        return [("INFO", f"Model team: no saved decision yet. The save job saves the first{when}.")]
+    out = []
+    for team, c in found.items():
+        name = f"Model team ({team})"
+        if c["error"]:
+            out.append(("PROBLEM", f"{name}: a file cannot be read: {c['error']}."))
+            continue
+        if c["not_proven"]:
+            out.append(("PROBLEM", f"{name}: not proven to be saved before the deadline: "
+                                   f"{', '.join(f'GW{g}' for g in c['not_proven'])}. These files do not count."))
+        if c["missed"]:
+            out.append(("INFO", f"{name}: missed {', '.join(f'GW{g}' for g in c['missed'])}. The team kept its last "
+                                "squad, 11 and captain, and gained a free transfer."))
+    if not out:
+        start = min(c["start"] for c in found.values() if c["start"] is not None)
+        n = sum(len(c["files"]) for c in found.values())
+        out.append(("OK", f"Model team: {n} files ({', '.join(t for t, c in found.items() if c['files'])}; from "
+                          f"GW{start}), one per passed deadline since the start, each saved before its deadline."))
     return out
 
 
@@ -335,6 +368,10 @@ def run_checks(data_dir: Path = load.DATA_DIR, variants_file: Path | None = None
         res.append(("PROBLEM", f"Current table: the engine does not run: {type(err).__name__}: {err}"))
     report["saved"] = files = saved_files(data_dir)
     res += check_saved(files, data_dir)
+    try:
+        res += check_model_team(data_dir)
+    except Exception as err:  # noqa: BLE001 - a broken file is a PROBLEM line, not a crash
+        res.append(("PROBLEM", f"Model team: the check does not run: {type(err).__name__}: {err}"))
     report["bt"] = None
     if with_backtest:
         try:

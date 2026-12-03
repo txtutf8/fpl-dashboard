@@ -30,12 +30,15 @@ flowchart TD
     M --> S[Save job: frozen file before each deadline]
     M --> R[Rebuild: only when a save is missing]
     M --> O[Optimizer: this week, step 6a]
+    S --> MT[Model team: three teams' decisions,<br/>frozen before each deadline, step 6a.1]
+    O --> MT
     subgraph S2[2. Model and optimizer]
         V
         M
         S
         R
         O
+        MT
     end
     S --> T[Track record: live and back-test]
     R --> T
@@ -43,10 +46,13 @@ flowchart TD
     T --> B[Scoreboard against the bar]
     B --> W[Why we missed, steps 4.3 and 4.4]
     W -. challenger ideas .-> V
+    MT --> MS[Model team's points, step 6a.1]
+    D --> MS
     subgraph S3[3. Tracking]
         T
         B
         W
+        MS
     end
     S1 --> APP[Dashboard: shows all three]
     S2 --> APP
@@ -83,6 +89,7 @@ The work is split into standalone steps. See `docs/steps/README.md`. This page e
 - Step 1.8 shows your FPL team in its own tab, read live from FPL: the squad, selling prices, bank, free transfers and chips. Nothing about your team is saved.
 - Step 4.5 shows the gameweek being played, read live from FPL: how the saved projections do as each match ends, and your points so far. It is provisional, and nothing is saved.
 - Step 6a shows your best 11 on a pitch, the captain, and the best single transfer or "hold". A move must win in 7 of 10 simulations. Nothing is saved.
+- Step 6a.1 lets the model play FPL with its own team. Its decisions are saved before each deadline and scored against two teams to beat.
 
 ## Step 1: data collector (version 1.3)
 
@@ -2604,7 +2611,8 @@ At the top of "Your team", above the squad's tables:
 | `seed` | 20261130 | Step 3d.1's seed. The same data gives the same advice. |
 | `min_share` | 0.7 | Suggest a move only if it is better in 7 of 10 draws or more |
 | `min_gain` | 1.0 | … and it gains 1.0 point or more over the horizon |
-The values are a guess, written down on 2 Dec 2026. The page shows the values it used. The hourly jobs do not read this file.
+The values are a guess, written down on 2 Dec 2026. The page shows the values it used.
+Step 6a.1 (3 Dec 2026): the save job now reads this file for the model team. So the file is on the hourly jobs' path, and the dry run tests a change to it.
 
 ### Flow
 ```mermaid
@@ -2673,3 +2681,117 @@ A random squad of real players, picked by a script, with a fake team ID. No mana
 | The settings file is broken | "The optimizer's settings did not load (config/optimizer.json)." | Fix the file: every key, whole numbers, values in range. |
 | A player FPL's list does not know | "The best 11 needs 1 goalkeeper, 3 defenders …". No pitch. | Wait for the next daily file. Else tell the chat. |
 | The advice is slow on Streamlit Cloud | "Built in N s" shows more than 30 s. | Tell the chat. Fewer draws or fewer candidates would help. |
+
+## Step 6a.1: the model team (3 Dec 2026)
+
+**Result:** the model plays FPL with its own team, saved before each deadline, and the page scores it against two teams to beat.
+
+Why: a team picked after the results proves nothing. This is the most honest test of the model and the optimizer together (decided 2 Dec 2026).
+The tab "Model team" uses the same pitch as "Your team". You watch the model play its own team, then see what it suggests for yours.
+
+![The Model team tab at 390 px, on a scratch copy of the real data (GW14's plan, GW13 so far). No manager's team.](img/step-6a.1-model-team-390.png)
+
+### The three teams
+| Team | Start | Each deadline |
+|---|---|---|
+| Model team (`model`) | A fresh £100m squad, picked on our projections | Step 6a's advice on our projections: best 11, bench order, captain, vice, one move or hold |
+| No transfers (`hold`) | The model team's first squad | No transfer. The best 11 and captain on our projections. It shows what the moves earn. |
+| FPL's numbers (`fpl`) | A fresh £100m squad, picked on FPL's `ep_next` | The same rules on FPL's `ep_next`. FPL gives one gameweek, so its horizon is 1 and its margin is the gain only (1.0 point). |
+All three follow FPL's rules: £100m, 15 players (2 GK, 5 DEF, 5 MID, 3 FWD), 3 per club at most, one free transfer a gameweek (5 saved at most), selling prices with FPL's 50% fee.
+No points hits and no chips yet: step 6b adds them.
+
+### What the page shows
+The tab order: Projections | Your team | Model team | Track record.
+| Part | Content |
+|---|---|
+| The when line | Before the deadline: "Plan for GW14, fixed at the deadline (Sat 05 Dec 11:00 UTC)." After it: "Played in GW14." |
+| The pitch | The model team's newest decision: the best 11 and the bench in order, the captain and the vice. The squad that plays: a new player is marked IN. |
+| The move line | "Move: X → Y, +2.4 points over 6 gameweeks, better in 8 of 10." Or "Hold: save the transfer. The best move (X → Y) gains …". Or "First squad: picked fresh for £100m." |
+| The detail line | The numbers used, the save time, the player list's time, free transfers, bank, settings, and any missed deadline. |
+| The points card | Totals per team, with "Model team +12 since GW15" against each other team. Then one row per gameweek: the three teams' points, the model team's move and captain. |
+| During a live gameweek | "GW15 so far (provisional): Model team 38, No transfers 35, FPL's numbers 40." From step 4.5's live read. |
+
+### The rules
+- **When:** the save job decides in the same window as the projections: a first save up to 24 hours before the deadline, a refresh in the last 3 hours. After the deadline the file is frozen.
+- **Same inputs:** the decisions use main's inputs of the same run and the same model clock (step 3e.1). There is no second model run.
+- **State:** the squad, buy prices, bank and free transfers come from the team's newest file before this deadline. Prices now come from the player list of the run.
+- **First squad:** start from a valid cheap squad. Then make the best single swap (same position, the budget, 3 per club) until no swap gains.
+  The value of a squad: over the horizon, the best 11 with the captain twice, plus the bench at 0.1. A tie goes to the swap that leaves more money, then to the lower IDs.
+- **A move:** the bank gets the out player's selling price and pays the in player's price now. The in player's buy price is today's price. One free transfer is used.
+- **Free transfers:** each deadline adds one, 5 at most. A first squad has none to use, so it has 1 at the next deadline.
+- **A missed deadline** (no file saved before it): the team keeps its squad, 11 and captain, and gains one free transfer. No file is made after the deadline.
+- **A refused refresh:** if main's refresh fails step 5b's sanity rule, the saved decisions stay (the same data).
+- **The score:** FPL's points of the final 11, after FPL's automatic substitutions. A bench player who played replaces a starter with 0 minutes, in bench order.
+  Keeper for keeper. The 11 keeps a valid formation (1 GK, 3–5 DEF, 2–5 MID, 1–3 FWD). The captain counts twice; with 0 minutes, the vice; if both have 0 minutes, no one.
+- **Written nowhere:** the score is computed from the saved decisions and the results, like the Track record.
+- **Provisional:** during a live gameweek, step 4.5's points so far (the 11, the captain twice). Automatic substitutions come at the end.
+
+### The files (`data/model_team/<team>/gwNN.json`)
+One file per team per deadline. It holds: the 15 players (name, position, club, buy price, price, selling price, points, flag), the 11 and the bench in order,
+captain, vice, formation, the move or hold (gain, "better in N of 10"), the best three moves, bank, free transfers, the missed deadlines, the settings,
+`code_version`, `model_clock` and `saved_at`. A file counts only if its `saved_at` is before its `deadline_time` (both in the file).
+`config/optimizer.json` adds `fpl_min_gain` (1.0) and `start_gameweek` (null: the first deadline the save job reaches; each team's first file records it).
+
+### Flow
+```mermaid
+flowchart TD
+    A[Save job run, inside a deadline window] --> B[Projections saved: main's inputs, one model clock]
+    B --> C{main's refresh refused<br/>by the sanity rule?}
+    C -- Yes --> D[Keep the saved decisions]
+    C -- No --> E[For each team: the newest file<br/>before this deadline]
+    E --> F{A file?}
+    F -- No --> G[First squad: cheap valid squad,<br/>then best single swaps]
+    F -- Yes --> H[State: squad, buy prices, bank,<br/>free transfers + missed deadlines]
+    H --> I{Which team?}
+    I -- Model --> J[Step 6a's advice: move<br/>if 7 of 10 and 1.0 point]
+    I -- No transfers --> K[No move]
+    I -- FPL's numbers --> L[Move on ep_next<br/>if it gains 1.0 point]
+    G --> M[Best 11, bench, captain, vice]
+    J --> M
+    K --> M
+    L --> M
+    M --> N[Write data/model_team/team/gwNN.json<br/>with code version and model clock]
+    N --> O[Push with the projections]
+    O --> P[Results locked: the score,<br/>auto-subs, captain or vice]
+    P --> Q[Tab: pitch, move line, points per gameweek]
+```
+
+### Chunks
+| Chunk | What it does | Why it is necessary |
+|---|---|---|
+| Decide and save (`src/fpl/optimizer/team.py`) | Reads each team's state, picks a first squad or a move, the 11 and the captain. Writes one file per team. | The decision must exist before the deadline. Sphere 2: it reads no FPL answer and no tracking. |
+| Save job (`src/fpl/model/points/save.py`) | Calls the teams after the projections, with the same inputs, model clock and window. | One model run and one clock: the same data, commit and clock give the same file. |
+| Settings (`config/optimizer.json`, `settings.py`) | Adds `fpl_min_gain` and `start_gameweek`. | Every setting is in the file, so a change leaves a trace. |
+| Score (`src/fpl/record/model_team.py`) | Plays each decision against the locked results: auto-subs, captain or vice. Totals and the model team against the others. | Sphere 3 judges; it changes nothing. |
+| Tab (`app/model_team_view.py`, `render.py`, `pitch.py`, `streamlit_app.py`, `sources.py`) | Shows the newest decision on the pitch, the move line and the points per gameweek. | The same pitch as "Your team". Phone first. |
+| Push (`.github/workflows/projections.yml`) | Pushes `data/model_team` with `data/projections`, through `push.sh`. | The files reach the repo in the same commit. |
+| Checks (`tests/test_dry_run.py`, `src/fpl/model/points/check.py`) | The dry run saves, refreshes and freezes the three files. The step 3d check finds missed or late files. | The save job is on the hourly path: the dry run is its main test. |
+
+### Result on real data (3 Dec 2026, scratch copies of `data/`, nothing pushed)
+- **GW14 save at deadline − 2 h:** projections and three files in 12 seconds. The model team's first squad took 13 swaps, captain B.Fernandes, £0.0m left.
+  FPL's numbers: captain Wirtz, £13.4m left. A refresh 1 hour later: main's refresh failed the sanity rule (the copy's data was 52 hours old), so the decisions stayed.
+- **GW15 from GW14's files:** all three teams held. The model team's best move gained 0.07 points, better in 4 of 10.
+- **GW13 on GW13's deadline copy:** three decisions in 6.6 seconds. FPL's live GW13 (3 Dec, 9 of 10 matches finished): model team 54, no transfers 54, FPL's numbers 47 so far.
+- **The screenshot:** GW14 decided from GW13's files. The model team holds (best move +0.8, better in 5 of 10). FPL's numbers move Longstaff → Barnes (+2.4 on `ep_next`).
+- **Phone:** at 390 px the page is 390 px wide: no sideways scroll.
+- **The dry run:** all three files saved, refreshed and unchanged after the deadline; the whole dry run took 25 seconds (limit 120).
+
+### The tests
+Every world is hand-made: no real team ID and no real manager's data.
+- **Decisions** (`tests/optimizer/test_optimizer_team.py`): the first squad keeps FPL's rules for each team; a budget that binds; no valid squad; no single swap gains;
+  a move updates bank, buy prices and free transfers; the selling price uses the fee; a missed deadline adds a free transfer, 5 at most; the no-transfers team; FPL's numbers;
+  no move fits the bank; a hidden player stays, scores 0 and goes first; a blank and a double; the same data, commit and clock give the same bytes; a failed team; frozen after the deadline.
+- **Save job** (`tests/model/points/test_points_save_model_team.py`): main's inputs and the model clock; the window; a later start; a failure is a PROBLEM line; a refused refresh holds the decisions.
+- **Score** (`tests/record/test_record_model_team.py`): captain twice; the vice; both with 0 minutes; keeper for keeper; a valid formation; a missed deadline; a late file; totals; step 4.5's points so far.
+- **Tab** (`tests/app/test_app_model_team.py`): the cards and IN; every line; the totals and the table; the page with and without a decision; the hidden rule equals the dashboard's.
+- **Job path:** the dry run checks each team's file against FPL's rules; the workflow test checks the push of both folders; the boundary test puts `team.py` in sphere 2 and the score in sphere 3.
+
+### What can go wrong
+| Problem | How you see it | What to do |
+|---|---|---|
+| No valid squad from the player list | "PROBLEM: model team (model): no decision for GWnn" in the save job; the run is red. The projections are still saved. | Read the line. The next run tries again. |
+| A deadline with no save | Step 3d check: "Model team (model): missed GWnn" (INFO). The team keeps its squad and gains a free transfer. | Check why the save job did not run (Actions). |
+| A file saved after its deadline | Step 3d check: PROBLEM "not proven to be saved before the deadline". The file does not count. | Tell the chat. Never edit the file. |
+| main's refresh failed the sanity rule | "Model team (model): main's refresh failed the sanity check, so the saved decision stays." | Nothing: the first save stands. |
+| A player leaves the league | He stays in the squad with 0 points until a move sells him. | Nothing: the gain sells him when a move passes. |
+| The settings file is broken | "PROBLEM: model team: the optimizer's settings cannot be read". No decision is saved. | Fix `config/optimizer.json`. |

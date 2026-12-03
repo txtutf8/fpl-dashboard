@@ -100,6 +100,19 @@ def test_step_6a_optimizer_is_sphere_2_and_never_reads_fpl():
     assert "src.fpl.model.points" in names
 
 
+def test_step_6a_1_decides_in_sphere_2_and_scores_in_sphere_3():
+    """The model team: src/fpl/optimizer/team.py decides and saves (sphere 2, with no FPL reader: the rule above);
+    src/fpl/record/model_team.py scores (sphere 3). The save job (sphere 2) calls team.py and nothing in tracking."""
+    decide, score, job = (ROOT / "src/fpl/optimizer/team.py", ROOT / "src/fpl/record/model_team.py",
+                          ROOT / "src/fpl/model/points/save.py")
+    assert module_name(decide, ROOT).startswith("src.fpl.optimizer") and "src/fpl/optimizer" in MODEL
+    assert module_name(score, ROOT).startswith(TRACKING[0])
+    assert "src.fpl.optimizer.team" in imported_names(score, ROOT)  # tracking reads the saved decisions
+    assert "src.fpl.optimizer.team" in imported_names(job, ROOT)
+    for path in (decide, job):
+        assert not [n for n in imported_names(path, ROOT) if n.startswith(TRACKING + DASHBOARD)], path.name
+
+
 def _write(root: Path, rel: str, text: str) -> None:
     path = root / rel
     path.parent.mkdir(parents=True, exist_ok=True)

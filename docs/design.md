@@ -27,7 +27,7 @@ Colours that must differ also differ in lightness. Use blue against orange, neve
 
 ---
 
-## Version 1: three tabs (Your team from step 1.8, 2 Dec 2026)
+## Version 1: four tabs (Your team from step 1.8, 2 Dec 2026; Model team from step 6a.1, 3 Dec 2026)
 
 ### Header (always visible)
 - Title: **FPL Projections**
@@ -100,6 +100,20 @@ Two tabs look the same, so you can watch the model play its own team and then se
 - Messages in place of the card: "The advice needs the model's rows, and they did not load. The other tabs say why." · "The optimizer's settings did not load (config/optimizer.json). Details: …" ·
   "The best 11 needs 1 goalkeeper, 3 defenders, 2 midfielders and 1 forward that the player list knows." The squad's tables below always show.
 - No team ID: no pitch (the tab already says how to add the ID).
+
+**As built in step 6a.1 (3 Dec 2026)**, the tab "Model team" (tab order: Projections | Your team | Model team | Track record):
+1. **Model team** (a card): "Plan for GW14, fixed at the deadline (Sat 05 Dec 11:00 UTC)." before the deadline, "Played in GW14." after it. Then the pitch and "Bench, in order".
+   The pitch shows the squad that plays, after the move: the new player's card is marked IN (blue tag, top centre). It shows no OUT card: the sold player is gone.
+   Each card: the points the decision used, and an orange edge when FPL flagged him in that player list.
+2. The move line, in bold: "Move: X → Y, +2.4 points over 6 gameweeks, better in 8 of 10." · "Hold: save the transfer. The best move (X → Y) gains 0.8 points …" ·
+   "Hold: no move fits the bank." · "First squad: picked fresh for £100m. £0.0m left in the bank." (No transfers: "No transfers: this team keeps its first squad all season.")
+3. The captain line: "Captain X, vice Y."
+4. A small grey line: the numbers used, the save time, the player list's time, free transfers, bank, settings, missed deadlines; then the rules in one sentence.
+5. **Model team: points** (a card): during a live gameweek, "GW14 so far (provisional): Model team 54, No transfers 54, FPL's numbers 47." with a note.
+   Then three tiles (each team's total, "since GWnn"; the other two: "Model team +12 since GW15"), then a table: GW · Model team · No transfers · FPL's numbers · Move · Captain
+   (newest first; "missed deadline" when the decision was carried over; "(vice)" when the vice's points counted twice). A note on how the points are scored.
+- Messages: no decision yet ("The model team has no saved decision yet. It starts at the first deadline after step 6a.1 is merged …") · no scored gameweek ("No gameweek is scored yet …").
+- Phone (390 px): no sideways scroll; the table scrolls inside its box (`docs/img/step-6a.1-model-team-390.png`).
 
 ### Tab: Your team (step 1.8, 2 Dec 2026)
 Your FPL team, read live from FPL. The team ID is a secret of the app (`FPL_TEAM_ID`). The page never shows your name, team name, rank or ID.

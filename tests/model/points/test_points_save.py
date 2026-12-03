@@ -15,6 +15,14 @@ from src.fpl.model.points import confidence, engine, ranges, save
 DL = fake.deadline(3)
 
 
+@pytest.fixture(autouse=True)
+def model_team_starts_later(monkeypatch, tmp_path):
+    """Step 6a.1: these tests are about the projections. The fake world (4 clubs) cannot make a 15-player squad with
+    3 per club, so the model team starts after its last gameweek here. Its own tests: test_points_save_model_team.py."""
+    path = fake.optimizer_file(tmp_path, start_gameweek=38)
+    monkeypatch.setattr(save.optimizer_settings, "SETTINGS_FILE", path)
+
+
 def at(hours_before: float):
     return (DL - pd.Timedelta(hours=hours_before)).to_pydatetime()
 

@@ -110,7 +110,7 @@ def test_the_move_line_the_captain_line_and_the_table():
 
 def test_hold_and_no_move_lines():
     mine, data, advice = world()
-    hold = AV.build(mine, data, O.Settings(6, 2000, 20261130, 0.7, 1000.0))
+    hold = AV.build(mine, data, O.Settings(6, 2000, 20261130, 0.7, 1000.0, 1.0, None))
     assert hold.status == O.HOLD
     line = AV.move_line(hold, data)
     assert line.startswith("Hold: save the transfer. The best move (Mid E → Star Mid) gains ") and "of 10." in line

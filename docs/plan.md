@@ -21,6 +21,7 @@ Build every block of the dashboard sketch that real data can feed now. Then run 
 | 3 | 1.8 built 2 Dec 2026 | Your team, read live from FPL: squad, bank, selling prices, free transfers, chips left. The team ID is an app secret; nothing about your team goes in the repo | Data | Team, This week |
 | 3b | 4.5 | This gameweek so far: a provisional score, read live from FPL, nothing saved. The Track record card and your team's points fill as each match ends. Before 6a, so it is live for GW14 | Data, Tracking | Record, Team |
 | 4 | 6a built 2 Dec 2026 | Best 11, bench order, captain, and the best move with its margin ("better in N of 10"). Alerts when FPL flags one of your players | Model | This week, Team |
+| 4b | 6a.1 | The model team: a virtual FPL team run by the model and 6a, saved before each deadline, scored on real results against no transfers and FPL's numbers. Its own tab with the same pitch | Model, Tracking | Model team |
 | 5 | 6b | Plan to GW38: transfers, free transfers, chips, double and blank gameweeks | Model | Plan |
 | 6 | 6c | Risk mode, lock/ban/mark-out overrides, decision journal | Model, Tracking | This week, Players, Record |
 | 7 | 9 | Other competitions in a simple form: cup and European matches from ClubElo (free) | Data, Model | Players |
