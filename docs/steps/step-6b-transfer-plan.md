@@ -3,7 +3,9 @@
 **Result:** for your team and the model team, the optimizer plans the next `horizon` gameweeks: how many transfers each week (0, 1, 2 or more), when to save a free transfer, and when a −4 hit pays.
 Only this gameweek's moves are fixed; the later weeks are a plan that changes with new data. Each choice shows its gain and "better in N of 10".
 
-**Status:** Planned (3 Dec 2026). After 6a.1. On the hourly jobs' path (the model team uses it): the dry run is its main test.
+**Status:** Built (3 Dec 2026). After 6a.1. On the hourly jobs' path (the model team uses it): the dry run is its main test. No collector or workflow change, so the merge check needs no real run by hand; the watch list checks the first real file.
+64 new tests, hand-made worlds only. Real data (scratch): about 7 seconds per squad; the dry run took 63 to 68 s (limit 120 s; the code before 6b: 56 s on the same machine). 390 px with no sideways scroll (`docs/img/step-6b-plan-390.png`).
+Done after the watch list's two lines (the first model-team file with a plan; the next file follows the fixed week). Sixteen changes to accept (below).
 Split from the old "6b plan to GW38 and chips" on 3 Dec 2026: chips are step 6b.1, so each session stays small. Both before the GW19 deadline (Fri 1 Jan 2027, 18:30 UTC), when the first chip set ends.
 
 **Depends on:** step 6a (`src/fpl/optimizer/`: draws, best 11, moves, margin), step 6a.1 (the model team, `team.py`), step 1.8 (your team). Only their Outputs.
@@ -45,14 +47,38 @@ Reason: a guess, written down; the season replay and the model team tune them. R
 - The model team uses the plan for its own moves, with hits. Its file adds the plan and the hit points. The score (step 6a.1) subtracts hits.
 - The no-transfers team does not change. FPL's numbers team: the same plan with a horizon of 1 gameweek (FPL publishes one week), so it never saves a transfer on purpose. Written as a limit.
 
+## Changes to accept (3 Dec 2026)
+1. **Step 6a's single moves are plans too, with 6a's own numbers** (the move this week, then hold).
+   Why: the same draws and the same numbers, so a 6a move that passes is always a plan that passes. This is the proof that 6b is never worse than 6a.
+2. **The beam keeps more than the 20 best:** also the best plan for each count of free transfers, and "hold so far".
+   Why: in a week with many small gains, no plan that saves a transfer survives otherwise. A test fails without it.
+3. **Limit: in players come from step 6a's candidates** (players one move can pay for this week). A dearer player that a later bank could pay for is not looked at.
+   Why: the same pool keeps the search under 10 seconds. The season replay shows whether it costs points.
+4. **Limit: pairs come from the best single moves.** A pair that sells two players to pay for a dearer one is not searched: its cheap half loses points, so it is not among the best singles.
+5. **Limit: prices stay as now over the horizon.** A player bought this week and sold next week sells at the same price (edge case E34).
+6. **A hit in any week of the plan needs the hit margin**, not only a hit this week. Why: a plan that saves now for a −4 later is still a −4 plan.
+7. **The single moves are ranked fast on the projections, then the kept ones are valued exactly.** A plan picks its 11 on the projections and scores them on the mean of the draws.
+   Why: the exact value of 30 × 20 × 6 plans per draw is too slow. The final judgement (gain, "better in N of 10") is exact, on every draw.
+8. **When no plan passes, the strip shows the best plan that holds this week** (if it gains), else "save" every week. The line names the best plan's numbers.
+9. **A new status "save":** a plan that passes holds this week and moves later. The model team's file keeps `status` "hold" and adds `plan.status` "save".
+10. **The model team's file:** `transfers` (a list), `hit` and `plan` replace `move`. A file of step 6a.1 still reads (the page, the score, the next decision).
+11. **FPL's numbers team:** its `moves` still lists its three best single moves; its decision is the plan's (horizon 1). A hit needs 2.0 points (`hit_min_gain`); there is no share without draws.
+12. **First-squad files hold a plan too:** the model team's (horizon 6, no move this week, 1 free transfer next week) and FPL's numbers' (one week).
+13. **`max_moves` may be 1, 2 or 3** in the settings file (the step says 3 later). `pair_pool` must be at least `max_moves`.
+14. **The hit (4 points) is in the code**, from FPL's rules page: FPL's game settings (`game_config.rules`) do not hold it. 5 free transfers at most comes from FPL's `max_extra_free_transfers` (4) + 1.
+15. **The page:** "Best moves" is now "Best single moves", and "(suggested)" is now "(this week)". The advice takes about 7 seconds to build (was 2), so the spinner says "the transfer plan".
+16. **The dry run takes about 10 seconds longer:** 63 to 68 s, against 56 s for the code before 6b on the same machine (limit 120). It also checks that the files hold the plan and reports each team's time.
+
 ## Done when
-- [ ] Tests with hand-made worlds: saving a transfer pays when next week has a clear double move; a hit is taken only when it passes the hit margin; never more than 5 free transfers saved; hits counted 4 points per extra move.
-- [ ] A test: with a horizon of 1 and `max_moves` 1, 6b gives the same decision as 6a on the same data.
-- [ ] A test: the plan search gives the same plan for the same seed.
+- [x] Tests with hand-made worlds: saving a transfer pays when next week has a clear double move; a hit is taken only when it passes the hit margin; never more than 5 free transfers saved; hits counted 4 points per extra move.
+  `tests/optimizer/test_optimizer_plan.py`: `test_saving_a_transfer_pays_when_next_week_has_a_clear_double_move`, `test_a_hit_is_taken_only_when_it_passes_the_hit_margin`, `test_never_more_than_5_free_transfers_are_saved`, `test_a_hit_is_counted_4_points_per_extra_move`.
+- [x] A test: with a horizon of 1 and `max_moves` 1, 6b gives the same decision as 6a on the same data (`test_with_a_horizon_of_1_and_1_move_6b_gives_6as_decision`, 15 cases).
+- [x] A test: the plan search gives the same plan for the same seed (`test_the_plan_search_gives_the_same_plan_for_the_same_seed`).
 - [ ] On real data: the search time for one squad is under 30 seconds on Streamlit Cloud (report it), and under 60 seconds per team in the save job.
-- [ ] The dry run passes; the model team's files hold the plan; a file of 6a.1 (no plan) still reads.
-- [ ] The strip shows on a phone (390 px) without a sideways scroll: a screenshot in the pull request.
-- [ ] All tests pass. `CLAUDE.md`, `docs/how-it-works.md`, `docs/design.md` and the status table are updated.
+  Scratch runs (3 Dec 2026): about 7 seconds per squad, also on the page ("Built in 7 s"). Streamlit Cloud and the real save job: watch list.
+- [x] The dry run passes; the model team's files hold the plan; a file of 6a.1 (no plan) still reads (`test_a_file_of_step_6a_1_still_reads`, the tab's test with a 6a.1 file).
+- [x] The strip shows on a phone (390 px) without a sideways scroll: a screenshot in the pull request (`docs/img/step-6b-plan-390.png`).
+- [x] All tests pass. `CLAUDE.md`, `docs/how-it-works.md`, `docs/design.md` and the status table are updated.
 - [ ] After the merge (watch list): the first model-team file with a plan, saved before its deadline; the next week's file follows the fixed week.
 
 ## Edge cases (read groups D and E of `docs/edge-cases.md`; add these)

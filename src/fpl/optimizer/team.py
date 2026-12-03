@@ -2,9 +2,15 @@
 
 Three virtual FPL teams play the season under FPL's rules. Each decision is saved before the deadline and never changed:
 | Team | Start | Each deadline |
-| model | A fresh £100m squad on our projections | Step 6a's advice: one move or hold, then the best 11, captain, vice |
+| model | A fresh £100m squad on our projections | Step 6b's plan: this week's moves (0 to 2, a hit if it pays) or hold, |
+|       |                                           | then the best 11, captain, vice (step 6a.1 used step 6a's one move) |
 | hold | The model team's first squad | Never transfers. The best 11 and captain on our projections |
-| fpl | A fresh £100m squad on FPL's ep_next | The same rules on ep_next: horizon 1, margin = the gain only |
+| fpl | A fresh £100m squad on FPL's ep_next | The same plan on ep_next: horizon 1, margin = the gain only |
+Step 6b (docs/steps/step-6b-transfer-plan.md, 3 Dec 2026): the model team and FPL's numbers follow a plan
+(src/fpl/optimizer/plan.py). The file saves the whole plan; only this week's moves are made. A hit costs 4 points per
+move beyond the free ones: the file holds it (`hit`) and the score takes it off. FPL publishes one gameweek, so FPL's
+numbers plan with a horizon of 1: it never saves a transfer on purpose (a limit, written down).
+A file of step 6a.1 (`move`, no `plan`) still reads: transfers_of() gives its move.
 
 The save job (src/fpl/model/points/save.py) calls run() after the projections, with the same model inputs and the same
 model clock (step 3e.1): no second model run. In each deadline window (24 hours, refreshed in the last 3 hours) each team
@@ -31,6 +37,7 @@ from __future__ import annotations
 import json
 import math
 import os
+import time
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -42,6 +49,7 @@ from src.fpl.model.points import engine
 
 from . import advice as A
 from . import moves as M
+from . import plan as PL
 from .lineup import FORMATIONS, POSITIONS, Entry, Lineup, best_eleven
 from .settings import LAST_GAMEWEEK, Settings
 
@@ -151,8 +159,8 @@ class State:
 
 def next_free(free: int | None, used: int, deadlines: int = 1) -> int:
     """Free transfers after `deadlines` more deadlines: +1 each, at most MAX_FREE. A first squad has none to use
-    (free None), so it has 1 at the next deadline."""
-    out = (free or 0) - used
+    (free None), so it has 1 at the next deadline. Step 6b: moves beyond the free ones (a hit) leave none."""
+    out = max(0, (free or 0) - used)
     for _ in range(deadlines):
         out = min(MAX_FREE, out + 1)
     return out
@@ -396,6 +404,48 @@ def fpl_moves(squad: list[int], selling: dict[int, int | None], bank: int, world
 
 # ---------- one decision ----------
 
+def transfers_of(decision: dict) -> list[dict]:
+    """This week's moves of a saved decision: step 6b's `transfers`, or step 6a.1's one `move`."""
+    if "transfers" in decision:
+        return list(decision["transfers"] or [])
+    return [decision["move"]] if decision.get("move") else []
+
+
+def plan_gain(decision: dict) -> float | None:
+    """The gain the decision stands on: the followed plan's (step 6b), or step 6a.1's move's."""
+    plan = decision.get("plan") or {}
+    if plan.get("followed"):
+        return float(plan["followed"]["gain"])
+    m = decision.get("move")
+    return float(m["gain"]) if m else None
+
+
+def _pair(world: World, o: int, i: int) -> dict:
+    return {"out": int(o), "in": int(i), "out_name": _name(world, o), "in_name": _name(world, i)}
+
+
+def _candidate(c: PL.Candidate | None, world: World) -> dict | None:
+    if c is None:
+        return None
+    return {"gain": round(c.gain, 4), "share": None if c.share is None else round(c.share, 4),
+            "better_in": c.better_in, "hits": c.hits, "now": [_pair(world, o, i) for o, i in c.now],
+            "later": sum(len(w) for w in c.weeks[1:])}
+
+
+def plan_dict(plan: PL.Plan, world: World) -> dict:
+    """The whole plan, as the file saves it: only the first week is made; the later weeks can change."""
+    weeks = []
+    for w in plan.weeks:
+        lu = w.lineup
+        weeks.append({"gameweek": w.gameweek, "moves": [_pair(world, o, i) for o, i in w.moves],
+                      "free_transfers": w.free, "hit": w.hit, "bank": pounds(w.bank),
+                      "captain": lu.captain if lu else None, "captain_name": _name(world, lu.captain) if lu else None,
+                      "vice": lu.vice if lu else None,
+                      "expected": round(w.expected, 4) if math.isfinite(w.expected) else None, "fixed": w.fixed})
+    return {"status": plan.status, "passes": plan.chosen is not None, "followed": _candidate(plan.followed, world),
+            "best": _candidate(plan.best, world), "plans": plan.plans, "weeks": weeks, "settings": plan.settings}
+
+
 def _move_dict(m: M.Move, world: World, numbers: str, suggested: bool = False) -> dict:
     out = {"out": m.out_id, "in": m.in_id, "out_name": _name(world, m.out_id), "in_name": _name(world, m.in_id),
            "gain": round(m.gain, 4), "bank_after": round(m.bank_after, 1)}
@@ -436,8 +486,8 @@ def decide(team: str, state: State | None, world: World, first: tuple[list[int],
     no-transfers team's start."""
     numbers = NUMBERS[team]
     g = world.gameweek
-    moves, move, problem = [], None, ""
-    made = 0
+    moves, problem, plan, selling = [], "", None, {}
+    made_moves: list[tuple[int, int]] = []
     if state is None:
         if team == HOLD and first is None:
             raise ValueError("the no-transfers team starts from the model team's first squad, and there is none")
@@ -448,6 +498,13 @@ def decide(team: str, state: State | None, world: World, first: tuple[list[int],
         buy = {p: world.info[p].price for p in squad}
         bank = BUDGET - sum(buy.values())
         status, free, start, state_from, missed, last = FIRST_SQUAD, None, g, None, [], None
+        if team == MODEL:  # step 6b: the plan for the weeks after; no move this week, 1 free transfer next
+            plan = PL.make(A.Squad(tuple(squad), {p: pounds(v) for p, v in buy.items()}, pounds(bank), None, None),
+                           world.players, world.rows, g, world.engine_settings, world.settings, None, world.hidden,
+                           first_squad=True)
+        elif team == FPL:
+            plan = PL.on_numbers(squad, dict(buy), bank, None, world.info, world.buyable(), world.ep_next,
+                                 world.playing, g, world.settings, first_squad=True)
     else:
         squad, buy, bank = list(state.squad), dict(state.buy), state.bank
         free, start, state_from, missed, last = state.free_transfers, state.start_gameweek, state.state_from, \
@@ -457,26 +514,28 @@ def decide(team: str, state: State | None, world: World, first: tuple[list[int],
         if team == HOLD:
             status = NO_TRANSFERS
         elif team == MODEL:
-            adv = A.advise(A.Squad(tuple(squad), {p: pounds(v) for p, v in selling.items()}, pounds(bank), free,
+            plan = PL.make(A.Squad(tuple(squad), {p: pounds(v) for p, v in selling.items()}, pounds(bank), free,
                                    state_from), world.players, world.rows, g, world.engine_settings, world.settings,
                            None, world.hidden)
-            status = {A.MOVE: MOVE, A.HOLD: HOLD_STATUS}.get(adv.status, NO_MOVE)
-            problem = adv.problem
-            moves = [_move_dict(m, world, numbers, m == adv.suggested) for m in adv.moves]
-            move = adv.suggested
+            made_moves = list(plan.moves)
+            status = MOVE if made_moves else (HOLD_STATUS if plan.status in (PL.SAVE, PL.HOLD) else NO_MOVE)
+            problem = plan.problem
+            shown = plan.advice.moves if plan.advice is not None else []
+            moves = [_move_dict(m, world, numbers, ((m.out_id, m.in_id),) == plan.moves) for m in shown]
         else:
             found = fpl_moves(squad, selling, bank, world) if free >= 1 else []
-            move, shown = M.choose(found, 1.0, world.settings.fpl_min_gain) if found else (None, [])
-            status = MOVE if move is not None else (HOLD_STATUS if found else NO_MOVE)
+            _, shown = M.choose(found, 1.0, world.settings.fpl_min_gain) if found else (None, [])
+            plan = PL.on_numbers(squad, selling, bank, free, world.info, world.buyable(), world.ep_next,
+                                 world.playing, g, world.settings)
+            made_moves = list(plan.moves)
+            status = MOVE if made_moves else (HOLD_STATUS if found else NO_MOVE)
             problem = "" if found else A.NO_FIT
-            moves = [_move_dict(m, world, numbers, m == move) for m in shown]
-        if move is not None:
-            o, i = move.out_id, move.in_id
+            moves = [_move_dict(m, world, numbers, ((m.out_id, m.in_id),) == plan.moves) for m in shown]
+        for o, i in made_moves:  # step 6b: one move or more; a player is bought at today's price
             bank = bank + selling[o] - world.price(i)
             squad = [i if p == o else p for p in squad]
             buy = {p: v for p, v in buy.items() if p != o}
             buy[i] = world.price(i)
-            made = 1
     lineup = lineup_of(squad, world, numbers)
     if lineup is None:
         if last is None or sorted(squad) != sorted(int(p["player_id"]) for p in last["squad"]):
@@ -491,16 +550,22 @@ def decide(team: str, state: State | None, world: World, first: tuple[list[int],
     order = {q: n for n, q in enumerate(POSITIONS)}
     squad = sorted(squad, key=lambda p: (order.get(world.info[p].position if p in world.info else "", 9), p))
     s = world.settings
+    search = {"beam": s.beam, "singles": s.singles, "pair_pool": s.pair_pool, "max_moves": s.max_moves}
     used = {"horizon": len(world.horizon) if numbers == "xpts" else 1, "draws": s.draws, "seed": s.seed,
-            "min_share": s.min_share, "min_gain": s.min_gain} if team == MODEL else (
-        {"horizon": 1, "fpl_min_gain": s.fpl_min_gain} if team == FPL else {"horizon": 1})
+            "min_share": s.min_share, "min_gain": s.min_gain, **search, "hit_min_share": s.hit_min_share,
+            "hit_min_gain": s.hit_min_gain} if team == MODEL else (
+        {"horizon": 1, "fpl_min_gain": s.fpl_min_gain, **search, "hit_min_gain": s.hit_min_gain} if team == FPL
+        else {"horizon": 1})
+    hit = plan.hit if plan is not None and made_moves else 0
     return {
         "team": team, "gameweek": g, "deadline_time": _iso(world.deadline), "start_gameweek": start,
         "status": status, "problem": problem, "numbers": numbers,
         "variant": world.variant if numbers == "xpts" else None,
         "horizon": world.horizon if team == MODEL or state is None and numbers == "xpts" else [g],
-        "state_from": state_from, "missed": missed, "free_transfers": free, "transfers_made": made,
-        "move": _move_dict(move, world, numbers, True) if move is not None else None, "moves": moves,
+        "state_from": state_from, "missed": missed, "free_transfers": free, "transfers_made": len(made_moves),
+        "transfers": [{**_pair(world, o, i), "selling_price": pounds(selling.get(o)), "price": pounds(world.price(i))}
+                      for o, i in made_moves],
+        "hit": hit, "plan": plan_dict(plan, world) if plan is not None else None, "moves": moves,
         "bank": pounds(bank), "squad": _squad_rows(squad, buy, world, numbers),
         "starters": starters, "bench": bench, "captain": captain, "vice": vice, "formation": formation,
         "expected": expected, "first_squad_swaps": swaps, "settings": used,
@@ -541,6 +606,7 @@ def run(plans: dict[str, str], world: World | None, data_dir: Path, meta: dict, 
             continue
         if what not in ("save", "refresh") or world is None:
             continue
+        started = time.monotonic()
         try:
             files = decisions(team, data_dir)
             state = state_at(files, g)
@@ -562,21 +628,26 @@ def run(plans: dict[str, str], world: World | None, data_dir: Path, meta: dict, 
             lines.append(f"Model team ({team}): the deadline passed during the run. Nothing written (frozen).")
             continue
         lines.append(f"Model team ({team}): {'saved' if what == 'save' else 'refreshed'} {FOLDER}/{team}/{path.name} "
-                     f"({summary(payload)}).")
+                     f"({summary(payload)}; decided in {time.monotonic() - started:.0f} s).")
     return lines
 
 
 def summary(d: dict) -> str:
     """One line about a decision, for the job's report."""
     cap = next((p["name"] for p in d["squad"] if p["player_id"] == d["captain"]), d["captain"])
+    made = transfers_of(d)
     if d["status"] == FIRST_SQUAD:
         what = f"first squad, bank £{d['bank']:.1f}m"
-    elif d["move"] is not None:
-        m = d["move"]
-        what = f"move {m['out_name']} → {m['in_name']}, +{m['gain']:.1f}"
+    elif made:
+        what = (f"move{'s' if len(made) > 1 else ''} " + ", ".join(f"{m['out_name']} → {m['in_name']}" for m in made)
+                + (f" (−{d['hit']})" if d.get("hit") else "") + f", +{plan_gain(d) or 0:.1f}")
     else:
         what = d["status"]
     extra = f", {len(d['missed'])} missed" if d["missed"] else ""
+    plan = d.get("plan")
+    if plan and plan.get("weeks"):
+        later = sum(len(w["moves"]) for w in plan["weeks"][1:])
+        extra += f", plan to GW{plan['weeks'][-1]['gameweek']}: {later} later move{'' if later == 1 else 's'}"
     return f"{what}, captain {cap}, free transfers {d['free_transfers'] if d['free_transfers'] is not None else '–'}" \
            f"{extra}"
 

@@ -736,33 +736,59 @@ def flag_alerts(lines: list[str], note: str) -> str:
 
 
 def moves_table(rows: list[dict]) -> str:
-    """The best three moves: out → in, gain, better in N of 10, bank after."""
+    """Step 6a's best three single moves: out → in, gain, better in N of 10, bank after. Step 6b: "(this week)" marks
+    the plan's move when this week's plan is that one move."""
     if not rows:
         return ""
     body = []
     for r in rows:
-        mark = " <b>(suggested)</b>" if r["suggested"] else ""
+        mark = " <b>(this week)</b>" if r["suggested"] else ""
         body.append(f"<tr><td class='plain'>{escape(r['out'])} → {escape(r['in'])}{mark}</td>"
                     f"<td class='num'>{signed(r['gain'], 1)}</td><td class='num'>{r['better_in']} of 10</td>"
                     f"<td class='num'>{money(r['bank_after'])}</td></tr>")
-    head = ("<tr><th>Best moves</th><th class='num'>Gain</th><th class='num'>Better in</th>"
+    head = ("<tr><th>Best single moves</th><th class='num'>Gain</th><th class='num'>Better in</th>"
             "<th class='num'>Bank after</th></tr>")
     return (f"<div class='scroll' style='margin-top:8px'><table class='fpl moves'><thead>{head}</thead>"
             f"<tbody>{''.join(body)}</tbody></table></div>")
 
 
+PLAN_NOTE = "Each move beyond the free transfers costs 4 points (a hit, shown as −4)."
+
+
+def plan_strip(rows: list[dict], note: str = PLAN_NOTE) -> str:
+    """Step 6b: the strip "Plan", one row per gameweek: the moves (or "Save"), the hit, the captain and the free
+    transfers. This week: "fixed"; later weeks: "planned, can change". Rows from advice_view.plan_rows or
+    model_team_view.plan_rows. The text wraps: no sideways scroll at 390 px."""
+    if not rows:
+        return ""
+    out = []
+    for r in rows:
+        state = "fixed" if r["fixed"] else "planned, can change"
+        save = r["moves"] in ("Save", "First squad")
+        hit = f" <span class='hit'>−{int(r['hit'])}</span>" if r.get("hit") else ""
+        meta = [f"Captain {escape(str(r['captain']))}"]
+        if r.get("free") is not None:
+            meta.append(f"{int(r['free'])} free transfer{'' if int(r['free']) == 1 else 's'}")
+        out.append(f"<div class='wk{' fixed' if r['fixed'] else ''}' role='listitem'>"
+                   f"<div class='g'>GW{int(r['gameweek'])}<span class='st'>{state}</span></div>"
+                   f"<div><span class='mv{' save' if save else ''}'>{escape(str(r['moves']))}</span>{hit}"
+                   f"<span class='meta'>{' · '.join(meta)}</span></div></div>")
+    tail = f"<p class='pnote muted'>{escape(note)}</p>" if note else ""
+    return f"<div class='plan' role='list' aria-label='Plan'><div class='plbl'>Plan</div>{''.join(out)}{tail}</div>"
+
+
 def advice_card(gameweek: int | None, pitch_html: str, move: str, captain: str, moves: str, notes: list[str],
-                settings: str, draws: int = 2000) -> str:
-    """The card at the top of "Your team": the best 11 on a pitch, the move or hold, the captain, the best three
-    moves, rule 8's notes and the settings used."""
+                settings: str, draws: int = 2000, plan_html: str = "") -> str:
+    """The card at the top of "Your team": the best 11 on a pitch, this week's moves or "save", the captain, the plan
+    strip (step 6b), rule 8's notes, the best three single moves and the settings used."""
     title = f"Best 11 for GW{gameweek}" if gameweek else "Best 11"
     warn = "".join(f"<p class='pnote' style='color:{S.ORANGE_DARK}'>{escape(n)}</p>" for n in notes)
     cap = f"<p class='pnote'>{escape(captain)}</p>" if captain else ""
     return (f"<div class='card pitch-card'><h3>{escape(title)}</h3>{pitch_html}"
-            f"<p class='pnote'><b>{escape(move)}</b></p>{cap}{warn}{moves}"
+            f"<p class='pnote'><b>{escape(move)}</b></p>{cap}{plan_html}{warn}{moves}"
             f"<p class='pnote muted'>{escape(settings)} Gain: the points of your best 11 (the captain twice) with the "
-            f"move minus without it, over the gameweeks counted. Better in: the share of {draws:,} simulated runs where "
-            "it gains.</p></div>")
+            f"plan minus holding every week, hits taken off, over the gameweeks counted. Better in: the share of "
+            f"{draws:,} simulated runs where it gains.</p></div>")
 
 
 def advice_message(text: str) -> str:
@@ -772,14 +798,14 @@ def advice_message(text: str) -> str:
 
 # ---------- step 6a.1: the model team ----------
 
-def model_team_card(when: str, pitch_html: str, move: str, captain: str, detail: str) -> str:
-    """The card at the top of "Model team": the newest saved decision on the pitch, its move or hold, the captain,
-    and when and on what it was decided."""
+def model_team_card(when: str, pitch_html: str, move: str, captain: str, detail: str, plan_html: str = "") -> str:
+    """The card at the top of "Model team": the newest saved decision on the pitch, its moves or hold, the captain,
+    its plan (step 6b; a file of step 6a.1 has none), and when and on what it was decided."""
     return (f"<div class='card pitch-card'><h3>Model team</h3><p class='pnote'>{escape(when)}</p>{pitch_html}"
-            f"<p class='pnote'><b>{escape(move)}</b></p><p class='pnote'>{escape(captain)}</p>"
+            f"<p class='pnote'><b>{escape(move)}</b></p><p class='pnote'>{escape(captain)}</p>{plan_html}"
             f"<p class='pnote muted'>{escape(detail)} The model team plays FPL by FPL's rules: £100m, one free "
-            "transfer a gameweek (up to 5 saved), no hits and no chips yet. Its move must pass the same margin as "
-            "your advice.</p></div>")
+            "transfer a gameweek (up to 5 saved), 4 points for each move beyond the free ones, no chips yet. Its plan "
+            "must pass the same margin as your advice; only this week's moves are made.</p></div>")
 
 
 def model_team_record(tiles: list[tuple[str, str, str]], rows: list[dict], names: dict, live_line: str = "",

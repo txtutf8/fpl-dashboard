@@ -50,7 +50,15 @@ def test_the_first_squad_keeps_fpls_rules(team):
     d = T.decide(team, None, w, first)
     assert fpl_rules(d, w) == []
     assert d["status"] == T.FIRST_SQUAD and d["free_transfers"] is None and d["transfers_made"] == 0
-    assert d["start_gameweek"] == 13 and d["state_from"] is None and d["missed"] == [] and d["move"] is None
+    assert d["start_gameweek"] == 13 and d["state_from"] is None and d["missed"] == [] and d["transfers"] == []
+    assert d["hit"] == 0 and T.transfers_of(d) == []
+    if team == T.HOLD:
+        assert d["plan"] is None  # it never transfers
+    else:  # step 6b: the plan of the weeks after; no move this week, one free transfer next week
+        weeks = d["plan"]["weeks"]
+        assert weeks[0]["gameweek"] == 13 and weeks[0]["fixed"] and weeks[0]["moves"] == []
+        assert weeks[0]["free_transfers"] is None and (len(weeks) == 1 or weeks[1]["free_transfers"] == 1)
+        assert len(weeks) == (6 if team == T.MODEL else 1)  # FPL's numbers: one gameweek
     assert round(sum(p["buy_price"] for p in d["squad"]) + d["bank"], 1) == 100.0  # every pound is spent or banked
     assert all(p["buy_price"] == p["price"] == p["selling_price"] for p in d["squad"])  # bought at today's price
     assert d["numbers"] == T.NUMBERS[team] and d["players_saved_at"] == "2026-12-01T05:00:00Z"
@@ -107,15 +115,17 @@ def test_a_move_updates_the_bank_the_buy_prices_and_the_free_transfers(tmp_path)
     """Each player was bought £0.4m below today's price: he sells for £0.2m below it (the fee keeps half the rise)."""
     w = F.world()
     buy = {p: int(round(fake.WORLD[p][3] * 10)) - 4 for p in fake.WORLD_SQUAD}
-    d = T.decide(T.MODEL, F.state(bank=5, buy=buy), w)
-    m = d["move"]
-    assert d["status"] == T.MOVE and m["better_in"] >= 7 and m["gain"] >= 1.0 and m["in"] == 201
+    d = T.decide(T.MODEL, F.state(bank=5, buy=buy), F.world(settings=F.with_settings(max_moves=1)))
+    m = d["transfers"][0]
+    plan = d["plan"]["followed"]
+    assert d["status"] == T.MOVE and plan["better_in"] >= 7 and plan["gain"] >= 1.0 and m["in"] == 201
     out_now = w.price(m["out"])
-    assert d["bank"] == pytest.approx((5 + (out_now - 2) - w.price(201)) / 10) == m["bank_after"]
+    assert m["selling_price"] == (out_now - 2) / 10 and m["price"] == w.price(201) / 10
+    assert d["bank"] == pytest.approx((5 + (out_now - 2) - w.price(201)) / 10) == d["plan"]["weeks"][0]["bank"]
     rows = {p["player_id"]: p for p in d["squad"]}
     assert m["out"] not in rows and rows[201]["buy_price"] == w.price(201) / 10  # bought at today's price
     assert rows[101]["buy_price"] == (w.price(101) - 4) / 10  # the others keep their buy price
-    assert d["free_transfers"] == 1 and d["transfers_made"] == 1 and fpl_rules(d, w) == []
+    assert d["free_transfers"] == 1 and d["transfers_made"] == 1 and d["hit"] == 0 and fpl_rules(d, w) == []
     # The next deadline: the state comes from this file. One free transfer used, one gained.
     T.write({**d, "code_version": "x", "model_clock": "y"}, T.file_path(T.MODEL, 13, tmp_path), w.deadline,
             lambda: w.deadline - pd.Timedelta(hours=2))
@@ -125,10 +135,20 @@ def test_a_move_updates_the_bank_the_buy_prices_and_the_free_transfers(tmp_path)
     assert sorted(nxt.squad) == sorted(ids(d))
 
 
-@pytest.mark.parametrize("free, after", [(1, 1), (2, 2), (5, 5)])
-def test_free_transfers_after_a_move(free, after):
+@pytest.mark.parametrize("free", [1, 2, 5])
+def test_free_transfers_and_hits_after_the_plans_moves(free):
+    """Step 6b: 1 or 2 moves; a move beyond the free ones costs 4 points and leaves no free transfer."""
     d = T.decide(T.MODEL, F.state(free=free), F.world())
-    assert d["transfers_made"] == 1 and T.next_free(d["free_transfers"], d["transfers_made"]) == after
+    n = d["transfers_made"]
+    assert 1 <= n <= 2 and n == len(d["transfers"]) and d["hit"] == 4 * max(0, n - free)
+    assert T.next_free(d["free_transfers"], n) == min(5, max(0, free - n) + 1)
+    assert d["plan"]["weeks"][0]["hit"] == d["hit"] and d["plan"]["weeks"][1]["free_transfers"] == T.next_free(free, n)
+
+
+def test_a_hit_leaves_no_free_transfer_for_the_next_deadline(tmp_path):
+    d = T.decide(T.MODEL, F.state(), F.world())
+    saved(tmp_path, T.MODEL, 13, {**d, "transfers_made": 2, "hit": 4})
+    assert T.state_at(T.decisions(T.MODEL, tmp_path), 14).free_transfers == 1
 
 
 @pytest.mark.parametrize("buy, now, sell", [(50, 55, 52), (50, 51, 50), (50, 50, 50), (50, 47, 47), (43, 48, 45),
@@ -150,13 +170,15 @@ def test_hold_when_the_bank_cannot_afford_any_move():
     w = F.world(prices=dear)
     for team in (T.MODEL, T.FPL):
         d = T.decide(team, F.state(bank=0), w)
-        assert d["status"] == T.NO_MOVE and d["move"] is None and d["transfers_made"] == 0, team
+        assert d["status"] == T.NO_MOVE and d["transfers"] == [] and d["transfers_made"] == 0, team
+        assert d["hit"] == 0 and all(w["moves"] == [] for w in d["plan"]["weeks"])
         assert d["bank"] == 0.0 and sorted(ids(d)) == sorted(fake.WORLD_SQUAD) and "bank" in d["problem"]
 
 
 def test_hold_when_no_move_passes_the_margin():
-    d = T.decide(T.MODEL, F.state(), F.world(settings=F.with_settings(min_gain=1000.0)))
-    assert d["status"] == T.HOLD_STATUS and d["move"] is None and d["moves"] and d["transfers_made"] == 0
+    d = T.decide(T.MODEL, F.state(), F.world(settings=F.with_settings(min_gain=1000.0, hit_min_gain=1000.0)))
+    assert d["status"] == T.HOLD_STATUS and d["transfers"] == [] and d["moves"] and d["transfers_made"] == 0
+    assert d["plan"]["passes"] is False and d["plan"]["best"]["gain"] > 0  # the best plan's numbers are kept
 
 
 # ---------- a missed deadline ----------
@@ -200,23 +222,39 @@ def test_the_no_transfers_team_never_moves_and_picks_its_11_each_week():
     for g in (13, 14, 15):
         w = F.world(g)
         d = T.decide(T.HOLD, F.state(), w)
-        assert d["status"] == T.NO_TRANSFERS and d["move"] is None and d["moves"] == []
+        assert d["status"] == T.NO_TRANSFERS and d["transfers"] == [] and d["moves"] == [] and d["plan"] is None
         assert sorted(ids(d)) == sorted(fake.WORLD_SQUAD) and fpl_rules(d, w) == []
         top = sorted(d["starters"], key=lambda p: -w.xpts_next.get(p, 0.0))
         assert d["captain"] == top[0]
 
 
 def test_the_fpl_team_moves_on_ep_next_with_its_own_margin():
-    w = F.world()
+    one = F.with_settings(max_moves=1)
+    w = F.world(settings=one)
     d = T.decide(T.FPL, F.state(), w)
-    m = d["move"]
+    m, plan = d["transfers"][0], d["plan"]["followed"]
     base, new = T.lineup_of(list(fake.WORLD_SQUAD), w, "ep_next"), T.lineup_of(
         [m["in"] if p == m["out"] else p for p in fake.WORLD_SQUAD], w, "ep_next")
-    assert m["gain"] == pytest.approx(new.expected - base.expected) and m["gain"] >= 1.0
-    assert m["share"] is None and m["better_in"] is None and d["horizon"] == [13]
-    assert d["settings"] == {"horizon": 1, "fpl_min_gain": 1.0} and d["numbers"] == "ep_next"
-    held = T.decide(T.FPL, F.state(), F.world(settings=F.with_settings(fpl_min_gain=m["gain"] + 0.1)))
-    assert held["status"] == T.HOLD_STATUS and held["move"] is None and held["moves"][0]["gain"] == m["gain"]
+    assert plan["gain"] == pytest.approx(new.expected - base.expected) and plan["gain"] >= 1.0
+    assert plan["share"] is None and plan["better_in"] is None and d["horizon"] == [13]
+    assert d["settings"] == {"horizon": 1, "fpl_min_gain": 1.0, "beam": 20, "singles": 30, "pair_pool": 12,
+                             "max_moves": 1, "hit_min_gain": 2.0} and d["numbers"] == "ep_next"
+    assert [x["gameweek"] for x in d["plan"]["weeks"]] == [13]  # FPL publishes one gameweek: horizon 1
+    assert d["moves"][0]["suggested"] and d["moves"][0]["gain"] == pytest.approx(plan["gain"])
+    held = T.decide(T.FPL, F.state(), F.world(settings=F.with_settings(max_moves=1, fpl_min_gain=plan["gain"] + 0.1)))
+    assert held["status"] == T.HOLD_STATUS and held["transfers"] == [] and held["moves"][0]["gain"] == pytest.approx(
+        plan["gain"])
+
+
+def test_the_fpl_team_can_take_a_hit_when_it_gains_hit_min_gain():
+    """Step 6b: FPL's numbers make two moves when the pair gains at least hit_min_gain after the hit; else one."""
+    pair = T.decide(T.FPL, F.state(), F.world(settings=F.with_settings(hit_min_gain=0.0)))
+    single = T.decide(T.FPL, F.state(), F.world(settings=F.with_settings(hit_min_gain=1000.0)))
+    assert single["transfers_made"] == 1 and single["hit"] == 0
+    if pair["transfers_made"] == 2:
+        assert pair["hit"] == 4 and pair["plan"]["followed"]["gain"] >= single["plan"]["followed"]["gain"]
+    two = T.decide(T.FPL, F.state(free=2), F.world(settings=F.with_settings(hit_min_gain=1000.0)))
+    assert two["hit"] == 0  # two free transfers: no hit
 
 
 # ---------- edge cases (docs/edge-cases.md) ----------
@@ -226,12 +264,12 @@ def test_a_player_fpl_hides_stays_scores_0_and_is_sold_first():
     him. Selling him gains at least as much as selling any other bench player: here he goes first."""
     w = F.world(drop_rows=(110,), hidden=fake.HIDDEN | {110})
     kept = T.decide(T.MODEL, F.state(), F.world(drop_rows=(110,), hidden=fake.HIDDEN | {110},
-                                                settings=F.with_settings(min_gain=1000.0)))
+                                                settings=F.with_settings(min_gain=1000.0, hit_min_gain=1000.0)))
     row = next(p for p in kept["squad"] if p["player_id"] == 110)
     assert (row["points"], row["playing"], row["status"]) == (0.0, False, "u") and 110 not in kept["starters"]
     d = T.decide(T.MODEL, F.state(), w)
-    assert d["move"]["out"] == 110 and 110 not in ids(d)
-    assert all(m["gain"] <= d["move"]["gain"] + 1e-9 for m in d["moves"])
+    assert 110 in {m["out"] for m in d["transfers"]} and 110 not in ids(d)
+    assert all(m["gain"] <= d["plan"]["followed"]["gain"] + 1e-9 for m in d["moves"])  # 6b: never below 6a
 
 
 def test_a_blank_and_a_double_gameweek():

@@ -16,6 +16,9 @@ Step 6a: at the top of "Your team", the best 11 on a pitch, the bench order, the
 Step 6a.1: a "Model team" tab. The model team's newest saved decision on the same pitch, then the points of the three
 teams (the model team, no transfers, FPL's numbers) per gameweek (src.fpl.record.model_team, model_team_view.py).
 During a live gameweek, each team's points so far (step 4.5), from the same live read as the Track record.
+Step 6b: a transfer plan over the horizon (src.fpl.optimizer.plan). Under the pitch of both tabs, a strip "Plan": one
+row per gameweek with the moves or "save", the hit, the captain and the free transfers. Only this week is fixed.
+The pitch marks this week's moves: OUT in "Your team", IN in "Model team" (one or two).
 """
 
 from __future__ import annotations
@@ -49,6 +52,7 @@ from app import style as S  # noqa: E402
 from app import team_view as TV  # noqa: E402
 from src.fpl import live as L  # noqa: E402
 from src.fpl import optimizer as O  # noqa: E402
+from src.fpl.optimizer import plan as PL  # noqa: E402
 from src.fpl import team as T  # noqa: E402
 from src.fpl.optimizer import team as MT  # noqa: E402
 from src.fpl.record import model_team as RM  # noqa: E402
@@ -214,8 +218,9 @@ def team_so_far(team_id: str, answers: T.Answers, mine: T.Team, gameweek: int):
 
 def advice_section(bg: sources.Background, proj_key: str, mine: T.Team, data: sources.ProjectionData,
                    warnings: list[str] | None):
-    """Step 6a: the flagged players' alerts, then the best 11 on a pitch with one move or "hold". Made once per
-    projection state, squad and settings (about 2 seconds), and kept. A failure shows a message; the rest works."""
+    """Step 6a: the flagged players' alerts, then the best 11 on a pitch with this week's moves or "hold". Step 6b:
+    the plan strip under it. Made once per projection state, squad and settings (about 7 seconds on real data), and
+    kept. A failure shows a message; the rest works."""
     try:
         settings = O.load_settings(sources.OPTIMIZER_FILE)
     except Exception as exc:  # the file holds no personal data: the details help
@@ -225,7 +230,7 @@ def advice_section(bg: sources.Background, proj_key: str, mine: T.Team, data: so
     squad = AV.squad(mine)
     key = "|".join([proj_key, str(mine.fetched_at), str(squad.player_ids), str(squad.bank),
                     str(squad.free_transfers), str(settings.to_dict())])
-    with st.spinner("Working out the best 11 and the best move…"):
+    with st.spinner("Working out the best 11 and the transfer plan…"):
         res, _ = bg.get("advice", key, lambda: AV.build(mine, data, settings, now), fresh=True)
     if res is None or res.key != key or res.error:
         detail = res.error if res is not None and res.error else "no result"
@@ -234,17 +239,19 @@ def advice_section(bg: sources.Background, proj_key: str, mine: T.Team, data: so
         else:
             show_error("The advice", detail)
         return
-    advice: O.Advice = res.value
+    plan: PL.Plan = res.value
+    advice: O.Advice = plan.advice
     st.html(R.flag_alerts(AV.alerts(mine, advice, data), AV.CHANCE_NOTE))
-    if advice.lineup is None:
-        st.html(R.advice_message(advice.problem))
+    if advice is None or advice.lineup is None:
+        st.html(R.advice_message(plan.problem or (advice.problem if advice is not None else "")))
         return
     starters, bench = AV.cards(advice, data)
-    out = advice.suggested.out_id if advice.suggested is not None else None
-    html = P.pitch(starters, bench, advice.lineup.captain, advice.lineup.vice, out)
-    st.html(R.advice_card(advice.gameweek, html, AV.move_line(advice, data), AV.captain_line(advice, data),
-                          R.moves_table(AV.move_rows(advice, data)), AV.notes(advice, data, warnings),
-                          AV.settings_line(advice, data, res.seconds), int(advice.settings["draws"])))
+    html = P.pitch(starters, bench, advice.lineup.captain, advice.lineup.vice, out=[o for o, _ in plan.moves])
+    st.html(R.advice_card(advice.gameweek, html, AV.move_line(plan, data), AV.captain_line(advice, data),
+                          R.moves_table(AV.move_rows(advice, data, plan.moves)),
+                          AV.notes(advice, data, warnings, [i for _, i in plan.moves]),
+                          AV.settings_line(advice, data, res.seconds, plan), int(advice.settings["draws"]),
+                          R.plan_strip(AV.plan_rows(plan, data))))
 
 
 def team_tab(data: sources.ProjectionData | None, live_gw: int | None = None, bg: sources.Background | None = None,
@@ -319,7 +326,8 @@ def model_team_tab(bg: sources.Background, live_gw: int | None = None):
         html = P.pitch(starters, bench, int(decision["captain"]), int(decision["vice"]),
                        incoming=MV.incoming(decision))
         st.html(R.model_team_card(MV.when_line(decision, freshness.utc_now()), html, MV.move_line(decision),
-                                  MV.captain_line(decision), MV.detail_line(decision)))
+                                  MV.captain_line(decision), MV.detail_line(decision),
+                                  R.plan_strip(MV.plan_rows(decision))))
     else:
         st.html(R.model_team_message(MV.NO_FILE))
         if score.rows.empty:

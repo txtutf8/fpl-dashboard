@@ -18,7 +18,8 @@ from src.fpl.optimizer import Settings
 from src.fpl.optimizer import team as T
 
 SETTINGS = Settings(horizon=6, draws=200, seed=20261130, min_share=0.7, min_gain=1.0, fpl_min_gain=1.0,
-                    start_gameweek=None)
+                    start_gameweek=None,
+                    beam=20, singles=30, pair_pool=12, max_moves=2, hit_min_share=0.8, hit_min_gain=2.0)
 DEADLINES = {g: pd.Timestamp(f"2026-12-{d:02d}T11:00Z") for g, d in ((13, 5), (14, 12), (15, 19), (16, 26))}
 LIST_SAVED = pd.Timestamp("2026-12-01T05:00Z")
 # FPL's made-up ep_next: the strong cheap midfielder is FPL's top pick too.

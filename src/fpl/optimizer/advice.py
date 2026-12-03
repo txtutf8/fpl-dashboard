@@ -77,16 +77,24 @@ def player_info(players: pd.DataFrame) -> dict[int, M.Player]:
     return out
 
 
-def advise(squad: Squad, players: pd.DataFrame, rows: pd.DataFrame, made_for: int | None, engine_settings,
-           settings: Settings, price_marks: dict[int, str] | None = None, not_buyable=frozenset()) -> Advice:
-    """The advice for your squad.
-    players: step 2's newest player list (player_id, team_id, position, price). rows: the engine's rows
-    (engine.live_inputs().rows: one per player per future match). made_for: the next gameweek. engine_settings: the
-    variant's engine.Settings. price_marks: player_id -> step 1.9's mark ("rise", "fall", "locked", "").
-    not_buyable: the players you cannot pick in FPL (step 5.1: FPL hides them)."""
-    if made_for is None:
-        return Advice(None, [], NO_LINEUP, problem=NO_GAMEWEEK, settings=settings.to_dict(),
-                      squad_gameweek=squad.gameweek)
+@dataclass
+class Prepared:
+    """What the advice works on, kept for the plan (step 6b): the same draws, so the same numbers."""
+    made_for: int
+    gameweeks: list[int]
+    ids: list[int]  # the 15
+    positions: dict  # player_id -> position (your 15 and the candidates' in players)
+    selling: dict  # player_id -> selling price, £0.1m (None: unknown)
+    bank: int | None  # £0.1m
+    info: dict  # player_id -> moves.Player
+    buyable: set
+    candidates: list  # (out, in, bank after) for every single move that fits FPL's rules now
+    points: D.Points  # the draws of your 15 and the candidates' in players
+
+
+def prepare(squad: Squad, players: pd.DataFrame, rows: pd.DataFrame, made_for: int, engine_settings,
+            settings: Settings, not_buyable=frozenset()) -> Prepared:
+    """The candidates and the draws of the advice (chunks 1 and 3's inputs). made_for: the next gameweek."""
     gws = horizon(made_for, settings)
     info = player_info(players)
     ids = [int(p) for p in squad.player_ids]
@@ -104,26 +112,49 @@ def advise(squad: Squad, players: pd.DataFrame, rows: pd.DataFrame, made_for: in
     mine = rows[rows["player_id"].astype("int64").isin(wanted) & rows["gameweek"].astype("int64").isin(gws)]
     scored = engine.points(mine.reset_index(drop=True), engine_settings) if len(mine) else mine.assign(xpts=[])
     pts = D.points(scored, wanted, gws, engine_settings, settings.draws, settings.seed)
+    return Prepared(made_for, gws, ids, positions, selling, bank, info, buyable, cands, pts)
 
+
+def advise(squad: Squad, players: pd.DataFrame, rows: pd.DataFrame, made_for: int | None, engine_settings,
+           settings: Settings, price_marks: dict[int, str] | None = None, not_buyable=frozenset()) -> Advice:
+    """The advice for your squad.
+    players: step 2's newest player list (player_id, team_id, position, price). rows: the engine's rows
+    (engine.live_inputs().rows: one per player per future match). made_for: the next gameweek. engine_settings: the
+    variant's engine.Settings. price_marks: player_id -> step 1.9's mark ("rise", "fall", "locked", "").
+    not_buyable: the players you cannot pick in FPL (step 5.1: FPL hides them)."""
+    if made_for is None:
+        return no_gameweek(squad, settings)
+    prep = prepare(squad, players, rows, made_for, engine_settings, settings, not_buyable)
+    return advise_prepared(prep, squad, settings, price_marks)[0]
+
+
+def no_gameweek(squad: Squad, settings: Settings) -> Advice:
+    return Advice(None, [], NO_LINEUP, problem=NO_GAMEWEEK, settings=settings.to_dict(), squad_gameweek=squad.gameweek)
+
+
+def advise_prepared(prep: Prepared, squad: Squad, settings: Settings, price_marks: dict[int, str] | None = None
+                    ) -> tuple[Advice, list[M.Move]]:
+    """(the advice, every single move it scored). Step 6b's plan takes the moves as plans of one move."""
+    ids, positions, pts = prep.ids, prep.positions, prep.points
     base = M.lineups(ids, positions, pts)
-    out = Advice(made_for, gws, NO_LINEUP, settings=settings.to_dict(), squad_gameweek=squad.gameweek,
+    out = Advice(prep.made_for, prep.gameweeks, NO_LINEUP, settings=settings.to_dict(), squad_gameweek=squad.gameweek,
                  xpts={p: float(pts.xpts[pts.row(p), 0]) for p in ids})
     if base[0] is None:
-        out.problem = NO_ELEVEN.format(n=sum(p not in info for p in ids))
-        return out
+        out.problem = NO_ELEVEN.format(n=sum(p not in prep.info for p in ids))
+        return out, []
     out.lineup = base[0]
     c, v = pts.draws[pts.row(base[0].captain), 0], pts.draws[pts.row(base[0].vice), 0]
     out.captain_share = float((c >= v).mean())
-    if bank is None:
+    if prep.bank is None:
         out.status, out.problem = NO_MOVE, NO_BANK
-        return out
+        return out, []
     if not squad.free_transfers or squad.free_transfers < 1:
         out.status, out.problem = NO_MOVE, NO_FREE
-        return out
-    found = M.gains(ids, positions, pts, cands, price_marks)
+        return out, []
+    found = M.gains(ids, positions, pts, prep.candidates, price_marks)
     if not found:
         out.status, out.problem = NO_MOVE, NO_FIT
-        return out
+        return out, []
     out.suggested, out.moves = M.choose(found, settings.min_share, settings.min_gain)
     out.status = MOVE if out.suggested is not None else HOLD
-    return out
+    return out, found

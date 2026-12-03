@@ -1,5 +1,7 @@
 """Step 6a.1, chunk 3: the "Model team" tab (app/model_team_view.py, render.py, the page). Hand-made decisions only:
-no real team ID and no real manager's data."""
+no real team ID and no real manager's data.
+Step 6b: a file with a plan (`transfers`, `hit`, `plan`) shows its moves and the strip "Plan"; a file of step 6a.1
+(`decision()` below: one `move`, no plan) still reads."""
 
 import json
 import time
@@ -37,6 +39,38 @@ def decision(gameweek=3, status=T.MOVE, move=True, team=T.MODEL, deadline="2026-
                                                  "min_gain": 1.0}, "players_saved_at": "2026-08-12T05:00:00Z"}
 
 
+def pair(o, i):
+    return {"out": o, "in": i, "out_name": f"Out {o}", "in_name": f"Player {i}"}
+
+
+def week(gw, moves=(), free=1, hit=0, fixed=False, captain=13):
+    return {"gameweek": gw, "moves": [pair(o, i) for o, i in moves], "free_transfers": free, "hit": hit, "bank": 0.5,
+            "captain": captain, "captain_name": f"Player {captain}", "vice": 8, "expected": 50.0, "fixed": fixed}
+
+
+def candidate(gain, better_in, hits=0, now=(), later=0):
+    return {"gain": gain, "share": better_in / 10 + 0.05, "better_in": better_in, "hits": hits,
+            "now": [pair(o, i) for o, i in now], "later": later}
+
+
+def plan_decision(status=T.MOVE, now=((16, 13),), hit=0, free=1, plan_status="move", followed=None, best=None,
+                  later_weeks=None) -> dict:
+    """A file of step 6b: this week's `transfers`, the `hit` and the whole `plan` (only this week is made)."""
+    d = decision(status=status, move=False)
+    del d["move"]
+    weeks = [week(3, now, free, hit, True)] + (later_weeks if later_weeks is not None else
+                                               [week(g, (), 1, 0) for g in range(4, 9)])
+    followed = followed if followed is not None else candidate(3.1, 8, hit, now, sum(len(w["moves"]) for w in weeks[1:]))
+    d.update({"transfers": [{**pair(o, i), "selling_price": 5.0, "price": 5.0} for o, i in now],
+              "transfers_made": len(now), "hit": hit,
+              "plan": {"status": plan_status, "passes": plan_status in ("move", "save"), "followed": followed,
+                       "best": best if best is not None else followed, "plans": 40, "weeks": weeks,
+                       "settings": {}},
+              "settings": {**d["settings"], "beam": 20, "singles": 30, "pair_pool": 12, "max_moves": 2,
+                           "hit_min_share": 0.8, "hit_min_gain": 2.0}})
+    return d
+
+
 def test_the_hidden_rule_is_the_dashboards_rule():
     """team.py repeats the dashboard's rule (sphere 2 must not import app): both hide FPL's status u."""
     assert T.HIDDEN_STATUS == selectable.HIDDEN_STATUS
@@ -47,7 +81,8 @@ def test_cards_and_the_new_player_marked_in():
     starters, bench = MV.cards(d)
     assert [c.player_id for c in starters] == d["starters"] and [c.player_id for c in bench] == d["bench"]
     assert next(c for c in starters if c.player_id == 4).flagged and not starters[0].flagged
-    assert MV.incoming(d) == 13 and MV.incoming(decision(move=False)) is None
+    assert MV.incoming(d) == [13] and MV.incoming(decision(move=False)) == []
+    assert MV.plan_rows(d) == []  # a file of step 6a.1 has no plan: no strip
     html = P.pitch(starters, bench, 13, 8, incoming=13)
     assert html.count("class='tag in'>IN</span>") == 1 and "bought this gameweek" in html
     assert "Player &lt;8&gt;" in html and "Player <8>" not in html  # escaped
@@ -73,6 +108,40 @@ def test_the_lines():
     text = MV.detail_line({**d, "missed": [2]})
     assert "Free transfers: 1. Bank: £0.5m." in text and "horizon 6, 7 of 10, 1.0 point" in text
     assert "Missed deadlines before it: GW2" in text
+
+
+def test_a_file_with_a_plan():
+    """Step 6b: two moves with a hit, the plan's numbers, the strip; a saved transfer; a hold with the best plan."""
+    two = plan_decision(now=((16, 13), (7, 9)), hit=4, free=1,
+                        later_weeks=[week(4, (), 1), week(5, ((3, 6),), 2), *[week(g, (), 1) for g in range(6, 9)]])
+    assert MV.incoming(two) == [13, 9]
+    assert MV.move_line(two) == ("Moves: Out 16 → Player 13, Out 7 → Player 9 (−4), +3.1 points over 6 gameweeks "
+                                 "(hits taken off), better in 8 of 10. The plan makes 1 move later.")
+    rows = MV.plan_rows(two)
+    assert rows[0] == {"gameweek": 3, "moves": "Out 16 → Player 13, Out 7 → Player 9", "hit": 4, "free": 1,
+                       "captain": "Player 13", "fixed": True}
+    assert [r["moves"] for r in rows[1:]] == ["Save", "Out 3 → Player 6", "Save", "Save", "Save"]
+    html = R.plan_strip(rows)
+    assert "<span class='hit'>−4</span>" in html and html.count("planned, can change") == 5
+    assert "with a hit 8 of 10, 2.0 points; up to 2 moves a week" in MV.detail_line(two)
+    one = plan_decision()
+    assert MV.move_line(one) == "Move: Out 16 → Player 13, +3.1 points over 6 gameweeks, better in 8 of 10."
+    save = plan_decision(status=T.HOLD_STATUS, now=(), plan_status="save",
+                         later_weeks=[week(4, ((16, 13), (7, 9)), 2), *[week(g, (), 1) for g in range(5, 9)]])
+    assert MV.incoming(save) == [] and save["transfers"] == []
+    assert MV.move_line(save) == ("Save the transfer: the plan makes 2 moves later and gains +3.1 points over "
+                                  "6 gameweeks, better in 8 of 10.")
+    hold = plan_decision(status=T.HOLD_STATUS, now=(), plan_status="hold", followed=candidate(0.0, 0),
+                         best=candidate(0.6, 6, now=((16, 13),)))
+    assert MV.move_line(hold) == ("Hold: save the transfer. No plan passes the margin. The best plan (Out 16 → "
+                                  "Player 13 this week) gains +0.6 points over 6 gameweeks, better in 6 of 10.")
+    first = {**plan_decision(status=T.FIRST_SQUAD, now=()), "free_transfers": None}
+    first["plan"]["weeks"][0]["free_transfers"] = None
+    assert MV.plan_rows(first)[0]["moves"] == "First squad"
+    assert "free transfer" not in R.plan_strip(MV.plan_rows(first)[:1], note="")
+    fpl = {**plan_decision(), "numbers": "ep_next"}
+    fpl["plan"]["followed"] = {**fpl["plan"]["followed"], "better_in": None, "share": None}
+    assert MV.move_line(fpl) == "Move: Out 16 → Player 13, +3.1 points over next gameweek."
 
 
 def test_the_totals_and_the_table():
@@ -144,3 +213,18 @@ def test_the_tab_shows_the_plan_and_the_points(page):
                  "No transfers", "Model team +0 since GW2", "Old Forward → Player 13"):
         assert text in html, text
     assert "class='tag in'" not in html  # GW3 holds: no new player
+    assert "aria-label='Plan'" not in html  # files of step 6a.1: no plan, no strip
+
+
+def test_the_tab_shows_a_saved_plan(page):
+    """Step 6b: the newest file holds a plan: two IN marks on the pitch and the strip under it."""
+    d = plan_decision(now=((16, 13), (7, 9)), hit=4)
+    d["squad"].append({**d["squad"][0], "player_id": 16, "name": "Old Forward"})
+    write(sources.DATA_DIR, d)
+    at = run(AppTest.from_file(APP, default_timeout=30))
+    time.sleep(0.2)
+    html = model_tab(run(at))
+    for text in ("Moves: Out 16 → Player 13, Out 7 → Player 9 (−4)", "aria-label='Plan'", "planned, can change",
+                 "<span class='hit'>−4</span>", "4 points for each move beyond the free ones"):
+        assert text in html, text
+    assert html.count("class='tag in'>IN</span>") == 2

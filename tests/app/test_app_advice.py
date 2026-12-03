@@ -1,4 +1,5 @@
 """Step 6a, chunk 4: the pitch view, the move or hold, and the alerts in "Your team" (docs/steps/step-6a-this-week.md).
+Step 6b: this week's moves come from the transfer plan, with the strip "Plan" (docs/steps/step-6b-transfer-plan.md).
 Hand-made squads only (fake_pitch.py, tests/optimizer/fake_optimizer.py, tests/team/fake_fpl.py). No real team ID and
 no real manager's data."""
 
@@ -17,8 +18,11 @@ from app import pitch as P
 from app import render as R
 from app import sources
 from app import team_view as TV
+from dataclasses import replace
+
 from src.fpl import optimizer as O
 from src.fpl import team as T
+from src.fpl.optimizer import plan as PL
 from test_app_page import APP, page, run, texts  # noqa: F401  (page: the step 5 fixture)
 from test_app_team import page_dump
 
@@ -26,10 +30,12 @@ REAL_FETCH = T.fetch
 SETTINGS = O.load_settings()
 
 
-def world(data=None):
+def world(data=None, settings=SETTINGS):
+    """(your team, the page's data, step 6a's advice, step 6b's plan). The hand-made squad has 5 free transfers."""
     data = fake_pitch.projection_data() if data is None else data
     mine = T.build(REAL_FETCH(fake_pitch.fake_fpl.TEAM_ID, get=fake_pitch.fpl()), TV.prices_now(data))
-    return mine, data, AV.build(mine, data, SETTINGS)
+    plan = AV.build(mine, data, settings)
+    return mine, data, plan.advice, plan
 
 
 # ---------- the pitch: plain inputs, so step 6a.1 can reuse it ----------
@@ -54,6 +60,16 @@ def test_the_pitch_takes_plain_inputs():
     assert ">–</div>" in html and ">7.8</div>" in html
 
 
+def test_the_pitch_marks_two_moves():
+    """Step 6b: this week's plan can make two moves: two OUT marks (your team) or two IN marks (the model team)."""
+    html = P.pitch(CARDS, BENCH, captain=13, vice=8, out=[9, 5])
+    assert html.count("<span class='tag'>OUT</span>") == 2
+    assert "class='pc out' data-pid='9'" in html and "class='pc out' data-pid='5'" in html
+    html = P.pitch(CARDS, BENCH, captain=13, vice=8, incoming=(9, 13))
+    assert html.count("<span class='tag in'>IN</span>") == 2 and "OUT" not in html
+    assert P.pitch(CARDS, BENCH, 13, 8, out=[]) == P.pitch(CARDS, BENCH, 13, 8)
+
+
 def test_the_model_team_needs_no_move():
     """Step 6a.1 gives the model's own team: no out player, no OUT mark."""
     html = P.pitch(CARDS, BENCH, captain=13, vice=8)
@@ -63,7 +79,7 @@ def test_the_model_team_needs_no_move():
 # ---------- the advice's words ----------
 
 def test_cards_follow_the_best_11_and_flag_fpls_flags():
-    mine, data, advice = world()
+    mine, data, advice, plan = world()
     starters, bench = AV.cards(advice, data)
     assert [c.player_id for c in starters] == list(advice.lineup.starters)
     assert [c.player_id for c in bench] == list(advice.lineup.bench) and bench[0].position == "GK"
@@ -78,7 +94,7 @@ def test_cards_follow_the_best_11_and_flag_fpls_flags():
 def test_the_alerts_name_each_flagged_player_and_whether_he_starts():
     flags = {105: ("d", 75, "Knee injury - 75% chance of playing"), 112: ("i", 0, "Hamstring injury"),
              109: ("a", 100, "")}  # 109: available, 100%: no alert
-    mine, data, advice = world(fake_pitch.projection_data(flags=flags))
+    mine, data, advice, plan = world(fake_pitch.projection_data(flags=flags))
     lines = AV.alerts(mine, advice, data)
     assert lines == ["Back C: Doubtful, 75%. Knee injury - 75% chance of playing. Starts in the best 11.",
                      "Mid E: Injured, 0%. Hamstring injury. On the bench."]
@@ -89,68 +105,116 @@ def test_the_alerts_name_each_flagged_player_and_whether_he_starts():
 
 def test_a_hidden_player_in_your_squad_gets_an_alert_and_can_be_sold():
     flags = {112: ("u", 0, "Has joined Getafe on loan")}
-    mine, data, advice = world(fake_pitch.projection_data(flags=flags))
+    mine, data, advice, plan = world(fake_pitch.projection_data(flags=flags))
     assert "Mid E: Unavailable, 0%. Has joined Getafe on loan. On the bench." in AV.alerts(mine, advice, data)
     assert any(m.out_id == 112 for m in advice.moves) and all(m.in_id != 203 for m in advice.moves)
 
 
 def test_the_move_line_the_captain_line_and_the_table():
-    mine, data, advice = world()
+    """5 free transfers: the plan makes two moves this week (no hit). Step 6a's best single move is still listed."""
+    mine, data, advice, plan = world()
     assert advice.status == O.MOVE and advice.suggested.out_id == 112 and advice.suggested.in_id == 201
-    m = advice.suggested
-    assert AV.move_line(advice, data) == (f"Suggested: Mid E → Star Mid, +{m.gain:.1f} points over 6 gameweeks, "
-                                          f"better in {m.better_in} of 10.")
+    assert plan.status == PL.MOVE and plan.moves == ((104, 204), (111, 201)) and plan.hit == 0
+    c = plan.chosen
+    later = sum(len(w) for w in c.weeks[1:])
+    assert AV.move_line(plan, data) == (f"This week: Back B → Club 1 Def, Mid D → Star Mid. The plan gains "
+                                        f"+{c.gain:.1f} points over 6 gameweeks, better in {c.better_in} of 10. "
+                                        f"It makes {later} more moves later.")
+    assert c.gain >= advice.suggested.gain  # never worse than step 6a
     assert AV.captain_line(advice, data) == ("Captain Striker A, vice Mid A. The captain scores at least as much as "
                                              f"the vice in {advice.captain_better_in} of 10 simulations.")
-    rows = AV.move_rows(advice, data)
-    assert len(rows) == 3 and rows[0]["suggested"] and not rows[1]["suggested"]
+    rows = AV.move_rows(advice, data, plan.moves)
+    assert len(rows) == 3 and not any(r["suggested"] for r in rows)  # this week is a pair, not one of the singles
     table = R.moves_table(rows)
-    assert "Mid E → Star Mid <b>(suggested)</b>" in table and "Bank after" in table and " of 10</td>" in table
+    assert "Best single moves" in table and "(this week)" not in table and "Bank after" in table
 
 
-def test_hold_and_no_move_lines():
-    mine, data, advice = world()
-    hold = AV.build(mine, data, O.Settings(6, 2000, 20261130, 0.7, 1000.0, 1.0, None))
-    assert hold.status == O.HOLD
+def test_one_move_a_week_marks_step_6as_move():
+    """max_moves 1: this week's move is step 6a's suggestion, marked in the table."""
+    mine, data, advice, plan = world(settings=replace(SETTINGS, max_moves=1))
+    assert plan.moves == ((advice.suggested.out_id, advice.suggested.in_id),)
+    assert AV.move_line(plan, data).startswith("This week: Mid E → Star Mid. The plan gains +")
+    rows = AV.move_rows(advice, data, plan.moves)
+    assert rows[0]["suggested"] and not rows[1]["suggested"]
+    assert "Mid E → Star Mid <b>(this week)</b>" in R.moves_table(rows)
+
+
+def test_hold_save_and_no_move_lines():
+    mine, data, advice, plan = world()
+    hold = AV.build(mine, data, replace(SETTINGS, min_gain=1000.0, hit_min_gain=1000.0))
+    assert hold.status == PL.HOLD and hold.moves == ()
     line = AV.move_line(hold, data)
-    assert line.startswith("Hold: save the transfer. The best move (Mid E → Star Mid) gains ") and "of 10." in line
+    assert line.startswith("Hold: save the transfer. No plan passes the margin. The best plan (Back B → Club 1 Def, "
+                           "Mid D → Star Mid this week) gains +") and "of 10." in line
+    assert [r["moves"] for r in AV.plan_rows(hold, data)] == ["Save"] * 6
+    saving = PL.Plan(PL.SAVE, chosen=PL.Candidate(((), ((104, 204), (111, 201)), ()), 3.04, 0.75, 0),
+                     settings={"horizon": 3})
+    assert AV.move_line(saving, data) == ("This week: save the transfer. The plan gains +3.0 points over 3 gameweeks, "
+                                          "better in 7 of 10. It makes 2 moves later.")
+    hit = PL.Plan(PL.MOVE, weeks=[PL.Week(13, ((104, 204), (111, 201)), 1, 4, 0, None, 0.0, True)],
+                  chosen=PL.Candidate((((104, 204), (111, 201)),), 2.5, 0.85, 4), settings={"horizon": 1})
+    assert AV.move_line(hit, data) == ("This week: Back B → Club 1 Def, Mid D → Star Mid (−4). The plan gains +2.5 "
+                                       "points over 1 gameweek (hits taken off), better in 8 of 10.")
     broke = T.Team(mine.last_gameweek, mine.squad_gameweek, None, mine.squad.assign(selling_price=3.0), 0.0, None,
                    mine.free_transfers, mine.chips)
     none = AV.build(broke, data, SETTINGS)
-    assert AV.move_line(none, data) == "Hold: no move fits the bank."
+    assert none.status == PL.NO_MOVE and AV.move_line(none, data) == "Hold: no move fits the bank."
+
+
+def test_the_plan_strip():
+    """One row per gameweek: the moves or "Save", the hit, the captain, the free transfers; this week fixed."""
+    mine, data, advice, plan = world()
+    rows = AV.plan_rows(plan, data)
+    assert [r["gameweek"] for r in rows] == list(range(13, 19))
+    assert rows[0] == {"gameweek": 13, "moves": "Back B → Club 1 Def, Mid D → Star Mid", "hit": 0, "free": 5,
+                       "captain": "Star Mid", "fixed": True}
+    assert not any(r["fixed"] for r in rows[1:])
+    html = R.plan_strip(rows)
+    assert html.count("role='listitem'") == 6 and html.count("planned, can change") == 5 and ">fixed<" in html
+    assert "Captain Star Mid · 5 free transfers" in html and "class='hit'" not in html
+    rows[1] = {**rows[1], "hit": 4, "moves": "<b>A</b> → B"}
+    html = R.plan_strip(rows)
+    assert "<span class='hit'>−4</span>" in html and "&lt;b&gt;A&lt;/b&gt;" in html  # names are escaped
+    assert R.plan_strip([]) == ""
 
 
 def test_rule_8_notes_stale_data_and_low_confidence():
     rows = fake_pitch.world.engine_rows()
     rows.loc[rows["player_id"] == 113, "history_matches"] = 0  # the captain is a new signing: low, "new player"
-    mine, data, advice = world(fake_pitch.projection_data(rows=rows))
+    mine, data, advice, plan = world(fake_pitch.projection_data(rows=rows))
     assert AV.notes(advice, data, None) == ["Low confidence: Striker A (new player). These numbers stand on little "
                                             "data."]
-    _, data2, advice2 = world()
+    _, data2, advice2, _ = world()
     assert AV.notes(advice2, data2, []) == []
     assert AV.notes(advice2, data2, ["The daily file is 31 hours old."]) == [AV.STALE_NOTE]
 
 
 def test_the_settings_line_records_what_the_page_used():
-    mine, data, advice = world()
+    mine, data, advice, plan = world()
     data.made_at = pd.Timestamp("2026-12-02T14:05Z")
-    assert AV.settings_line(advice, data, 2.4) == ("For your squad at the GW12 deadline. Settings: horizon 6, 7 of 10, "
-                                                   "1.0 point. Projections made 14:05 UTC. Built in 2 s.")
+    assert AV.settings_line(advice, data, 2.4, plan) == ("For your squad at the GW12 deadline. Settings: horizon 6, "
+                                                         "7 of 10, 1.0 point; with a hit 8 of 10, 2.0 points; up to 2 "
+                                                         "moves a week, 20 plans kept. Projections made 14:05 UTC. "
+                                                         "Built in 2 s.")
 
 
 def test_the_advice_card():
-    mine, data, advice = world()
+    mine, data, advice, plan = world()
     starters, bench = AV.cards(advice, data)
-    html = R.advice_card(13, P.pitch(starters, bench, 113, 108, 112), AV.move_line(advice, data),
-                         AV.captain_line(advice, data), R.moves_table(AV.move_rows(advice, data)), ["A note."],
-                         AV.settings_line(advice, data), 2000)
-    for text in ("Best 11 for GW13", "Suggested: Mid E → Star Mid", "Captain Striker A", "Best moves", "A note.",
-                 "Settings: horizon 6", "share of 2,000 simulated runs", "<span class='tag'>OUT</span>"):
+    html = R.advice_card(13, P.pitch(starters, bench, 113, 108, [o for o, _ in plan.moves]), AV.move_line(plan, data),
+                         AV.captain_line(advice, data), R.moves_table(AV.move_rows(advice, data, plan.moves)),
+                         ["A note."], AV.settings_line(advice, data, None, plan), 2000,
+                         R.plan_strip(AV.plan_rows(plan, data)))
+    for text in ("Best 11 for GW13", "This week: Back B → Club 1 Def, Mid D → Star Mid", "Captain Striker A",
+                 "Best single moves", "A note.", "Settings: horizon 6", "share of 2,000 simulated runs",
+                 "aria-label='Plan'", "planned, can change", "hits taken off"):
         assert text in html, text
+    assert html.count("<span class='tag'>OUT</span>") == 2
+    assert html.index("class='pitch'") < html.index("aria-label='Plan'") < html.index("Best single moves")
 
 
 def test_no_rows_no_advice():
-    mine, data, _ = world()
+    mine, data, *_ = world()
     with pytest.raises(AV.AdviceError):
         AV.build(mine, fake_pitch.projection_data(engine_rows=False), SETTINGS)
 
@@ -194,10 +258,11 @@ def with_secret() -> AppTest:
 def test_the_pitch_shows_at_the_top_of_your_team(pitch_page):
     at = run(with_secret())
     page_text = texts(at)
-    for text in ("Best 11 for GW13", "Suggested: Mid E → Star Mid", "<span class='tag'>OUT</span>", "Flagged by FPL",
-                 "Back C: Doubtful, 75%", "already use FPL&#x27;s chance of playing", "Captain Striker A",
-                 "For your squad at the GW12 deadline. Settings: horizon 6, 7 of 10, 1.0 point.", "Starting 11",
-                 "How the number is built"):
+    for text in ("Best 11 for GW13", "This week: Back B → Club 1 Def, Mid D → Star Mid",
+                 "<span class='tag'>OUT</span>", "Flagged by FPL", "Back C: Doubtful, 75%",
+                 "already use FPL&#x27;s chance of playing", "Captain Striker A",
+                 "For your squad at the GW12 deadline. Settings: horizon 6, 7 of 10, 1.0 point;", "Starting 11",
+                 "aria-label='Plan'", "planned, can change", "How the number is built"):
         assert text in page_text, text
     assert page_text.index("Best 11 for GW13") < page_text.index("Starting 11")  # the pitch comes first
     assert fake_pitch.fake_fpl.TEAM_ID not in page_dump(at)

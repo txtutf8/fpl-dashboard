@@ -12,7 +12,8 @@ from src.fpl.optimizer import moves as M
 from src.fpl.model.points import engine
 
 SETTINGS = O.Settings(horizon=6, draws=400, seed=20261130, min_share=0.7, min_gain=1.0, fpl_min_gain=1.0,
-                      start_gameweek=None)
+                      start_gameweek=None,
+                      beam=20, singles=30, pair_pool=12, max_moves=2, hit_min_share=0.8, hit_min_gain=2.0)
 
 
 def advise(squad=None, settings=SETTINGS, made_for=13, marks=None, rows=None, players=None, hidden=fake.HIDDEN):
