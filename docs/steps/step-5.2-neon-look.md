@@ -2,7 +2,8 @@
 
 **Result:** the live dashboard gets the look of the design sketch: a dark star-field page, neon cards, and the name FPL·ORBIT. No number, label order, model or saved file changes.
 
-**Status:** Planned (3 Dec 2026). After 6b, before 6b.1 (decided 3 Dec 2026). Dashboard only: `app/`, `.streamlit/config.toml`, the docs and their tests.
+**Status:** Built (3 Dec 2026). Done after the live app check on a phone (watch list). Seventeen changes to accept: see "Changes to accept" below.
+Planned 3 Dec 2026: after 6b, before 6b.1. Dashboard only: `app/`, `.streamlit/config.toml`, the docs and their tests.
 Not on the hourly jobs' path, so the dry run does not change. It merges when the tests pass.
 
 **Depends on:** step 5 (the dashboard), 5.1, 6a, 6a.1, 6b (the pitch, the plan strip, the model team tab). Only their Outputs: the HTML they make and the numbers in it.
@@ -103,13 +104,38 @@ The Code session may tune the values. The steps must rise in lightness, and the 
 - The tab names and the tab order.
 
 ## Done when
-- [ ] Phone screenshots (390 px) of the four tabs, and one of Projections at 1200 px, in `docs/img/step-5.2-*.png`, with a hand-made team and a scratch copy of the data (no real team ID). Side by side with the sketch in the pull request.
-- [ ] At 390 px no tab scrolls sideways (measure the page width as in steps 6a and 6b).
-- [ ] A contrast test (`tests/app/`) checks every text colour on every background it is used on in `app/style.py`: 4.5:1 or more; marks that carry meaning: 3:1 or more.
-- [ ] A test checks that the four heat steps rise in lightness, and that no colour value is written in `app/` outside `app/style.py`.
-- [ ] All tests pass. Tests about text and numbers do not change. Each changed test is about colour or CSS, and the pull request names it with the reason.
-- [ ] `docs/design.md` "Look" holds the new table (dated 3 Dec 2026 or the build date); `docs/how-it-works.md` and the status table are updated.
+- [x] Phone screenshots (390 px) of the four tabs, and one of Projections at 1200 px, in `docs/img/step-5.2-*.png`, with a hand-made team and a scratch copy of the data (no real team ID). Side by side with the sketch in the pull request.
+- [x] At 390 px no tab scrolls sideways (measure the page width as in steps 6a and 6b). Built: the page width is 390 on all four tabs, and no element passes the right edge (outside the tables' own scroll box).
+- [x] A contrast test (`tests/app/`) checks every text colour on every background it is used on in `app/style.py`: 4.5:1 or more; marks that carry meaning: 3:1 or more.
+- [x] A test checks that the four heat steps rise in lightness, and that no colour value is written in `app/` outside `app/style.py`.
+- [x] All tests pass. Tests about text and numbers do not change. Each changed test is about colour or CSS, and the pull request names it with the reason.
+  Built: two changed tests. `test_app_page.py` checks the new page name FPL·ORBIT (rule 1's exception); `test_app_projections.py` checks the four new heat colours.
+- [x] `docs/design.md` "Look" holds the new table (dated 3 Dec 2026 or the build date); `docs/how-it-works.md` and the status table are updated.
 - [ ] After the merge (watch list): the live app on a phone looks like the sketch. If the old theme stays, reboot the app at share.streamlit.io.
+
+## Changes to accept (built 3 Dec 2026)
+The build follows the rules above. These points differ from the plan or add to it. Each has its reason.
+1. **The move word is not in Bungee.** The move line is one sentence that tests read. Reason: a split line breaks the text tests (rule 1).
+2. **Two notes name the new colours.** Bias: "Pink to the left = too low. Lime to the right = too high." Misses: "+ lime = too high, − pink = too low." Reason: the old notes named the old colours; a wrong colour word is worse.
+3. **"Provisional" shows as a yellow left edge** on the provisional lines (Your team, Model team), not as a yellow word. The "so far" card is cyan (chunk 3). Reason: the word sits inside a sentence that tests read.
+4. **The pill has two colours.** Teal when the data check finds nothing; orange when it warns (the banner shows too). Reason: a teal "fresh" pill above an orange banner says two things.
+5. **The data age moved into the pill** ("Data saved 1 min ago"). The subtitle keeps "Data updated after GWnn". Reason: the sketch shows the age in the pill. The words are the same.
+6. **The tab CSS uses react-aria names** (`role="tablist"`, `aria-selected`), not `data-baseweb`. Reason: Streamlit 1.67 builds tabs with react-aria; baseweb tabs are gone. Both kinds are stable names, not generated classes.
+7. **Tab pills are Space Grotesk 12 px, not Bungee.** Reason: in Bungee the four names need two rows at 390 px. In Space Grotesk they fit one row (right edge 366 of 390). Below 375 px they wrap to two rows, with no sideways scroll.
+8. **Card titles are uppercase through CSS.** Plain cards have purple titles (the line colour is too faint for text). Reason: the sketch has uppercase titles; the HTML text stays the same.
+9. **The Scoreboard is the pink "bar" card.** Reason: the bar lives in the Scoreboard; it has no card of its own.
+10. **Bar colours by chart.** Calibration: projected lime, actual faint. Why we missed: lime bars in a teal card. The panel bars: cyan, negative values pink. Reason: lime and faint follow chunk 5; the panel bars show no good or bad.
+11. **Price marks keep their class names** (`sub good`, `sub bad`) and become yellow by CSS. Reason: "▲ tonight" and "▼ tonight" are "look here" (yellow), not good or bad. The arrows and words carry the meaning.
+12. **The two row tints are very dark lime** (selected player `#13230B`, fixed plan week `#12220A`), and the fixed week has a lime edge. Reason: pink text and the faint mark need 4.5:1 and 3:1 on them. Lighter lime tints failed the contrast test (4.4:1 and 2.9:1).
+13. **The opponent line in a heat cell loses its 0.85 opacity.** Reason: the contrast test checks full colours. With opacity, the text blends into the cell, so its real contrast is lower than the tested value.
+14. **Streamlit's own boxes:** info boxes cyan, warning and error boxes orange (theme colours). Reason: one meaning per colour; red is not in the palette.
+15. **The model team's tiles get no tone.** Reason: they compare three teams, not ours against FPL's projection.
+16. **Ties in the tiles:** an error is lime only when it is strictly lower than FPL's. The top 20 and the captain are lime on a tie. Reason: the bar uses "at least FPL's" for these two.
+17. **Bungee has capitals only.** "£14.3m" in a tile shows as "£14.3M". Reason: the font has no small letters. The text is the same.
+
+## Edge cases (built)
+- A long name on a player card ends in "…" (as before). Tested at 390 px with "B.Fernandes" and "Gibbs-White".
+- Below 375 px the tab pills take two rows. No sideways scroll.
 
 ## What can go wrong, and how it shows
 - **Streamlit renames its inner CSS names** in an update: the tab pills or card styles stop matching. The page falls back to the dark theme of chunk 1, so it stays readable. Use stable selectors (`data-testid`, `data-baseweb`), not generated class names.

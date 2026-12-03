@@ -190,6 +190,11 @@ def move_line(plan: PL.Plan, data) -> str:
     return plan.problem
 
 
+def makes_move(plan: PL.Plan) -> bool:
+    """Step 5.2: this week's plan makes a move (the move card is lime), else it saves or holds (cyan)."""
+    return plan.status == PL.MOVE and bool(plan.moves)
+
+
 def captain_line(plan: PL.Plan, data) -> str:
     """The captain and vice of the 11 after this week's moves: the same as the pitch and the strip's first row."""
     n = names(data)

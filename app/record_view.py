@@ -300,6 +300,17 @@ def outcome_bands(tables: dict, variant: str, season: str) -> pd.DataFrame:
     return ob[["band", "label", "rows", "rmse", "rmse_fpl", "rmse_season_average"]].reset_index(drop=True)
 
 
+def bar_gameweeks(tables: dict, variant: str, bar: dict | None) -> dict[int, str]:
+    """Step 5.2: the bar's result per gameweek (step 4.2's rule "gameweek"): gameweek -> "pass", "fail" or "no data",
+    for the bar's season. Empty without a bar or before its first scored gameweek."""
+    bs = tables["bar_status"]
+    if not bar or bs.empty:
+        return {}
+    b = bs[(bs["variant"] == variant) & (bs["rule"] == "gameweek") & bs["gameweek"].notna()
+           & (bs["season"].astype(str) == str(bar.get("season", "")))]
+    return {int(g): str(r) for g, r in zip(b["gameweek"], b["result"]) if pd.notna(r)}
+
+
 def bar_total(tables: dict, variant: str) -> dict | None:
     """The bar's verdict over its gameweeks (rule "bar"), or None without a bar or before its season."""
     bs = tables["bar_status"]

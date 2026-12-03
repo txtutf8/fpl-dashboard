@@ -144,6 +144,12 @@ def move_line(decision: dict) -> str:
     return f"Hold: {problem[0].lower()}{problem[1:]}"
 
 
+def makes_move(decision: dict) -> bool:
+    """Step 5.2: the decision makes a move this week (the move card is lime), else it saves, holds or picks a first
+    squad (cyan)."""
+    return decision.get("status") not in (T.FIRST_SQUAD, T.NO_TRANSFERS) and bool(T.transfers_of(decision))
+
+
 def captain_line(decision: dict) -> str:
     return f"Captain {name(decision, decision['captain'])}, vice {name(decision, decision['vice'])}."
 

@@ -71,11 +71,12 @@ def test_captain_line_only_for_midfielders_and_forwards(data):
 
 
 def test_cell_colours_follow_the_design():
-    assert S.cell_colours(3.49) == (S.BLUE[0], S.TEXT)
-    assert S.cell_colours(3.5) == (S.BLUE[1], S.TEXT)
-    assert S.cell_colours(5.0) == (S.BLUE[2], S.TEXT)
-    assert S.cell_colours(6.99) == (S.BLUE[2], S.TEXT)
-    assert S.cell_colours(7.0) == (S.BLUE[3], "#FFFFFF")
+    """Step 5.2: the four heat steps (dark text on the two light steps); the edges stay."""
+    assert S.cell_colours(3.49) == (S.HEAT[0], S.TEXT)
+    assert S.cell_colours(3.5) == (S.HEAT[1], S.TEXT)
+    assert S.cell_colours(5.0) == (S.HEAT[2], S.DARK_TEXT)
+    assert S.cell_colours(6.99) == (S.HEAT[2], S.DARK_TEXT)
+    assert S.cell_colours(7.0) == (S.HEAT[3], S.DARK_TEXT)
 
 
 def test_panel_buckets_and_parts_add_up_to_the_total(data):

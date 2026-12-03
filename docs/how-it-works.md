@@ -2934,3 +2934,93 @@ Every world is hand-made: no real team ID and no real manager's data.
 | An old file (step 6a.1) in the tab | The move line as before, no strip. | Nothing: old files still read. |
 | Rule (b) is too strict | The model team seldom moves; the move line of a hold names a best plan whose moves pass only with later moves. | Nothing now: a written limit (stepping stones). The model team's record shows the cost. |
 | The 11 on the pitch is not the one you have now | The pitch shows the in players (IN) and not the players out. | Expected: it is the 11 after this week's moves. The squad table below shows your 15 now. |
+
+## Step 5.2: the neon space look (3 Dec 2026)
+
+**Result:** the dashboard has the look of the design sketch: a dark star-field page, neon cards and the name FPL·ORBIT. No number, label or order changed.
+
+The step file is `docs/steps/step-5.2-neon-look.md`; the sketch is `docs/img/step-5.2-sketch.png`. Dashboard only: no model, job or saved file changed.
+
+![The sketch (top) and the build at 390 px (below): Your team, Model team, Track record. A scratch copy of the real data and a hand-made squad of real players; no manager's team.](img/step-5.2-side-by-side.png)
+
+### What changes on the page
+| Part | Before | Now |
+|---|---|---|
+| Page | Light grey, white cards, Inter | Dark (`#07040D`) under still stars; dark cards with neon edges; Space Grotesk and Bungee |
+| Header | "FPL Projections"; the data age at the end of the line | "FPL·ORBIT" in pink Bungee; the data age in a pill (teal; orange when the data check warns); a still planet (decor) |
+| Tabs | Streamlit's underlined tabs | Pills: the selected one lime with dark text. Same names, same order |
+| Cards | One look | One edge colour per kind: pitch purple, flags yellow, move card lime or cyan, so far cyan, Scoreboard pink, price forecast yellow, why we missed teal, "Check the data" orange, others line |
+| Pitch | Teal stripes, white cards | Dark, purple frame, faint halfway line and circle; cyan player cards, points in lime Bungee, yellow edge for a flag |
+| Move card | Lines under the bench | The same lines in the same order, inside a card: lime when it makes a move, cyan when it saves or holds |
+| "Better in N of 10" | In the move line only | The line stays; ten dots under it, N filled lime, with "N of 10" |
+| The bar | One line | The line stays; six boxes GW13 to GW18: pass lime, fail pink, no data or not yet dashed |
+| Tiles | Plain numbers | Bungee; ours lime when it beats FPL's, pink when it does not |
+| Projected-points cells | A light blue scale | Four dark-to-light cyan steps, the same edges (3.5, 5, 7) |
+| Good and bad | Blue against orange | Lime against pink; orange means a problem; yellow means "look here" |
+
+### The rules
+- **Only the look changes.** Every number, label and order stays. The exceptions: the name, the dots and the six boxes (they show numbers the page already has).
+- **One place for the look.** Every colour, font and radius is a name in `app/style.py`; Streamlit's own controls take theirs from `.streamlit/config.toml`. A test fails if a colour value appears elsewhere in `app/`.
+- **Colour never carries meaning alone.** A sign, an arrow or a word goes with it (+2.4, −4, ▲, "pass", "fixed").
+- **Contrast:** text 4.5:1 or more on its own background; a mark that carries meaning (an empty dot, a flag edge) 3:1 or more. A test checks every text colour on every background.
+- **Nothing moves.** Glows and stars are still. Glow only on cards and the pitch, never on table cells (slow on phones).
+- **Phone first.** At 390 px no tab scrolls sideways; wide tables scroll inside their box. The four tab pills fit one row at 390 px and wrap on a narrower phone.
+- **Stable selectors.** The CSS for Streamlit's parts uses `data-testid`, `role` and `aria-selected`, never Streamlit's generated class names.
+
+### Flow
+```mermaid
+flowchart TD
+    A[app/style.py: colour, font and radius names] --> B[PAGE_CSS: page, header, cards, pitch, tiles]
+    A --> C[TABLE_CSS: the tables, also inside the tap-able table]
+    D[.streamlit/config.toml: the same colours] --> E[Streamlit's controls: tabs, buttons, search, boxes]
+    F[render.py: numbers in, HTML out] --> G{Which card?}
+    G --> H[card kind: its edge colour]
+    G --> I[move card: lime for a move, cyan for hold]
+    F --> J[ours against FPL's: lime or pink tile]
+    F --> K[the move line's first better in N: ten dots]
+    F --> L[step 4.2's result per gameweek: six boxes]
+    B --> M[The page]
+    C --> M
+    E --> M
+    H --> M
+    I --> M
+    J --> M
+    K --> M
+    L --> M
+    A --> N[tests/app/test_app_look.py: contrast, heat steps, one place for colours]
+```
+
+### Chunks
+| Chunk | What it does | Why it is necessary |
+|---|---|---|
+| Theme (`.streamlit/config.toml`) | A dark theme with the same colours: background, cards, text, lime primary, line borders, cyan links; info boxes cyan, warnings and errors orange. | Streamlit's own controls then match the page without extra CSS. |
+| Names (`app/style.py`) | Every colour, the card kinds (edge, background, title), the heat steps, the fonts, the radii, the stars, and the pairs the contrast test checks. | One place for the look. The old light names went; this file keeps a way back. |
+| Header and tabs (`render.header`, `style.STREAMLIT_CSS`) | FPL·ORBIT, the data-age pill, the line under it, a planet in its own cell; the tabs as pills. | The name and the data age are the first things you see (risk R12). |
+| Cards (`render.card(kind=…)`) | One edge colour per card kind. Card titles in Bungee, in the edge colour (purple on plain cards). | The kind of a card shows at a glance. |
+| Pitch and move card (`render.advice_card`, `model_team_card`, `style.PITCH_CSS`) | The dark pitch, neon player cards, badges and tags; the move card around the move line and the lines under it. | The look of the sketch; lime against cyan tells a move from a hold. |
+| Tones (`render.tone`, `render.tile`) | Ours lime when it beats FPL's number, pink when it does not. | The key comparison is quick to find. The numbers stay next to each other. |
+| Dots (`render.better_dots`) | Ten dots for the move line's first "better in N of 10". The number comes from the line itself. | The margin at a glance; the dots can never disagree with the line. |
+| The bar's boxes (`render.bar_boxes`, `record_view.bar_gameweeks`) | Six boxes from step 4.2's result per gameweek in the bar's season. | The bar's six gameweeks at a glance (risks R4, R5). |
+| Two notes | Bias by position and Biggest misses name the new colours ("Pink to the left = too low", "+ lime = too high"). | Their old colour words would be wrong. |
+| Tests (`tests/app/test_app_look.py`) | Contrast of every pair, the heat steps rise in lightness, no colour value outside `style.py`, the theme matches `style.py`, the header, the card kinds, the tones, the dots, the boxes, nothing moves. | The rules of the step, checked on each push. |
+
+### The tests
+- **Contrast** (WCAG 2.2): 9 text colours on 16 backgrounds, dark text on lime and pink, each heat step with its own text colour: all 4.5:1 or more. 6 mark colours on the 16 backgrounds: 3:1 or more.
+  The test found two real faults while building: on the first lime-tinted rows, pink (the −4 on this week's plan row) was 4.4:1 and the faint mark 2.9:1. Both tints are darker now.
+- **The theme** uses only colours of `style.py`, and its text, link and box colours pass 4.5:1 on their backgrounds.
+- **One place:** no `#hex`, `rgb()` or `hsl()` value and no named colour in any file of `app/` but `style.py`.
+- **Heat steps:** the four steps rise in lightness; the edges stay 3.5, 5 and 7.
+- **Two changed tests,** both about the look: the page test looks for "FPL·ORBIT" instead of "FPL Projections" (the name, the step's exception);
+  the cell colour test uses the new heat names. No test about text or numbers changed.
+- **By hand (scratch copy):** the four tabs at 390 px (page width 390 px: no sideways scroll), Projections at 1200 px, with a hand-made squad of real players and a team ID FPL does not have.
+  The images: `docs/img/step-5.2-projections-390.png`, `-your-team-390.png`, `-model-team-390.png`, `-track-record-390.png` and `-projections-1200.png`.
+
+### What can go wrong
+| Problem | How you see it | What to do |
+|---|---|---|
+| The old theme stays after the merge | The page is light. | Reboot the app at share.streamlit.io (`.streamlit/config.toml` loads at start). |
+| Streamlit renames its inner parts in an update | The tabs lose their pill look, or an underline comes back. The page stays dark and readable (the theme). | Ask Claude to update `style.STREAMLIT_CSS`. It uses `data-testid`, `role` and `aria-selected` only. |
+| The fonts do not load | A plain sans-serif. Names already end in "…", so nothing overflows. | Nothing: the page still works. |
+| A phone narrower than 375 px | The tab pills wrap to two rows. | Expected: never a sideways scroll. |
+| Glow slows an old phone | Scrolling is slow on the pitch. | Tell the chat: the glow is one name in `style.py` (`glow`). |
+| A dark page in bright sunlight | Harder to read. | Accepted; the contrast rule keeps the text strong. |
