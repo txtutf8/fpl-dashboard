@@ -768,3 +768,42 @@ def advice_card(gameweek: int | None, pitch_html: str, move: str, captain: str, 
 def advice_message(text: str) -> str:
     """The card when there is no pitch (for example, players the list does not know)."""
     return card(f"<p class='muted' style='margin:0'>{escape(text)}</p>", "Best 11")
+
+
+# ---------- step 6a.1: the model team ----------
+
+def model_team_card(when: str, pitch_html: str, move: str, captain: str, detail: str) -> str:
+    """The card at the top of "Model team": the newest saved decision on the pitch, its move or hold, the captain,
+    and when and on what it was decided."""
+    return (f"<div class='card pitch-card'><h3>Model team</h3><p class='pnote'>{escape(when)}</p>{pitch_html}"
+            f"<p class='pnote'><b>{escape(move)}</b></p><p class='pnote'>{escape(captain)}</p>"
+            f"<p class='pnote muted'>{escape(detail)} The model team plays FPL by FPL's rules: £100m, one free "
+            "transfer a gameweek (up to 5 saved), no hits and no chips yet. Its move must pass the same margin as "
+            "your advice.</p></div>")
+
+
+def model_team_record(tiles: list[tuple[str, str, str]], rows: list[dict], names: dict, live_line: str = "",
+                      live_note: str = "", empty: str = "", note: str = "") -> str:
+    """The score: the three teams' totals, then one row per gameweek (newest first). During a live gameweek, a line
+    with each team's points so far (provisional)."""
+    live = (f"<p class='note' style='margin:0 0 8px 0'><b>{escape(live_line)}</b> {escape(live_note)}</p>"
+            if live_line else "")
+    if not rows:
+        return card(f"{live}<p class='muted' style='margin:0'>{escape(empty)}</p>", "Model team: points", note)
+    top = "<div class='tiles'>" + "".join(tile(escape(a), escape(b), escape(c)) for a, b, c in tiles) + "</div>"
+    teams = list(names)
+    head = ("<tr><th class='sticky'>GW</th>" + "".join(f"<th class='num'>{escape(names[t])}</th>" for t in teams)
+            + "<th>Move</th><th>Captain</th></tr>")
+    body = []
+    for r in rows:
+        cells = "".join(f"<td class='num'>{num(r[t], 0)}</td>" for t in teams)
+        body.append(f"<tr><td class='sticky'><b>GW{r['gameweek']}</b></td>{cells}"
+                    f"<td class='wrap plain'>{escape(r['move'])}</td><td class='plain'>{escape(r['captain'])}</td></tr>")
+    table = (f"<div class='scroll' style='margin-top:8px'><table class='fpl'><thead>{head}</thead>"
+             f"<tbody>{''.join(body)}</tbody></table></div>")
+    return card(live + top + table, "Model team: points", note)
+
+
+def model_team_message(text: str) -> str:
+    """The card when the model team has no saved decision, or it does not load."""
+    return card(f"<p class='muted' style='margin:0'>{escape(text)}</p>", "Model team")

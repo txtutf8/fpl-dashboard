@@ -1,0 +1,214 @@
+"""Step 6a.1, chunk 2: the model team's score. The step file is docs/steps/step-6a.1-model-team.md.
+
+For each team (the model team, no transfers, FPL's numbers; src/fpl/optimizer/team.py) and each gameweek with a locked
+results file (data/gameweeks/gwNN.json.gz, step 2's player_gameweeks):
+1. The decision: the team's file for that gameweek, saved before its deadline. With none (a missed deadline): the newest
+   earlier file. The team keeps its last squad, best 11 and captain, as in FPL when you do nothing.
+2. FPL's automatic substitutions (FPL's rules page): a starter with 0 minutes is replaced by the first bench player, in
+   bench order, who played and keeps a valid formation (1 goalkeeper, 3 to 5 defenders, 2 to 5 midfielders, 1 to 3
+   forwards). Keeper for keeper: only the bench keeper replaces the keeper.
+3. The points: the final 11's FPL points. The captain's count twice. If the captain played 0 minutes, the vice's count
+   twice instead; if both played 0 minutes, no one's count twice.
+Per gameweek and in total. The model team against the other two, over the gameweeks both have.
+During a live gameweek: step 4.5's points so far (src.fpl.live.team_so_far): the 11, the captain twice, no automatic
+substitutions until the end. Provisional.
+
+Written nowhere: computed from the saved decisions and the results, like the Track record.
+Sphere 3 (tracking): it reads the data and the model team's files; it changes neither.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import pandas as pd
+
+from src.fpl import live as _live
+from src.fpl import load
+from src.fpl.optimizer import team as T
+from src.fpl.optimizer.lineup import PLAY_LIMITS
+
+TEAMS = T.TEAMS
+NAMES = T.TEAM_NAMES
+SAVED, MISSED = "saved", "missed"
+ROW_COLUMNS = ["team", "gameweek", "source", "decided_in", "points", "bench_points", "captain", "captain_name",
+               "doubled", "doubled_name", "vice_used", "subs", "move", "move_gain", "status"]
+
+
+@dataclass
+class Played:
+    """One team's gameweek, scored."""
+    points: int
+    eleven: list[int]  # the final 11, after the automatic substitutions
+    subs: list[tuple[int, int]]  # (out, in), in the order made
+    doubled: int | None  # whose points count twice: the captain, else the vice, else None
+    vice_used: bool
+    bench_points: int  # the points of the bench after the substitutions (not added)
+
+
+def valid(eleven: list[int], pos: dict[int, str]) -> bool:
+    """FPL's formation rules for the 11: 1 GK, 3-5 DEF, 2-5 MID, 1-3 FWD."""
+    counts = {q: 0 for q in PLAY_LIMITS}
+    for p in eleven:
+        if pos.get(p) not in counts:
+            return False
+        counts[pos[p]] += 1
+    return all(lo <= counts[q] <= hi for q, (lo, hi) in PLAY_LIMITS.items())
+
+
+def auto_subs(starters: list[int], bench: list[int], pos: dict[int, str], played) -> tuple[list[int], list[tuple]]:
+    """FPL's automatic substitutions. played(pid) -> True when he played (1+ minutes).
+    Each bench player in bench order who played replaces the first starter (in team-sheet order) with 0 minutes whom he
+    can replace: keeper for keeper, and the 11 keeps a valid formation. A bench player who did not play is skipped."""
+    eleven = list(starters)
+    subs = []
+    for b in bench:
+        if not played(b):
+            continue
+        for s in [p for p in eleven if p in starters and not played(p)]:
+            if (pos.get(s) == "GK") != (pos.get(b) == "GK"):
+                continue
+            trial = [b if p == s else p for p in eleven]
+            if valid(trial, pos):
+                eleven = trial
+                subs.append((s, b))
+                break
+    return eleven, subs
+
+
+def play(decision: dict, minutes: dict[int, int], points: dict[int, int]) -> Played:
+    """One decision against one gameweek's results. minutes and points: player_id -> his gameweek's total (a double
+    gameweek: both matches; no row: 0)."""
+    pos = {int(p["player_id"]): p["position"] for p in decision["squad"]}
+    starters = [int(p) for p in decision["starters"]]
+    bench = [int(p) for p in decision["bench"]]
+
+    def did(p):
+        return minutes.get(p, 0) > 0
+
+    eleven, subs = auto_subs(starters, bench, pos, did)
+    captain, vice = int(decision["captain"]), int(decision["vice"])
+    doubled = captain if did(captain) else (vice if did(vice) else None)
+    total = sum(points.get(p, 0) for p in eleven) + (points.get(doubled, 0) if doubled is not None else 0)
+    left = [p for p in starters + bench if p not in eleven]
+    return Played(int(total), eleven, subs, doubled, doubled is not None and doubled != captain,
+                  int(sum(points.get(p, 0) for p in left)))
+
+
+def decision_for(files: dict[int, dict], gameweek: int) -> tuple[dict | None, str]:
+    """(the decision that played the gameweek, SAVED or MISSED). A missed deadline plays the newest earlier file."""
+    if gameweek in files:
+        return files[gameweek], SAVED
+    earlier = [g for g in files if g < gameweek]
+    return (files[max(earlier)], MISSED) if earlier else (None, "")
+
+
+def _results(data_dir: Path) -> dict[int, tuple[dict, dict]]:
+    """gameweek -> (minutes, points) per player, from step 2's player_gameweeks (locked results files only)."""
+    pg = load.player_gameweeks(data_dir=data_dir).dropna(subset=["player_id", "gameweek"])
+    out = {}
+    for g, rows in pg.groupby("gameweek"):
+        ids = rows["player_id"].astype("int64")
+        out[int(g)] = (dict(zip(ids, rows["minutes"].fillna(0).astype("int64"))),
+                       dict(zip(ids, rows["total_points"].fillna(0).astype("int64"))))
+    return out
+
+
+def _name(decision: dict, pid) -> str | None:
+    if pid is None:
+        return None
+    return next((p["name"] for p in decision["squad"] if int(p["player_id"]) == int(pid)), f"Player {pid}")
+
+
+def _move(decision: dict, source: str) -> tuple[str, float | None]:
+    m = decision.get("move") if source == SAVED else None
+    if not m:
+        return "", None
+    return f"{m['out_name']} → {m['in_name']}", float(m["gain"])
+
+
+@dataclass
+class Score:
+    rows: pd.DataFrame  # ROW_COLUMNS: one row per team per scored gameweek
+    files: dict = field(default_factory=dict)  # team -> {gameweek: decision} (proven files only)
+    newest: dict = field(default_factory=dict)  # team -> (gameweek, decision): the newest file
+
+
+def score(data_dir: Path = load.DATA_DIR) -> Score:
+    """Every team's points in every gameweek with a locked results file, from its start."""
+    files = {t: T.decisions(t, data_dir) for t in TEAMS}
+    results = _results(data_dir) if any(files.values()) else {}
+    rows = []
+    for team, saved in files.items():
+        if not saved:
+            continue
+        start = min(int(d["start_gameweek"]) for d in saved.values())
+        for g in sorted(x for x in results if x >= start):
+            decision, source = decision_for(saved, g)
+            if decision is None:
+                continue
+            minutes, points = results[g]
+            p = play(decision, minutes, points)
+            move, gain = _move(decision, source)
+            rows.append({"team": team, "gameweek": g, "source": source, "decided_in": int(decision["gameweek"]),
+                         "points": p.points, "bench_points": p.bench_points, "captain": int(decision["captain"]),
+                         "captain_name": _name(decision, decision["captain"]), "doubled": p.doubled,
+                         "doubled_name": _name(decision, p.doubled), "vice_used": p.vice_used,
+                         "subs": "; ".join(f"{_name(decision, a)} → {_name(decision, b)}" for a, b in p.subs),
+                         "move": move, "move_gain": gain, "status": decision.get("status", "") if source == SAVED
+                         else MISSED})
+    table = pd.DataFrame(rows, columns=ROW_COLUMNS)
+    newest = {t: (max(f), f[max(f)]) for t, f in files.items() if f}
+    return Score(table, files, newest)
+
+
+def totals(rows: pd.DataFrame) -> dict:
+    """Per team: total points, gameweeks scored and the first one. And the model team against each other team, over
+    the gameweeks both have: {"vs": {team: {"diff", "since", "gameweeks"}}}."""
+    out = {"teams": {}, "vs": {}}
+    for team in TEAMS:
+        r = rows[rows["team"] == team]
+        if len(r):
+            out["teams"][team] = {"points": int(r["points"].sum()), "gameweeks": len(r), "since": int(r["gameweek"].min())}
+    model = rows[rows["team"] == T.MODEL].set_index("gameweek")["points"]
+    for other in TEAMS[1:]:
+        o = rows[rows["team"] == other].set_index("gameweek")["points"]
+        both = model.index.intersection(o.index)
+        if len(both):
+            out["vs"][other] = {"diff": int(model[both].sum() - o[both].sum()), "since": int(min(both)),
+                                "gameweeks": len(both)}
+    return out
+
+
+def by_gameweek(rows: pd.DataFrame) -> pd.DataFrame:
+    """One row per gameweek, newest first: each team's points, and the model team's move and captain."""
+    if rows.empty:
+        return pd.DataFrame(columns=["gameweek", *TEAMS, "move", "captain", "source"])
+    pts = rows.pivot(index="gameweek", columns="team", values="points").reindex(columns=list(TEAMS))
+    model = rows[rows["team"] == T.MODEL].set_index("gameweek")
+    out = pts.assign(move=model["move"].reindex(pts.index).fillna(""),
+                     captain=model["doubled_name"].reindex(pts.index),
+                     vice_used=model["vice_used"].reindex(pts.index).fillna(False).astype(bool),
+                     source=model["source"].reindex(pts.index).fillna(""))
+    return out.reset_index().sort_values("gameweek", ascending=False).reset_index(drop=True)
+
+
+# ---------- step 4.5: during a live gameweek ----------
+
+def picks(decision: dict) -> pd.DataFrame:
+    """A decision as step 1.8's picks (player_id, slot, starting, captain), for step 4.5's team_so_far."""
+    ids = [int(p) for p in decision["starters"]] + [int(p) for p in decision["bench"]]
+    return pd.DataFrame({"player_id": ids, "slot": range(1, len(ids) + 1),
+                         "starting": [i < len(decision["starters"]) for i in range(len(ids))],
+                         "captain": [p == int(decision["captain"]) for p in ids]})
+
+
+def so_far(live: _live.Live, data_dir: Path = load.DATA_DIR) -> dict:
+    """team -> (step 4.5's TeamSoFar, SAVED or MISSED) for the live gameweek. A team with no decision is left out."""
+    out = {}
+    for team in TEAMS:
+        decision, source = decision_for(T.decisions(team, data_dir), live.gameweek)
+        if decision is not None:
+            out[team] = (_live.team_so_far(picks(decision), None, live), source)
+    return out

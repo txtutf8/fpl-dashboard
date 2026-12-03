@@ -12,10 +12,13 @@ window of the next deadline. A green run means the change does not break the sav
    the hour's price file, with one row per player in FPL's list. Every collector run below checks the same.
 4. Save job at deadline - 2 h, after the target's files are removed: a first save. Each active variant's file must
    pass step 3d's contract: columns, values, ranges and labels, every player in FPL's list, and one row per match of
-   the player's club.
+   the player's club. Step 6a.1: the same run must save each team's decision (data/model_team/<team>/gwNN.json): a
+   valid £100m squad (2/5/5/3, 3 per club at most), a valid 11 and the job's code version and model clock.
 5. Collector, then save job, at deadline - 1 h: a refresh. The collector's capture must pass step 1.7's data check
    and become the deadline copy. The save job's refresh must pass step 5b's sanity rule and write the file.
+   Step 6a.1: each team's decision is refreshed too.
 6. The guard: both jobs at deadline + 1 min. The target's frozen files must not change, and no capture is added.
+   Step 6a.1: the model team's files for the target are frozen too.
    The collector still writes the hour's price file: prices are not frozen at a deadline.
 In each part the model's clock is the job's clock: the save job fixes it itself (step 3e.1), and each saved meta must
 record it (model_clock). No test patch sets it, so the dry run tests the job's own way.
@@ -44,6 +47,7 @@ import requests
 from src.fpl import load, version
 from src.fpl.collect import collector
 from src.fpl.model.points import engine, save, variants
+from src.fpl.optimizer import team as model_team
 
 REAL_DATA = load.DATA_DIR
 # The folders of data/ that the hourly jobs read. Only these are copied (step 5c: keep the copy fast).
@@ -55,6 +59,7 @@ JOB_FOLDERS = {
     "projections": "saved projections: the save job writes them and reads the target's file",
     "prices": "FPL's hourly price forecast (step 1.9): the collector writes one file per UTC hour, and reads the folder "
               "to write each hour once",
+    "model_team": "the model team's decisions (step 6a.1): the save job writes them and reads the newest one, the state",
 }
 # Folders of data/ that the hourly jobs do not read. A new folder must go in one of the two lists (a test checks it).
 NOT_COPIED = {
@@ -225,10 +230,43 @@ def stat_print(folder: Path) -> dict[str, tuple[int, int]]:
 
 
 def frozen_files(data_dir: Path, gameweek: int) -> list[Path]:
-    """The files of one gameweek that are frozen after its deadline: the deadline copy, its captures (step 1.7) and
-    each variant's projections. A new file after the deadline shows as a change too."""
+    """The files of one gameweek that are frozen after its deadline: the deadline copy, its captures (step 1.7),
+    each variant's projections and each team's decision (step 6a.1). A new file after the deadline shows as a change
+    too."""
     out = list((Path(data_dir) / "deadlines" / f"gw{gameweek:02d}").rglob("*"))
     out += list((Path(data_dir) / "projections").glob(f"*/gw{gameweek:02d}.*"))
+    out += [model_team.file_path(t, gameweek, data_dir) for t in model_team.TEAMS]
+    return out
+
+
+# ---------- step 6a.1's rules for a saved decision ----------
+
+def team_problems(d: dict, gameweek: int, want: dict) -> list[str]:
+    """FPL's rules for one saved decision: 15 players (2 GK, 5 DEF, 5 MID, 3 FWD), 3 per club at most, the buy prices
+    and the bank within £100m, the 11 and the bench from the squad (1 GK, 3-5 DEF, 2-5 MID, 1-3 FWD), the captain and
+    vice in the 11. want: the meta fields the job must write (saved_at, code_version, model_clock)."""
+    out = [f"{k} is {d.get(k)!r}, not {v!r}" for k, v in {"gameweek": gameweek, **want}.items() if d.get(k) != v]
+    squad = d.get("squad") or []
+    ids = [int(p["player_id"]) for p in squad]
+    count = Counter(p["position"] for p in squad)
+    if len(set(ids)) != model_team.SQUAD_SIZE or dict(count) != model_team.QUOTA:
+        out.append(f"the squad is not 15 players in 2/5/5/3: {dict(count)}")
+    clubs = Counter(p["club"] for p in squad)
+    if clubs and max(clubs.values()) > 3:
+        out.append(f"more than 3 players from one club: {clubs.most_common(1)}")
+    spent = sum(round(10 * p["buy_price"]) for p in squad) + round(10 * (d.get("bank") or 0))
+    if spent > model_team.BUDGET or (d.get("bank") or 0) < 0:
+        out.append(f"the buy prices and the bank make £{spent / 10:.1f}m, over £100m (or a negative bank)")
+    starters, bench = [int(p) for p in d.get("starters") or []], [int(p) for p in d.get("bench") or []]
+    pos = {int(p["player_id"]): p["position"] for p in squad}
+    if sorted(starters + bench) != sorted(ids) or len(starters) != 11:
+        out.append("the 11 and the bench are not the squad")
+    elif not (Counter(pos[p] for p in starters)["GK"] == 1 and 3 <= Counter(pos[p] for p in starters)["DEF"] <= 5
+              and 2 <= Counter(pos[p] for p in starters)["MID"] <= 5
+              and 1 <= Counter(pos[p] for p in starters)["FWD"] <= 3):
+        out.append("the 11 is not a valid formation")
+    if d.get("captain") not in starters or d.get("vice") not in starters or d.get("captain") == d.get("vice"):
+        out.append("the captain and the vice are not two players of the 11")
     return out
 
 
@@ -403,16 +441,34 @@ def dry_run(work: Path, source: Path = REAL_DATA, today: datetime | None = None,
                             f"players, GW{table['target_gameweek'].min()} to GW{table['target_gameweek'].max()})")
             notes = [line for line in out if line.startswith("INFO")]
             return "; ".join(done or ["no variant saves this gameweek"]) + "; contract OK" + (
-                f" ({' '.join(notes)})" if notes else "")
+                f" ({' '.join(notes)})" if notes else "") + "; " + team_files(part, when, kind, out, stamp)
+
+        def team_files(part: str, when: datetime, kind: str, out: list[str], stamp: str) -> str:
+            """Step 6a.1: each team reported the save or refresh, and its file keeps FPL's rules and the job's meta."""
+            done = []
+            for t in model_team.TEAMS:
+                path = model_team.file_path(t, gameweek, data)
+                said = f"Model team ({t}): {kind} {model_team.FOLDER}/{t}/{path.name}"
+                if not any(line.startswith(said) for line in out) or not path.exists():
+                    fail(part, when, f"the model team ({t}) did not report '{kind}' for GW{gameweek}. "
+                                     f"The job said: {' '.join(out)}")
+                d = json.loads(path.read_text(encoding="utf-8"))
+                found = team_problems(d, gameweek, {"saved_at": stamp, "code_version": me, "model_clock": stamp})
+                if found:
+                    fail(part, when, f"the model team's {t}/{path.name} breaks FPL's rules: {'; '.join(found)}.")
+                done.append(f"{t} ({d['status']}, bank £{d['bank']:.1f}m)")
+            return f"model team {kind}: {', '.join(done)}, FPL's rules OK"
 
         # 3. Collector at deadline - 2 h.
         when = deadline + FIRST
         text = collect("part 3, the collector", when)
         lines.append(f"Part 3, collector at {at_text(when)} ({offset_text(FIRST)}): {text}.")
-        # 4. Save job, first save: the target's files go first.
+        # 4. Save job, first save: the target's files go first (step 6a.1: the model team's too).
         for v in active:
             for path in save.file_paths(v.name, gameweek, data):
                 path.unlink(missing_ok=True)
+        for t in model_team.TEAMS:
+            model_team.file_path(t, gameweek, data).unlink(missing_ok=True)
         lines.append(f"Part 4, save job at {at_text(when)} ({offset_text(FIRST)}), first save: "
                      f"{save_job('part 4, the first save', when, 'saved')}.")
         # 5. Collector, then the save job's refresh, at deadline - 1 h.
@@ -434,7 +490,8 @@ def dry_run(work: Path, source: Path = REAL_DATA, today: datetime | None = None,
             changed = sorted(Path(p).name for p in set(before) | set(after) if before.get(p) != after.get(p))
             fail("part 6, the guard", when, f"GW{gameweek}'s frozen files changed after the deadline: {changed}.")
         lines.append(f"Part 6, guard at {at_text(when)} ({offset_text(AFTER)}): both jobs ran; GW{gameweek}'s "
-                     f"{len(before)} frozen files (deadline copy, captures, projections) are unchanged, none added. "
+                     f"{len(before)} frozen files (deadline copy, captures, projections, model team) are unchanged, "
+                     "none added. "
                      f"The collector still saved the {prices_text}.")
 
     if guard.attempts:
@@ -618,3 +675,23 @@ def test_the_dry_run_fails_when_the_collector_writes_no_price_file(tmp_path, mon
         dry_run(tmp_path)
     text = str(caught.value)
     assert "Dry run failed in part 3, the collector" in text and "no price file for the hour was written" in text
+
+
+def test_the_rules_for_a_saved_decision_see_each_break():
+    """Step 6a.1: a hand-made decision that keeps FPL's rules passes; each break is named."""
+    squad = [{"player_id": i, "position": q, "club": i % 8, "buy_price": 5.0}
+             for i, q in enumerate(["GK"] * 2 + ["DEF"] * 5 + ["MID"] * 5 + ["FWD"] * 3, start=1)]
+    good = {"gameweek": 14, "saved_at": "x", "squad": squad, "bank": 25.0, "starters": [1, 3, 4, 5, 8, 9, 10, 11, 13,
+            14, 15], "bench": [2, 6, 7, 12], "captain": 13, "vice": 8}
+    assert team_problems(good, 14, {"saved_at": "x"}) == []
+    assert team_problems({**good, "bank": 25.1}, 14, {}) == [
+        "the buy prices and the bank make £100.1m, over £100m (or a negative bank)"]
+    assert team_problems({**good, "squad": squad[1:] + [{**squad[0], "position": "DEF"}]}, 14, {})[0].startswith(
+        "the squad is not 15 players in 2/5/5/3")
+    four = [{**p, "club": 1} if p["player_id"] <= 4 else p for p in squad]
+    assert team_problems({**good, "squad": four}, 14, {}) == ["more than 3 players from one club: [(1, 5)]"]  # 1-4 and 9
+    assert team_problems({**good, "starters": [2] + good["starters"][1:], "bench": [1, 6, 7, 12]}, 14, {}) == []
+    assert team_problems({**good, "starters": good["starters"][:-1] + [2], "bench": [15, 6, 7, 12]}, 14, {}) == [
+        "the 11 is not a valid formation"]
+    assert team_problems({**good, "captain": 2}, 14, {}) == ["the captain and the vice are not two players of the 11"]
+    assert team_problems(good, 15, {"saved_at": "y"}) == ["gameweek is 14, not 15", "saved_at is 'x', not 'y'"]

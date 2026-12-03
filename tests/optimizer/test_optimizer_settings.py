@@ -7,7 +7,8 @@ import pytest
 from src.fpl.model.points import ranges
 from src.fpl.optimizer import settings as S
 
-GOOD = {"horizon": 6, "draws": 2000, "seed": 20261130, "min_share": 0.7, "min_gain": 1.0}
+GOOD = {"horizon": 6, "draws": 2000, "seed": 20261130, "min_share": 0.7, "min_gain": 1.0, "fpl_min_gain": 1.0,
+        "start_gameweek": None}  # step 6a.1: the model team's two settings
 
 
 def test_the_start_values_in_the_file():
@@ -21,10 +22,11 @@ def test_the_start_values_in_the_file():
     {"risk_mode": "chase"},  # unknown
     {"horizon": 0}, {"horizon": 39}, {"horizon": 6.5}, {"draws": 5}, {"seed": True}, {"min_share": 1.2},
     {"min_gain": -1},
+    {"fpl_min_gain": -0.5}, {"start_gameweek": 0}, {"start_gameweek": 39}, {"start_gameweek": 14.0},  # step 6a.1
 ])
 def test_a_bad_file_is_refused(tmp_path, change):
     values = {**GOOD, **change}
-    values = {k: v for k, v in values.items() if v is not None}
+    values = {k: v for k, v in values.items() if v is not None or k == "start_gameweek"}
     path = tmp_path / "optimizer.json"
     path.write_text(json.dumps(values))
     with pytest.raises(ValueError):
@@ -35,3 +37,14 @@ def test_the_about_line_is_allowed(tmp_path):
     path = tmp_path / "optimizer.json"
     path.write_text(json.dumps({"about": "text", **GOOD}))
     assert S.load(path).horizon == 6
+
+
+def test_step_6a_1_settings_must_be_in_the_file(tmp_path):
+    """start_gameweek null is a value (the first deadline the save job reaches); a missing key is refused."""
+    path = tmp_path / "optimizer.json"
+    path.write_text(json.dumps({**GOOD, "start_gameweek": 15}))
+    assert S.load(path).start_gameweek == 15
+    for name in ("fpl_min_gain", "start_gameweek"):
+        path.write_text(json.dumps({k: v for k, v in GOOD.items() if k != name}))
+        with pytest.raises(ValueError, match=name):
+            S.load(path)

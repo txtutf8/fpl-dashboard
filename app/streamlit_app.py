@@ -13,6 +13,9 @@ above the Scoreboard and a line with your points so far in "Your team", read liv
 10 minutes. Outside a live gameweek the page fetches nothing for them.
 Step 6a: at the top of "Your team", the best 11 on a pitch, the bench order, the captain and vice, and one move or
 "hold", each with "better in N of 10" (src.fpl.optimizer, advice_view.py, pitch.py). Flagged players get an alert.
+Step 6a.1: a "Model team" tab. The model team's newest saved decision on the same pitch, then the points of the three
+teams (the model team, no transfers, FPL's numbers) per gameweek (src.fpl.record.model_team, model_team_view.py).
+During a live gameweek, each team's points so far (step 4.5), from the same live read as the Track record.
 """
 
 from __future__ import annotations
@@ -35,6 +38,7 @@ CODE_CHANGED = fresh.reload_if_code_changed()
 
 from app import advice_view as AV  # noqa: E402
 from app import freshness  # noqa: E402
+from app import model_team_view as MV  # noqa: E402
 from app import pitch as P  # noqa: E402
 from app import projections_view as PV  # noqa: E402
 from app import record_view as RV  # noqa: E402
@@ -46,6 +50,8 @@ from app import team_view as TV  # noqa: E402
 from src.fpl import live as L  # noqa: E402
 from src.fpl import optimizer as O  # noqa: E402
 from src.fpl import team as T  # noqa: E402
+from src.fpl.optimizer import team as MT  # noqa: E402
+from src.fpl.record import model_team as RM  # noqa: E402
 from src.fpl.record.scoreboard import IN_SAMPLE  # noqa: E402
 
 PAGE_ROWS = 20  # rows of the table at first; "Show more" adds this many
@@ -106,6 +112,12 @@ def live_score(gameweek: int, fetched_at: str, record_key: str, _answers: L.Live
 
 
 @st.cache_data(ttl=600, show_spinner=False)
+def model_team_live(gameweek: int, fetched_at: str, key: str, _answers: L.Live) -> dict:
+    """Step 6a.1: the model team's points so far for one live read, kept with it."""
+    return sources.model_team_so_far(_answers)
+
+
+@st.cache_data(ttl=600, show_spinner=False)
 def fpl_free_hit_picks(team_id: str, gameweek: int):
     """Step 4.5: your Free Hit squad at the live deadline (step 1.8 shows the squad that comes back)."""
     return L.picks(team_id, gameweek)
@@ -118,6 +130,7 @@ if CODE_CHANGED:  # the slow tables in memory were made with the old code
     fpl_live.clear()  # step 4.5: the same
     live_score.clear()
     fpl_free_hit_picks.clear()
+    model_team_live.clear()  # step 6a.1
 
 
 def show_error(what: str, error: str):
@@ -275,6 +288,46 @@ def team_tab(data: sources.ProjectionData | None, live_gw: int | None = None, bg
         st.html(R.team_squad(rows, data.made_for, s["line"], R.team_tiles(s), R.team_differs(s["differs"]),
                              live_line, live_gw))
     st.html(R.chips_card(mine.chips, mine.free_transfers.for_gameweek))
+
+
+# ---------- Model team tab (step 6a.1) ----------
+
+def model_team_live_line(gameweek: int, key: str) -> tuple[str, bool]:
+    """(the line, True when it holds points). Every failure: a fixed line; the rest of the tab works."""
+    try:
+        answers = fpl_live(gameweek)
+        line = MV.live_line(model_team_live(gameweek, str(answers.fetched_at), key, answers), gameweek)
+        return line, bool(line)
+    except L.LiveError as exc:
+        return f"GW{gameweek} so far: {exc.message}", False
+    except Exception as exc:  # FPL's live answers hold no personal data: the details help
+        return f"GW{gameweek} so far {LIVE_UNREADABLE} Details: {type(exc).__name__}: {exc}", False
+
+
+def model_team_tab(bg: sources.Background, live_gw: int | None = None):
+    """The model team's newest saved decision on the pitch, then the three teams' points per gameweek.
+    It reads only saved files (data/model_team/, data/gameweeks/); during a live gameweek also FPL's live answers."""
+    key = sources.model_team_key()
+    res, _ = bg.get("model_team", key, sources.model_team_data, wait=True)
+    if res is None or res.error:
+        show_error("The model team", res.error if res else "no result")
+        return
+    score: RM.Score = res.value
+    if MT.MODEL in score.newest:
+        _, decision = score.newest[MT.MODEL]
+        starters, bench = MV.cards(decision)
+        html = P.pitch(starters, bench, int(decision["captain"]), int(decision["vice"]),
+                       incoming=MV.incoming(decision))
+        st.html(R.model_team_card(MV.when_line(decision, freshness.utc_now()), html, MV.move_line(decision),
+                                  MV.captain_line(decision), MV.detail_line(decision)))
+    else:
+        st.html(R.model_team_message(MV.NO_FILE))
+        if score.rows.empty:
+            return
+    live_line, has_points = model_team_live_line(live_gw, key) if live_gw is not None else ("", False)
+    st.html(R.model_team_record(MV.tiles(RM.totals(score.rows)), MV.table_rows(RM.by_gameweek(score.rows)),
+                                MV.TEAM_NAMES, live_line, MV.LIVE_NOTE if has_points else "", MV.NO_SCORE,
+                                MV.SCORE_NOTE))
 
 
 # ---------- Track record tab ----------
@@ -449,7 +502,7 @@ def main():
         live_gw = sources.live_gameweek(newest, now=status.now)
     except Exception:  # the live cards are extra: they never stop the page
         live_gw = None
-    tab1, tab_team, tab2 = st.tabs(["Projections", "Your team", "Track record"])
+    tab1, tab_team, tab_model, tab2 = st.tabs(["Projections", "Your team", "Model team", "Track record"])
     with tab1:
         if data is None:
             show_error("The projections", proj.error if proj else "no result")
@@ -459,6 +512,8 @@ def main():
             projections_tab(data)
     with tab_team:
         team_tab(data, live_gw, bg, proj.key if proj is not None else "", status.warnings)
+    with tab_model:
+        model_team_tab(bg, live_gw)
     with tab2:
         record_tab(bg, live_gw)
         price_section(bg)

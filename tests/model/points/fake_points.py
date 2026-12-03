@@ -132,6 +132,14 @@ def install(monkeypatch, finished_before: int = 3, first_gameweek: int = 3, play
     monkeypatch.setattr(rates, "player_rates", lambda as_of=None, data_dir=None: player_rates(first_gameweek))
 
 
+def optimizer_file(tmp_path, **changes) -> Path:
+    """Step 6a.1: config/optimizer.json's values with these changes (for example start_gameweek=38)."""
+    values = {**json.loads((Path(__file__).resolve().parents[3] / "config" / "optimizer.json").read_text()), **changes}
+    path = tmp_path / "optimizer.json"
+    path.write_text(json.dumps(values))
+    return path
+
+
 def variants_file(tmp_path, names=("main",), **extra) -> Path:
     """A variants file with these active variants (the first is main), main's settings, and extra fields."""
     from src.fpl.model.points.engine import Settings

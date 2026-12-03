@@ -28,6 +28,12 @@ If it fails, the saved file stays and the job prints PROBLEM (exit code 1, the r
 go on. The first save of a gameweek has no older file to keep: it is not checked.
 The workflow saves only after a collector run whose "Collect data" step passed (gate.py).
 
+Step 6a.1: the model team. After the projections, in the same run, with the same model inputs and the same model
+clock: three virtual FPL teams (src/fpl/optimizer/team.py) each write data/model_team/<team>/gwNN.json. The same
+window rule as the projections (save, refresh in the last 3 hours, frozen after the deadline), and the same deadline
+guard at write time. A refresh waits when main's refresh failed the sanity rule in this run. The projections never wait
+for the model team: its part runs last, and a failure there is a PROBLEM line, not a crash.
+
 Dry run (step 3e, the merge check), on a copy of data/ with the clock inside a deadline window:
     python -m src.fpl.model.points.save --now 2026-12-01T17:00Z --data-dir <a copy of data/>
 --now sets the job's clock: what to save, the save time and the deadline guard, and (step 3e.1) the model's clock.
@@ -49,6 +55,8 @@ import pandas as pd
 
 from src.fpl import load, sanity
 from src.fpl.model import clock as model_clock
+from src.fpl.optimizer import settings as optimizer_settings
+from src.fpl.optimizer import team as model_team
 from src.fpl.version import code_version
 
 from . import confidence, engine, ranges, variants
@@ -196,17 +204,30 @@ def _saved_at(meta_path: Path) -> str:
 
 
 def run(now: datetime | None = None, data_dir: Path = load.DATA_DIR, variants_file: Path | None = None,
-        clock=lambda: datetime.now(timezone.utc), make_inputs=engine.live_inputs) -> list[str]:
+        clock=lambda: datetime.now(timezone.utc), make_inputs=engine.live_inputs,
+        optimizer_file: Path | None = None) -> list[str]:
     """One run of the job. Returns the report lines. Raises ValueError if a table breaks the contract.
     now: the job's clock (default: clock()). clock: the real clock at write time (the deadline guard and saved_at).
-    Step 3e.1: the model's clock is fixed to now, rounded down to the whole second, for the whole run."""
+    Step 3e.1: the model's clock is fixed to now, rounded down to the whole second, for the whole run.
+    optimizer_file: the optimizer's settings for the model team (step 6a.1); default config/optimizer.json."""
     now = now or clock()
     with model_clock.fixed(now) as fixed_at:
-        return _run(now, fixed_at, data_dir, variants_file, clock, make_inputs)
+        return _run(now, fixed_at, data_dir, variants_file, clock, make_inputs, optimizer_file)
 
 
-def _run(now: datetime, fixed_at: pd.Timestamp, data_dir: Path, variants_file: Path | None, clock, make_inputs
-         ) -> list[str]:
+def _team_plans(gameweek: int, now: datetime, deadline: pd.Timestamp, data_dir: Path, optimizer_file: Path | None
+                ) -> tuple[dict[str, str], object, list[str]]:
+    """Step 6a.1: (each team's plan, the optimizer's settings, PROBLEM lines). Settings that cannot be read: no plan."""
+    try:
+        opt = optimizer_settings.load(optimizer_file or optimizer_settings.SETTINGS_FILE)
+    except (OSError, ValueError) as err:
+        return {}, None, [f"PROBLEM: model team: the optimizer's settings cannot be read ({err}). No decision saved."]
+    rule = lambda exists: decide(now, deadline, exists)  # noqa: E731 - the projections' window rule
+    return {t: model_team.plan(t, gameweek, opt, data_dir, rule) for t in model_team.TEAMS}, opt, []
+
+
+def _run(now: datetime, fixed_at: pd.Timestamp, data_dir: Path, variants_file: Path | None, clock, make_inputs,
+         optimizer_file: Path | None = None) -> list[str]:
     found = next_deadline(load.gameweeks(data_dir=data_dir), now)
     if found is None:
         return ["No deadline left this season. Nothing to save."]
@@ -222,11 +243,14 @@ def _run(now: datetime, fixed_at: pd.Timestamp, data_dir: Path, variants_file: P
             lines.append(f"{v.name}: more than 24 hours to go. Nothing to save.")
         elif plans[v.name] == "keep":
             lines.append(f"{v.name}: a copy exists. It is refreshed in the last 3 hours.")
-    if not todo:
-        return lines
+    team_plans, opt, problems = _team_plans(gameweek, now, deadline, data_dir, optimizer_file)
+    team_todo = [t for t, what in team_plans.items() if what in ("save", "refresh")]
+    if not todo and not team_todo:
+        return lines + problems + model_team.run(team_plans, None, data_dir, {}, clock)
     inputs = make_inputs(None, data_dir)  # None = now: everything saved so far
     if inputs.made_for != gameweek:
         raise ValueError(f"The inputs are for GW{inputs.made_for}, the next deadline is GW{gameweek}.")
+    refused = set()  # variants whose refresh failed the sanity rule in this run
     for v in todo:
         table = engine.project(inputs, v.name, v.settings)
         csv_path, meta_path = file_paths(v.name, gameweek, data_dir)
@@ -236,6 +260,7 @@ def _run(now: datetime, fixed_at: pd.Timestamp, data_dir: Path, variants_file: P
             if found:
                 lines.append(f"PROBLEM: {v.name}: the refresh fails the sanity check: {'; '.join(found)}. "
                              f"The saved file stays ({csv_path.name}, saved {_saved_at(meta_path)}).")
+                refused.add(v.name)
                 continue
         bad = table_problems(table)
         if bad or table.empty:
@@ -251,7 +276,28 @@ def _run(now: datetime, fixed_at: pd.Timestamp, data_dir: Path, variants_file: P
         lines.append(f"{v.name}: {'saved' if plans[v.name] == 'save' else 'refreshed'} projections/{v.name}/"
                      f"{csv_path.name} ({len(table):,} rows, {table['player_id'].nunique()} players, "
                      f"GW{table['target_gameweek'].min()} to GW{table['target_gameweek'].max()}).")
-    return lines
+    return lines + problems + _model_team(team_plans, opt, refused, gameweek, deadline, inputs, data_dir, fixed_at,
+                                          clock, variants_file)
+
+
+def _model_team(team_plans: dict[str, str], opt, refused: set, gameweek: int, deadline: pd.Timestamp,
+                inputs: engine.Inputs, data_dir: Path, fixed_at: pd.Timestamp, clock, variants_file: Path | None
+                ) -> list[str]:
+    """Step 6a.1: the three teams' decisions, on main's projections, from this run's inputs and model clock."""
+    if not team_plans:
+        return []
+    main = next((v for v in variants.active(variants_file) if v.role == "main"), None)
+    if main is None:
+        return ["PROBLEM: model team: no active main variant in config/variants.json. No decision saved."]
+    if main.name in refused:  # step 5b: the same data failed main's sanity rule: keep the saved decisions too
+        team_plans = {t: ("held" if what == "refresh" else what) for t, what in team_plans.items()}
+    lines = [f"Model team ({t}): main's refresh failed the sanity check, so the saved decision stays."
+             for t, what in team_plans.items() if what == "held"]
+    if inputs.rows.empty:
+        return lines + [f"PROBLEM: model team: no projection rows for GW{gameweek}. No decision saved."]
+    world = model_team.World(gameweek, deadline, inputs.players, inputs.rows, main.settings, opt, main.name)
+    meta = {"code_version": code_version(), "model_clock": model_clock.text(fixed_at)}
+    return lines + model_team.run(team_plans, world, data_dir, meta, clock)
 
 
 def parse_now(text: str) -> datetime:

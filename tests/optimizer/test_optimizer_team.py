@@ -1,0 +1,333 @@
+"""Step 6a.1: the model team's decisions (src/fpl/optimizer/team.py). Hand-made worlds only (fake_team.py,
+fake_optimizer.py): no real team ID and no real manager's data."""
+
+import json
+from collections import Counter
+
+import pandas as pd
+import pytest
+
+import fake_optimizer as fake
+import fake_team as F
+from src.fpl.optimizer import team as T
+from src.fpl.optimizer.lineup import PLAY_LIMITS
+
+
+def ids(d: dict) -> list[int]:
+    return [int(p["player_id"]) for p in d["squad"]]
+
+
+def fpl_rules(d: dict, world: T.World) -> list[str]:
+    """FPL's rules for one decision: what is wrong (empty: nothing)."""
+    out = []
+    squad = ids(d)
+    pos = Counter(world.info[p].position for p in squad)
+    clubs = Counter(world.info[p].club for p in squad)
+    if len(set(squad)) != 15 or dict(pos) != T.QUOTA:
+        out.append(f"squad {dict(pos)}")
+    if max(clubs.values()) > 3:
+        out.append(f"clubs {clubs.most_common(1)}")
+    if round(sum(p["buy_price"] for p in d["squad"]) + d["bank"], 1) > 100.0 or d["bank"] < 0:
+        out.append("budget")
+    if set(squad) & world.hidden:
+        out.append("a hidden player")
+    eleven = Counter(world.info[p].position for p in d["starters"])
+    if len(d["starters"]) != 11 or sorted(d["starters"] + d["bench"]) != sorted(squad) or not all(
+            lo <= eleven[q] <= hi for q, (lo, hi) in PLAY_LIMITS.items()):
+        out.append("the 11")
+    if world.info[d["bench"][0]].position != "GK" or d["captain"] == d["vice"] or not {
+            d["captain"], d["vice"]} <= set(d["starters"]):
+        out.append("bench keeper, captain or vice")
+    return out
+
+
+# ---------- the first squad ----------
+
+@pytest.mark.parametrize("team", T.TEAMS)
+def test_the_first_squad_keeps_fpls_rules(team):
+    w = F.world()
+    first = (ids(T.decide(T.MODEL, None, w)), 7) if team == T.HOLD else None
+    d = T.decide(team, None, w, first)
+    assert fpl_rules(d, w) == []
+    assert d["status"] == T.FIRST_SQUAD and d["free_transfers"] is None and d["transfers_made"] == 0
+    assert d["start_gameweek"] == 13 and d["state_from"] is None and d["missed"] == [] and d["move"] is None
+    assert round(sum(p["buy_price"] for p in d["squad"]) + d["bank"], 1) == 100.0  # every pound is spent or banked
+    assert all(p["buy_price"] == p["price"] == p["selling_price"] for p in d["squad"])  # bought at today's price
+    assert d["numbers"] == T.NUMBERS[team] and d["players_saved_at"] == "2026-12-01T05:00:00Z"
+    if team == T.HOLD:
+        assert ids(d) == first[0] and d["first_squad_swaps"] == 7  # the model team's first squad
+
+
+def test_the_budget_binds_and_is_kept():
+    """Prices x1.3: the squad of the plain world now costs more than £100m. The fresh squad still fits."""
+    plain = ids(T.decide(T.MODEL, None, F.world()))
+    w = F.world(scale=1.3)
+    d = T.decide(T.MODEL, None, w)
+    assert fpl_rules(d, w) == [] and ids(d) != plain
+    assert sum(w.price(p) for p in plain) > T.BUDGET
+
+
+def test_no_valid_squad_is_refused():
+    with pytest.raises(ValueError, match="no valid £100m squad"):
+        T.decide(T.MODEL, None, F.world(scale=2.0))  # the cheapest valid squad costs £146m
+    with pytest.raises(ValueError, match="starts from the model team's first squad"):
+        T.decide(T.HOLD, None, F.world())
+
+
+@pytest.mark.parametrize("numbers", ["xpts", "ep_next"])
+def test_no_single_swap_improves_the_fresh_squad(numbers):
+    """The search stops only when no swap of one player (same position, within the budget and 3 per club) gains."""
+    w = F.world(scale=1.3)
+    squad, _ = T.fresh_squad(w, numbers)
+    all_ids, matrix = w.values(numbers)
+    values = {p: matrix[i] for i, p in enumerate(all_ids)}
+    pos = {p: w.info[p].position for p in all_ids}
+    now = T.squad_value(squad, pos, values)
+    spent = sum(w.price(p) for p in squad)
+    for o in squad:
+        for i in w.buyable() - set(squad):
+            new = [i if p == o else p for p in squad]
+            if pos[i] != pos[o] or spent - w.price(o) + w.price(i) > T.BUDGET:
+                continue
+            if max(Counter(w.info[p].club for p in new).values()) > 3:
+                continue
+            assert T.squad_value(new, pos, values) <= now + 1e-9, (o, i)
+
+
+def test_squad_value_counts_the_captain_twice_and_the_bench_at_a_tenth():
+    pos = fake.positions()
+    values = {p: [float(x)] for p, x in fake.SQUAD_XPTS.items()}
+    # Best 11: 53 points (fake_optimizer.py), the captain's 8 again, the bench (3 + 2 + 2 + 1) at 0.1.
+    assert T.squad_value(fake.SQUAD, pos, values) == pytest.approx(53 + 8 + 0.8)
+
+
+# ---------- a move ----------
+
+def test_a_move_updates_the_bank_the_buy_prices_and_the_free_transfers(tmp_path):
+    """Each player was bought £0.4m below today's price: he sells for £0.2m below it (the fee keeps half the rise)."""
+    w = F.world()
+    buy = {p: int(round(fake.WORLD[p][3] * 10)) - 4 for p in fake.WORLD_SQUAD}
+    d = T.decide(T.MODEL, F.state(bank=5, buy=buy), w)
+    m = d["move"]
+    assert d["status"] == T.MOVE and m["better_in"] >= 7 and m["gain"] >= 1.0 and m["in"] == 201
+    out_now = w.price(m["out"])
+    assert d["bank"] == pytest.approx((5 + (out_now - 2) - w.price(201)) / 10) == m["bank_after"]
+    rows = {p["player_id"]: p for p in d["squad"]}
+    assert m["out"] not in rows and rows[201]["buy_price"] == w.price(201) / 10  # bought at today's price
+    assert rows[101]["buy_price"] == (w.price(101) - 4) / 10  # the others keep their buy price
+    assert d["free_transfers"] == 1 and d["transfers_made"] == 1 and fpl_rules(d, w) == []
+    # The next deadline: the state comes from this file. One free transfer used, one gained.
+    T.write({**d, "code_version": "x", "model_clock": "y"}, T.file_path(T.MODEL, 13, tmp_path), w.deadline,
+            lambda: w.deadline - pd.Timedelta(hours=2))
+    nxt = T.state_at(T.decisions(T.MODEL, tmp_path), 14)
+    assert (nxt.free_transfers, nxt.bank, nxt.buy[201], nxt.state_from, nxt.missed) == (1, round(d["bank"] * 10),
+                                                                                         w.price(201), 13, [])
+    assert sorted(nxt.squad) == sorted(ids(d))
+
+
+@pytest.mark.parametrize("free, after", [(1, 1), (2, 2), (5, 5)])
+def test_free_transfers_after_a_move(free, after):
+    d = T.decide(T.MODEL, F.state(free=free), F.world())
+    assert d["transfers_made"] == 1 and T.next_free(d["free_transfers"], d["transfers_made"]) == after
+
+
+@pytest.mark.parametrize("buy, now, sell", [(50, 55, 52), (50, 51, 50), (50, 50, 50), (50, 47, 47), (43, 48, 45),
+                                            (100, 113, 106)])
+def test_selling_prices_use_fpls_fee(buy, now, sell):
+    """Above the buy price FPL keeps half the rise, rounded down to £0.1m; a fall counts in full."""
+    assert T.selling_price(buy, now) == sell
+
+
+def test_the_file_shows_each_players_selling_price():
+    w = F.world()
+    d = T.decide(T.HOLD, F.state(buy={101: 44, 113: 95}), w)  # 101 rose £0.6m (sells +0.3); 113 fell £0.5m
+    rows = {p["player_id"]: p for p in d["squad"]}
+    assert (rows[101]["selling_price"], rows[113]["selling_price"]) == (4.7, 9.0)
+
+
+def test_hold_when_the_bank_cannot_afford_any_move():
+    dear = {p: 15.0 for p in fake.WORLD if p not in fake.WORLD_SQUAD}
+    w = F.world(prices=dear)
+    for team in (T.MODEL, T.FPL):
+        d = T.decide(team, F.state(bank=0), w)
+        assert d["status"] == T.NO_MOVE and d["move"] is None and d["transfers_made"] == 0, team
+        assert d["bank"] == 0.0 and sorted(ids(d)) == sorted(fake.WORLD_SQUAD) and "bank" in d["problem"]
+
+
+def test_hold_when_no_move_passes_the_margin():
+    d = T.decide(T.MODEL, F.state(), F.world(settings=F.with_settings(min_gain=1000.0)))
+    assert d["status"] == T.HOLD_STATUS and d["move"] is None and d["moves"] and d["transfers_made"] == 0
+
+
+# ---------- a missed deadline ----------
+
+def saved(tmp_path, team, gameweek, d) -> None:
+    w_deadline = F.DEADLINES[gameweek]
+    assert T.write({**d, "code_version": "x", "model_clock": "y"}, T.file_path(team, gameweek, tmp_path), w_deadline,
+                   lambda: w_deadline - pd.Timedelta(hours=1))
+
+
+def test_a_missed_deadline_carries_the_team_over_with_one_more_free_transfer(tmp_path):
+    d13 = T.decide(T.MODEL, F.state(), F.world(13))  # a move: 1 free transfer used
+    saved(tmp_path, T.MODEL, 13, d13)
+    state = T.state_at(T.decisions(T.MODEL, tmp_path), 15)  # no file for GW14
+    assert state.state_from == 13 and state.missed == [14] and state.free_transfers == 2
+    assert sorted(state.squad) == sorted(ids(d13)) and state.bank == round(d13["bank"] * 10)
+    d15 = T.decide(T.MODEL, state, F.world(15))
+    assert d15["missed"] == [14] and d15["state_from"] == 13 and d15["free_transfers"] == 2
+
+
+@pytest.mark.parametrize("free, used, deadlines, want", [
+    (1, 0, 1, 2), (1, 0, 3, 4), (1, 0, 10, 5), (5, 0, 1, 5), (2, 1, 1, 2), (1, 1, 1, 1), (None, 0, 1, 1),
+    (None, 0, 3, 3)])
+def test_each_deadline_adds_one_free_transfer_up_to_5(free, used, deadlines, want):
+    assert T.next_free(free, used, deadlines) == want
+
+
+def test_the_no_transfers_team_starts_from_the_model_teams_first_squad(tmp_path):
+    first = T.decide(T.MODEL, None, F.world(13))
+    saved(tmp_path, T.MODEL, 13, first)
+    state = T.first_squad_state(T.decisions(T.MODEL, tmp_path), 15)  # its own file is missing for GW13 and GW14
+    assert sorted(state.squad) == sorted(ids(first)) and state.missed == [13, 14] and state.free_transfers == 2
+    d = T.decide(T.HOLD, state, F.world(15))
+    assert d["status"] == T.NO_TRANSFERS and d["transfers_made"] == 0 and sorted(ids(d)) == sorted(ids(first))
+    assert d["start_gameweek"] == 13 and d["horizon"] == [15]
+
+
+# ---------- the other two teams ----------
+
+def test_the_no_transfers_team_never_moves_and_picks_its_11_each_week():
+    for g in (13, 14, 15):
+        w = F.world(g)
+        d = T.decide(T.HOLD, F.state(), w)
+        assert d["status"] == T.NO_TRANSFERS and d["move"] is None and d["moves"] == []
+        assert sorted(ids(d)) == sorted(fake.WORLD_SQUAD) and fpl_rules(d, w) == []
+        top = sorted(d["starters"], key=lambda p: -w.xpts_next.get(p, 0.0))
+        assert d["captain"] == top[0]
+
+
+def test_the_fpl_team_moves_on_ep_next_with_its_own_margin():
+    w = F.world()
+    d = T.decide(T.FPL, F.state(), w)
+    m = d["move"]
+    base, new = T.lineup_of(list(fake.WORLD_SQUAD), w, "ep_next"), T.lineup_of(
+        [m["in"] if p == m["out"] else p for p in fake.WORLD_SQUAD], w, "ep_next")
+    assert m["gain"] == pytest.approx(new.expected - base.expected) and m["gain"] >= 1.0
+    assert m["share"] is None and m["better_in"] is None and d["horizon"] == [13]
+    assert d["settings"] == {"horizon": 1, "fpl_min_gain": 1.0} and d["numbers"] == "ep_next"
+    held = T.decide(T.FPL, F.state(), F.world(settings=F.with_settings(fpl_min_gain=m["gain"] + 0.1)))
+    assert held["status"] == T.HOLD_STATUS and held["move"] is None and held["moves"][0]["gain"] == m["gain"]
+
+
+# ---------- edge cases (docs/edge-cases.md) ----------
+
+def test_a_player_fpl_hides_stays_scores_0_and_is_sold_first():
+    """110 leaves the league (status u, no projection). He stays in the squad, with 0 points, until a move sells
+    him. Selling him gains at least as much as selling any other bench player: here he goes first."""
+    w = F.world(drop_rows=(110,), hidden=fake.HIDDEN | {110})
+    kept = T.decide(T.MODEL, F.state(), F.world(drop_rows=(110,), hidden=fake.HIDDEN | {110},
+                                                settings=F.with_settings(min_gain=1000.0)))
+    row = next(p for p in kept["squad"] if p["player_id"] == 110)
+    assert (row["points"], row["playing"], row["status"]) == (0.0, False, "u") and 110 not in kept["starters"]
+    d = T.decide(T.MODEL, F.state(), w)
+    assert d["move"]["out"] == 110 and 110 not in ids(d)
+    assert all(m["gain"] <= d["move"]["gain"] + 1e-9 for m in d["moves"])
+
+
+def test_a_blank_and_a_double_gameweek():
+    """GW14: club 1 plays twice (both matches count). GW15: clubs 7 and 8 have no match (0 points, on the bench)."""
+    w14 = F.world(14)
+    d = T.decide(T.HOLD, F.state(), w14)
+    two = w14.scored[(w14.scored["player_id"] == 101) & (w14.scored["gameweek"] == 14)]["xpts"]
+    assert len(two) == 2 and next(p for p in d["squad"] if p["player_id"] == 101)["points"] == pytest.approx(
+        round(two.sum(), 4))
+    w15 = F.world(15)
+    d = T.decide(T.HOLD, F.state(), w15)
+    blank = {p["player_id"] for p in d["squad"] if not p["playing"]}
+    assert blank == {112, 114} and not blank & set(d["starters"])
+    assert all(p["points"] == 0.0 for p in d["squad"] if p["player_id"] in blank)
+
+
+def test_a_player_missing_from_the_list_stays_but_does_not_start():
+    d = T.decide(T.HOLD, F.state(), F.world(drop=(113,)))
+    assert 113 in ids(d) and 113 not in d["starters"]
+
+
+# ---------- the save job's part: files, plans, the report ----------
+
+def test_the_same_data_commit_and_clock_give_the_same_files(tmp_path):
+    """Seeded: two runs on the same world, with the same meta and clock, write the same bytes."""
+    w = F.world()
+    when = w.deadline - pd.Timedelta(hours=2)
+    meta = {"code_version": "abc1234", "model_clock": "2026-12-05T09:00:00Z"}
+    for folder in ("a", "b"):
+        lines = T.run({t: "save" for t in T.TEAMS}, F.world(), tmp_path / folder, meta, lambda: when)
+        assert len(lines) == 3 and all("saved model_team/" in x for x in lines)
+    for team in T.TEAMS:
+        a, b = (T.file_path(team, 13, tmp_path / f).read_bytes() for f in ("a", "b"))
+        assert a == b, team
+        d = json.loads(a)
+        assert (d["code_version"], d["model_clock"], d["saved_at"]) == ("abc1234", "2026-12-05T09:00:00Z",
+                                                                        "2026-12-05T09:00:00Z")
+
+
+def test_a_refresh_of_the_first_squad_starts_fresh_again(tmp_path):
+    """The first deadline's refresh: no earlier file, so a fresh squad again (on the newer data)."""
+    w = F.world()
+    when = lambda: w.deadline - pd.Timedelta(hours=2)  # noqa: E731
+    T.run({t: "save" for t in T.TEAMS}, F.world(), tmp_path, {}, when)
+    lines = T.run({t: "refresh" for t in T.TEAMS}, F.world(), tmp_path, {}, when)
+    assert all("refreshed" in x and "first squad" in x for x in lines)
+    hold, model = (json.loads(T.file_path(t, 13, tmp_path).read_text()) for t in (T.HOLD, T.MODEL))
+    assert ids(hold) == ids(model)  # the no-transfers team takes the model team's squad of the same deadline
+
+
+def test_the_no_transfers_team_uses_the_model_teams_file_of_the_same_deadline(tmp_path):
+    """The model team saved its first squad in an earlier run; the no-transfers team has no file yet."""
+    w = F.world()
+    when = lambda: w.deadline - pd.Timedelta(hours=5)  # noqa: E731
+    T.run({T.MODEL: "save"}, w, tmp_path, {}, when)
+    T.run({T.HOLD: "save"}, F.world(), tmp_path, {}, when)
+    hold, model = (json.loads(T.file_path(t, 13, tmp_path).read_text()) for t in (T.HOLD, T.MODEL))
+    assert ids(hold) == ids(model) and hold["status"] == T.FIRST_SQUAD
+
+
+def test_a_failed_team_is_a_problem_line_and_the_others_save(tmp_path, monkeypatch):
+    real = T.fresh_squad
+    monkeypatch.setattr(T, "fresh_squad", lambda w, n: None if n == "ep_next" else real(w, n))
+    w = F.world()
+    lines = T.run({t: "save" for t in T.TEAMS}, w, tmp_path, {}, lambda: w.deadline - pd.Timedelta(hours=2))
+    assert lines[2].startswith("PROBLEM: model team (fpl): no decision for GW13: ValueError")
+    assert T.file_path(T.MODEL, 13, tmp_path).exists() and T.file_path(T.HOLD, 13, tmp_path).exists()
+    assert not T.file_path(T.FPL, 13, tmp_path).exists()
+
+
+def test_nothing_is_written_after_the_deadline(tmp_path):
+    w = F.world()
+    lines = T.run({T.MODEL: "save"}, w, tmp_path, {}, lambda: w.deadline)
+    assert "Nothing written (frozen)" in lines[0] and not T.file_path(T.MODEL, 13, tmp_path).exists()
+
+
+def test_the_plan_follows_the_window_and_the_start_gameweek(tmp_path):
+    s = F.with_settings(start_gameweek=15)
+    assert T.plan(T.MODEL, 14, s, tmp_path, lambda exists: "save") == "starts"
+    assert T.plan(T.MODEL, 15, s, tmp_path, lambda exists: "refresh" if exists else "save") == "save"
+    lines = T.run({T.MODEL: "starts", T.HOLD: "wait", T.FPL: "keep"}, None, tmp_path, {}, None)
+    assert [x.split(": ")[1].split(" ")[0] for x in lines] == ["starts", "more", "a"]
+
+
+def test_a_file_saved_after_its_deadline_does_not_count(tmp_path):
+    w = F.world()
+    d = T.decide(T.MODEL, None, w)
+    path = T.file_path(T.MODEL, 13, tmp_path)
+    path.parent.mkdir(parents=True)
+    path.write_text(json.dumps({**d, "saved_at": "2026-12-05T11:00:00Z"}))  # at the deadline: not before it
+    assert T.read_files(T.MODEL, tmp_path) and T.decisions(T.MODEL, tmp_path) == {}
+    gws = pd.DataFrame({"gameweek": [13, 14], "deadline_time": [F.DEADLINES[13], F.DEADLINES[14]]})
+    c = T.coverage(tmp_path, gws, F.DEADLINES[14] + pd.Timedelta(hours=1))
+    assert c[T.MODEL]["not_proven"] == [13] and c[T.MODEL]["missed"] == [13, 14]
+    (tmp_path / T.FOLDER / T.FPL).mkdir()
+    (tmp_path / T.FOLDER / T.FPL / "gw13.json").write_text("{not json")
+    assert "cannot be read" in T.coverage(tmp_path, gws, F.DEADLINES[14])[T.FPL]["error"]
+    with pytest.raises(ValueError, match="fpl/gw13.json cannot be read"):
+        T.read_files(T.FPL, tmp_path)

@@ -158,7 +158,7 @@ def with_secret(value=fake_fpl.TEAM_ID) -> AppTest:
 def test_no_secret_says_how_to_add_it_and_the_page_works(team_page):
     at = run(AppTest.from_file(APP, default_timeout=30))
     page_text = texts(at)
-    assert [t.label for t in at.tabs] == ["Projections", "Your team", "Track record"]
+    assert [t.label for t in at.tabs] == ["Projections", "Your team", "Model team", "Track record"]
     for text in ("Your team is not set up", "the number after /entry/ in the address", "share.streamlit.io",
                  "FPL_TEAM_ID = &quot;&lt;your ID&gt;&quot;", "How the number is built"):
         assert text in page_text, text

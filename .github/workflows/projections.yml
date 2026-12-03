@@ -6,6 +6,8 @@ name: Save projections
 # It runs after each collector run, so it uses the newest data. Outside the 24 hours it saves nothing.
 # Step 5b (risk R2): it saves only when the collector's "Collect data" step passed (the gate step). A red data check
 # alone does not stop the save. Before a refresh overwrites a saved file, the save job checks the data (save.py).
+# Step 6a.1: the same run saves the model team's decisions (data/model_team/<team>/gwNN.json), in the same window,
+# after the projections, with the same model clock (src/fpl/optimizer/team.py). They are pushed in the same commit.
 on:
   workflow_run:
     workflows: ["Collect FPL data"]
@@ -72,7 +74,8 @@ jobs:
         run: python -m src.fpl.model.points.save | tee -a "$GITHUB_STEP_SUMMARY"
 
       # Also after a red save step: another variant's good file still gets pushed.
+      # Step 6a.1: the model team's files go in the same commit.
       - name: Commit new projections
         if: ${{ !cancelled() && steps.gate.outputs.save == 'true' }}
         run: |
-          bash .github/scripts/push.sh "data: projections $(date -u +%Y-%m-%dT%H:%MZ)" data/projections
+          bash .github/scripts/push.sh "data: projections $(date -u +%Y-%m-%dT%H:%MZ)" data/projections data/model_team

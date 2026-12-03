@@ -12,6 +12,8 @@
   (src.fpl.record.live) from FPL's live answers (src.fpl.live, read by the page and kept 10 minutes);
 - step 6a: the engine's rows behind the projections (kept with them, so the optimizer does not make them again) and
   config/optimizer.json, for the advice in "Your team" (advice_view.py).
+- step 6a.1: the model team's saved decisions (data/model_team/, src.fpl.optimizer.team) and their score
+  (src.fpl.record.model_team), for the "Model team" tab (model_team_view.py).
 
 The back-test record takes about 1 minute, and the projections about 15 seconds. The page must not wait for them
 on every load. So a Background object makes them once per state of the data, in a thread, and keeps the newest
@@ -233,6 +235,26 @@ def so_far(live_answers, data_dir: Path | None = None, variants_file: Path | Non
     from src.fpl.record import live
     return live.so_far(live_answers, DATA_DIR if data_dir is None else Path(data_dir),
                        VARIANTS_FILE if variants_file is None else Path(variants_file))
+
+
+# ---------- step 6a.1: the model team ----------
+
+def model_team_key(data_dir: Path | None = None) -> str:
+    """Changes with a new decision or new results."""
+    data_dir = DATA_DIR if data_dir is None else Path(data_dir)
+    return f"model_team-{fingerprint([data_dir / 'model_team', data_dir / 'gameweeks'])}"
+
+
+def model_team_data(data_dir: Path | None = None):
+    """Step 6a.1's score (src.fpl.record.model_team.score): the saved decisions and their points. About 1 second."""
+    from src.fpl.record import model_team
+    return model_team.score(DATA_DIR if data_dir is None else Path(data_dir))
+
+
+def model_team_so_far(live_answers, data_dir: Path | None = None) -> dict:
+    """Step 4.5's points so far for each team's decision for the live gameweek (src.fpl.record.model_team.so_far)."""
+    from src.fpl.record import model_team
+    return model_team.so_far(live_answers, DATA_DIR if data_dir is None else Path(data_dir))
 
 
 # ---------- step 1.9: the score of FPL's price forecast ----------
