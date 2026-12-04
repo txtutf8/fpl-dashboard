@@ -23,7 +23,7 @@ from dataclasses import replace
 from src.fpl import optimizer as O
 from src.fpl import team as T
 from src.fpl.optimizer import plan as PL
-from test_app_page import APP, page, run, texts  # noqa: F401  (page: the step 5 fixture)
+from test_app_page import APP, SECTION_LABELS, page, run, section_labels, tap, texts  # noqa: F401  (page: the step 5 fixture)
 from test_app_team import page_dump
 
 REAL_FETCH = T.fetch
@@ -292,7 +292,7 @@ def test_the_pitch_shows_at_the_top_of_your_team(pitch_page):
                  "<span class='tag in'>IN</span>", "Flagged by FPL", "Back C: Doubtful, 75%",
                  "already use FPL&#x27;s chance of playing", "Captain Star Mid, vice Striker A",
                  "For your squad at the GW12 deadline. Settings: horizon 6, 7 of 10, 1.0 point;", "Starting 11",
-                 "aria-label='Plan'", "planned, can change", "How the number is built"):
+                 "aria-label='Plan'", "planned, can change"):
         assert text in page_text, text
     assert page_text.index("Best 11 for GW13") < page_text.index("Starting 11")  # the pitch comes first
     assert fake_pitch.fake_fpl.TEAM_ID not in page_dump(at)
@@ -301,7 +301,8 @@ def test_the_pitch_shows_at_the_top_of_your_team(pitch_page):
 
 def test_a_squad_with_no_flagged_player_shows_every_tab(pitch_page):
     """Found 4 Dec 2026: with no one in your 15 flagged, the flag box is empty, and Streamlit 1.67 stopped the page on
-    an empty st.html. "Your team" ended with an error, and the Model team and Track record tabs did not show."""
+    an empty st.html. "Your team" ended with an error, and the Model team and Track record tabs did not show.
+    Step 11b: Week holds Your team; the bar's four sections still show, and another section opens."""
     pitch_page["data"] = fake_pitch.projection_data(flags={})
     at = run(with_secret())
     page_text = texts(at)
@@ -309,8 +310,9 @@ def test_a_squad_with_no_flagged_player_shows_every_tab(pitch_page):
     assert not at.error
     assert "Flagged by FPL" not in page_text
     assert "Best 11 for GW13" in page_text  # the pitch still shows
-    assert len(at.tabs) == 4  # Projections, Your team, Model team, Track record: the tabs after it are there too
+    assert section_labels(at) == SECTION_LABELS  # the section bar after it is there too
     assert "Starting 11" in page_text  # the rest of Your team comes after the empty flag box
+    assert "Scoreboard" in texts(tap(at, "record"))
 
 
 def test_the_page_shows_html_only_through_show_in():

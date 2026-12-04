@@ -27,7 +27,7 @@ import math
 import numpy as np
 import pandas as pd
 
-from . import selectable
+from . import selectable, times
 
 POSITIONS = ("GK", "DEF", "MID", "FWD")
 FILTERS = ("All",) + POSITIONS
@@ -85,7 +85,7 @@ def captains(value: pd.DataFrame, players: pd.DataFrame, n: int = CAPTAINS) -> l
 
 
 def value_label(row) -> tuple[str, str]:
-    """("text", "kind") for the "Pts per extra £m" cell. kind: "floor" (orange), "none" or "value"."""
+    """("text", "kind") for the "Pts per extra £m" cell. kind: "floor" (magenta), "none" or "value"."""
     if pd.notna(row["replacement_xpts"]) and row["xpts_to_gw38"] < row["replacement_xpts"]:
         return "Below floor", "floor"
     if pd.isna(row["pts_per_extra_m"]):
@@ -197,7 +197,7 @@ def price_line(data, now=None) -> str:
     if p is None or p.empty:
         return "FPL's price forecast: no hour file saved yet."
     now, hour = _now(now), p["hour"].max()
-    when = f"{hour:%H}:00 UTC" if hour.date() == now.date() else f"{hour:%d %b %H}:00 UTC"
+    when = times.clock_or_day(hour, now)  # step 11b: the reader's zone ("10:00 UTC", "Wed 12 Aug, 10:00 UTC")
     if not prices_current(data, now):
         return (f"FPL's price forecast, {when}: it is from before the last price change (00:00 UK time), "
                 "so the table shows no marks.")

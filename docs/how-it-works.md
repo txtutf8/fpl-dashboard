@@ -94,6 +94,7 @@ The work is split into standalone steps. See `docs/steps/README.md`. This page e
 - Step 6a shows your best 11 on a pitch, the captain, and the best single transfer or "hold". A move must win in 7 of 10 simulations. Nothing is saved.
 - Step 6a.1 lets the model play FPL with its own team. Its decisions are saved before each deadline and scored against two teams to beat.
 - Step 11a makes two new outputs for the Forecast screens: each player's expected and scored points so far this season, and the 10 runs of every optimizer decision. No screen shows them yet.
+- Step 11b gives the app the Forecast look, a new header and four sections: Week, Players, Plan and Record. Today's tabs moved into them unchanged. Every time shows in the reader's time zone.
 
 ## Step 1: data collector (version 1.3)
 
@@ -2951,6 +2952,8 @@ Every world is hand-made: no real team ID and no real manager's data.
 
 ## Step 5.2: the neon space look (3 Dec 2026)
 
+**Replaced by step 11b (4 Dec 2026):** the Forecast look. This part stays as the record of step 5.2.
+
 **Result:** the dashboard has the look of the design sketch: a dark star-field page, neon cards and the name FPL·ORBIT. No number, label or order changed.
 
 The step file is `docs/steps/step-5.2-neon-look.md`; the sketch is `docs/img/step-5.2-sketch.png`. Dashboard only: no model, job or saved file changed.
@@ -3406,3 +3409,119 @@ Hand-made worlds and draws only: no real team ID and no real manager's data.
 | FPL corrects points after the deadline copy | The same PROBLEM line, for the players FPL corrected. | Compare with the newest daily file. |
 | The save job runs longer | The dry run's time rises. | The runs are a sort of numbers the optimizer has. The cost is small. |
 | A file without `runs` | Old files (before step 11a) have none. | Expected: the page draws the count only. |
+
+## Step 11b: the Forecast look, the header and the four sections (4 Dec 2026)
+
+**Result:** the app has the Forecast look, a new header and four sections: Week · Players · Plan · Record. Today's tabs moved into the sections unchanged.
+
+The step file is `docs/steps/step-11b-look-and-sections.md`. The rules come from `docs/design.md`: the look table, "Navigation and header", decisions 3, 7, 8, 9 and 11.
+Dashboard only (`app/`, `.streamlit/config.toml`): no model, job or saved file changed. Risks: R12, R13, R4.
+
+| Week | Players | Plan | Record |
+|---|---|---|---|
+| ![Week at 390 px](img/step-11b-week-390.png) | ![Players at 390 px](img/step-11b-players-390.png) | ![Plan at 390 px](img/step-11b-plan-390.png) | ![Record at 390 px](img/step-11b-record-390.png) |
+
+The images: a scratch copy of the real data, a reader in Europe/Oslo, and a hand-made squad of real players with the fake team ID of `tests/team/fake_fpl.py`. No manager's team.
+
+### What changes on the page
+| Part | Before (step 5.2) | Now |
+|---|---|---|
+| Page | Near-black purple, a star field, Bungee and Space Grotesk | Ink (`#0B0F14`), no stars; Barlow Condensed for the name and big numbers, Inter for the rest |
+| Header | "FPL·ORBIT" in pink; a data-age pill; a tagline and a planet | "FPL·ORBIT" (Barlow 700 italic, the dot lime); at its right a dot and "Data 16 h old". Green dot when the data check finds nothing, amber when it warns |
+| "Check the data" banner | Orange | Amber box, amber edge; only when a save is missing or late (R12) |
+| Navigation | Four tab pills: Projections, Your team, Model team, Track record | A section bar: Week · Players · Plan · Record. Four equal segments, 44 px, at the top when the page scrolls. The selected one: Text fill, Ink text |
+| Where today's tabs are | Tabs | Week: Your team. Players: Projections. Plan: Model team. Record: Track record, FPL's price forecast and the spot check (decision 7) |
+| Cards | One edge colour per kind, glows | A 1 px Line edge. Lime edge for a move, amber for provisional, the one glow only on the call card (from step 11d) |
+| Projected-points cells | Four cyan steps | Five blue steps: under 2, 2–3, 3–4, 4–5, 5 and more (Heat 1–5) |
+| Good and bad | Lime against pink | Lime against magenta; amber means "look here" |
+| A miss's direction (bias, Biggest misses, calibration, why we missed) | Cyan against purple | Slate marks, with the sign, the side and a word ("too high", "too low") (decision 9) |
+| Times | UTC ("10:00 UTC") | The reader's time zone, with its name: "Sat 5 Dec, 12:00 CET" (decision 3) |
+
+### How you switch sections, and why
+A segmented control (`st.segmented_control`), kept in step with the page address (`st.query_params`, `?section=plan`) by `section_bar` in `app/streamlit_app.py`.
+1. The first run of a visit reads the address. An unknown or empty section opens Week, and the address then says `week`.
+2. A tap changes the section. The page writes the new section into the address.
+3. Back or Forward in the browser changes the address. The page sees an address it did not write, and the address wins.
+4. Only the open section's function runs (`SECTION_VIEWS`). A closed section reads nothing and starts nothing.
+
+Two other ways were tried and dropped:
+| Way | Why not |
+|---|---|
+| `st.navigation(position="top")` | The links sit in Streamlit's own top bar, not under the name: not the design. An unknown address shows Streamlit's "Page not found" box, not Week. Its test runner needs one file per page. |
+| `st.segmented_control(bind="query-params")` | The address gets the label ("Plan"), and Week (the default) leaves the address empty. The test runner cannot see the address after a tap. |
+
+### The time helper (`app/times.py`)
+- The page reads the reader's zone from the browser (`st.context.timezone`) at the start of each run, and gives it to the helper.
+- The helper keeps the zone per thread. Two readers never see each other's zone. A thread that never set one (a test, a background job) gets UTC.
+- Words: `clock` "14:05 CET", `day` "Sat 5 Dec", `day_clock` "Sat 5 Dec, 14:05 CET", `clock_or_day` (the time alone on the reader's today).
+- A zone with no letters in its name gets its offset: "UTC+3", "UTC+5:30", "UTC−3".
+- FPL's UK price night is a day, not a time: `calendar_day` "Mon 30 Nov", the same for every reader.
+- No zone, or a zone Python does not know: UTC, named "UTC" (edge case F43).
+- Saved files, the checks and the repo stay UTC. Only the words on the page change. No other file in `app/` turns a time into words (a test).
+
+### The rules
+- **One place for the look.** Every colour, font and radius is a name in `app/style.py`; Streamlit's controls take theirs from `.streamlit/config.toml`. No colour value elsewhere in `app/` (a test).
+- **The design's values.** The look test reads the colour table of `docs/design.md` and compares it with `style.py`.
+- **Colour never carries meaning alone.** A sign, a word or a shape goes with it: the data dot has hidden words, a miss has "too high" or "too low".
+- **Contrast:** text 4.5:1 or more on Ink, Surface, Surface 2 and the amber box; a mark 3:1 or more on Ink, Surface, Surface 2 and Track; the white dot 3:1 on Faint mark.
+- **The bar stays at the top with one CSS rule** (`position: sticky` on `.st-key-section`). If a Streamlit update breaks it, the bar scrolls with the page.
+- **Fonts from Google Fonts** (SIL Open Font License). No font file in the repo.
+- **Privacy (R13):** no manager name, team name, rank or ID in any section.
+
+### Flow
+```mermaid
+flowchart TD
+    A[A page run starts] --> B[Reader's zone from the browser]
+    B --> C{Zone known?}
+    C -- Yes --> D[Times in that zone, named]
+    C -- No --> E[Times in UTC, named UTC]
+    D --> F[Header: FPL·ORBIT, dot, data age]
+    E --> F
+    F --> G{Data check warns?}
+    G -- Yes --> H[Amber dot and the Check the data banner]
+    G -- No --> I[Green dot]
+    H --> J[Expected so far starts in the background]
+    I --> J
+    J --> K{Address changed outside the bar,<br/>or first run?}
+    K -- Yes --> L[The address picks the section;<br/>unknown: Week]
+    K -- No --> M[The bar keeps its section]
+    L --> N[Section bar: Week, Players, Plan, Record]
+    M --> N
+    N --> O[The address follows the bar]
+    O --> P{Which section?}
+    P -- Week --> Q[Projections, then Your team]
+    P -- Players --> R[Projections, then the table]
+    P -- Plan --> S[Model team: saved files only]
+    P -- Record --> T[Track record, price forecast, spot check]
+```
+
+### Chunks
+| Chunk | What it does | Why it is necessary |
+|---|---|---|
+| The look (`app/style.py`, `.streamlit/config.toml`) | The Forecast colours with decision 11's fixes, Barlow Condensed and Inter, radii 18 and 14 px, one glow. | One place for every colour, font and radius. |
+| Neon parts out | Deletes the star field, the planet, Bungee, Space Grotesk, the glows by card kind, cyan and purple. | The design drops them. |
+| The look test (`tests/app/test_app_look.py`) | The design table equals `style.py`; decision 11's numbers; every pair; the heat steps; one place for colours; no neon word. | The rules stay checked. |
+| Header (`render.header`) | FPL·ORBIT, the dot and the data age. The amber banner under it. | The design's header, on every section (R12). |
+| Sections (`app/sections.py`, `section_bar`) | Four sections, the address, Back and Forward, only the open section runs. | One screen at a time, fast. A link opens the right section. |
+| Today's tabs in the sections (`week`, `players`, `plan`, `record`) | Each section calls today's tab, unchanged. Plan and Record never wait for the projections. | The app works until steps 11c to 11g rebuild each section. |
+| Time helper (`app/times.py`) | Every time on the page in the reader's zone, with its name. | Decision 3; one rule for every time. |
+| Record in Slate (`render.bias_chart`, `misses_list`, `calibration_chart`, `reasons_bar`) | Slate marks, the sign, the side and a word. | Decision 9: a miss either way is an error. |
+
+### The tests
+Hand-made data only: no real team ID and no real manager's data.
+- **Look** (`tests/app/test_app_look.py`, 88): the design table equals `style.py`; decision 11's measured numbers (old Faint 2.76, new 3.39 on Surface 2; Heat 3 4.69); 34 text pairs, 29 mark pairs; the theme; one place for colours; no star, planet, Bungee, cyan or purple in `app/` or the theme; the one glow; no font files; the header; the bar's CSS; Record in Slate.
+- **Sections** (`tests/app/test_app_sections.py`, 39): the address words; each section opens from the address; unknown, empty, capital and repeated words; a tap writes the address; Back and Forward; a closed section's code does not run (one spy per section); Plan and Record do not make the projections; a reader in Oslo sees "CET" on the page; no zone and an unknown zone give "UTC".
+- **Times** (`tests/app/test_app_times.py`, 15): CET and CEST; no zone; unknown zones (F43); the reader's date; offset names; no time; a calendar day; two readers in two threads; no other file in `app/` formats a time.
+- **Changed tests** (today's content, in its new section): each test now opens the section that holds its tab, from the address or with a tap; the times read "Sat 15 Aug, 10:00 UTC" in place of "15 Aug 10:00 UTC"; the header reads "Data 7 h old" with the dot; five heat steps in place of four. No number or other text changed.
+- **By hand (scratch copy):** the four sections at 390 px. The page is 390 px wide in each: no sideways scroll (wide tables scroll inside their box, as before). The bar stays at the top. Back and Forward switch sections.
+- All 1,500 tests pass (the dry run included). There are fewer than after step 11a: the new palette has 63 pairs to check, the old one had 249.
+
+### What can go wrong
+| Problem | How you see it | What to do |
+|---|---|---|
+| Streamlit Cloud keeps the old look after the merge | The stars or the pink name stay. | Reboot the app at share.streamlit.io. |
+| A Streamlit update breaks the sticky rule | The bar scrolls away with the page. Everything else works. | Fix the one rule in `style.SECTION_CSS`. |
+| A Streamlit update renames the bar's parts | The bar shows Streamlit's own segmented look. It still works. | Update `style.SECTION_CSS`; it uses `role` and `aria-checked` only. |
+| The browser gives no time zone | Times end in "UTC". | Expected (F43). |
+| A section's code runs when it is closed | The page gets slow. | The spy test fails first. |
+| Filters on Players reset after a section switch | Position, search and sort go back to their defaults. | Expected for now: only the open section runs. Step 11e decides if they stay. |

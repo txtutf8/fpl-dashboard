@@ -26,6 +26,11 @@ Step 5.2: the neon space look (style.py, .streamlit/config.toml): the name FPL·
 Step 6b.1: the chips (src.fpl.optimizer.chips, chips_view.py). In both tabs the move card says whether a chip plays
 this week and why ("Play Triple Captain: …" or "No chip this week. …"), the strip tags each chip week (WC, FH, BB, TC),
 and lines under it give each chip's planned week and the sets that end. A Wildcard or Free Hit shows the new squad.
+Step 11b: the Forecast look (style.py, .streamlit/config.toml), a new header (the name, a dot and the data age), and a
+section bar Week · Players · Plan · Record in place of the tabs (sections.py). Only the open section's code runs; the
+page address holds the section (?section=plan). Today's tabs sit in the sections unchanged: Week shows Your team,
+Players the Projections, Plan the Model team, Record the Track record. Every time on the page is in the reader's own
+time zone, named (times.py).
 """
 
 from __future__ import annotations
@@ -53,10 +58,12 @@ from app import pitch as P  # noqa: E402
 from app import projections_view as PV  # noqa: E402
 from app import record_view as RV  # noqa: E402
 from app import render as R  # noqa: E402
+from app import sections  # noqa: E402
 from app import sources  # noqa: E402
 from app import spot_check as SC  # noqa: E402
 from app import style as S  # noqa: E402
 from app import team_view as TV  # noqa: E402
+from app import times  # noqa: E402
 from src.fpl import live as L  # noqa: E402
 from src.fpl import optimizer as O  # noqa: E402
 from src.fpl.optimizer import plan as PL  # noqa: E402
@@ -180,7 +187,7 @@ def show_error(what: str, error: str):
 
 def projections_tab(data: sources.ProjectionData):
     gws = PV.shown_gameweeks(data)
-    when = f"{data.list_saved_at:%d %b %H:%M} UTC" if data.list_saved_at is not None else "–"
+    when = times.day_clock(data.list_saved_at) if data.list_saved_at is not None else "–"
     st.caption(f"Projections for GW{data.made_for} to GW38 · team news saved {when}")
     left, right = st.columns([3, 2], gap="medium")
     with left:
@@ -526,53 +533,106 @@ def spot_check_section(bg: sources.Background):
         st.rerun()
 
 
+# ---------- the sections (step 11b) ----------
+
+def reader_timezone() -> str | None:
+    """The reader's time zone from the browser (decision 3). None when Streamlit cannot give one: the page uses UTC."""
+    try:
+        return st.context.timezone
+    except Exception:  # no browser context (an old Streamlit, a bare run): UTC
+        return None
+
+
+def projections(bg: sources.Background) -> tuple[sources.Result | None, sources.ProjectionData | None]:
+    """The projections, made from the newest data in the background. Week and Players wait for them; Plan and Record
+    never ask, so they open without the 15 seconds."""
+    with st.spinner("Making projections from the newest data (about 15 seconds)…"):
+        proj, stale = bg.get("projections", sources.projection_key(), sources.projection_data, wait=True)
+    if stale and bg.busy("projections"):
+        st.caption("Updating with new data…")
+    return proj, (proj.value if proj is not None and not proj.error else None)
+
+
+def live_gameweek(status: freshness.Status, data: sources.ProjectionData | None = None) -> int | None:
+    """Step 4.5: the gameweek being played, from saved data only (no fetch). The live cards are extra: a failure gives
+    None, and the page goes on."""
+    try:
+        newest = data.updated_after if data is not None else sources.newest_gameweek()
+        return sources.live_gameweek(newest, now=status.now)
+    except Exception:
+        return None
+
+
+def week(bg: sources.Background, status: freshness.Status):
+    """Week: today's "Your team" tab, unchanged (step 11d rebuilds it)."""
+    proj, data = projections(bg)
+    team_tab(data, live_gameweek(status, data), bg, proj.key if proj is not None else "", status.warnings)
+
+
+def players(bg: sources.Background, status: freshness.Status):
+    """Players: today's "Projections" tab, unchanged (step 11e rebuilds it)."""
+    proj, data = projections(bg)
+    if data is None:
+        show_error("The projections", proj.error if proj else "no result")
+    elif data.projections.empty:
+        st.info("No projections: the season has no gameweek left.")
+    else:
+        projections_tab(data)
+
+
+def plan(bg: sources.Background, status: freshness.Status):
+    """Plan: today's "Model team" tab, unchanged (step 11f rebuilds it)."""
+    model_team_tab(bg, live_gameweek(status))
+
+
+def record(bg: sources.Background, status: freshness.Status):
+    """Record: today's "Track record" tab, its price card and the spot check, unchanged (step 11g rebuilds it)."""
+    bg.get("spot", sources.spot_key(), sources.spot_data)  # starts now; the spot check at the end waits for it
+    record_tab(bg, live_gameweek(status))
+    price_section(bg)
+    spot_check_section(bg)
+
+
+SECTION_VIEWS = {"week": week, "players": players, "plan": plan, "record": record}
+
+
+def section_bar() -> str:
+    """Week · Players · Plan · Record: four equal segments, 44 px, that stay at the top (style.SECTION_CSS).
+    The page address holds the open section (?section=plan). The address decides on the first run of a visit, and
+    when it changed outside the bar (the browser's Back or Forward, an edited address). Else the bar decides, and the
+    address follows. An unknown section opens Week. Why a segmented control with st.query_params, not st.navigation:
+    see docs/how-it-works.md, "Step 11b"."""
+    address = st.query_params.get(sections.PARAM)
+    if S.SECTION_KEY not in st.session_state or address != st.session_state.get(sections.WRITTEN):
+        st.session_state[S.SECTION_KEY] = sections.from_address(address)  # before the bar exists in this run
+    picked = st.segmented_control("Section", list(sections.NAMES), format_func=sections.NAMES.get,
+                                  key=S.SECTION_KEY, required=True, label_visibility="collapsed", width="stretch")
+    picked = sections.from_address(picked)
+    if address != picked:
+        st.query_params[sections.PARAM] = picked
+    st.session_state[sections.WRITTEN] = picked  # the address this run leaves
+    return picked
+
+
 # ---------- the page ----------
 
 def main():
     st.set_page_config(page_title=R.NAME, page_icon="⚽", layout="wide")
+    times.use(reader_timezone())  # step 11b: every time on this run in the reader's zone, named (UTC if none)
     show(f"<style>{S.PAGE_CSS}</style>")
     bg = background()
-    # The data age and the warnings first: they are fast, and they show while the projections load (risk R12).
+    # The data age and the warnings first: they are fast and do not use the model (risk R12).
     try:
         status = sources.data_status()
     except Exception as exc:  # the check must never stop the page; say that it did not run
         status = freshness.Status(now=None, newest_save=None,
                                   warnings=[f"The data check did not run. Details: {type(exc).__name__}: {exc}"])
-    head = st.empty()
-    show_in(head, R.header(None, status.newest_save, status.now, stale=bool(status.warnings)))
+    show(R.header(status.newest_save, status.now, stale=bool(status.warnings)))
     if status.warnings:
         show(R.warning_banner(status.warnings, freshness.FIX if status.fix else None))
-    bg.get("spot", sources.spot_key(), sources.spot_data)  # starts in the background; shown in the Track record tab
-    bg.get("season_so_far", sources.season_so_far_key(), sources.season_so_far)  # step 11a: in the background; no
-    #                                                                            screen shows it yet (11c and later)
-    with st.spinner("Making projections from the newest data (about 15 seconds)…"):
-        proj, stale = bg.get("projections", sources.projection_key(), sources.projection_data, wait=True)
-    data = proj.value if proj is not None and not proj.error else None
-    show_in(head, R.header(data.updated_after if data else None, status.newest_save, status.now,
-                       stale=bool(status.warnings)))
-    if stale and bg.busy("projections"):
-        st.caption("Updating with new data…")
-    try:  # step 4.5: the gameweek being played, from saved data only (no fetch)
-        newest = data.updated_after if data is not None else sources.newest_gameweek()
-        live_gw = sources.live_gameweek(newest, now=status.now)
-    except Exception:  # the live cards are extra: they never stop the page
-        live_gw = None
-    tab1, tab_team, tab_model, tab2 = st.tabs(["Projections", "Your team", "Model team", "Track record"])
-    with tab1:
-        if data is None:
-            show_error("The projections", proj.error if proj else "no result")
-        elif data.projections.empty:
-            st.info("No projections: the season has no gameweek left.")
-        else:
-            projections_tab(data)
-    with tab_team:
-        team_tab(data, live_gw, bg, proj.key if proj is not None else "", status.warnings)
-    with tab_model:
-        model_team_tab(bg, live_gw)
-    with tab2:
-        record_tab(bg, live_gw)
-        price_section(bg)
-        spot_check_section(bg)
+    bg.get("season_so_far", sources.season_so_far_key(), sources.season_so_far)  # step 11a: in the background, for
+    #                                                                            the later screens (11c to 11g)
+    SECTION_VIEWS[section_bar()](bg, status)  # only the open section's code runs
 
 
 main()

@@ -19,7 +19,7 @@ from app import sources  # noqa: E402
 from app import team_view as TV  # noqa: E402
 from src.fpl import live as L  # noqa: E402
 from src.fpl.record.live import SoFar  # noqa: E402
-from test_app_page import APP, page, run, texts  # noqa: E402,F401  (page: the step 5 fixture)
+from test_app_page import APP, page, run, tap, texts  # noqa: E402,F401  (page: the step 5 fixture)
 from test_app_team import page_dump, team_page, with_secret  # noqa: E402,F401
 
 READ = pd.Timestamp("2026-12-05T16:40Z")
@@ -124,41 +124,51 @@ def live_page(team_page, monkeypatch):
     return world
 
 
+def visit(at: AppTest, *sections: str) -> list[str]:
+    """Step 11b: the page opens on Week; then a tap on each section. The text of each, in order (Week first)."""
+    out = [texts(run(at))]
+    for section in sections:
+        out.append(texts(tap(at, section)))
+    return out
+
+
 def test_outside_a_live_gameweek_nothing_is_fetched_and_no_card_shows(live_page):
     live_page["gameweek"] = None
-    at = run(with_secret())
-    page_text = texts(at)
+    at = with_secret()
+    page_text = "\n".join(visit(at, "record"))
     assert live_page["fpl"].calls == []
     assert "so far" not in page_text and "provisional" not in page_text
     assert "Your team at the GW12 deadline" in page_text and "Scoreboard" in page_text
 
 
 def test_during_a_live_gameweek_both_cards_show_and_never_the_id(live_page):
-    at = run(with_secret())
-    page_text = texts(at)
-    for text in ("GW12 so far (provisional)", "6 of 10 matches finished, 312 players counted.", escape(PAGE_LINE),
-                 "GW12 so far</th>", "×2 · playing", "Scoreboard", "Your team at the GW12 deadline"):
-        assert text in page_text, text
-    assert page_text.index("GW12 so far (provisional)") < page_text.index("Scoreboard")  # above the Scoreboard
-    assert live_page["fpl"].calls == ["event/12/live/", "fixtures/?event=12"]  # once: kept for both tabs
+    at = with_secret()
+    week, record = visit(at, "record")
+    for text in (escape(PAGE_LINE), "GW12 so far</th>", "×2 · playing", "Your team at the GW12 deadline"):
+        assert text in week, text
+    for text in ("GW12 so far (provisional)", "6 of 10 matches finished, 312 players counted.", "Scoreboard"):
+        assert text in record, text
+    assert record.index("GW12 so far (provisional)") < record.index("Scoreboard")  # above the Scoreboard
+    assert live_page["fpl"].calls == ["event/12/live/", "fixtures/?event=12"]  # once: kept for both sections
     assert fake_live.TEAM_ID not in page_dump(at) and not at.exception
 
 
 def test_your_team_line_waits_for_your_teams_own_deadline(live_page):
     live_page["gameweek"] = 13  # FPL's history has no GW13 row for the team yet
-    at = run(with_secret())
-    assert "GW13 so far (provisional)" in texts(at)
-    assert "GW13 so far:" not in texts(at) and "Your team at the GW12 deadline" in texts(at)
+    week, record = visit(with_secret(), "record")
+    assert "GW13 so far (provisional)" in record
+    assert "GW13 so far:" not in week and "Your team at the GW12 deadline" in week
 
 
 def test_fpl_not_answering_shows_in_both_places_and_the_rest_works(live_page):
     live_page["fpl"] = fake_live.FakeFPL(fake_live.answers(12, GW12_PLAYERS, GW12), fail={"event/12/live/"})
-    at = run(with_secret())
-    page_text = texts(at)
-    assert "GW12 so far (provisional)" in page_text and "GW12 so far: FPL did not answer. Try again later." in page_text
-    assert page_text.count("FPL did not answer. Try again later.") == 2
-    for text in ("Scoreboard", "Your team at the GW12 deadline", "Starting 11", "How the number is built"):
-        assert text in page_text, text
+    at = with_secret()
+    week, record, players = visit(at, "record", "players")
+    assert "GW12 so far (provisional)" in record and "GW12 so far: FPL did not answer. Try again later." in week
+    assert week.count("FPL did not answer. Try again later.") == record.count("FPL did not answer. Try again later.") == 1
+    for text, where in (("Scoreboard", record), ("Your team at the GW12 deadline", week), ("Starting 11", week),
+                        ("How the number is built", players)):
+        assert text in where, text
     assert not at.warning and not at.exception
 
 

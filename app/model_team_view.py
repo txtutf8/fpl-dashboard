@@ -23,6 +23,7 @@ from src.fpl.optimizer import chips as C
 from src.fpl.optimizer import team as T
 
 from . import chips_view as CV
+from . import times
 from .pitch import Card
 
 TEAM_NAMES = T.TEAM_NAMES
@@ -49,7 +50,7 @@ def _gws(n: int) -> str:
 
 
 def _time(text: str | None) -> str:
-    return f"{pd.Timestamp(text):%a %d %b %H:%M} UTC" if text else "–"
+    return times.day_clock(text) if text else "–"
 
 
 def flagged(entry: dict) -> bool:
@@ -104,11 +105,12 @@ def name(decision: dict, pid) -> str:
 
 
 def when_line(decision: dict, now: pd.Timestamp) -> str:
-    """"Plan for GW15, fixed at the deadline (Sat 12 Dec 13:30 UTC)." before the deadline; "Played in GW15." after."""
+    """"Plan for GW15, fixed at the deadline (Sat 12 Dec, 13:30 UTC)." before the deadline; "Played in GW15." after.
+    Step 11b: the deadline in the reader's zone, named (app/times.py)."""
     g = decision["gameweek"]
     deadline = pd.Timestamp(decision["deadline_time"])
     if now < deadline:
-        return f"Plan for GW{g}, fixed at the deadline ({deadline:%a %d %b %H:%M} UTC)."
+        return f"Plan for GW{g}, fixed at the deadline ({times.day_clock(deadline)})."
     return f"Played in GW{g}."
 
 
@@ -176,7 +178,7 @@ def move_line(decision: dict) -> str:
 
 def makes_move(decision: dict) -> bool:
     """Step 5.2: the decision makes a move this week (the move card is lime), else it saves, holds or picks a first
-    squad (cyan). Step 6b.1: a chip is a move too."""
+    squad (a plain edge). Step 6b.1: a chip is a move too."""
     return chip_plays(decision) or (decision.get("status") not in (T.FIRST_SQUAD, T.NO_TRANSFERS)
                                     and bool(T.transfers_of(decision)))
 

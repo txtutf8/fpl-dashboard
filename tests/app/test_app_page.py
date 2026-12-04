@@ -1,4 +1,6 @@
-"""Step 5: the whole page runs (Streamlit's test runner), with the fake world in place of the real data."""
+"""Step 5: the whole page runs (Streamlit's test runner), with the fake world in place of the real data.
+Step 11b: the four tabs became four sections (Week, Players, Plan, Record). Only the open section runs, so each test
+opens the section it checks: from the page address (at_section) or with a tap on the section bar (tap)."""
 
 import time
 from pathlib import Path
@@ -59,6 +61,28 @@ def run(at: AppTest) -> AppTest:
     return at
 
 
+SECTION_LABELS = ["Week", "Players", "Plan", "Record"]
+
+
+def at_section(section: str | None = None) -> AppTest:
+    """Step 11b: the page, opened from an address with ?section=<section> (no section: the bare address)."""
+    at = AppTest.from_file(APP, default_timeout=30)
+    if section is not None:
+        at.query_params["section"] = section
+    return at
+
+
+def tap(at: AppTest, section: str) -> AppTest:
+    """Step 11b: a tap on a section of the bar ("week", "players", "plan" or "record"), and the page that follows."""
+    at.button_group(key="section").set_value(section)
+    return run(at)
+
+
+def section_labels(at: AppTest) -> list[str]:
+    """The labels of the section bar, in order (the bar is a segmented control: Week · Players · Plan · Record)."""
+    return list(at.button_group(key="section").options)
+
+
 def test_expected_so_far_starts_in_the_background_and_no_screen_shows_it(page, monkeypatch):
     """Step 11a: the page starts expected so far with its own key and does not wait for it. Steps 11c on show it."""
     import threading
@@ -79,20 +103,26 @@ def test_expected_so_far_starts_in_the_background_and_no_screen_shows_it(page, m
     assert "expected so far" not in words and "vs model" not in words
 
 
-def test_page_shows_both_tabs_with_every_element(page):
-    at = run(AppTest.from_file(APP, default_timeout=30))
-    time.sleep(0.3)  # the back-test thread (fake: instant)
-    run(at)
+def test_every_section_shows_todays_tab_with_every_element(page):
+    """Step 11b: Players shows the Projections tab and Record the Track record tab, unchanged (decision 7).
+    Week (Your team) and Plan (Model team) have their own tests: test_app_team.py, test_app_model_team.py."""
+    at = run(at_section("players"))
+    assert section_labels(at) == SECTION_LABELS
     page_text = texts(at)
-    assert [t.label for t in at.tabs] == ["Projections", "Your team", "Model team", "Track record"]
-    assert "FPL·ORBIT" in page_text and "Data updated after <b>GW11</b>" in page_text  # step 5.2: the page's name
-    # Projections tab
+    assert "FPL·ORBIT" in page_text  # step 5.2: the page's name. Step 11b: no tagline ("Data updated after")
+    assert "Data updated after" not in page_text
+    # Players: the Projections tab
     for text in ("Low", "High", "Tap a player to see how the number is built", "Pts per extra £m",
                  "How the number is built", "Expected minutes", "Fixture factor", "Form factor",
                  "Step 1 · Minute buckets", "Step 2 · Where the points come from", "Projected points",
                  "Points per minute method"):
         assert text in page_text, text
-    # Track record tab: the live record has scored gameweeks, so it shows first
+    assert "Scoreboard" not in page_text  # Record is closed: its code did not run
+    # Record: the Track record tab. The live record has scored gameweeks, so it shows first
+    at = run(at_section("record"))
+    time.sleep(0.3)  # the back-test thread (fake: instant)
+    run(at)
+    page_text = texts(at)
     for text in ("Scoreboard", "Live · 2026/27", "Our top 20", "Our captain", "Typical error by real points",
                  "Back-test · 2026/27 · in-sample", "no pass/fail bar yet",
                  "Each projection is saved at the deadline and cannot change later", "Model comparison",
@@ -103,12 +133,13 @@ def test_page_shows_both_tabs_with_every_element(page):
 
 
 def test_filter_and_back_test_switch(page):
-    at = run(AppTest.from_file(APP, default_timeout=30))
+    at = run(at_section("players"))
     time.sleep(0.3)
     at.text_input(key="search").input("Striker")
     run(at)
     assert "Striker · FWD · GW13" in texts(at)  # the panel shows the first player that matches
     assert "Wall · DEF · GW13" not in texts(at)  # the top player without the search
+    tap(at, "record")
     at.button_group(key="record_kind").set_value("Back-test")
     run(at)
     assert "Back-test: projections made afterwards" in texts(at)
@@ -116,10 +147,11 @@ def test_filter_and_back_test_switch(page):
 
 
 def test_fresh_data_shows_its_age_and_no_warning(page):
+    """Step 11b: the header's dot is green ("ddot" without "warn") and the age reads "Data 7 h old"."""
     at = run(AppTest.from_file(APP, default_timeout=30))
     page_text = texts(at)
-    assert "Data saved <b>7 h ago</b>" in page_text
-    assert "Check the data" not in page_text
+    assert "<span class='ddot' aria-hidden='true'></span>Data 7 h old" in page_text
+    assert "Check the data" not in page_text and "ddot warn" not in page_text
 
 
 def test_old_data_shows_the_warning_banner(page, monkeypatch):
@@ -127,7 +159,7 @@ def test_old_data_shows_the_warning_banner(page, monkeypatch):
     (sources.DATA_DIR / "projections" / "main" / "gw02.csv.gz").unlink()
     at = run(AppTest.from_file(APP, default_timeout=30))
     page_text = texts(at)
-    assert "Data saved <b>2 days ago</b>" in page_text
+    assert "<span class='ddot warn' aria-hidden='true'></span>Data 2 days old" in page_text  # step 11b: the amber dot
     for text in ("Check the data", "The newest daily player file is 2 days old",
                  "GW2: the deadline passed with no saved or rebuilt projection file",
                  "run Actions › Rebuild projections",
@@ -135,15 +167,15 @@ def test_old_data_shows_the_warning_banner(page, monkeypatch):
                  "GW3: the deadline is in 22 h, and the projection file is missing.",
                  "run Actions › Collect FPL data, then Actions › Save projections"):
         assert text in page_text, text
-    assert [t.label for t in at.tabs] == ["Projections", "Your team", "Model team", "Track record"]  # the rest of the page still shows
+    assert section_labels(at) == SECTION_LABELS and "Your team is not set up" in page_text  # the rest still shows
 
 
 def test_spot_check_shows_3_players_and_picks_others(page):
-    at = run(AppTest.from_file(APP, default_timeout=30))
+    at = run(at_section("record"))
     time.sleep(0.3)
     run(at)
     page_text = texts(at)
-    for text in ("Spot check", "Next match · GW3", "GW2 points", "The player list was saved 12 Aug 05:00 UTC"):
+    for text in ("Spot check", "Next match · GW3", "GW2 points", "The player list was saved Wed 12 Aug, 05:00 UTC"):
         assert text in page_text, text
     seed = at.session_state["spot_seed"]
     at.button(key="spot_new").click()
@@ -159,8 +191,8 @@ def test_a_failed_data_check_does_not_stop_the_page(page, monkeypatch):
     at = run(AppTest.from_file(APP, default_timeout=30))
     page_text = texts(at)
     assert "The data check did not run. Details: OSError: disk gone" in page_text
-    assert "Data saved" not in page_text and "No data saved yet" not in page_text
-    assert [t.label for t in at.tabs] == ["Projections", "Your team", "Model team", "Track record"]
+    assert "class='age'" not in page_text and "No data saved yet" not in page_text  # no dot, no age
+    assert section_labels(at) == SECTION_LABELS and "Your team is not set up" in page_text
 
 
 def test_players_fpl_hides_and_the_switch(page, monkeypatch):
@@ -168,7 +200,7 @@ def test_players_fpl_hides_and_the_switch(page, monkeypatch):
     The switch shows him: the panel shows the first row, Back."""
     monkeypatch.setattr(sources, "projection_data",
                         lambda *a, **k: fake.projection_data(hidden={12: "Has joined Getafe on loan"}))
-    at = run(AppTest.from_file(APP, default_timeout=30))
+    at = run(at_section("players"))
     assert at.toggle(key="show_hidden").label == "Show players FPL hides (1)"
     assert at.toggle(key="show_hidden").value is False
     at.text_input(key="search").input("Back")
@@ -182,7 +214,7 @@ def test_players_fpl_hides_and_the_switch(page, monkeypatch):
 
 def test_sort_by_owned(page):
     """Step 5.1: the panel shows the first row: Wall by To GW38, Mid One (61% owned) by Owned."""
-    at = run(AppTest.from_file(APP, default_timeout=30))
+    at = run(at_section("players"))
     assert "Wall · DEF · GW13" in texts(at)
     at.button_group(key="sort").set_value("Owned")
     run(at)
@@ -194,10 +226,11 @@ def test_price_forecast_sort_line_and_card(page, monkeypatch, tmp_path):
     Track record shows the card "FPL's price forecast" (no night scored in the fake saved data)."""
     monkeypatch.setattr(sources, "projection_data",
                         lambda *a, **k: fake.with_prices(fake.projection_data(), tmp_path / "prices-src"))
-    at = run(AppTest.from_file(APP, default_timeout=30))
+    at = run(at_section("players"))
     page_text = texts(at)
     assert "FPL's price forecast, 10:00 UTC." in page_text
-    assert "FPL&#x27;s price forecast" in page_text and "No night scored yet" in page_text
     at.button_group(key="sort").set_value("Price change")
     run(at)
     assert "Sub · FWD · GW13" in texts(at)
+    tap(at, "record")  # the card is on Record
+    assert "FPL&#x27;s price forecast" in texts(at) and "No night scored yet" in texts(at)

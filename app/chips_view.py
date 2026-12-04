@@ -19,6 +19,8 @@ import pandas as pd
 
 from src.fpl.optimizer import chips as C
 
+from . import times
+
 NOTE = "If you already played a chip for GW{g}, this advice does not know it. FPL shows a chip only after the deadline."
 NONE_LEFT = "No chips left to play."
 
@@ -100,7 +102,8 @@ def squad_line(chip: str, pairs: str, moves: int, returns_to: int | None, free_n
 
 
 def _day(ts) -> str:
-    return f"{ts:%a} {ts.day} {ts:%b}"
+    """The deadline's day in the reader's zone ("Fri 1 Jan"; step 11b: app/times.py)."""
+    return times.day(ts)
 
 
 def lines(cd: dict | None, deadlines: dict | None = None) -> list[str]:
