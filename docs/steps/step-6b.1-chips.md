@@ -7,6 +7,8 @@ On the hourly jobs' path (the model team plays chips in the save job): the dry r
 
 **Depends on:** step 6b (`plan.py`: the plan, its draws and its weeks), step 6a.1 (the model team, `team.py`, `fresh_squad`), step 1.8 (your chips left, per set). Only their Outputs.
 
+**Decided 4 Dec 2026 (risk R18):** build now; do not wait for 2 scored gameweeks. The model team tests the chips at no risk, and the real team sees the advice only after step 11d (the team ID waits for it).
+
 ## Why
 - The first set ends at the GW19 deadline. A chip not played by then is lost: four chips each for your team and the model team.
 - Split from step 6b on 3 Dec 2026, so each session stays small.
