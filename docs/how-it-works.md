@@ -3879,7 +3879,8 @@ Dashboard only (`app/`): no model, job or saved file changed. Not on the hourly 
 | ![Plan at 390 px: your team](img/step-11f-your-team-390.png) | ![Plan at 390 px: the model team](img/step-11f-model-team-390.png) | ![Plan at 390 px: a Free Hit this week](img/step-11f-chip-390.png) |
 
 The images: hand-made data only, a reader in Europe/London, 390 px wide. Your team: the made-up squad of the advice tests (`tests/app/fake_pitch.py`) and the fake team ID (FPL has no such team).
-The model team: hand-made files of step 11a (made-up names, 10 runs): a move this week, two moves later and a −4 hit; and a Free Hit this week with a Bench Boost planned for GW18.
+The model team: hand-made files of step 11a (made-up names, 10 runs): a move this week, four moves later and a −4 hit in GW17; and a Free Hit this week with a Bench Boost planned for GW18.
+Review of #74 (4 Dec 2026): the first model team image showed a plan that FPL's rules do not allow (a −4 with 1 move and 1 free transfer; a captain sold that week). Its hand-made file and test now follow the rules, and a test checks them on the example. The image was taken again in Chromium at 390 px with the app's own fonts. Its points card scores the hand-made GW13 file: made-up names on real players' GW13 points.
 
 ### The parts, in order
 | Part | What it shows | Where the numbers come from |
