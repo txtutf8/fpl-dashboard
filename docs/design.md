@@ -17,7 +17,8 @@ The build is seven steps, 11a to 11g, after step 6b.1 (decided 4 Dec 2026). See 
 - **Every forecast shows its spread, not only its average.** A floor and a ceiling, counted outcomes, or simulated runs.
 - **The past and the future use one drawing.** What the model expected, what happened, and what it expects next sit on the same marks (see "The visual grammar").
 - **A back-test number says so.** Numbers from the back-test carry the label "back-test" or "in-sample" (risk R4).
-- Tool: Streamlit. Draw the charts as HTML and SVG strings, as `app/render.py` does today. No new chart package.
+- Tool: Streamlit. Draw the charts as HTML and CSS through `show()`. No new chart package.
+  `st.html` removes inline `<svg>` (found in step 11c, 4 Dec 2026). So a drawing with slanted lines or curves is an SVG image: an `<img>` with an SVG data address, its words in the alt text and in the text beside it (step 11c's season chart). Bars, dots, squares and tiles stay HTML and CSS.
 
 ## Why this design (4 Dec 2026)
 - **The decision comes first.** The weekly job is "what do I do before the deadline". The first screen answers it: the deadline, the moves, the captain.
@@ -338,7 +339,8 @@ The build steps are 11a to 11g (`docs/steps/README.md`). A step file names the d
    - **A tap on a dot or a row:** a small component made with `st.components.v2.component` (inline HTML, CSS and JS; no package), as today's projections table does (step 5).
      Every mark that opens a player also has a plain link or a list row with his name. So the page works without the script, and with a screen reader.
    - **The lineup's three views:** a segmented control. A tap reruns the page. The advice is kept (`sources.Background`), so a tap does not run the optimizer again.
-   - **Charts:** HTML and SVG strings through `show()` (the crash fix of 4 Dec 2026). No chart package.
+   - **Charts:** HTML and CSS through `show()` (the crash fix of 4 Dec 2026). No chart package.
+     Changed 4 Dec 2026 (found in step 11c): `st.html` removes inline `<svg>`. A drawing with slanted lines or curves is an SVG image (an `<img>` with an SVG data address). An image holds no links: a mark that opens a player gets its tap from the component and its plain link from the list.
    - **The section bar stays at the top:** one CSS rule in `app/style.py`. If a Streamlit update breaks it, the bar scrolls with the page, and the page stays readable.
    - Reason: these are the tools that the app already uses and tests. A new package or a second way to draw adds work and risk, and no gain.
 9. **Lime and magenta: points for you, not the model's error** (from the review).
