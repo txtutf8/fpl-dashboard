@@ -29,7 +29,7 @@ flowchart TD
     V[Variants: main + max 3 challengers] --> M
     M --> S[Save job: frozen file before each deadline]
     M --> R[Rebuild: only when a save is missing]
-    M --> O[Optimizer: this week, step 6a;<br/>transfer plan, step 6b]
+    M --> O[Optimizer: this week, step 6a;<br/>transfer plan, step 6b; chips, step 6b.1]
     S --> MT[Model team: three teams' decisions,<br/>frozen before each deadline, step 6a.1]
     O --> MT
     subgraph S2[2. Model and optimizer]
@@ -2709,7 +2709,7 @@ The tab "Model team" uses the same pitch as "Your team". You watch the model pla
 | No transfers (`hold`) | The model team's first squad | No transfer. The best 11 and captain on our projections. It shows what the moves earn. |
 | FPL's numbers (`fpl`) | A fresh £100m squad, picked on FPL's `ep_next` | The same rules on FPL's `ep_next`. FPL gives one gameweek, so its horizon is 1 and its margin is the gain only (1.0 point). |
 All three follow FPL's rules: £100m, 15 players (2 GK, 5 DEF, 5 MID, 3 FWD), 3 per club at most, one free transfer a gameweek (5 saved at most), selling prices with FPL's 50% fee.
-No points hits and no chips in step 6a.1. From step 6b (3 Dec 2026) the model team and FPL's numbers follow a transfer plan, with hits (see "Step 6b" below). Chips: step 6b.1.
+No points hits and no chips in step 6a.1. From step 6b (3 Dec 2026) the model team and FPL's numbers follow a transfer plan, with hits (see "Step 6b" below). Chips: from step 6b.1 (4 Dec 2026, see "Step 6b.1" below).
 
 ### What the page shows
 The tab order: Projections | Your team | Model team | Track record.
@@ -3119,3 +3119,156 @@ flowchart TD
 | The file cannot be read | The line: "The saved projection did not load." The rest of the page works. | Tell the chat. The file is frozen: never edit it. |
 | A match moves after the deadline | That match's row drops out; a player left with no match shows "no match". | Nothing: expected (edge case D15). |
 | A player is not in the file | "proj –" under his points; he adds 0 to the line's projection. | Rare: the file holds every player FPL listed before the deadline. |
+
+## Step 6b.1: chips (4 Dec 2026)
+
+**Result:** each week the optimizer decides whether to play a chip, and plans the week of each chip left, for your team and the model team.
+
+The four chips are Wildcard, Free Hit, Bench Boost and Triple Captain. Set 1 ends at the GW19 deadline (Fri 1 Jan 2027, 18:30 UTC, from FPL's data). A chip not played by then is lost.
+The step file is `docs/steps/step-6b.1-chips.md`. Risk R19 (chip rules) is its subject.
+
+![Your team at 390 px with a Wildcard this week: hand-made FPL answers (team ID 999999999), a random squad of real players picked by a script. No manager's team.](img/step-6b.1-chip-now-390.png)
+![Your team at 390 px with chips planned: the model team's first squad as a hand-made team (team ID 999999999). No manager's team.](img/step-6b.1-chips-planned-390.png)
+
+### FPL's rules (help text of FPL's web app, read 4 Dec 2026)
+| Chip | FPL's words | What the code does |
+|---|---|---|
+| Triple Captain | "The points scored by your captain will be tripled instead of doubled in a Gameweek." "The triple points bonus will be passed to your vice-captain. If your vice-captain doesn't play either then the bonus is lost, the chip isn't returned." | The score: the captain three times; with 0 minutes, the vice three times; neither played: no bonus. |
+| The vice-captain | "Your vice-captain comes into play if your captain plays no minutes in the Gameweek." "If both captain and vice-captain play no minutes in a Gameweek, then no player's score will be doubled." | The same rule as step 6a.1's score, now ×3 with the chip. |
+| Bench Boost | "The points scored by your benched players in a Gameweek will be added to your total." | All 15 count. No automatic substitutions. |
+| Free Hit | "Make unlimited free transfers for a single Gameweek. In the next Gameweek, your squad will return to how it was at the start of the last Gameweek." "The Free Hit chip cannot be played in consecutive Gameweeks." | A new squad for one week, no hit. The old squad returns at the next deadline. Never two weeks in a row, also GW19 and GW20. |
+| Wildcard | "Make unlimited permanent transfers in a Gameweek without incurring the usual 4 point cost for each." | A new squad for good, no hit. |
+| Saved transfers | "when playing either a Wildcard or your Free Hit chip, any saved free transfers are retained for the following Gameweek" | Kept, with no new one (step 1.8's rule). |
+- **Windows:** from FPL's `chips` list in the deadline copy (step 2's new `load.chips`), never from the code. One chip per gameweek.
+
+### What the page shows (both tabs)
+| Part | Content |
+|---|---|
+| The chip line | A chip this week leads the move card, and the card turns lime: "Play Wildcard: a new squad for good, with no hit. +36.8 points against waiting, better in 9 of 10." |
+| | No chip: under the move line, "No chip this week. The best chip now, Triple Captain, gains +0.4 points against waiting, better in 4 of 10: below the margin (7 of 10 and 2.0 points)." |
+| A Wildcard or Free Hit this week | The pitch shows the new squad with IN marks. The move line lists the moves: "(15 moves, no hit)". A Free Hit adds "Your squad returns at the GW15 deadline." Both add "The next deadline keeps your N free transfers, with no new one." |
+| The strip "Plan" | A yellow tag before the moves of each chip week: WC, FH, BB, TC (a screen reader hears the name). |
+| Lines under the strip | "Planned: …", "Later, beyond the horizon: …", "On hold: …", "Not planned: …", and "Set 1 ends at the GW19 deadline (Fri 1 Jan): 4 chips left, 6 deadlines." |
+| The note (Your team) | "If you already played a chip for GW14, this advice does not know it. FPL shows a chip only after the deadline." |
+| The settings line | Adds "a chip 7 of 10 and 2.0 points against waiting, a Wildcard 8 of 10 and 6.0 points". |
+| Model team: points | A "Chip" column once a chip has played. Each tile adds "· chips +N (TC, BB)". |
+
+### The rules: four stages
+1. **The plan without chips:** step 6b's plan, on draws of every player you can buy. So a Free Hit or Wildcard squad scores on the same draws.
+2. **Each chip's value in each week of its set**, against that plan, per draw:
+   - Triple Captain: the captain's points once more (the vice's, if the captain has no match).
+   - Bench Boost: the four bench players' points.
+   - Free Hit: a fresh squad's best 11 and captain for that week alone, minus the plan's. Budget: the squad's selling value plus the bank.
+   - Wildcard: this week only. The best plan from a fresh squad made now, minus the plan without chips, over the horizon.
+   - Beyond the horizon: Triple Captain and Bench Boost use the means on the plan's last squad. Free Hit and Wildcard count as good as their best later week inside the horizon, a hair less.
+3. **Chips to weeks:** one chip a week, no Free Hit two weeks in a row, each chip in its window. Every assignment is tried; a tie goes to the later week.
+4. **This week:** "chip now" against "wait", on the same draws. A chip plays if it is better in 7 of 10 and gains 2.0 points (a Wildcard: 8 of 10 and 6.0).
+   At a set's last deadline the margin does not apply: the best chip plays if it gains anything. Each chip is judged alone; of those that pass, the most gain plays.
+- **Effects:** a Wildcard or Free Hit replaces this week's moves, with no hit. Triple Captain and Bench Boost keep the plan's moves.
+- **Model team:** plays its chips and saves them. FPL's numbers team plays the same chip in the same week, with its own picks on `ep_next`. The no-transfers team plays none.
+- **Speed:** a week's Free Hit search is skipped when a quick upper bound cannot reach 2.0 points (never at its last deadline).
+
+### Why "best *later* week" (change 1 to accept)
+The plan said a far Free Hit or Wildcard counts as good as "its best week inside the horizon". With this week in, a Free Hit in a blank this week always ties with waiting.
+A Wildcard is valued this week only, so it always ties too. Both would play only at the set's last deadline. Two of the step's own tests fail without the change.
+
+### The settings (`config/optimizer.json`)
+| Setting | Value | Meaning |
+|---|---|---|
+| `chip_min_share` | 0.7 | A chip now must beat waiting in 7 of 10 |
+| `chip_min_gain` | 2.0 | ... by 2.0 points or more |
+| `wildcard_min_share` | 0.8 | A Wildcard now must beat waiting in 8 of 10 |
+| `wildcard_min_gain` | 6.0 | ... by 6.0 points or more over the horizon |
+All four are a guess, written down on 4 Dec 2026. The model team's record and the season replay tune them. Each decision records them.
+
+### Limits (written down)
+- The plan does not change its moves to set up a chip (for example, buy a double-gameweek player before a Triple Captain).
+- The chip values stand on the plan without chips. After a Wildcard now, the later chips keep their values on the old plan.
+- A Wildcard is valued this week only. A Wildcard later inside the horizon is not looked at.
+- In a later Free Hit week the strip shows the plan's own moves. In FPL they would go back after the week. That week is planned again when it comes.
+- Inside a draw, a captain with 0 minutes scores 0. The optimizer gives the vice the Triple Captain only when the captain has no match. The score uses FPL's rule.
+
+### Flow
+```mermaid
+flowchart TD
+    A[Your squad, bank, free transfers,<br/>chips left] --> B[Draws of every player you can buy]
+    W[FPL's chip windows:<br/>step 2's load.chips] --> A
+    B --> C[Stage 1: step 6b's plan, no chips]
+    C --> D[Stage 2: each chip's value<br/>in each week of its set]
+    D --> E{Week beyond the horizon?}
+    E -- TC, BB --> F[Means on the plan's last squad]
+    E -- FH, WC --> G[Best later week inside, a hair less]
+    E -- No --> H[Per draw]
+    F --> I[Stage 3: chips to weeks,<br/>one a week, no FH in a row]
+    G --> I
+    H --> I
+    I --> J[Stage 4: chip now against wait,<br/>same draws]
+    J --> K{Set ends at this deadline?}
+    K -- Yes --> L[Plays if it gains anything]
+    K -- No --> M{7 of 10 and 2.0 points?<br/>WC: 8 of 10 and 6.0}
+    M -- Yes --> N[Play the chip: most gain of those that pass]
+    M -- No --> O[No chip: show each chip's week]
+    L --> N
+    N --> P[WC or FH: new squad, no hit,<br/>free transfers kept]
+    N --> Q[TC or BB: the plan's moves]
+    P --> R[Your team: card, strip, lines]
+    Q --> R
+    O --> R
+    P --> S[Model team file: chip, chips,<br/>chip_decision, returns_to]
+    Q --> S
+    O --> S
+    S --> T[Score: TC x3, BB all 15,<br/>FH squad, WC no hit]
+```
+
+### Chunks
+| Chunk | What it does | Why it is necessary |
+|---|---|---|
+| Chips (`src/fpl/optimizer/chips.py`, new) | The four stages: values, the assignment, now against wait, the effects. | A chip lost at GW19 costs points. The margin against waiting stops an early chip. |
+| Fresh squad (`src/fpl/optimizer/fresh.py`, new) | Step 6a.1's fresh-squad search, moved. For a Free Hit or Wildcard it also starts from your squad. | One search for the first squad and the chip squads. A chip squad is never worse than yours. |
+| Plan and draws (`plan.py`, `advice.py`) | Draws every player you can buy when chips are left. A Wildcard or Free Hit week costs no hit and keeps the free transfers. | Every squad is scored on the same draws. FPL's rule for saved transfers. |
+| Settings (`config/optimizer.json`, `settings.py`) | Four chip settings, checked when the file loads. | Every setting is in the file, so a change leaves a trace. |
+| Chip windows (`src/fpl/load/loader.py`: `load.chips`) | FPL's chip windows from the deadline copy, with `as_of`. Never from a capture. | 2027/28 can change the windows. The model reads data only through step 2. |
+| Model team (`src/fpl/optimizer/team.py`, `src/fpl/model/points/save.py`) | Plays chips; saves `chip`, `chips`, `chip_decision`, a chip in each plan week and `returns_to`. FPL's numbers play the same chip. | The model team must play FPL with the same tools as your advice. |
+| Score (`src/fpl/record/model_team.py`) | Triple Captain ×3 (the vice's when the captain played 0 minutes), Bench Boost all 15, the Free Hit squad, no hit with a Wildcard. Chip points per row and in the totals. | A chip is part of the result. Sphere 3 judges; it changes nothing. |
+| Page (`app/chips_view.py` new, `advice_view.py`, `model_team_view.py`, `render.py`, `style.py`, `sources.py`, `streamlit_app.py`) | The chip line, the tags, the lines under the strip, the note, the Chip column and tile. | You see this week's chip, why, and each chip's week. |
+| Dry run (`tests/test_dry_run.py`) | Checks the chip fields: no hit with a Wildcard or Free Hit, the plan's first week has the file's chip, a Free Hit has `returns_to`, the no-transfers team plays none. | The save job is on the hourly path: the dry run is its main test. |
+
+### Result on real data (4 Dec 2026, scratch runs, nothing saved)
+GW14's decision, made from the GW13 data. Random squads of real players, picked by a script (seeds 1 and 2). No manager's team.
+| Squad | This week | Planned (set 1) | Set 2 | Time |
+|---|---|---|---|---|
+| A (seed 1, bank £23.1m, 1 free transfer) | Wildcard: +51.7, better in 9 of 10 | Free Hit GW15, Triple Captain GW16, Bench Boost GW18 | Bench Boost GW22, Triple Captain GW32; Wildcard and Free Hit on hold | 7.7 s (tests ran at the same time) |
+| B (seed 2) | Wildcard: +49.6, better in 9 of 10 | Free Hit GW15, Triple Captain GW16, Bench Boost GW19 | Bench Boost GW25, Triple Captain GW33; on hold as A | 5.2 s |
+| The model team's first squad (save job) | No chip. Best: Triple Captain +0.43, 4 of 10. No Free Hit or Wildcard with a first squad | Bench Boost GW15, Free Hit GW16, Triple Captain GW19; Wildcard not planned | Triple Captain GW32, Bench Boost GW33 | 2.8 s |
+| The same squad as your team (1 free transfer) | No chip. Triple Captain +0.43 (4 of 10), Free Hit +0.35 (5 of 10), Bench Boost +0.03 (4 of 10), Wildcard −0.44 (3 of 10) | As above | As above | 4.4 s |
+- FPL's numbers team: 0.1 s. The no-transfers team: 0.0 s.
+- **The page** (the screenshots, hand-made FPL answers): squad A plays the Wildcard, +36.8, 9 of 10, "Built in 6 s". Less than +51.7: after 13 deadlines with no move, the team has 5 free transfers, so waiting can move too.
+  The model's first squad: no chip, "Built in 5 s". At 390 px the page is 390 px wide: no sideways scroll.
+- **The dry run:** 39 s alone (limit 120); main took 40 s on the same machine. GW14 is the model team's first squad, so the dry run plays no Free Hit or Wildcard.
+- **Random squads are weak:** a Wildcard gains a lot. A real squad gains less.
+
+### The tests
+41 new test cases, hand-made worlds only: no real team ID and no real manager's data.
+- **Chips** (`tests/optimizer/test_optimizer_chips.py`, 24): FPL's windows; no chip after its stop; one chip a week; no Free Hit in a row, GW19 and GW20 too; a chip that fails the margin waits;
+  the set's last deadline plays the best chip without the margin; Triple Captain on the vice; a double draws Triple Captain and Bench Boost; a blank draws the Free Hit;
+  a weak squad plays the Wildcard and drops the planned hit; a strong squad holds it; no Free Hit or Wildcard with a first squad; a Free Hit now and the squad that returns;
+  no chips left gives step 6b's plan; the engine world; a chip squad is never worse than yours; the settings recorded; the words and their order; no bank.
+- **Model team** (`test_optimizer_team.py`, 5): a file records the chips; the set's last deadline plays a chip and FPL's numbers play the same; FPL's numbers play the Free Hit with their own squad;
+  the free transfers are kept and the squad returns after a Wildcard or Free Hit; no Free Hit the week after a Free Hit.
+- **Score** (`tests/record/test_record_model_team.py`, 6): Triple Captain ×3; the vice ×3 or no bonus; Bench Boost all 15, no substitutions; the Free Hit squad scores and the squad returns; a Wildcard takes no hit and the chips add up; the points so far pass the chip.
+- **Data** (`tests/load/test_load.py`, `tests/test_capture_readers.py`): the windows come from the deadline copy, with `as_of`; a capture never changes them.
+- **Settings** (`test_optimizer_settings.py`): the four chip settings must be in the file.
+- **Page** (`tests/app/test_app_advice.py`, 3): your chips left reach the optimizer; the card names the chip to play; "No chip this week" under the move. Old tests take the new "chip" keys.
+- **Dry run:** the chip rules above, in every file the save job writes.
+- All 1,589 tests pass (the dry run included).
+
+### What can go wrong
+| Problem | How you see it | What to do |
+|---|---|---|
+| A chip plays too early | The model team's points against FPL's numbers team; the chip's gain was small. | Nothing now. The record and the season replay tune the margins. |
+| A chip you set in the FPL app is not known | The card advises a chip for a week you already used one in. | Expected: FPL shows it only after the deadline. The note says so. |
+| FPL changes the chip windows | The lines under the strip name other weeks. | Nothing: the code reads FPL's data. |
+| The chip rules differ from what we read | The model team's first chip scores differently from the FPL app. | The watch list checks the first chip by hand (R19). Tell the chat. |
+| The search is slow | "Built in N s" above 30 s, or "decided in N s" above 60 s in the save job. | Tell the chat. A smaller `beam` or `singles` helps. |
+| A later Free Hit week shows permanent moves | The strip shows "FH" and moves in the same week. | A written limit: that week is planned again when it comes. |
+| No chips table (no team ID, or FPL lists none) | No chip line, no lines under the strip. | Nothing: the advice works without chips. |

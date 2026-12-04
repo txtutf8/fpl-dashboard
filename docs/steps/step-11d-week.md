@@ -58,7 +58,7 @@
 - With the team ID set: open Week on a phone. Compare the squad, bank and free transfers with the FPL app (the watch list check of step 1.8).
 
 ## Edge cases (groups D and E of `docs/edge-cases.md`)
-E36 (no one flagged), E35 (this week's moves alone), E37 (the runs' count), double and blank gameweeks, a Free Hit week (step 4.5's rule: the squad that comes back).
+E36 (no one flagged), E35 (this week's moves alone), E45 (the runs' count), double and blank gameweeks, a Free Hit week (step 4.5's rule: the squad that comes back).
 
 ## What can go wrong, and how it shows
 - **The advice takes long on Streamlit Cloud:** "Built in N s" shows it; the deadline and last week show first.

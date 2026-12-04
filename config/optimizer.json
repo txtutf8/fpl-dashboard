@@ -1,5 +1,5 @@
 {
-  "about": "Step 6a: the optimizer's settings (docs/steps/step-6a-this-week.md). Start values of 2 Dec 2026: a guess, written down. The season replay tunes them later. Step 6a.1 (docs/steps/step-6a.1-model-team.md) adds fpl_min_gain and start_gameweek (null: the first deadline the save job reaches). From step 6a.1 the save job reads this file: it is on the hourly jobs' path. Step 6b (docs/steps/step-6b-transfer-plan.md, 3 Dec 2026) adds the plan's search (beam, singles, pair_pool, max_moves) and the margin for a plan with a -4 hit (hit_min_share, hit_min_gain): a guess, written down.",
+  "about": "Step 6a: the optimizer's settings (docs/steps/step-6a-this-week.md). Start values of 2 Dec 2026: a guess, written down. The season replay tunes them later. Step 6a.1 (docs/steps/step-6a.1-model-team.md) adds fpl_min_gain and start_gameweek (null: the first deadline the save job reaches). From step 6a.1 the save job reads this file: it is on the hourly jobs' path. Step 6b (docs/steps/step-6b-transfer-plan.md, 3 Dec 2026) adds the plan's search (beam, singles, pair_pool, max_moves) and the margin for a plan with a -4 hit (hit_min_share, hit_min_gain): a guess, written down. Step 6b.1 (docs/steps/step-6b.1-chips.md, 4 Dec 2026) adds the chips' margin against waiting (chip_min_share, chip_min_gain; a Wildcard: wildcard_min_share, wildcard_min_gain): a guess, written down.",
   "horizon": 6,
   "draws": 2000,
   "seed": 20261130,
@@ -12,5 +12,9 @@
   "pair_pool": 12,
   "max_moves": 2,
   "hit_min_share": 0.8,
-  "hit_min_gain": 2.0
+  "hit_min_gain": 2.0,
+  "chip_min_share": 0.7,
+  "chip_min_gain": 2.0,
+  "wildcard_min_share": 0.8,
+  "wildcard_min_gain": 6.0
 }

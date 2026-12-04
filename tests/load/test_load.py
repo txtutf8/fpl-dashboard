@@ -1,4 +1,6 @@
 
+import gzip
+import json
 import pandas as pd
 import pytest
 
@@ -290,3 +292,20 @@ def test_set_piece_orders_follow_the_time_limit(data_dir):
     # An order is news: as of a time, a row shows the order saved in its own list.
     assert penalty_taker("2026-08-15T07:59:00Z", data_dir) == 40  # the 12 Aug list
     assert penalty_taker("2026-08-15T08:00:00Z", data_dir) == 12  # the GW3 deadline copy
+
+
+def test_chip_windows_come_from_the_deadline_copy(data_dir, tmp_path_factory):
+    """Step 6b.1: FPL's chips list (start_event, stop_event) in the newest deadline copy at as_of; before any copy,
+    the oldest; no copy (or a copy with no list), an empty table. Made-up windows: 2027/28 can change them."""
+    snap = data_dir / "deadlines" / "gw03" / "bootstrap.json.gz"
+    boot = json.loads(gzip.decompress(snap.read_bytes()))
+    assert load.chips(data_dir=data_dir).empty  # the fake copy has no chips list
+    boot["chips"] = [{"id": 1, "name": "wildcard", "start_event": 2, "stop_event": 19},
+                     {"id": 2, "name": "3xc", "start_event": 1, "stop_event": 19},
+                     {"id": 3, "name": "3xc", "start_event": 20, "stop_event": 38}, {"id": 4}]
+    snap.write_bytes(gzip.compress(json.dumps(boot).encode()))
+    c = load.chips(data_dir=data_dir)
+    assert list(c.columns) == ["name", "start", "stop"] and str(c["stop"].dtype) == "Int64"
+    assert c.values.tolist() == [["wildcard", 2, 19], ["3xc", 1, 19], ["3xc", 20, 38]]
+    assert load.chips("2026-07-01", data_dir).values.tolist() == c.values.tolist()  # before the copy: the oldest
+    assert load.chips(data_dir=tmp_path_factory.mktemp("none")).empty

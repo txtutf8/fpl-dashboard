@@ -17,6 +17,12 @@ Step 6b (the transfer plan, src/fpl/optimizer/plan.py; docs/steps/step-6b-transf
 | max_moves | 2 | Moves per week: 1 to 3 (3 later, if the search time allows) |
 | hit_min_share | 0.8 | A plan with a hit must be better in 8 of 10 |
 | hit_min_gain | 2.0 | ... and gain 2.0 points or more after the hit |
+Step 6b.1 (the chips, src/fpl/optimizer/chips.py; docs/steps/step-6b.1-chips.md):
+| chip_min_share | 0.7 | Playing a chip now must beat waiting in 7 of 10 |
+| chip_min_gain | 2.0 | ... by 2.0 points or more |
+| wildcard_min_share | 0.8 | A Wildcard now must beat waiting in 8 of 10 |
+| wildcard_min_gain | 6.0 | ... by 6.0 points or more over the horizon |
+At a set's last deadline the margin does not apply: a chip left is lost after it.
 
 The start values are a guess, written down. The season replay (step 6, rule 7) tunes them later.
 Every setting must be in the file: a missing one would take a default, and a later change of the default would change
@@ -49,6 +55,10 @@ class Settings:
     max_moves: int  # step 6b: moves per week
     hit_min_share: float  # step 6b: a plan with a hit must be better in this share of the draws
     hit_min_gain: float  # step 6b: ... and gain this much after the hit
+    chip_min_share: float  # step 6b.1: a chip now must beat waiting in this share of the draws
+    chip_min_gain: float  # step 6b.1: ... by this many points or more
+    wildcard_min_share: float  # step 6b.1: a Wildcard now must beat waiting in this share of the draws
+    wildcard_min_gain: float  # step 6b.1: ... by this many points or more over the horizon
 
     @classmethod
     def from_dict(cls, values: dict) -> "Settings":
@@ -64,7 +74,9 @@ class Settings:
                 start_gameweek=None if values["start_gameweek"] is None else _whole(values, "start_gameweek"),
                 beam=_whole(values, "beam"), singles=_whole(values, "singles"), pair_pool=_whole(values, "pair_pool"),
                 max_moves=_whole(values, "max_moves"), hit_min_share=float(values["hit_min_share"]),
-                hit_min_gain=float(values["hit_min_gain"]))
+                hit_min_gain=float(values["hit_min_gain"]), chip_min_share=float(values["chip_min_share"]),
+                chip_min_gain=float(values["chip_min_gain"]), wildcard_min_share=float(values["wildcard_min_share"]),
+                wildcard_min_gain=float(values["wildcard_min_gain"]))
         if not 1 <= s.horizon <= LAST_GAMEWEEK:
             raise ValueError(f"config/optimizer.json: horizon must be 1 to {LAST_GAMEWEEK} gameweeks")
         if s.draws < 10:
@@ -87,6 +99,12 @@ class Settings:
             raise ValueError("config/optimizer.json: hit_min_share must be 0 to 1")
         if s.hit_min_gain < 0:
             raise ValueError("config/optimizer.json: hit_min_gain must be 0 or more")
+        for name in ("chip_min_share", "wildcard_min_share"):
+            if not 0.0 <= getattr(s, name) <= 1.0:
+                raise ValueError(f"config/optimizer.json: {name} must be 0 to 1")
+        for name in ("chip_min_gain", "wildcard_min_gain"):
+            if getattr(s, name) < 0:
+                raise ValueError(f"config/optimizer.json: {name} must be 0 or more")
         return s
 
     def to_dict(self) -> dict:

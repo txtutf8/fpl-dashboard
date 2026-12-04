@@ -25,6 +25,8 @@ Rules from the step 2 contract:
 - players.penalties_order, corners_and_indirect_freekicks_order, direct_freekicks_order (step 1.6): FPL's order of
   set-piece takers in that list (1 = first choice). An order is news, so as_of applies. Lists from before step 1.6
   have none: those rows stay empty. The loader never fills an order from another list.
+- chips (step 6b.1): FPL's chip windows (name, start, stop), from the newest deadline copy that existed at as_of. The
+  daily season file does not hold them. If no copy existed yet: the oldest copy. No copy at all: an empty table.
 - prices (step 1.9): FPL's price forecast, one row per player per saved hour file (data/prices/YYYY-MM-DD/HH.csv.gz).
   A file exists from its save time (the gzip header, the same as its fetched_at column). If the header has no time in
   the file's hour: from the end of the hour. price_files lists the files without reading them.
@@ -92,6 +94,7 @@ COLUMNS = {
         "player_id": "Int64", "gameweek": "Int64", "team_id": "Int64", "n_fixtures": "Int64",
         **{col: ("Int64" if kind == "int" else "float64") for col, (_, kind) in GW_STATS.items()},
     },
+    "chips": {"name": "string", "start": "Int64", "stop": "Int64"},  # step 6b.1
     "deadline_snapshots": {
         "gameweek": "Int64", "deadline_time": "datetime64[ns, UTC]",
         "saved_at": "datetime64[ns, UTC]", "path": "string",
@@ -440,6 +443,22 @@ def deadline_snapshots(as_of=None, data_dir: Path = DATA_DIR) -> pd.DataFrame:
              "saved_at": meta["saved_at"], "path": str(d)}
             for stamp, d, meta in _snapshot_dirs(data_dir) if as_of is None or stamp <= as_of]
     return _frame("deadline_snapshots", rows).sort_values("gameweek").reset_index(drop=True)
+
+
+def chips(as_of=None, data_dir: Path = DATA_DIR) -> pd.DataFrame:
+    """Step 6b.1: FPL's chip windows: one row per chip and set. name: FPL's name (wildcard, freehit, bboost, 3xc);
+    start and stop: its first and last gameweek. From the newest deadline copy that existed at as_of (bootstrap's
+    `chips`: start_event, stop_event). If none existed yet: the oldest copy. No copy: an empty table.
+    The windows are FPL's data, not the code's: 2027/28 can change them."""
+    as_of = _as_of(as_of)
+    snaps = _snapshot_dirs(data_dir)
+    known = [x for x in snaps if as_of is None or x[0] <= as_of] or snaps[:1]
+    for _, d, _ in reversed(known):
+        rows = [{"name": c.get("name"), "start": c.get("start_event"), "stop": c.get("stop_event")}
+                for c in _gz_json(d / "bootstrap.json.gz").get("chips") or [] if isinstance(c, dict) and c.get("name")]
+        if rows:
+            return _frame("chips", rows)
+    return _frame("chips", [])
 
 
 # ---------- step 1.9: FPL's price forecast ----------

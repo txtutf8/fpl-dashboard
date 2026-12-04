@@ -153,6 +153,7 @@ class Week:
     lineup: Lineup | None
     expected: float  # the 11's points on the mean of the draws, the captain twice (the hit not taken off)
     fixed: bool  # this week is fixed at the deadline; the later weeks are a plan that can change
+    chip: str | None = None  # step 6b.1: the chip planned for this week (FPL's name: wildcard, freehit, bboost, 3xc)
 
 
 @dataclass
@@ -168,6 +169,7 @@ class Plan:
     plans: int = 0  # plans judged (the beam's last plans and step 6a's single moves)
     xpts: dict = field(default_factory=dict)  # player_id -> this gameweek's expected points (the 15 and the in players)
     captain_share: float | None = None  # this week's 11 (after the moves): the share of draws with captain >= vice
+    chips: object = None  # step 6b.1: the chips' decision (chips.Chips); None: no chip was looked at
 
     @property
     def moves(self) -> tuple:
@@ -210,8 +212,12 @@ class Node:
 
 
 class Search:
-    def __init__(self, board: Board, positions: dict, info: dict, in_pool, settings: Settings):
+    def __init__(self, board: Board, positions: dict, info: dict, in_pool, settings: Settings,
+                 kept_free: int | None = None):
+        """kept_free (step 6b.1): week 0 is a Wildcard or Free Hit week. The free transfers at the next deadline are
+        then kept_free (the saved ones, with no new one: step 1.8's rule), and week 0 costs no hit."""
         self.board, self.pos, self.info, self.s = board, positions, info, settings
+        self.kept_free = kept_free
         self.n_weeks = len(board.gameweeks)
         self.cache: dict = {}
         self.pool = {}
@@ -335,11 +341,17 @@ class Search:
             bank += sell.pop(o) - self.info[i].price
             squad[squad.index(o)] = i
             sell[i] = self.info[i].price  # bought at today's price; prices stay as now over the horizon
-        hit = hit_points(node.free, len(moves))
+        hit, free = self.after(node.free, len(moves), w)
         key = tuple(sorted(squad))
         banked = node.banked + self.week(key, w)[0] - hit
-        return Node(node.weeks + (moves,), key, sell, bank, next_free(node.free, len(moves)), node.hits + hit, banked,
-                    banked + self.rest(key, w))
+        return Node(node.weeks + (moves,), key, sell, bank, free, node.hits + hit, banked, banked + self.rest(key, w))
+
+    def after(self, free: int, used: int, w: int) -> tuple[int, int]:
+        """(the hit of week w's moves, the free transfers at the next deadline). Step 6b.1: a Wildcard or Free Hit in
+        week 0 costs no hit and keeps the saved free transfers, with no new one."""
+        if w == 0 and self.kept_free is not None:
+            return 0, self.kept_free
+        return hit_points(free, used), next_free(free, used)
 
     def prune(self, children: list[Node]) -> list[Node]:
         """The beam best plans, plus the best plan for each count of free transfers and "hold so far"."""
@@ -380,11 +392,11 @@ class Search:
                 bank += sell.pop(o) - self.info[i].price
                 squad[squad.index(o)] = i
                 sell[i] = self.info[i].price
-            hit = hit_points(f, len(moves))
+            hit, after = self.after(f, len(moves), w)
             value, lineup = self.week(tuple(sorted(squad)), w)
             out.append(Week(self.board.gameweeks[w], tuple(moves), None if free is None and w == 0 else f, hit, bank,
                             lineup, value, w == 0))
-            f = next_free(f, len(moves))
+            f = after
         return out
 
     def per_draw(self, weeks: list[Week]):
@@ -450,12 +462,13 @@ def fpl_margin(settings: Settings) -> Margin:
 
 def search(board: Board, squad: list[int], positions: dict, selling: dict, bank: int | None, free: int | None,
            info: dict, in_pool, settings: Settings, rule: Margin, singles: list[Candidate] | None = None,
-           marks: dict | None = None, first_fixed: bool = False) -> Plan:
+           marks: dict | None = None, first_fixed: bool = False, kept_free: int | None = None) -> Plan:
     """The plan for a squad on a board. free: free transfers at this deadline (None with first_fixed: a first squad,
     with 1 at the next deadline). singles: step 6a's single moves as plans (None: worked out here, exactly).
-    bank None or no in player: hold every week."""
+    bank None or no in player: hold every week. kept_free (step 6b.1, with first_fixed): this week is a Wildcard or a
+    Free Hit: the squad given is this week's squad, and the next deadline has kept_free free transfers."""
     marks = marks or {}
-    s = Search(board, positions, info, in_pool if bank is not None else (), settings)
+    s = Search(board, positions, info, in_pool if bank is not None else (), settings, kept_free)
     sell = {p: selling.get(p) for p in squad}  # None: unknown, he cannot be sold (step 6a's rule)
     start_free = 0 if free is None else free
     root_squad = tuple(sorted(squad))
@@ -543,6 +556,13 @@ def make(squad: A.Squad, players, rows, made_for: int | None, engine_settings, s
         return Plan(NO_LINEUP, advice=A.no_gameweek(squad, settings), settings=_used(settings), problem=A.NO_GAMEWEEK)
     sq = replace(squad, free_transfers=1) if first_squad else squad
     prep = A.prepare(sq, players, rows, made_for, engine_settings, settings, not_buyable)
+    return make_prepared(prep, squad, settings, price_marks, first_squad)
+
+
+def make_prepared(prep: A.Prepared, squad: A.Squad, settings: Settings, price_marks: dict | None = None,
+                  first_squad: bool = False) -> Plan:
+    """make() on prepared draws (step 6b.1: the chips prepare every player's draws, then plan on them)."""
+    sq = replace(squad, free_transfers=1) if first_squad else squad
     if first_squad:
         advice, singles = None, []
     else:
@@ -560,7 +580,7 @@ def make(squad: A.Squad, players, rows, made_for: int | None, engine_settings, s
     plan = search(board, prep.ids, prep.positions, prep.selling, prep.bank, free, prep.info, pool, settings,
                   margin(settings), singles, price_marks, first_squad)
     plan.advice = advice
-    _this_week(plan, prep.points)
+    this_week(plan, prep.points)
     if advice is not None and advice.status == A.NO_MOVE:
         plan.status, plan.problem = NO_MOVE, advice.problem
     elif plan.status == NO_LINEUP:
@@ -568,7 +588,7 @@ def make(squad: A.Squad, players, rows, made_for: int | None, engine_settings, s
     return plan
 
 
-def _this_week(plan: Plan, pts: Points) -> None:
+def this_week(plan: Plan, pts: Points) -> None:
     """The page's numbers for this gameweek on the same draws: each player's expected points, and "better in N of 10"
     for the captain of the 11 after the moves against its vice (step 6a's rule)."""
     plan.xpts = {p: float(pts.xpts[pts.row(p), 0]) for p in pts.players} if pts.gameweeks else {}

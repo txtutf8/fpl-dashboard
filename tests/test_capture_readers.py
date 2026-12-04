@@ -166,3 +166,20 @@ def test_the_dry_run_replays_the_copy_not_a_capture(worlds):
     plain, with_captures = worlds
     a, b = dry.SavedFPL(plain), dry.SavedFPL(with_captures)
     assert b.source.name == "gw03" and (a.saved_at, a.bootstrap, a.fixtures) == (b.saved_at, b.bootstrap, b.fixtures)
+
+
+def test_step_6b_1_chip_windows_ignore_captures(worlds):
+    """Step 6b.1: load.chips reads FPL's chip windows from the deadline copy, never from a capture. The captures here
+    hold other windows; the answer stays the copy's."""
+    plain, with_captures = worlds
+    copy = [{"name": "bboost", "start_event": 1, "stop_event": 19}, {"name": "3xc", "start_event": 20, "stop_event": 38}]
+    for data in (plain, with_captures):
+        path = data / "deadlines" / f"gw{GW3:02d}" / "bootstrap.json.gz"
+        fake_data.gz(path, {**read_gz(path), "chips": copy}, "2026-08-15T08:00:00Z")
+    for name, saved in CAPTURES:
+        path = with_captures / "deadlines" / f"gw{GW3:02d}" / collector.CAPTURES / name / "bootstrap.json.gz"
+        fake_data.gz(path, {**read_gz(path), "chips": [{"name": "wildcard", "start_event": 2, "stop_event": 10}]}, saved)
+    for as_of in (None, "2026-08-15T09:45:00Z"):
+        a, b = load.chips(as_of, data_dir=plain), load.chips(as_of, data_dir=with_captures)
+        pd.testing.assert_frame_equal(a, b)
+        assert list(b["name"]) == ["bboost", "3xc"] and list(b["stop"]) == [19, 38]

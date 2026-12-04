@@ -184,7 +184,8 @@ def test_totals_and_the_model_team_against_the_others(season):
     base = sum(STARTERS)  # 84
     # GW14 and GW15: captain 13 (model) or 1 (hold). GW16: 13 played 0 minutes, 12 comes in; the model team's vice (8)
     # counts twice, the no-transfers team's captain (1) played. Per gameweek: +12, +12, +7.
-    assert t["teams"][T.MODEL] == {"points": 2 * (base + 13) + (base - 13 + 12 + 8), "gameweeks": 3, "since": 14}
+    assert t["teams"][T.MODEL] == {"points": 2 * (base + 13) + (base - 13 + 12 + 8), "gameweeks": 3, "since": 14,
+                                   "chip_points": 0, "chips": []}  # step 6b.1: no chip played
     assert t["teams"][T.HOLD]["points"] == 2 * (base + 1) + (base - 13 + 12 + 1)
     assert t["vs"][T.HOLD] == {"diff": 31, "since": 14, "gameweeks": 3}
     assert t["vs"][T.FPL] == {"diff": 0, "since": 15, "gameweeks": 2}  # the same 11 and captain, from GW15
@@ -214,3 +215,73 @@ def test_the_points_so_far_follow_step_4_5(tmp_path):
     assert (s.points, s.done, s.players, source) == (fake_live.EXPECTED_POINTS, fake_live.EXPECTED_DONE, 11, RM.SAVED)
     p = RM.picks(d)
     assert list(p["slot"]) == list(range(1, 16)) and p["starting"].sum() == 11 and p["captain"].sum() == 1
+
+
+# ---------- step 6b.1: the chips in the score ----------
+
+def test_triple_captain_counts_the_captain_three_times():
+    p = RM.play(decision(), all_played(), POINTS, chip="3xc")
+    assert p.points == sum(STARTERS) + 2 * 13 and p.doubled == 13 and p.chip == "3xc"
+
+
+def test_triple_captain_goes_to_the_vice_when_the_captain_played_0_minutes():
+    """FPL: "The triple points bonus will be passed to your vice-captain. If your vice-captain doesn't play either then
+    the bonus is lost.\""""
+    p = RM.play(decision(), all_played(p13=1), {**POINTS, 13: 0}, chip="3xc")
+    assert p.doubled == 8 and p.vice_used and p.points == sum(STARTERS) - 13 + 12 + 2 * 8
+    lost = RM.play(decision(), all_played(p13=1, p8=1), POINTS, chip="3xc")
+    assert lost.doubled is None and lost.points == sum(STARTERS) - 8 - 13 + 12 + 15
+
+
+def test_bench_boost_counts_all_15_with_no_substitutions():
+    """A starter with 0 minutes stays (0 points); his bench cover counts anyway. A bench player with no match: 0."""
+    p = RM.play(decision(), all_played(p13=1), {**POINTS, 13: 0}, chip="bboost")
+    assert p.subs == [] and sorted(p.eleven) == sorted(STARTERS + BENCH) and p.bench_points == 0
+    assert p.points == sum(STARTERS) - 13 + sum(BENCH) + 8  # the vice (8) is doubled
+    no_match = {k: v for k, v in all_played().items() if k != 7}
+    q = RM.play(decision(), no_match, {k: v for k, v in POINTS.items() if k != 7}, chip="bboost")
+    assert q.points == sum(STARTERS) + 13 + sum(BENCH) - 7
+
+
+BACK = {"gameweek": 15, "squad": [{"player_id": p, "name": f"P{p}", "position": POSITION[p]} for p in POSITION],
+        "bank": 0.5, "starters": [2, 3, 4, 5, 7, 8, 9, 10, 12, 13, 15], "bench": [1, 6, 11, 14], "captain": 15,
+        "vice": 13, "formation": [4, 4, 2]}
+
+
+def test_the_free_hit_squad_scores_and_the_squad_returns(season):
+    """GW14: a Free Hit (the file's 11 scores). GW15 is missed: the squad that returns plays, with no chip."""
+    write(season, {**decision(14), "chip": "freehit", "returns_to": BACK, "hit": 0})
+    rows = RM.score(season).rows.set_index("gameweek")
+    fh, back = sum(STARTERS) + 13, sum(BACK["starters"]) + 15
+    assert rows.loc[14, "points"] == fh and rows.loc[14, "chip"] == "freehit"
+    assert rows.loc[14, "chip_points"] == fh - back
+    assert rows.loc[15, "source"] == RM.MISSED and rows.loc[15, "points"] == back and pd.isna(rows.loc[15, "chip"])
+    assert rows.loc[15, "captain"] == 15
+
+
+def test_a_wildcard_takes_no_hit_and_chips_add_up(season):
+    """A Wildcard file has hit 0, whatever its moves. A Triple Captain the week after: +13 in the chip points."""
+    made = [{"out": 7, "in": 98, "out_name": "P7", "in_name": "P98"},
+            {"out": 12, "in": 99, "out_name": "P12", "in_name": "P99"}]
+    write(season, {**decision(14), "chip": "wildcard", "transfers": made, "hit": 0, "status": T.MOVE})
+    write(season, {**decision(15), "chip": "3xc"})
+    s = RM.score(season)
+    rows = s.rows.set_index("gameweek")
+    assert rows.loc[14, "points"] == sum(STARTERS) + 13 and rows.loc[14, "hit"] == 0
+    assert pd.isna(rows.loc[14, "chip_points"]) and rows.loc[15, "chip_points"] == 13
+    t = RM.totals(s.rows)["teams"][T.MODEL]
+    assert t["chip_points"] == 13 and t["chips"] == ["wildcard", "3xc"]
+    g = RM.by_gameweek(s.rows).set_index("gameweek")
+    assert g.loc[15, "chip"] == "3xc" and pd.isna(g.loc[16, "chip"])
+
+
+def test_the_points_so_far_pass_the_chip(tmp_path, monkeypatch):
+    """Step 4.5's provisional score gets the saved chip (x3 or the bench); a missed deadline passes none."""
+    seen = []
+    monkeypatch.setattr(RM._live, "team_so_far", lambda picks, chip, live: seen.append(chip) or "s")
+    write(tmp_path, {**decision(14), "chip": "bboost"})
+    live = type("Live", (), {"gameweek": 14})()
+    RM.so_far(live, tmp_path)
+    live.gameweek = 15
+    RM.so_far(live, tmp_path)
+    assert seen == ["bboost", None]

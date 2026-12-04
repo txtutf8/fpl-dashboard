@@ -9,6 +9,7 @@ import pytest
 
 import fake_optimizer as fake
 import fake_team as F
+from src.fpl.optimizer import chips as C
 from src.fpl.optimizer import team as T
 from src.fpl.optimizer.lineup import PLAY_LIMITS
 
@@ -372,3 +373,88 @@ def test_a_file_saved_after_its_deadline_does_not_count(tmp_path):
     assert "cannot be read" in T.coverage(tmp_path, gws, F.DEADLINES[14])[T.FPL]["error"]
     with pytest.raises(ValueError, match="fpl/gw13.json cannot be read"):
         T.read_files(T.FPL, tmp_path)
+
+
+# ---------- step 6b.1: the chips ----------
+
+def chips_world(gameweek=13, rows=None, **kw) -> T.World:
+    """The engine world with FPL's chip windows (fake_team.chip_windows; default: the 2026/27 sets)."""
+    return F.world(gameweek, chips=F.chip_windows(rows), **kw)
+
+
+def test_a_file_records_the_chips():
+    """The model team's file: this week's chip (or null), each chip's state per set, the decision against waiting, and
+    a chip in each plan week. Files of step 6b (no chip windows) have none of these fields."""
+    w = chips_world()
+    d = T.decide(T.MODEL, F.state(), w)
+    assert {"chip", "chips", "chip_decision", "returns_to"} <= set(d)
+    assert len(d["chips"]) == 8 and {c["status"] for c in d["chips"]} <= {"left", "used"}
+    cd = d["chip_decision"]
+    assert cd["status"] in ("play", "no chip") and len(cd["planned"]) == 8
+    assert cd["settings"] == {"chip_min_share": 0.7, "chip_min_gain": 2.0, "wildcard_min_share": 0.8,
+                              "wildcard_min_gain": 6.0} and {k: d["settings"][k] for k in cd["settings"]} == cd["settings"]
+    assert all("chip" in wk for wk in d["plan"]["weeks"]) and d["plan"]["weeks"][0]["chip"] == d["chip"]
+    assert fpl_rules(d, w) == []
+    plain = T.decide(T.MODEL, F.state(), F.world())
+    assert not {"chip", "chips", "chip_decision", "returns_to"} & set(plain)
+
+
+def test_the_sets_last_deadline_plays_a_chip_and_fpls_numbers_team_plays_the_same(tmp_path):
+    """Every chip ends at GW13 (a made-up list): the model team plays its best chip at its first deadline (a first
+    squad: Triple Captain or Bench Boost, never a Free Hit or Wildcard). FPL's numbers team plays the same chip in the
+    same week; the no-transfers team plays none."""
+    ending = [(n, 1, 13) for n in (C.WILDCARD, C.FREE_HIT, C.BENCH_BOOST, C.TRIPLE_CAPTAIN)]
+    w = chips_world(rows=ending)
+
+    T.run({t: "save" for t in T.TEAMS}, w, tmp_path, {}, lambda: w.deadline - pd.Timedelta(hours=2))
+    files = {t: json.loads(T.file_path(t, 13, tmp_path).read_text()) for t in T.TEAMS}
+    model, hold, fpl = files[T.MODEL], files[T.HOLD], files[T.FPL]
+    assert model["chip"] in (C.TRIPLE_CAPTAIN, C.BENCH_BOOST) and model["chip_decision"]["played"]["last"]
+    assert fpl["chip"] == model["chip"] and fpl["chip_decision"] == {"follows": T.MODEL, "model_chip": model["chip"]}
+    assert hold["chip"] is None and hold["chips"] == [] and hold["chip_decision"] is None
+    assert fpl["plan"]["weeks"][0]["chip"] == model["chip"]
+    used = {c["name"]: c["status"] for c in model["chips"]}
+    assert used[model["chip"]] == "used" and list(used.values()).count("used") == 1
+
+
+def test_fpls_numbers_team_plays_the_model_teams_free_hit_with_its_own_squad():
+    """FPL's numbers team mirrors a Free Hit: its own fresh squad on ep_next for one gameweek, no hit, the saved free
+    transfers kept, and the squad that returns."""
+    w = chips_world()
+    st = F.state(free=2)
+    d = T.decide(T.FPL, st, w, model_chip=C.FREE_HIT)
+    assert d["chip"] == C.FREE_HIT and d["hit"] == 0 and d["transfers_made"] == len(d["transfers"]) >= 1
+    assert d["returns_to"]["gameweek"] == 14 and sorted(int(p["player_id"]) for p in d["returns_to"]["squad"]) == \
+        sorted(st.squad)
+    assert fpl_rules(d, w) == [] and fpl_rules({**d, **d["returns_to"]}, w) == []
+    hold = T.decide(T.HOLD, st, w)
+    assert hold["chip"] is None and hold["chips"] == []
+    assert T.decide(T.FPL, st, w, model_chip=None)["chip"] is None
+    # A chip it no longer has: not played.
+    used = T.State(st.squad, st.buy, st.bank, 2, 12, 12, [], None, [(C.TRIPLE_CAPTAIN, 5)])
+    assert T.decide(T.FPL, used, w, model_chip=C.TRIPLE_CAPTAIN)["chip"] is None
+
+
+def test_after_a_wildcard_or_free_hit_the_free_transfers_are_kept_and_the_squad_returns(tmp_path):
+    """Step 1.8's rule: the saved free transfers are kept, with no new one; each missed deadline adds one. After a Free
+    Hit the squad, buy prices and bank of `returns_to` come back."""
+    w = chips_world()
+    st = F.state(free=2)
+    fh = T.decide(T.FPL, st, w, model_chip=C.FREE_HIT)
+    saved(tmp_path, T.FPL, 13, fh)
+    nxt = T.state_at(T.decisions(T.FPL, tmp_path), 14)
+    assert nxt.free_transfers == 2 and sorted(nxt.squad) == sorted(st.squad) and nxt.bank == st.bank
+    assert nxt.buy == st.buy and nxt.played == [(C.FREE_HIT, 13)]
+    later = T.state_at(T.decisions(T.FPL, tmp_path), 16)  # two missed deadlines: one more each
+    assert later.free_transfers == 4 and sorted(later.squad) == sorted(st.squad)
+    wc = {**T.decide(T.MODEL, F.state(free=2), w), "chip": C.WILDCARD, "transfers_made": 9, "hit": 0}
+    saved(tmp_path, T.MODEL, 13, wc)
+    assert T.state_at(T.decisions(T.MODEL, tmp_path), 14).free_transfers == 2
+
+
+def test_no_free_hit_the_week_after_a_free_hit():
+    w14 = chips_world(14)
+    st = T.State(list(fake.WORLD_SQUAD), F.state().buy, 5, 1, 12, 13, [], None, [(C.FREE_HIT, 13)])
+    assert T.decide(T.FPL, st, w14, model_chip=C.FREE_HIT)["chip"] is None
+    assert not T.can_play(C.left_of(w14.chips, st.played, 14), C.FREE_HIT, 14)
+    assert T.can_play(C.left_of(w14.chips, st.played, 14), C.BENCH_BOOST, 14)

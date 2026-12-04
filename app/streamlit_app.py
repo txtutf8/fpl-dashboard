@@ -23,6 +23,9 @@ row per gameweek with the moves or "save", the hit, the captain and the free tra
 The pitch marks this week's moves: OUT in "Your team", IN in "Model team" (one or two).
 Step 5.2: the neon space look (style.py, .streamlit/config.toml): the name FPL·ORBIT, the data age in a pill, neon cards,
 "better in N of 10" as dots in the move card, and the bar's six gameweeks as boxes. No number, label or order changed.
+Step 6b.1: the chips (src.fpl.optimizer.chips, chips_view.py). In both tabs the move card says whether a chip plays
+this week and why ("Play Triple Captain: …" or "No chip this week. …"), the strip tags each chip week (WC, FH, BB, TC),
+and lines under it give each chip's planned week and the sets that end. A Wildcard or Free Hit shows the new squad.
 """
 
 from __future__ import annotations
@@ -264,7 +267,7 @@ def advice_section(bg: sources.Background, proj_key: str, mine: T.Team, data: so
     squad = AV.squad(mine)
     key = "|".join([proj_key, str(mine.fetched_at), str(squad.player_ids), str(squad.bank),
                     str(squad.free_transfers), str(settings.to_dict())])
-    with st.spinner("Working out the best 11 and the transfer plan…"):
+    with st.spinner("Working out the best 11, the transfer plan and the chips…"):
         res, _ = bg.get("advice", key, lambda: AV.build(mine, data, settings, now), fresh=True)
     if res is None or res.key != key or res.error:
         detail = res.error if res is not None and res.error else "no result"
@@ -280,12 +283,15 @@ def advice_section(bg: sources.Background, proj_key: str, mine: T.Team, data: so
         show(R.advice_message(plan.problem or (advice.problem if advice is not None else "")))
         return
     # One 11 and one captain on the card: after this week's moves (pitch, captain line, the strip's first row).
+    # Step 6b.1: a Wildcard or Free Hit this week shows the new squad (IN marks); a chip that plays leads the card.
     starters, bench = AV.cards(plan, data)
     html = P.pitch(starters, bench, plan.lineup.captain, plan.lineup.vice, incoming=AV.incoming(plan))
+    made = () if AV.squad_chip(plan) else plan.moves
     show(R.advice_card(advice.gameweek, html, AV.move_line(plan, data), AV.captain_line(plan, data),
-                          R.moves_table(AV.move_rows(advice, data, plan.moves)), AV.notes(plan, data, warnings),
+                          R.moves_table(AV.move_rows(advice, data, made)), AV.notes(plan, data, warnings),
                           AV.settings_line(advice, data, res.seconds, plan), int(advice.settings["draws"]),
-                          R.plan_strip(AV.plan_rows(plan, data)), moved=AV.makes_move(plan)))
+                          R.plan_strip(AV.plan_rows(plan, data), lines=AV.chip_lines(plan, data)),
+                          moved=AV.makes_move(plan), chip=AV.chip_line(plan, data), chip_plays=AV.chip_plays(plan)))
 
 
 def team_tab(data: sources.ProjectionData | None, live_gw: int | None = None, bg: sources.Background | None = None,
@@ -362,7 +368,9 @@ def model_team_tab(bg: sources.Background, live_gw: int | None = None):
                        incoming=MV.incoming(decision))
         show(R.model_team_card(MV.when_line(decision, freshness.utc_now()), html, MV.move_line(decision),
                                   MV.captain_line(decision), MV.detail_line(decision),
-                                  R.plan_strip(MV.plan_rows(decision)), moved=MV.makes_move(decision)))
+                                  R.plan_strip(MV.plan_rows(decision), lines=MV.chip_lines(decision)),
+                                  moved=MV.makes_move(decision), chip=MV.chip_line(decision),
+                                  chip_plays=MV.chip_plays(decision)))
     else:
         show(R.model_team_message(MV.NO_FILE))
         if score.rows.empty:

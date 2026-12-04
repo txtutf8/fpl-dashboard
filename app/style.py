@@ -79,7 +79,7 @@ def glow(colour: str, share: float = 0.4, size: int = 20) -> str:
 
 TEXT_COLOURS = (TEXT, MUTED, LIME, PINK, YELLOW, ORANGE, CYAN, PURPLE, TEAL)
 BACKGROUNDS = (PAGE, CARD, PITCH_BG, SELECTED_ROW, FIXED_ROW, COMPARE_BG) + tuple(bg for _, bg, _ in CARDS.values())
-FILLS = (LIME, PINK)  # the selected tab, the C badge, the IN and OUT tags: dark text on them
+FILLS = (LIME, PINK, YELLOW)  # the selected tab, the C badge, the IN and OUT tags, the chip tags: dark text on them
 # Every text colour on every background (4.5:1), dark text on the fills and each heat step with its own text colour.
 TEXT_ON = ([(fg, bg) for fg, bg in product(TEXT_COLOURS, BACKGROUNDS)]
            + [(DARK_TEXT, f) for f in FILLS] + list(zip(HEAT_TEXT, HEAT)))
@@ -214,6 +214,11 @@ table.fpl.moves td, table.fpl.moves th {{ white-space: normal; }}
 .plan .wk .mv.save {{ font-weight: 500; color: {MUTED}; }}
 .plan .wk .hit {{ color: {BAD}; font-weight: 700; white-space: nowrap; }}
 .plan .wk .meta {{ display: block; color: {MUTED}; font-size: 12px; overflow-wrap: anywhere; }}
+/* Step 6b.1: a chip tag (WC, FH, BB, TC) on a week of the plan: look here (yellow), the word goes with it. */
+.plan .wk .chip {{ display: inline-block; background: {YELLOW}; color: {DARK_TEXT}; font-family: {DISPLAY};
+  font-size: 10px; line-height: 15px; padding: 0 6px; border-radius: {R_PILL}; margin-right: 6px; }}
+.pnote.chipnote {{ color: {TEXT}; }}
+.sr {{ position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }}
 """
 
 # ---------- Streamlit's own parts: stable selectors only (data-testid, role, aria), never generated class names ----

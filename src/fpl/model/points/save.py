@@ -33,6 +33,7 @@ clock: three virtual FPL teams (src/fpl/optimizer/team.py) each write data/model
 window rule as the projections (save, refresh in the last 3 hours, frozen after the deadline), and the same deadline
 guard at write time. A refresh waits when main's refresh failed the sanity rule in this run. The projections never wait
 for the model team: its part runs last, and a failure there is a PROBLEM line, not a crash.
+Step 6b.1: the model team plays chips. FPL's chip windows come from the deadline copy (step 2's load.chips).
 
 Dry run (step 3e, the merge check), on a copy of data/ with the clock inside a deadline window:
     python -m src.fpl.model.points.save --now 2026-12-01T17:00Z --data-dir <a copy of data/>
@@ -295,7 +296,8 @@ def _model_team(team_plans: dict[str, str], opt, refused: set, gameweek: int, de
              for t, what in team_plans.items() if what == "held"]
     if inputs.rows.empty:
         return lines + [f"PROBLEM: model team: no projection rows for GW{gameweek}. No decision saved."]
-    world = model_team.World(gameweek, deadline, inputs.players, inputs.rows, main.settings, opt, main.name)
+    windows = load.chips(None, data_dir)  # step 6b.1: FPL's chip windows from the deadline copy
+    world = model_team.World(gameweek, deadline, inputs.players, inputs.rows, main.settings, opt, main.name, windows)
     meta = {"code_version": code_version(), "model_clock": model_clock.text(fixed_at)}
     return lines + model_team.run(team_plans, world, data_dir, meta, clock)
 

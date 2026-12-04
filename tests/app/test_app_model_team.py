@@ -132,7 +132,7 @@ def test_a_file_with_a_plan():
     assert MV.move_line(old).startswith("Moves: Out 16 → Player 13, Out 7 → Player 9 (−4). The whole plan gains")
     rows = MV.plan_rows(two)
     assert rows[0] == {"gameweek": 3, "moves": "Out 16 → Player 13, Out 7 → Player 9", "hit": 4, "free": 1,
-                       "captain": "Player 13", "fixed": True}
+                       "captain": "Player 13", "fixed": True, "chip": ""}
     other = {**two, "plan": {**two["plan"], "weeks": [{**two["plan"]["weeks"][0], "captain": 14,
                                                        "captain_name": "Player 14"}, *two["plan"]["weeks"][1:]]}}
     assert MV.plan_rows(other)[0]["captain"] == "Player 13"  # this week: the file's captain, as on the pitch
@@ -182,8 +182,9 @@ def test_the_totals_and_the_table():
                      ("FPL's numbers", "55", "Model team −5 since GW3")]
     table = MV.table_rows(RM.by_gameweek(rows))
     assert table == [{"gameweek": 3, "model": 50, "hold": 50, "fpl": 55, "move": "missed deadline",
-                      "captain": "C (vice)"},
-                     {"gameweek": 2, "model": 60, "hold": 48, "fpl": None, "move": "A → B", "captain": "B"}]
+                      "captain": "C (vice)", "chip": ""},
+                     {"gameweek": 2, "model": 60, "hold": 48, "fpl": None, "move": "A → B", "captain": "B",
+                      "chip": ""}]  # step 6b.1: rows of files without chips
     html = R.model_team_record(tiles, table, MV.TEAM_NAMES, note=MV.SCORE_NOTE)
     assert "+12 since GW2" in html and "<td class='num'>–</td>" in html and "missed deadline" in html
     assert R.model_team_record([], [], MV.TEAM_NAMES, empty=MV.NO_SCORE).count(escape(MV.NO_SCORE)) == 1

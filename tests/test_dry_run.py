@@ -272,10 +272,14 @@ def team_problems(d: dict, gameweek: int, want: dict) -> list[str]:
 
 def plan_problems(d: dict, team: str, gameweek: int) -> list[str]:
     """Step 6b: the model team and FPL's numbers save their plan (this gameweek first, fixed); the no-transfers team
-    has none. This week's moves in the plan are the moves made, and the hit is 4 points per move beyond the free ones."""
+    has none. This week's moves in the plan are the moves made, and the hit is 4 points per move beyond the free ones.
+    Step 6b.1: with a Wildcard or Free Hit the hit is 0; the plan's first week names the file's chip; the no-transfers
+    team plays none; a Free Hit saves the squad that returns."""
     plan = d.get("plan")
+    chip = d.get("chip")
     if team == model_team.HOLD:
-        return [] if plan is None else ["the no-transfers team has a plan"]
+        out = [] if plan is None else ["the no-transfers team has a plan"]
+        return out + (["the no-transfers team played a chip"] if chip else [])
     if not plan or not plan.get("weeks"):
         return ["no plan saved"]
     first = plan["weeks"][0]
@@ -285,8 +289,13 @@ def plan_problems(d: dict, team: str, gameweek: int) -> list[str]:
     if [(m["out"], m["in"]) for m in first["moves"]] != [(m["out"], m["in"]) for m in d.get("transfers") or []]:
         out.append("the plan's first week is not the moves made")
     free, n = d.get("free_transfers"), len(d.get("transfers") or [])
-    if d.get("hit") != (0 if free is None else 4 * max(0, n - free)):
-        out.append(f"the hit is {d.get('hit')}, not 4 per move beyond {free} free")
+    squad_chip = chip in ("wildcard", "freehit")
+    if d.get("hit") != (0 if free is None or squad_chip else 4 * max(0, n - free)):
+        out.append(f"the hit is {d.get('hit')}, not 4 per move beyond {free} free" + (f" ({chip}: 0)" if chip else ""))
+    if "chip" in d and first.get("chip") != chip:
+        out.append(f"the plan's first week has chip {first.get('chip')}, the file {chip}")
+    if chip == "freehit" and not (d.get("returns_to") or {}).get("squad"):
+        out.append("a Free Hit with no squad to return to")
     return out
 
 
@@ -475,12 +484,15 @@ def dry_run(work: Path, source: Path = REAL_DATA, today: datetime | None = None,
                 d = json.loads(path.read_text(encoding="utf-8"))
                 found = team_problems(d, gameweek, {"saved_at": stamp, "code_version": me, "model_clock": stamp})
                 found += plan_problems(d, t, gameweek)
+                if t != model_team.HOLD and "chips" not in d:  # step 6b.1: the deadline copy lists FPL's chips
+                    found.append("no chips in the file")
                 if found:
                     fail(part, when, f"the model team's {t}/{path.name} breaks FPL's rules: {'; '.join(found)}.")
                 said_line = next(line for line in out if line.startswith(said))
                 took = said_line.rsplit("decided in ", 1)[-1].split(" s)")[0] if "decided in " in said_line else "?"
                 weeks = len((d.get("plan") or {}).get("weeks") or [])
-                done.append(f"{t} ({d['status']}, bank £{d['bank']:.1f}m, plan {weeks} gameweek"
+                chip = f", chip {d['chip']}" if d.get("chip") else ""
+                done.append(f"{t} ({d['status']}{chip}, bank £{d['bank']:.1f}m, plan {weeks} gameweek"
                             f"{'' if weeks == 1 else 's'}, {took} s)")
             return f"model team {kind}: {', '.join(done)}, FPL's rules OK"
 

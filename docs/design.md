@@ -364,7 +364,7 @@ Build these only after the Forecast screens work and the Track record shows good
 | Part | What it shows |
 |---|---|
 | Head-to-head | On Week: a transfer as out against in, with bars per part (goals, assists, clean sheets…) |
-| Chips & doubles | Both chip sets (set 1 must be used before the GW19 deadline), a season strip GW1–GW38 with predicted double and blank gameweeks, and the planned chip for each |
+| Chips & doubles | Both chip sets (set 1 must be used before the GW19 deadline), a season strip GW1–GW38 with predicted double and blank gameweeks, and the planned chip for each. Step 6b.1 (4 Dec 2026) shows this week's chip and each chip's planned week in the move card of "Your team" and "Model team" (appendix); the season strip comes later |
 | Other comps | European and cup form in EPL terms: opponent strength from ClubElo, xG for and against, a signal from "Strong ++" to "Poor −−" |
 | Draft a team | Build a squad. The model scores it, checks the rules (£100m, max 3 per club, 15 players), and shows the route to the model's best squad week by week, with free transfers and hits |
 | Emergency fix | An amber banner when a starter has less than 75% chance to play, with the best bench swap or transfer |
@@ -399,7 +399,7 @@ No colour value is written anywhere else in `app/` (a test checks it).
 | Faint mark | `#7B6B95` | Empty dots, "not yet" boxes, the second bar of a pair (3:1 or more; never text) |
 | Lime | `#76EE00` | Good values, "better in" dots, ours when it beats FPL's, points on player cards, the selected tab, the IN tag |
 | Pink | `#FF00AA` | Bad values (−4, worse than FPL's, "Below floor"), the C badge, the OUT tag, the name |
-| Yellow | `#FFFF00` | Look here: FPL flags (card edge, the "Flagged by FPL" box), "▲ tonight" and "▼ tonight", provisional lines (a yellow edge) |
+| Yellow | `#FFFF00` | Look here: FPL flags (card edge, the "Flagged by FPL" box), "▲ tonight" and "▼ tonight", provisional lines (a yellow edge), the chip tags in the strip (step 6b.1: dark text on yellow) |
 | Orange | `#FD971F` | Problem: the "Check the data" banner (R12), notes that warn, error and warning boxes |
 | Cyan | `#66D9EF` | Neutral highlight: player-card edges, the V badge, the move card when it holds, links, info boxes. Also "too high" (a direction, see below) |
 | Purple | `#BB77FF` | Frame: the pitch, section labels (Bench, Plan), plain card titles. Also "too low" (a direction, see below) |
@@ -518,6 +518,29 @@ Two tabs look the same, so you can watch the model play its own team and then se
 - **Best single moves** (the table's header, was "Best moves"): step 6a's best three; "(this week)" marks one when this week's plan is that one move.
 - **The settings line** adds: "with a hit 8 of 10, 2.0 points; up to 2 moves a week, 20 plans kept". The note says "Gain: … with the plan minus holding every week, hits taken off …".
 - The model team's grey rule line: "4 points for each move beyond the free ones, no chips yet. Its plan must pass the same margin as your advice; only this week's moves are made."
+  From step 6b.1: "… and the chips. Its plan and its chips must pass the same margins as your advice …" (see below).
+
+**As built in step 6b.1 (4 Dec 2026)**, the chips, in both tabs (`docs/img/step-6b.1-chip-now-390.png`, `docs/img/step-6b.1-chips-planned-390.png`):
+- **A chip this week leads the move card** (lime): "Play Triple Captain: Haaland scores three times. +5.2 points against waiting, better in 7 of 10."
+  Triple Captain on the vice: "Play Triple Captain: X (the vice: the captain has no match) scores three times. …". Bench Boost: "… your four bench players' points count too."
+  Free Hit: "… a new squad for GW14 only." Wildcard: "… a new squad for good, with no hit." At a set's last deadline: "Set 1 ends at this deadline, so the chip plays when it gains anything (no margin)."
+  The dots show the chip's "better in". The move line follows under it, in plain weight.
+- **No chip this week:** the move line leads, as before; under it, in plain weight: "No chip this week. The best chip now, Bench Boost, gains +1.2 points against waiting, better in 6 of 10: below the margin (7 of 10 and 2.0 points)."
+  No chip left: "No chips left to play." No chips table (no team ID, or FPL lists none): no chip line.
+- **A Wildcard or Free Hit this week:** the pitch shows the new squad, with IN on each new player. The move line names the moves: "Free Hit for this gameweek: A → B, … (11 moves, no hit).
+  Your squad returns at the GW15 deadline. The next deadline keeps your 1 free transfer, with no new one." A Wildcard: "Wildcard this week: … (9 moves, no hit). …".
+  A flagged player out of the Free Hit squad: "Out of the Free Hit squad this week." (not "Sold").
+- **The strip "Plan":** a chip tag before the moves of each week with a chip: WC, FH, BB, TC (yellow pill, dark text, "look here"; screen readers hear the chip's name).
+  A Wildcard or Free Hit week says "Free Hit: 11 moves, no hit" (the move line lists them).
+- **Lines under the strip** (plain text): "Planned: Bench Boost GW17, Triple Captain GW18." · "Later, beyond the horizon: Bench Boost GW33." ·
+  "On hold: Wildcard (set 2), Free Hit (set 2). A Free Hit or Wildcard waits for a week inside the horizon." ·
+  "Not planned: Bench Boost. It gains no points in the weeks the advice looks at (one chip a gameweek; a Wildcard: this week only). If nothing changes, it is lost at its set's end." ·
+  "Set 1 ends at the GW19 deadline (Fri 1 Jan): 3 chips left, 6 deadlines." and, with more chips than deadlines, "One chip a gameweek: 1 will be lost."
+  A chip name gets "(set N)" when the same chip is left in both sets.
+- **The note** (Your team, last line under the strip): "If you already played a chip for GW14, this advice does not know it. FPL shows a chip only after the deadline."
+- **The settings line** adds: "a chip 7 of 10 and 2.0 points against waiting, a Wildcard 8 of 10 and 6.0 points". The gain note: "A chip's gain: its points against waiting, on the same runs."
+- **Model team: points:** a column "Chip" (only once a chip has played) names the model team's chip each gameweek; each tile adds "· chips +13 (TC, BB)": the chips' points inside the total.
+  The note says how chips score: Triple Captain three times; Bench Boost all 15, no substitutions; the Free Hit squad, then the old squad returns; a Wildcard takes no hit.
 
 **As built in step 5.2 (3 Dec 2026)**, the look of both pitch cards (`docs/img/step-5.2-your-team-390.png`, `docs/img/step-5.2-model-team-390.png`):
 - The card title ("Best 11 for GW14", "Model team") in Bungee. The pitch: dark, a purple frame with a still glow, a faint halfway line and centre circle (decor).

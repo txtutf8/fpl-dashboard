@@ -51,14 +51,14 @@ No change to the collector, the workflows or the push script, so no real run by 
 - [ ] Runs: tests with hand-made draws at the shares 0.0, 0.09, 0.10, 0.69, 0.70, 0.95 and 1.0. Each time exactly N lime runs (above 0), N = `better_in`, the rest at 0 or below, low to high.
 - [ ] The model team's files from this step hold `runs`; a file of step 6a.1 or 6b still reads and scores.
 - [ ] The tests pass, the dry run included. The pull request reports the dry run's time (limit 120 s).
-- [ ] The step 4 check has the new line. `docs/how-it-works.md`, `docs/edge-cases.md` (E37, F40 to F42) and the status table are updated.
+- [ ] The step 4 check has the new line. `docs/how-it-works.md`, `docs/edge-cases.md` (E45, F40 to F42) and the status table are updated.
 
 ## How to check
 - `python -m pytest -q` (the dry run included).
 - `python -m src.fpl.record.check`: the line "Expected so far: N players, GW1 to GWnn, K gameweeks from the back-test, L left out" (INFO), and no PROBLEM on `total_points`.
 
 ## Edge cases (groups D, E and F of `docs/edge-cases.md`)
-F40 (a gameweek with results and no projection), F41 (a player who moved clubs), F42 (a new player in the season), E37 (the runs and the margin's count). Add a test for each; set the status.
+F40 (a gameweek with results and no projection), F41 (a player who moved clubs), F42 (a new player in the season), E45 (the runs and the margin's count). Add a test for each; set the status.
 
 ## What can go wrong, and how it shows
 - **The back-test of this season is slow on Streamlit Cloud.** The so-far parts show "loading" longer. The rest of the page works. Measure it after the merge.

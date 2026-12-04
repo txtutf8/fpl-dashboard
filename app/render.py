@@ -815,10 +815,12 @@ def moves_table(rows: list[dict]) -> str:
 PLAN_NOTE = "Each move beyond the free transfers costs 4 points (a hit, shown as −4)."
 
 
-def plan_strip(rows: list[dict], note: str = PLAN_NOTE) -> str:
+def plan_strip(rows: list[dict], note: str = PLAN_NOTE, lines: list[str] | None = None) -> str:
     """Step 6b: the strip "Plan", one row per gameweek: the moves (or "Save"), the hit, the captain and the free
     transfers. This week: "fixed"; later weeks: "planned, can change". Rows from advice_view.plan_rows or
-    model_team_view.plan_rows. The text wraps: no sideways scroll at 390 px."""
+    model_team_view.plan_rows. The text wraps: no sideways scroll at 390 px.
+    Step 6b.1: a chip tag (WC, FH, BB, TC) on each week with a chip, with the chip's name for screen readers; lines:
+    the chips' planned weeks and the sets that end, under the strip."""
     if not rows:
         return ""
     out = []
@@ -826,15 +828,23 @@ def plan_strip(rows: list[dict], note: str = PLAN_NOTE) -> str:
         state = "fixed" if r["fixed"] else "planned, can change"
         save = r["moves"] in ("Save", "First squad")
         hit = f" <span class='hit'>−{int(r['hit'])}</span>" if r.get("hit") else ""
+        chip = r.get("chip") or ""
+        tag = (f"<span class='chip' aria-hidden='true'>{escape(chip)}</span>"
+               f"<span class='sr'> {escape(CHIP_TAGS.get(chip, chip))}:</span> " if chip else "")
         meta = [f"Captain {escape(str(r['captain']))}"]
         if r.get("free") is not None:
             meta.append(f"{int(r['free'])} free transfer{'' if int(r['free']) == 1 else 's'}")
         out.append(f"<div class='wk{' fixed' if r['fixed'] else ''}' role='listitem'>"
                    f"<div class='g'>GW{int(r['gameweek'])}<span class='st'>{state}</span></div>"
-                   f"<div><span class='mv{' save' if save else ''}'>{escape(str(r['moves']))}</span>{hit}"
+                   f"<div>{tag}<span class='mv{' save' if save else ''}'>{escape(str(r['moves']))}</span>{hit}"
                    f"<span class='meta'>{' · '.join(meta)}</span></div></div>")
+    chips = "".join(f"<p class='pnote chipnote'>{escape(x)}</p>" for x in lines or [])
     tail = f"<p class='pnote muted'>{escape(note)}</p>" if note else ""
-    return f"<div class='plan' role='list' aria-label='Plan'><div class='plbl'>Plan</div>{''.join(out)}{tail}</div>"
+    return (f"<div class='plan' role='list' aria-label='Plan'><div class='plbl'>Plan</div>{''.join(out)}{chips}"
+            f"{tail}</div>")
+
+
+CHIP_TAGS = {"WC": "Wildcard", "FH": "Free Hit", "BB": "Bench Boost", "TC": "Triple Captain"}
 
 
 BETTER_IN = re.compile(r"better in (\d+) of 10")
@@ -859,19 +869,32 @@ def _move_box(move: str, moved: bool, body: str) -> str:
             f"{better_dots(move)}{body}</div>")
 
 
+def _with_chip(move: str, chip: str, chip_plays: bool) -> tuple[str, str]:
+    """Step 6b.1: (the move card's first line, the line under it). A chip that plays leads the card (its "better in"
+    gives the dots); else the move line leads and "No chip this week." follows."""
+    if not chip:
+        return move, ""
+    if chip_plays:
+        return chip, f"<p class='pnote'>{escape(move)}</p>" if move else ""
+    return move, f"<p class='pnote chipnote'>{escape(chip)}</p>"
+
+
 def advice_card(gameweek: int | None, pitch_html: str, move: str, captain: str, moves: str, notes: list[str],
-                settings: str, draws: int = 2000, plan_html: str = "", moved: bool = False) -> str:
+                settings: str, draws: int = 2000, plan_html: str = "", moved: bool = False, chip: str = "",
+                chip_plays: bool = False) -> str:
     """The card at the top of "Your team": the best 11 on a pitch, this week's moves or "save", the captain, the plan
     strip (step 6b), rule 8's notes, the best three single moves and the settings used.
-    Step 5.2: the move and everything under it sit in the move card (moved: this week's plan makes a move)."""
+    Step 5.2: the move and everything under it sit in the move card (moved: this week's plan makes a move).
+    Step 6b.1: chip: the chip line; chip_plays: a chip plays this week (its line leads the move card)."""
     title = f"Best 11 for GW{gameweek}" if gameweek else "Best 11"
+    head, second = _with_chip(move, chip, chip_plays)
     warn = "".join(f"<p class='pnote warnnote'>{escape(n)}</p>" for n in notes)
     cap = f"<p class='pnote'>{escape(captain)}</p>" if captain else ""
-    body = (f"{cap}{plan_html}{warn}{moves}"
+    body = (f"{second}{cap}{plan_html}{warn}{moves}"
             f"<p class='pnote muted'>{escape(settings)} Gain: the points of your best 11 (the captain twice) with the "
-            f"plan minus holding every week, hits taken off, over the gameweeks counted. Better in: the share of "
-            f"{draws:,} simulated runs where it gains.</p>")
-    return f"<div class='card pitch-card'><h3>{escape(title)}</h3>{pitch_html}{_move_box(move, moved, body)}</div>"
+            f"plan minus holding every week, hits taken off, over the gameweeks counted. A chip's gain: its points "
+            f"against waiting, on the same runs. Better in: the share of {draws:,} simulated runs where it gains.</p>")
+    return f"<div class='card pitch-card'><h3>{escape(title)}</h3>{pitch_html}{_move_box(head, moved, body)}</div>"
 
 
 def advice_message(text: str) -> str:
@@ -882,16 +905,19 @@ def advice_message(text: str) -> str:
 # ---------- step 6a.1: the model team ----------
 
 def model_team_card(when: str, pitch_html: str, move: str, captain: str, detail: str, plan_html: str = "",
-                    moved: bool = False) -> str:
+                    moved: bool = False, chip: str = "", chip_plays: bool = False) -> str:
     """The card at the top of "Model team": the newest saved decision on the pitch, its moves or hold, the captain,
     its plan (step 6b; a file of step 6a.1 has none), and when and on what it was decided.
-    Step 5.2: the move and everything under it sit in the move card (moved: the decision makes a move)."""
-    body = (f"<p class='pnote'>{escape(captain)}</p>{plan_html}"
+    Step 5.2: the move and everything under it sit in the move card (moved: the decision makes a move).
+    Step 6b.1: chip and chip_plays as in advice_card."""
+    head, second = _with_chip(move, chip, chip_plays)
+    body = (f"{second}<p class='pnote'>{escape(captain)}</p>{plan_html}"
             f"<p class='pnote muted'>{escape(detail)} The model team plays FPL by FPL's rules: £100m, one free "
-            "transfer a gameweek (up to 5 saved), 4 points for each move beyond the free ones, no chips yet. Its plan "
-            "must pass the same margin as your advice; only this week's moves are made.</p>")
+            "transfer a gameweek (up to 5 saved), 4 points for each move beyond the free ones, and the chips. Its "
+            "plan and its chips must pass the same margins as your advice; only this week's moves are made. FPL's "
+            "numbers team plays the model team's chip in the same week; the no-transfers team plays none.</p>")
     return (f"<div class='card pitch-card'><h3>Model team</h3><p class='pnote'>{escape(when)}</p>{pitch_html}"
-            f"{_move_box(move, moved, body)}</div>")
+            f"{_move_box(head, moved, body)}</div>")
 
 
 def model_team_record(tiles: list[tuple[str, str, str]], rows: list[dict], names: dict, live_line: str = "",
@@ -904,12 +930,14 @@ def model_team_record(tiles: list[tuple[str, str, str]], rows: list[dict], names
         return card(f"{live}<p class='muted' style='margin:0'>{escape(empty)}</p>", "Model team: points", note)
     top = "<div class='tiles'>" + "".join(tile(escape(a), escape(b), escape(c)) for a, b, c in tiles) + "</div>"
     teams = list(names)
+    chips = any(r.get("chip") for r in rows)  # step 6b.1: a column only once a chip has played
     head = ("<tr><th class='sticky'>GW</th>" + "".join(f"<th class='num'>{escape(names[t])}</th>" for t in teams)
-            + "<th>Move</th><th>Captain</th></tr>")
+            + ("<th>Chip</th>" if chips else "") + "<th>Move</th><th>Captain</th></tr>")
     body = []
     for r in rows:
         cells = "".join(f"<td class='num'>{num(r[t], 0)}</td>" for t in teams)
-        body.append(f"<tr><td class='sticky'><b>GW{r['gameweek']}</b></td>{cells}"
+        chip = f"<td class='plain'>{escape(r.get('chip') or '–')}</td>" if chips else ""
+        body.append(f"<tr><td class='sticky'><b>GW{r['gameweek']}</b></td>{cells}{chip}"
                     f"<td class='wrap plain'>{escape(r['move'])}</td><td class='plain'>{escape(r['captain'])}</td></tr>")
     table = (f"<div class='scroll' style='margin-top:8px'><table class='fpl'><thead>{head}</thead>"
              f"<tbody>{''.join(body)}</tbody></table></div>")
