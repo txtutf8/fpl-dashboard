@@ -107,11 +107,14 @@ def under(v):
 # ---------- the lanes: one row per squad place ----------
 
 def test_a_move_this_week_and_later_moves_with_a_hit():
-    """This week: Moss → Pike (arrives, then stays). GW16: two moves with one free transfer, a −4 hit. Every other
-    place keeps today's player. The rows under the lanes are the plan's own numbers."""
-    weeks = [wk(14, [(13, 16)], 1, fixed=True), wk(15, (), 1), wk(16, [(9, 17), (14, 18)], 2, 0, captain=16),
-             wk(17, [(12, 20)], 1, 4), wk(18, (), 1), wk(19, (), 2)]
-    d = plan_file(weeks, now=[(13, 16)], hits=4)
+    """This week: Moss → Pike (arrives, then stays). GW16: two moves with two free transfers. GW17: two moves with one
+    free transfer, a −4 hit. Every other place keeps today's player. The rows under the lanes are the plan's own
+    numbers. The plan follows FPL's rules (review of #74, 4 Dec 2026): the free transfers add up, the hit is the move
+    beyond them, and each captain is in the squad that week (Moss is sold this week, so he is never captain)."""
+    weeks = [wk(14, [(13, 16)], 1, captain=16, fixed=True), wk(15, (), 1, captain=16),
+             wk(16, [(9, 17), (14, 18)], 2, 0, captain=8), wk(17, [(12, 20), (11, 21)], 1, 4, captain=16),
+             wk(18, (), 1, captain=16), wk(19, (), 2, captain=16)]
+    d = plan_file(weeks, now=[(13, 16)], hits=4, captain=16)
     sq = V.from_file(d)
     assert [p["player_id"] for p in sq.places] == STARTERS + BENCH  # today's players: before this week's moves
     v = V.lanes(sq)
@@ -121,18 +124,28 @@ def test_a_move_this_week_and_later_moves_with_a_hit():
     assert kinds(row_of(v, 13)) == [(V.ARRIVE, 16)] + [(V.AFTER, 16)] * 5
     assert kinds(row_of(v, 9)) == [(V.STAY, 9)] * 2 + [(V.ARRIVE, 17)] + [(V.AFTER, 17)] * 3
     assert kinds(row_of(v, 12)) == [(V.STAY, 12)] * 3 + [(V.ARRIVE, 20)] + [(V.AFTER, 20)] * 2
+    assert kinds(row_of(v, 11)) == [(V.STAY, 11)] * 3 + [(V.ARRIVE, 21)] + [(V.AFTER, 21)] * 2
     assert kinds(row_of(v, 1)) == [(V.STAY, 1)] * 6
     assert [c["fixed"] for c in v["columns"]] == [True] + [False] * 5
     u = under(v)
-    assert u["Moves"] == [len(w["moves"]) for w in weeks] == [1, 0, 2, 1, 0, 0]
-    assert u["Free"] == [w["free_transfers"] for w in weeks]
+    assert u["Moves"] == [len(w["moves"]) for w in weeks] == [1, 0, 2, 2, 0, 0]
+    assert u["Free"] == [w["free_transfers"] for w in weeks] == [1, 1, 2, 1, 1, 2]
     assert u["Hit"] == [w["hit"] for w in weeks] == [0, 0, 0, 4, 0, 0]
-    assert u["Captain"] == ["MOS", "MOS", "PIK", "MOS", "MOS", "MOS"]  # this week: the file's own captain
+    assert u["Captain"] == ["PIK", "PIK", "HAR", "PIK", "PIK", "PIK"]  # this week: the file's own captain
+    # FPL's rules on the example itself: one new free transfer a week (5 at most), a hit for each move beyond the
+    # free ones, and no free transfer left after a hit; each captain holds a place that week.
+    for a, b in zip(weeks, weeks[1:]):
+        left = max(a["free_transfers"] - len(a["moves"]), 0)
+        assert a["hit"] == 4 * max(len(a["moves"]) - a["free_transfers"], 0)
+        assert b["free_transfers"] == min(left + 1, 5)
+    held = V.holders([p["player_id"] for p in sq.places], sq.weeks)[0]
+    assert all(w.captain in squad for w, squad in zip(sq.weeks, held))
     assert "Chip" not in u
     assert v["sentence"] == "Hits: −4 in GW17. Each move beyond the free transfers costs 4 points."
-    assert V.moves_lines(sq) == ["GW14: Moss → Pike.", "GW16: Ives → Quinn, Nash → Reed.", "GW17: Lowe → Tate."]
+    assert V.moves_lines(sq) == ["GW14: Moss → Pike.", "GW16: Ives → Quinn, Nash → Reed.",
+                                 "GW17: Lowe → Tate, Kerr → Upton."]
     html = PR.lanes(v, V.moves_lines(sq))
-    assert html.count("class='lc arrive'") == 4 and "<span class='hit'>−4</span>" in html
+    assert html.count("class='lc arrive'") == 5 and "<span class='hit'>−4</span>" in html
     assert "aria-label='GW14: Pike, arrives'" in html and "aria-label='GW15: Pike, stays after arriving'" in html
     assert "GW14<span>fixed</span>" in html and html.count("<span class='sr'>, can change</span>") == 5
     assert "Squad lanes · GW14–19" in html
