@@ -178,6 +178,7 @@ Who is worth the money.
 
 ## Screen: Player
 One player's past and future. In this order:
+Built in step 11c (4 Dec 2026). Its 18 changes to accept (for example the address `?section=…&player=…`, one set of dots per match in a double gameweek) are in `docs/steps/step-11c-player.md`.
 1. Back link ("Players" or "Week"). At the right: "Results to GW13 · bonus provisional" when it applies.
 2. **Name** large; tags: "IN THIS WEEK" (lime) when the call buys him, the FPL flag (amber), price change. Second line: position · club · price · "owned by 76%". FPL's news under it, when he has a flag.
 3. **Three tiles:** "So far 89" with "+25 on the model" (lime or magenta) · "GW14 at BRE 4.8 expected" · "GW14–38 112.6, 1st of 569".
@@ -242,7 +243,7 @@ What happens to your squad.
 | "Check the data" banner (orange) | The same banner, amber |
 | Tab bar: Projections, Your team, Model team, Track record | Section bar: Week, Players, Plan, Record; and the Player page |
 | Projections table (filters, sorts, columns, value column, hidden players, price marks) | Players: value map and list. Filters, sorts, the switch, search messages, price marks and the value rule carry over |
-| Panel "How the number is built" | Player page: 20 matches, build-up, minutes. Fixture and form factors and the two-method sentence carry over |
+| Panel "How the number is built" | Player page: 20 matches, build-up, minutes. Fixture and form factors and the two-method sentence carry over. Built in step 11c (4 Dec 2026): the panel is gone |
 | Your team: flagged box | Week: flag strip |
 | Your team: pitch, bench, IN/OUT tags | Week: "Your lineup" rows (three views), the formation in the card's title. The pitch is dropped (decision 2) |
 | Move line, "better in" dots, captain line | Week: "The call" (runs, swaps, captain tiles) |
@@ -410,24 +411,13 @@ Colour words below (pink, yellow, cyan, purple) are the neon look's. Step 11b re
 | Pts per extra £m | See "Value" below. Shows "Below floor" in pink if the player scores less than the replacement. |
 
 - Cell colours for projected points (step 5.2): below 3.5 `#0E2A33`; 3.5–5 `#145A6B` (light text); 5–7 `#1F9DB8`; 7 and more `#66D9EF` (dark text). The steps rise in lightness.
-- A legend above the table: "Low → High" colour scale. Text: "Tap a player to see how the number is built".
+- A legend above the table: "Low → High" colour scale. Text: "Tap a player to open his page" (step 11c: a tap on a row, or the name's plain link, opens his Player page).
 - **Value ("Pts per extra £m")** = (player points − replacement points) ÷ (player price − replacement price).
   - Replacement = the best cheap player at the same position who starts most games, from the players you can pick in FPL. The data sets it each week.
   - For the 3 midfielders or forwards most likely to be captain, add a second line: "with captain: X".
   - A note under the table explains this and lists the replacement player and points for each position.
 - A line under the table names the price forecast's source and hour: "FPL's price forecast, 22:00 UTC" (step 1.9). With a date when the file is not from today.
   When the newest file is from before the last price change (00:00 UK time), the table shows no marks, and the line says so.
-
-##### Panel: "How the number is built" (next gameweek)
-Shows for the selected player. On a phone, it shows below the table.
-1. **Three tiles:** Expected minutes · Fixture factor (for example ×1.08) · Form factor.
-2. **Step 1 · Minute buckets.** One row per bucket: 0 min, 1–59 min, 60–89 min, 90 min.
-   Columns: Chance (with a bar) · Points if so · Weighted points.
-   Note: "Clean sheets and 2 appearance points count only at 60+ minutes. Goals conceded cost points at any minutes. Bonus and defensive points need most of the match."
-3. **Step 2 · Where the points come from.** One bar per part:
-   Appearance · Goals · Assists · Clean sheet · Saves (goalkeepers) · Defensive contributions · Bonus · Cards and goals conceded (negative, pink). The other bars cyan.
-4. **Total:** "Projected points" in large text.
-5. **Comparison box:** "Points per minute method: X · difference: ±Y", and one sentence on why they differ.
 
 #### Pitch view: your team and the model team (decided 2 Dec 2026; built in step 6a, reused in step 6a.1)
 Two tabs look the same, so you can watch the model play its own team and then see what it suggests for yours.

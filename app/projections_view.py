@@ -13,16 +13,10 @@ The table (docs/design.md, "Projected points table"):
   No mark while FPL's forecast is calibrating, or when the newest file is from before the last price change.
   A sort choice "Price change" (FPL's forecast for tonight, highest first). A line under the table names the hour.
 
-The panel "How the number is built" (next gameweek, one player):
-- Expected minutes (step 3b), Fixture factor, Form factor;
-- the minute buckets: chance, points if he plays that long, weighted points (they add up to the total);
-- the parts (step 3d's pts_* columns, which add up to the total);
-- the points-per-minute method: his points in a full match x expected minutes / 90.
+Step 11c: the panel "How the number is built" moved to the Player page (player_view.py): a tap on a row opens it.
 """
 
 from __future__ import annotations
-
-import math
 
 import numpy as np
 import pandas as pd
@@ -37,18 +31,6 @@ CAPTAIN_POSITIONS = ("MID", "FWD")
 SORTS = {"To GW38": "to_gw38", "Owned": "owned",  # step 5.1: the sort choices, highest first
          "Price change": "price_change"}  # step 1.9: FPL's forecast for tonight (projected_percent_0)
 PRICE_MARKS = {"rise": "▲ tonight", "fall": "▼ tonight", "locked": "locked"}  # step 1.9: step 2's forecast rule
-
-BUCKETS = [("0 min", "p_0", None), ("1–59 min", "p_1_59", "pts_1_59"), ("60–89 min", "p_60_89", "pts_60_89"),
-           ("90 min", "p_90", "pts_90")]
-PARTS = [  # step 3d's part columns -> label; Saves only for goalkeepers
-    ("pts_appearance", "Appearance"), ("pts_goals", "Goals"), ("pts_assists", "Assists"),
-    ("pts_clean_sheet", "Clean sheet"), ("pts_saves", "Saves"), ("pts_defensive", "Defensive contributions"),
-    ("pts_bonus", "Bonus"), ("pts_deductions", "Cards and goals conceded"),
-]
-BUCKET_NOTE = ("Clean sheets and 2 appearance points count only at 60+ minutes. Goals conceded cost points at any "
-               "minutes. Bonus and defensive points need most of the match.")
-AGREE = 0.05  # points: below this, the two methods agree
-
 
 # ---------- the table ----------
 
@@ -226,64 +208,3 @@ def replacements(data) -> list[dict]:
         out.append({"position": pos, "name": str(who["name"].iloc[0]) if len(who) else "–",
                     "points": rx, "price": rp})
     return out
-
-
-# ---------- the panel ----------
-
-def form_factor(pid: int, proj: pd.DataFrame, reference: pd.DataFrame | None) -> float | None:
-    """His points in a full match now / in the saved file of an earlier deadline, on the same matches.
-    The fixtures are the same, so the change comes from the matches played since: his rates, and his team's and
-    the opponents' strength. None without an earlier saved file or with no shared match."""
-    if reference is None or reference.empty:
-        return None
-    now = proj[proj["player_id"] == pid][["fixture_id", "pts_90"]]
-    then = reference[reference["player_id"] == pid][["fixture_id", "pts_90"]]
-    both = now.merge(then, on="fixture_id", suffixes=("_now", "_then"))
-    if both.empty or both["pts_90_then"].mean() <= 0:
-        return None
-    return float(both["pts_90_now"].mean() / both["pts_90_then"].mean())
-
-
-def compare_sentence(diff: float) -> str:
-    """One sentence on why the bucket method and the points-per-minute method differ."""
-    if abs(diff) < AGREE:
-        return "The two methods agree: he mostly plays the full match or not at all."
-    if diff < 0:
-        return ("Ours is lower: clean sheets and the 2nd appearance point need 60+ minutes, "
-                "but a straight line gives him part of them in short games.")
-    return ("Ours is higher: a short game still gives 1 appearance point, and substitutes get more chances "
-            "per minute. A straight line misses both.")
-
-
-def panel(data, pid: int) -> dict | None:
-    """The numbers of "How the number is built" for one player in the next gameweek.
-    None if the player has no projection. {"blank": True, ...} if he has no match in the next gameweek."""
-    proj = data.projections
-    mine = proj[proj["player_id"] == pid]
-    if mine.empty or data.made_for is None:
-        return None
-    info = data.players[data.players["player_id"] == pid]
-    head = {"player_id": pid, "gameweek": data.made_for,
-            "name": str(info["name"].iloc[0]) if len(info) else str(pid),
-            "position": str(info["position"].iloc[0]) if len(info) else ""}
-    rows = mine[mine["target_gameweek"] == data.made_for]
-    if rows.empty:
-        return {**head, "blank": True}
-    p = rows.iloc[0]  # step 3b's chances are the same for each match of a gameweek
-    buckets = []
-    for label, pcol, ptscol in BUCKETS:
-        pts = float(rows[ptscol].sum()) if ptscol else 0.0
-        buckets.append({"bucket": label, "chance": float(p[pcol]), "points": pts, "weighted": float(p[pcol]) * pts})
-    parts = [{"part": label, "points": float(rows[col].sum())} for col, label in PARTS
-             if col != "pts_saves" or head["position"] == "GK"]
-    total = float(rows["xpts"].sum())
-    m = data.minutes[(data.minutes["player_id"] == pid) & (data.minutes["gameweek"] == data.made_for)]
-    exp_min = float(m["expected_minutes"].iloc[0]) if len(m) else float("nan")
-    avg90 = float(mine["pts_90"].mean())
-    fixture = float(rows["pts_90"].mean() / avg90) if avg90 > 0 else float("nan")
-    per_minute = float(rows["pts_90"].sum() * exp_min / 90) if not math.isnan(exp_min) else float("nan")
-    diff = total - per_minute
-    return {**head, "blank": False, "matches": len(rows), "expected_minutes": exp_min, "fixture_factor": fixture,
-            "form_factor": form_factor(pid, proj, data.reference), "form_since": data.reference_gameweek,
-            "buckets": buckets, "parts": parts, "total": total, "per_minute": per_minute, "difference": diff,
-            "sentence": compare_sentence(diff) if not math.isnan(diff) else ""}

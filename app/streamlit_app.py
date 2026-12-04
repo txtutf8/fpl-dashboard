@@ -31,6 +31,9 @@ section bar Week · Players · Plan · Record in place of the tabs (sections.py)
 page address holds the section (?section=plan). Today's tabs sit in the sections unchanged: Week shows Your team,
 Players the Projections, Plan the Model team, Record the Track record. Every time on the page is in the reader's own
 time zone, named (times.py).
+Step 11c: the Player page (player_view.py, player_render.py). The address ?player=<id> opens it, with a back link to the
+section in the address. A tap on a row of the Players table opens it; the name is also a plain link. It replaces the
+panel "How the number is built".
 """
 
 from __future__ import annotations
@@ -55,6 +58,8 @@ from app import advice_view as AV  # noqa: E402
 from app import freshness  # noqa: E402
 from app import model_team_view as MV  # noqa: E402
 from app import pitch as P  # noqa: E402
+from app import player_render as PR  # noqa: E402
+from app import player_view as PLV  # noqa: E402
 from app import projections_view as PV  # noqa: E402
 from app import record_view as RV  # noqa: E402
 from app import render as R  # noqa: E402
@@ -76,23 +81,15 @@ PAGE_ROWS = 20  # rows of the table at first; "Show more" adds this many
 
 TABLE_JS = """
 export default function (component) {
-  const { parentElement, data, setStateValue } = component;
+  const { parentElement, data, setTriggerValue } = component;
   const root = parentElement.querySelector('.fpl-root');
   if (!root) return;
   root.innerHTML = data.html;
   root.querySelectorAll('tr[data-pid]').forEach((tr) => {
-    tr.addEventListener('click', () => {
-      root.querySelectorAll('tr.selected').forEach((x) => x.classList.remove('selected'));
-      tr.classList.add('selected');
-      setStateValue('player', Number(tr.dataset.pid));
-      // On a phone the panel is below the table: go to it.
-      // Twice: the page redraws after the tap.
-      if (window.innerWidth < 640) {
-        [400, 1200].forEach((ms) => setTimeout(() => {
-          const anchor = document.getElementById('panel-anchor');
-          if (anchor) anchor.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        }, ms));
-      }
+    tr.addEventListener('click', (event) => {
+      // Step 11c: a tap opens the player's page in the app. The name's plain link does the same without this script.
+      event.preventDefault();
+      setTriggerValue('open', Number(tr.dataset.pid));
     });
   });
 }
@@ -106,7 +103,8 @@ def background() -> sources.Background:
 
 @st.cache_resource
 def table_component():
-    """The tap-able table: plain HTML; a tap on a row sends the player's ID back to the page."""
+    """The tap-able table: plain HTML; a tap on a row sends the player's ID back to the page (a one-shot trigger,
+    step 11c), which opens his page."""
     return st.components.v2.component("fpl_projections_table", html="<div class='fpl-root'></div>",
                                       css=S.TABLE_CSS, js=TABLE_JS)
 
@@ -186,45 +184,38 @@ def show_error(what: str, error: str):
 # ---------- Projections tab ----------
 
 def projections_tab(data: sources.ProjectionData):
+    """Today's table. Step 11c: a tap on a row (or the plain link on the name) opens the player's page; the panel
+    "How the number is built" is gone (the Player page replaces it)."""
     gws = PV.shown_gameweeks(data)
     when = times.day_clock(data.list_saved_at) if data.list_saved_at is not None else "–"
     st.caption(f"Projections for GW{data.made_for} to GW38 · team news saved {when}")
-    left, right = st.columns([3, 2], gap="medium")
-    with left:
-        position = st.segmented_control("Position", PV.FILTERS, default="All", key="position", required=True,
-                                        label_visibility="collapsed") or "All"
-        search = st.text_input("Find a player", key="search", placeholder="Find a player",
-                               label_visibility="collapsed")
-        sort = st.segmented_control("Sort, highest first", list(PV.SORTS), default="To GW38", key="sort",
-                                    required=True) or "To GW38"
-        show_hidden = bool(st.session_state.get("show_hidden", False))  # the switch under the table (step 5.1)
-        now = freshness.utc_now()  # step 1.9: no price marks from a file before the last price change
-        rows = PV.table(data, position, search, show_hidden, sort, now)
-        shown = st.session_state.setdefault("shown", PAGE_ROWS)
-        picked = st.session_state.get("player")
-        if picked is None or picked not in set(rows["player_id"]):
-            picked = int(rows["player_id"].iloc[0]) if len(rows) else None
-        show(R.legend())
-        result = table_component()(
-            key="projections_table", data={"html": R.projections_table(rows.head(shown), gws, picked)},
-            default={"player": None}, on_player_change=lambda: None)
-        tapped = getattr(result, "player", None)
-        if tapped is not None and tapped != st.session_state.get("tapped"):
-            st.session_state["tapped"] = st.session_state["player"] = int(tapped)
-            picked = int(tapped)
-        if len(rows) > shown:
-            if st.button(f"Show {min(PAGE_ROWS, len(rows) - shown)} more ({len(rows) - shown} left)"):
-                st.session_state["shown"] = shown + PAGE_ROWS
-                st.rerun()
-        if rows.empty:
-            st.caption(R.no_match(0 if show_hidden else PV.hidden_count(data, position, search)))
-        st.caption(PV.price_line(data, now))  # step 1.9: the source and the hour of the price marks
-        st.toggle(f"Show players FPL hides ({PV.hidden_count(data)})", key="show_hidden",
-                  help="FPL hides players who left the club, on loan or for good. You cannot pick them. "
-                       "They show greyed, with FPL's news.")
-        show(R.card(f"<p class='note' style='margin:0'>{R.value_note(PV.replacements(data))}</p>"))
-    with right:
-        show("<div id='panel-anchor'></div>" + R.panel(PV.panel(data, picked) if picked is not None else None))
+    position = st.segmented_control("Position", PV.FILTERS, default="All", key="position", required=True,
+                                    label_visibility="collapsed") or "All"
+    search = st.text_input("Find a player", key="search", placeholder="Find a player",
+                           label_visibility="collapsed")
+    sort = st.segmented_control("Sort, highest first", list(PV.SORTS), default="To GW38", key="sort",
+                                required=True) or "To GW38"
+    show_hidden = bool(st.session_state.get("show_hidden", False))  # the switch under the table (step 5.1)
+    now = freshness.utc_now()  # step 1.9: no price marks from a file before the last price change
+    rows = PV.table(data, position, search, show_hidden, sort, now)
+    shown = st.session_state.setdefault("shown", PAGE_ROWS)
+    show(R.legend())
+    result = table_component()(key="projections_table", data={"html": R.projections_table(rows.head(shown), gws)},
+                               on_open_change=lambda: None)
+    tapped = getattr(result, "open", None)
+    if tapped is not None:
+        open_player(int(tapped), "players")
+    if len(rows) > shown:
+        if st.button(f"Show {min(PAGE_ROWS, len(rows) - shown)} more ({len(rows) - shown} left)"):
+            st.session_state["shown"] = shown + PAGE_ROWS
+            st.rerun()
+    if rows.empty:
+        st.caption(R.no_match(0 if show_hidden else PV.hidden_count(data, position, search)))
+    st.caption(PV.price_line(data, now))  # step 1.9: the source and the hour of the price marks
+    st.toggle(f"Show players FPL hides ({PV.hidden_count(data)})", key="show_hidden",
+              help="FPL hides players who left the club, on loan or for good. You cannot pick them. "
+                   "They show greyed, with FPL's news.")
+    show(R.card(f"<p class='note' style='margin:0'>{R.value_note(PV.replacements(data))}</p>"))
 
 
 # ---------- Your team tab (step 1.8) ----------
@@ -533,6 +524,65 @@ def spot_check_section(bg: sources.Background):
         st.rerun()
 
 
+# ---------- the Player page (step 11c) ----------
+
+def open_player(pid: int, section: str):
+    """The address of a player's page: ?section=<where he was opened>&player=<id>. The page then opens."""
+    st.query_params.from_dict({sections.PARAM: section, PLV.PARAM: str(int(pid))})
+    st.rerun()
+
+
+def leave_player(section: str):
+    """The back link: the address of the section he was opened from (a callback, so the next run shows it)."""
+    if PLV.PARAM in st.query_params:
+        del st.query_params[PLV.PARAM]
+    st.query_params[sections.PARAM] = section
+
+
+@st.fragment(run_every=3)
+def wait_for_season(bg: sources.Background, key: str):
+    """Reruns the page when expected so far is ready (step 11a: about 30 seconds after new data)."""
+    res, _ = bg.get("season_so_far", key, sources.season_so_far)
+    if res is not None:
+        st.rerun()
+
+
+def incoming(bg: sources.Background, proj: sources.Result | None) -> set[int]:
+    """The players your advice buys this week (step 6a), if Week has already made it with these projections. The
+    Player page never runs the optimizer: without that advice, no "IN THIS WEEK" tag."""
+    res = bg.peek("advice")
+    if proj is None or res is None or res.error or res.value is None or not str(res.key).startswith(f"{proj.key}|"):
+        return set()
+    try:
+        return {int(i) for i in AV.incoming(res.value)}
+    except Exception:  # an advice of another shape: no tag
+        return set()
+
+
+def player_page(bg: sources.Background, status: freshness.Status, value):
+    """Step 11c: one player's past and future (docs/design.md, "Screen: Player"). No section bar; a back link to
+    the section he was opened from. The forecast parts show at once; the so-far parts wait for step 11a's tables."""
+    back = PLV.back_to(st.query_params.get(sections.PARAM))
+    st.button(f"‹ {sections.NAMES[back]}", key=S.BACK_KEY, on_click=leave_player, args=(back,))
+    proj, data = projections(bg)
+    if data is None:
+        show_error("The projections", proj.error if proj else "no result")
+        return
+    pid = PLV.player_id(value)
+    key = sources.season_so_far_key()
+    res, _ = bg.get("season_so_far", key, sources.season_so_far)
+    so = res.value if res is not None and not res.error else None
+    page = PLV.page(data, pid, so, incoming(bg, proj), freshness.utc_now()) if pid is not None else None
+    if page is None:  # edge case F44: an old link, a typo, a player FPL removed
+        show(PR.unknown(back))
+        return
+    show(PR.page(page, back))
+    if res is not None and res.error:
+        show_error("Expected so far", res.error)
+    elif res is None:
+        wait_for_season(bg, key)
+
+
 # ---------- the sections (step 11b) ----------
 
 def reader_timezone() -> str | None:
@@ -631,8 +681,12 @@ def main():
     if status.warnings:
         show(R.warning_banner(status.warnings, freshness.FIX if status.fix else None))
     bg.get("season_so_far", sources.season_so_far_key(), sources.season_so_far)  # step 11a: in the background, for
-    #                                                                            the later screens (11c to 11g)
-    SECTION_VIEWS[section_bar()](bg, status)  # only the open section's code runs
+    #                                                                            the Player page and the later screens
+    value = st.query_params.get(PLV.PARAM)
+    if value is not None:  # step 11c: ?player=<id> opens the Player page, with no section bar
+        player_page(bg, status, value)
+    else:
+        SECTION_VIEWS[section_bar()](bg, status)  # only the open section's code runs
 
 
 main()

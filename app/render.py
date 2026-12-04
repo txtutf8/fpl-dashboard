@@ -14,7 +14,7 @@ from src.fpl.team import CHIP_NAMES, chip_name
 from . import style as S
 from . import times
 from .freshness import age_text, stamp
-from .projections_view import BUCKET_NOTE, PRICE_MARKS
+from .projections_view import PRICE_MARKS
 from .record_view import REASONS, source_text
 
 MINUS = "−"
@@ -84,7 +84,7 @@ def warning_banner(warnings: list[str], fix: str | None = None) -> str:
 def legend() -> str:
     sw = "".join(f"<span class='sw' style='background:{c}'></span>" for c in S.HEAT)
     return (f"<div class='legend'><span>Low</span>{sw}<span>High</span>"
-            "<span style='margin-left:8px'>· Tap a player to see how the number is built</span></div>")
+            "<span style='margin-left:8px'>· Tap a player to open his page</span></div>")
 
 
 def gw_cell(pts, fixtures: str, off: bool = False) -> str:
@@ -108,8 +108,9 @@ def price_mark(mark) -> str:
     return f"<span class='{cls}'>{escape(PRICE_MARKS[mark])}</span>"
 
 
-def projections_table(rows: pd.DataFrame, gameweeks: list[int], selected: int | None = None) -> str:
-    """The projected points table. Each row carries data-pid, so a tap can select the player.
+def projections_table(rows: pd.DataFrame, gameweeks: list[int]) -> str:
+    """The projected points table. Each row carries data-pid, so a tap opens the player's page (step 11c); his name is
+    also a plain link to it (decision 8), for a page without the script and for screen readers.
     Step 5.1: an "Owned" column; a player FPL hides shows greyed, with "Hidden by FPL" and FPL's news.
     Step 1.9: a mark under the price from FPL's price forecast ("▲ tonight", "▼ tonight" or "locked")."""
     head = ("<tr><th class='sticky'>Player</th><th class='num'>Price</th><th class='num'>Owned</th>"
@@ -119,8 +120,7 @@ def projections_table(rows: pd.DataFrame, gameweeks: list[int], selected: int | 
     for r in rows.itertuples(index=False):
         r = r._asdict()
         off = bool(r.get("hidden", False))
-        cls = "pick selected" if selected is not None and r["player_id"] == selected else "pick"
-        cls += " off" if off else ""
+        cls = "pick off" if off else "pick"
         cells = "".join(gw_cell(r.get(f"gw_{g}_pts"), r.get(f"gw_{g}_fix", ""), off) for g in gameweeks)
         kind = {"floor": "floor", "value": "", "none": "muted"}[r["value_kind"]]
         cap = f"<span class='sub'>{escape(r['captain_text'])}</span>" if r["captain_text"] else ""
@@ -129,7 +129,8 @@ def projections_table(rows: pd.DataFrame, gameweeks: list[int], selected: int | 
                 if off else "")
         body.append(
             f"<tr class='{cls}' data-pid='{int(r['player_id'])}'>"
-            f"<td class='sticky'><span class='name'>{escape(str(r['name']))}</span>"
+            f"<td class='sticky'><a class='name' href='?section=players&amp;player={int(r['player_id'])}'>"
+            f"{escape(str(r['name']))}</a>"
             f"<span class='sub'>{escape(str(r['position']))} · {escape(str(r['club']))}</span>{gone}</td>"
             f"<td class='num plain'>£{r['price']:.1f}m{price_mark(r.get('price_mark', ''))}</td>"
             f"<td class='num plain'>{escape(str(r.get('owned_text', '–')))}</td>{cells}"
@@ -173,57 +174,6 @@ def tone(ours, fpl, lower_is_better: bool, ties_win: bool = False) -> str:
     if ours == fpl:
         return "good" if ties_win else "bad"
     return "good" if (ours < fpl) == lower_is_better else "bad"
-
-
-def factor(x) -> str:
-    return "–" if x is None or pd.isna(x) else f"×{x:.2f}"
-
-
-def bar(share: float, colour: str) -> str:
-    """A horizontal bar: share 0 to 1 of the track."""
-    w = max(0.0, min(100.0, 100 * share))
-    return f"<div class='bar-track'><div class='bar-fill' style='width:{w:.1f}%;background:{colour}'></div></div>"
-
-
-def panel(p: dict | None) -> str:
-    """The panel "How the number is built" for the next gameweek."""
-    if p is None:
-        return card("<p class='muted'>Tap a player in the table.</p>", "How the number is built")
-    who = f"{escape(p['name'])} · {escape(p['position'])} · GW{p['gameweek']}"
-    if p["blank"]:
-        return card(f"<p class='muted'>{who}: no match in this gameweek. Projected points: 0.</p>",
-                    "How the number is built")
-    double = (f"<p class='note'>Double gameweek: {p['matches']} matches. Points are for all matches; "
-              "minutes and chances are for each match.</p>") if p["matches"] > 1 else ""
-    form_sub = (f"since GW{p['form_since']}" if p["form_factor"] is not None
-                else "shows after the first saved deadline")
-    tiles = ("<div class='tiles'>"
-             + tile("Expected minutes", num(p["expected_minutes"], 0), "per match")
-             + tile("Fixture factor", factor(p["fixture_factor"]), "against his average match")
-             + tile("Form factor", factor(p["form_factor"]), form_sub) + "</div>")
-    rows = "".join(
-        f"<tr><td>{b['bucket']}</td><td style='width:38%'>{bar(b['chance'], S.SLATE)}"
-        f"<span class='sub'>{pct(b['chance'])}</span></td><td class='num'>{num(b['points'], 2)}</td>"
-        f"<td class='num'>{num(b['weighted'], 2)}</td></tr>" for b in p["buckets"])
-    buckets = ("<h4 class='hd' style='margin:12px 0 4px 0;font-size:15px'>Step 1 · Minute buckets</h4>"
-               "<div class='scroll'><table class='fpl'><thead><tr><th>Minutes</th><th>Chance</th>"
-               "<th class='num'>Points if so</th><th class='num'>Weighted points</th></tr></thead>"
-               f"<tbody>{rows}</tbody></table></div><p class='note'>{escape(BUCKET_NOTE)}</p>")
-    biggest = max([abs(x["points"]) for x in p["parts"]] + [0.01])
-    parts = "".join(
-        "<div class='diverge' style='grid-template-columns:150px 1fr 48px'>"
-        f"<span>{escape(x['part'])}</span>"
-        f"{bar(abs(x['points']) / biggest, S.BAD if x['points'] < 0 else S.SLATE)}"
-        f"<span class='num' style='text-align:right'>{signed(x['points'], 2) if x['points'] < 0 else num(x['points'], 2)}"
-        "</span></div>" for x in p["parts"])
-    parts = ("<h4 class='hd' style='margin:12px 0 4px 0;font-size:15px'>Step 2 · Where the points come from</h4>"
-             + parts)
-    total = (f"<div class='total' style='margin-top:10px'><span>Projected points</span>"
-             f"<span class='val'>{num(p['total'], 2)}</span></div>")
-    compare = (f"<div class='compare' style='margin-top:8px'>Points per minute method: <b>{num(p['per_minute'], 2)}</b>"
-               f" · difference: <b>{signed(p['difference'], 2)}</b><br>{escape(p['sentence'])}</div>")
-    return card(f"<p class='muted' style='margin:0 0 8px 0'>{who}</p>{tiles}{double}{buckets}{parts}{total}{compare}",
-                "How the number is built")
 
 
 # ---------- the Track record tab ----------

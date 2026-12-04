@@ -95,6 +95,7 @@ The work is split into standalone steps. See `docs/steps/README.md`. This page e
 - Step 6a.1 lets the model play FPL with its own team. Its decisions are saved before each deadline and scored against two teams to beat.
 - Step 11a makes two new outputs for the Forecast screens: each player's expected and scored points so far this season, and the 10 runs of every optimizer decision. No screen shows them yet.
 - Step 11b gives the app the Forecast look, a new header and four sections: Week, Players, Plan and Record. Today's tabs moved into them unchanged. Every time shows in the reader's time zone.
+- Step 11c adds a page for each player: his season so far against the model, his next match and his forecast to GW38. It replaces the panel "How the number is built".
 
 ## Step 1: data collector (version 1.3)
 
@@ -1623,7 +1624,7 @@ It shows the numbers of steps 3d and 4. It makes no new numbers of its own, exce
 | Spot check | `app/spot_check.py` | Picks 3 random players and gives what the FPL site also shows (risk R7). |
 | Players FPL hides | `app/selectable.py` | One rule for the page: FPL hides players with status `u`. Gives the "Owned" text (step 5.1). |
 | Data | `app/sources.py` | Reads the outputs of steps 2, 3b, 3d and 4. Makes slow tables in the background and keeps them. |
-| Projections tab | `app/projections_view.py` | The table rows, the value labels, the captain lines, and the panel "How the number is built". |
+| Projections tab | `app/projections_view.py` | The table rows, the value labels, the captain lines. The panel "How the number is built" moved to the Player page (step 11c, 4 Dec 2026). |
 | Track record tab | `app/record_view.py` | The Scoreboard card (step 4.2), the key numbers, the charts, the luck table, the misses and the model comparison. |
 | Look | `app/render.py`, `app/style.py`, `.streamlit/config.toml` | Turns the numbers into cards, tables and bars, with the colours and fonts of `docs/design.md`. |
 | Packages | `app/requirements.txt` | Everything the model needs, plus Streamlit. The hourly jobs do not install it. |
@@ -1636,7 +1637,7 @@ It shows the numbers of steps 3d and 4. It makes no new numbers of its own, exce
 | Header | "Data saved 3 h ago" | The newest file the collector saved (see "Data age, warnings and spot check"). |
 | Under the header | "Check the data": an orange banner, only when a save is missing or late | The save times of the saved files (see below). |
 | Projections | Table: price, owned, the next 6 gameweeks, points to GW38, points per extra £m. Only players you can pick in FPL; a switch shows the others (step 5.1) | Step 3d's projections and its value rule, made from the newest data. "Owned": step 2's newest player list. |
-| Projections | "How the number is built" for one player | Step 3d's columns for the next gameweek, and step 3b's expected minutes. |
+| Projections | "How the number is built" for one player (step 11c: now on the Player page) | Step 3d's columns for the next gameweek, and step 3b's expected minutes. |
 | Track record | Live or back-test, per season | Step 4's eight tables. |
 | Track record | Scoreboard (step 4.2), at the top | Live first: top 20, captain, typical error, range, the bar, one row per gameweek, the error by real points. Then the back-test, marked in-sample. |
 | Track record | Model comparison (only with 2+ active variants) | Step 4's variant comparison. "Better" = a lower typical error. |
@@ -1671,7 +1672,7 @@ flowchart TD
 | Cell colours | Four blues from light (below 3.5) to dark (7 and more). | You see the good weeks at a glance. |
 | Opponent case | Lower-case when the match is worth more to him than his average match. | One rule for the table and the panel's fixture factor. |
 | Value labels | "Below floor" in orange, "with captain" for the top 3 likely captains. | Shows which expensive players are worth their price. |
-| Tap a player | The table sends the tapped player to the page. On a phone it scrolls to the panel. | The design asks for "Tap a player". |
+| Tap a player | The table sends the tapped player to the page. Step 11c: the tap opens his Player page. | The design asks for "Tap a player". |
 | Panel | Tiles, minute buckets, parts, total, the points-per-minute comparison. | It shows why the number is what it is. |
 | Track record | Key numbers, calibration, bias, why we missed, luck, biggest misses. | It shows how good past advice was. |
 | Live or back-test | A switch. The live record shows first once it has results. | Step 4 says: label the back-test as a back-test. |
@@ -3525,3 +3526,110 @@ Hand-made data only: no real team ID and no real manager's data.
 | The browser gives no time zone | Times end in "UTC". | Expected (F43). |
 | A section's code runs when it is closed | The page gets slow. | The spy test fails first. |
 | Filters on Players reset after a section switch | Position, search and sort go back to their defaults. | Expected for now: only the open section runs. Step 11e decides if they stay. |
+
+## Step 11c: the Player page (4 Dec 2026)
+
+**Result:** each player has his own page: his season so far, his next match and his forecast to GW38, on the Forecast marks.
+
+The step file is `docs/steps/step-11c-player.md`. The rules come from `docs/design.md`: "Screen: Player", the visual grammar, decisions 8, 9 and 11.
+Dashboard only (`app/`): no model, job or saved file changed. Risks: R4, R7, R13.
+
+| A forward | A keeper | A player FPL hides |
+|---|---|---|
+| ![Haaland at 390 px](img/step-11c-forward-390.png) | ![Raya at 390 px](img/step-11c-keeper-390.png) | ![Richarlison at 390 px](img/step-11c-hidden-390.png) |
+
+The images: the real public FPL data of 4 Dec 2026 (GW13 played), a reader in Europe/Oslo, 390 px wide. No team ID and no manager's data.
+
+### How you open it
+- **From Players:** tap a row of the table. The table's script sends the player's ID; the page writes it into the address and opens his page.
+- **From a link:** each name in the table is also a plain link, `?section=players&player=411`. It works without the script and with a screen reader (decision 8).
+- **The address holds the player.** A link to `?player=411` opens his page. `section` says where the back link returns (Players when it names no section).
+- **On the page:** no section bar. A back link at the top left, "‹ Players". It removes the player from the address and opens that section.
+- **Top at his position:** each other name is a link to his page.
+- Week, Plan and Record get their player links when steps 11d, 11f and 11g rebuild them.
+
+### The cards, in order
+| Card | What it shows | Where the numbers come from |
+|---|---|---|
+| Name and tags | Name; "IN THIS WEEK" when your advice buys him; FPL's flag; the price mark; position · club · price · owned. "Results to GW13" at the right | Step 2's newest player list; step 1.9's price mark; step 6a's advice, only if Week made it with the same projections |
+| Three tiles | So far, with "+25 vs model"; the next gameweek's expected points; the rest of the season, with his rank among the players you can pick | Step 11a's `players` row; step 3d's projections and value table |
+| Confidence line | Only when not high: the label, the reason and its numbers | Step 3d.1's label of his next match |
+| His season | Running totals: scored (solid) and expected (dashed) to "now", the gap shaded, then scored + the forecast (dotted) to GW38 | Step 11a's `weeks`; step 3d's projections |
+| Week by week | Played weeks: dot, diamond, line. The next 6 forecast weeks: the range bar and the dot. One 0–15 scale | Step 11a's `weeks`; step 3d.1's floor and ceiling |
+| 20 matches like this one | Outcome dots; their counts in words; floor, middle outcome, ceiling; his haul count so far | Step 3d.1's `p_0`, `p_6plus`, `xpts_p10/p50/p90`; step 11a's `weeks` |
+| How the number builds up | A waterfall of the parts; the fixture and form factors; the two-method sentence | Step 3d's part columns; step 5's factors and sentence, moved here |
+| Minutes | 20 squares; expected minutes; the counts in words; his points per bucket | Step 3b's bucket chances and expected minutes; step 3d's bucket points |
+| Top at his position | The 5 players with the most points to GW38, with "so far"; he is added under them with his rank | Step 3d's value table (players you can pick); step 11a's `players` |
+
+### The rules
+- **Numbers in every sentence.** Each sentence comes from the data with a fixed rule. A judgement word comes only from a rule below.
+- **"Far beyond" and "far below" (rule FAR):** among the regular starters (600+ minutes), count those further out on his side of their average.
+  Fewer than 10% of them: "far beyond" (ahead) or "far below" (behind). Else the count alone, with no judgement word. A player under 600 minutes gets his minutes, not a comparison.
+- **"The two methods agree" (rule AGREE, from step 5):** the two methods differ by less than 0.05 points. Else "Ours is lower" or "Ours is higher", by the sign.
+- **"Expected is above the middle outcome" (rule SAME):** expected is 0.05 points or more above the middle outcome. The reason given: his hauls pull the average up. Below: the matches he does not play pull it down. Else "both about N".
+- **Outcome dots:** hollow = round(20 × `p_0`); lime = round(20 × `p_6plus`), cut so that both fit in 20; grey = the rest (decision 11's words).
+- **Minutes squares:** round(20 × each bucket chance); the largest bucket takes the rounding difference, so the total is 20.
+- **Rounding:** half rounds up (2.5 gives 3), in the dots, the squares and the whole numbers.
+- **The waterfall** adds up to `xpts`. Parts that round to 0.00 are left out. Negative parts are magenta and come last.
+- **Scales:** "Week by week" is 0–15, raised in steps of 5 above a higher value; it goes below 0 for a negative score. "His season" goes up in steps of 50.
+- **A double gameweek:** the sum, "×2" over the column, no range; one set of dots per match.
+- **A blank gameweek:** no marks, the number only; "No match in GW15. Expected: 0."
+- **No range** (a file before step 3d.1): no dots, floor or ceiling: "No range for this match".
+- **A player FPL hides** (status `u`): "Hidden by FPL: <FPL's news>"; his season so far; no forecast cards.
+- **An unknown player in the address:** "No player with this link." and a link to the section.
+- **The back-test label (R4):** under "His season": "Expected so far: the back-test (in-sample) for GW1–12 plus the forecast saved for GW13."
+  It names the gameweeks left out (F40) and his own gameweeks with points and no forecast.
+- **Loading:** step 11a's tables take about 30 seconds after new data. The forecast cards show at once. The so-far parts say "loading" and fill in by themselves (the page checks every 3 seconds).
+- **Escaping:** every text from the data (names, clubs, FPL's news) is escaped.
+- **Privacy (R13):** no manager name, team name, rank or ID on the page.
+
+### Flow
+```mermaid
+flowchart TD
+    A[A page run starts] --> B{Address has player?}
+    B -- No --> C[Section bar and the open section]
+    C --> D[Players: tap a row or a name]
+    D --> E[Address: section and player]
+    E --> A
+    B -- Yes --> F[Back link to the address's section]
+    F --> G[Projections made now]
+    G --> H{Player in the newest list?}
+    H -- No --> I[No player with this link, and a link back]
+    H -- Yes --> J{Expected so far ready?}
+    J -- No --> K[Forecast cards; so-far parts say loading]
+    K --> L[Check every 3 seconds, then run again]
+    L --> A
+    J -- Yes --> M{FPL hides him?}
+    M -- Yes --> N[Name, Hidden by FPL, season so far]
+    M -- No --> O[All nine cards]
+    F -. back .-> C
+```
+
+### Chunks
+| Chunk | What it does | Why it is necessary |
+|---|---|---|
+| Numbers (`app/player_view.py`) | Turns the projections and step 11a's tables into the cards' numbers and sentences. No Streamlit, no HTML. | Tests check every number with plain tables. |
+| Drawings (`app/player_render.py`) | Turns the numbers into HTML. "His season" is an SVG image; the other drawings are HTML boxes. | Streamlit's `st.html` removes inline SVG; an image passes. Boxes are readable by screen readers. |
+| Look (`app/style.py`) | The page's classes, the back link, the dot and square sizes. Colours only by name. | One place for the look (step 11b's rule). |
+| Address and back link (`app/streamlit_app.py`) | `?player=` opens the page with no section bar; the back link returns to `?section=`. | A link to a player works; the back link returns. |
+| Tap and link on Players (`app/render.py`, `app/streamlit_app.py`) | A tap on a row opens the page; the name is a plain link. | Decision 8. |
+| Panel out (`app/projections_view.py`, `app/render.py`) | Deletes the panel "How the number is built". Its numbers moved to the page. | One place for one player. |
+| `Background.peek` (`app/sources.py`) | Reads Week's advice if it is there, and starts nothing. | "IN THIS WEEK" without running the optimizer on the Player page. |
+
+### The tests
+Hand-made data only: step 5's fake world (7 players, made for GW13) with a range and a label added by hand, and hand-made tables of expected so far. No real team ID, no manager, no FPL answer.
+- **Player page** (`tests/app/test_app_player.py`, 61): the address and the back link; dots and squares add up to 20; rounding; the waterfall adds up to `xpts`; bucket chance × points gives `xpts`; the two methods and the factors; the form factor; the tiles equal step 11a's row; his season adds up; rule FAR at its edge (1 of 20 and 2 of 20); every sentence holds a number and no free judgement word; the middle-outcome rule; the back-test label; a rebuilt gameweek; the week columns and scale; a score above 15 and below 0; a double and a blank gameweek; no range; a hidden player; an unknown player; loading; low and medium confidence; "IN THIS WEEK"; top at his position; escaping and no colour value; the whole page: the address opens it with no section bar, the back link returns to Players and to Record, an unknown link, a hidden player, a failed load of expected so far.
+- **Moved tests:** the panel's tests (buckets and parts add up, the factors, double and blank, the form factor, the compare sentence) now test the page.
+- **Changed tests:** the Players section's sign is "Tap a player to open his page"; the tests that read the panel's title to find the first row now read the table's rows.
+- **By hand (real data):** three players at 390 px: no sideways scroll (the page is 390 px wide). Haaland's numbers: 89 so far, +25 vs model, 17 of 207 regular starters further ahead.
+- All tests in `tests/app` pass (383).
+
+### What can go wrong
+| Problem | How you see it | What to do |
+|---|---|---|
+| Expected so far is slow on Streamlit Cloud | The so-far parts say "loading" for more than a minute. | Write the time in the watch list. Over 60 s: tell the chat. |
+| Expected so far fails | A red box "Expected so far did not load"; the forecast cards still show. | Read the details; tell the chat. |
+| A tap on a row opens nothing | The page stays on Players. | Tap the name: it is a plain link. |
+| A Streamlit update keeps inline SVG out of images too | "His season" shows its words only (the image's alt text). | Draw it with HTML boxes. |
+| An old link names a player FPL removed | "No player with this link." and a link back. | Expected (F44). |
+| A wrong sum in a drawing | A test fails. | Fix before the merge. |

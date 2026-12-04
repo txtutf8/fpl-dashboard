@@ -78,6 +78,16 @@ def tap(at: AppTest, section: str) -> AppTest:
     return run(at)
 
 
+def table_rows(at: AppTest) -> list[int]:
+    """Step 11c: the player ids of the Players table, in order (the table is a component; its HTML is its data)."""
+    import json
+    import re
+    tables = [e for e in at.get("bidi_component") if "projections_table" in e.proto.id]
+    if not tables:
+        return []
+    return [int(x) for x in re.findall(r"data-pid='(\d+)'", json.loads(tables[0].proto.json)["html"])]
+
+
 def section_labels(at: AppTest) -> list[str]:
     """The labels of the section bar, in order (the bar is a segmented control: Week · Players · Plan · Record)."""
     return list(at.button_group(key="section").options)
@@ -112,11 +122,11 @@ def test_every_section_shows_todays_tab_with_every_element(page):
     assert "FPL·ORBIT" in page_text  # step 5.2: the page's name. Step 11b: no tagline ("Data updated after")
     assert "Data updated after" not in page_text
     # Players: the Projections tab
-    for text in ("Low", "High", "Tap a player to see how the number is built", "Pts per extra £m",
-                 "How the number is built", "Expected minutes", "Fixture factor", "Form factor",
-                 "Step 1 · Minute buckets", "Step 2 · Where the points come from", "Projected points",
-                 "Points per minute method"):
+    for text in ("Low", "High", "Tap a player to open his page", "Pts per extra £m"):
         assert text in page_text, text
+    # Step 11c: the panel "How the number is built" moved to the Player page; the table links each name to it
+    assert "How the number is built" not in page_text and "Step 1 · Minute buckets" not in page_text
+    assert table_rows(at)[0] == 41  # Wall: the top projection to GW38
     assert "Scoreboard" not in page_text  # Record is closed: its code did not run
     # Record: the Track record tab. The live record has scored gameweeks, so it shows first
     at = run(at_section("record"))
@@ -137,8 +147,7 @@ def test_filter_and_back_test_switch(page):
     time.sleep(0.3)
     at.text_input(key="search").input("Striker")
     run(at)
-    assert "Striker · FWD · GW13" in texts(at)  # the panel shows the first player that matches
-    assert "Wall · DEF · GW13" not in texts(at)  # the top player without the search
+    assert table_rows(at) == [31]  # Striker: the only player that matches (step 11c: the table, not the panel)
     tap(at, "record")
     at.button_group(key="record_kind").set_value("Back-test")
     run(at)
@@ -197,7 +206,7 @@ def test_a_failed_data_check_does_not_stop_the_page(page, monkeypatch):
 
 def test_players_fpl_hides_and_the_switch(page, monkeypatch):
     """Step 5.1: Back (12) has left. The search finds no one, and the line points to the switch.
-    The switch shows him: the panel shows the first row, Back."""
+    The switch shows him: the first row is Back."""
     monkeypatch.setattr(sources, "projection_data",
                         lambda *a, **k: fake.projection_data(hidden={12: "Has joined Getafe on loan"}))
     at = run(at_section("players"))
@@ -208,17 +217,17 @@ def test_players_fpl_hides_and_the_switch(page, monkeypatch):
     assert "No player matches. 1 player FPL hides matches: use the switch below to show them." in texts(at)
     at.toggle(key="show_hidden").set_value(True)
     run(at)
-    assert "Back · DEF · GW13" in texts(at)
+    assert table_rows(at) == [12]
     assert "No player matches." not in texts(at)
 
 
 def test_sort_by_owned(page):
-    """Step 5.1: the panel shows the first row: Wall by To GW38, Mid One (61% owned) by Owned."""
+    """Step 5.1: the first row: Wall by To GW38, Mid One (61% owned) by Owned."""
     at = run(at_section("players"))
-    assert "Wall · DEF · GW13" in texts(at)
+    assert table_rows(at)[0] == 41
     at.button_group(key="sort").set_value("Owned")
     run(at)
-    assert "Mid &lt;b&gt;One&lt;/b&gt; · MID · GW13" in texts(at)
+    assert table_rows(at)[0] == 21
 
 
 def test_price_forecast_sort_line_and_card(page, monkeypatch, tmp_path):
@@ -231,6 +240,6 @@ def test_price_forecast_sort_line_and_card(page, monkeypatch, tmp_path):
     assert "FPL's price forecast, 10:00 UTC." in page_text
     at.button_group(key="sort").set_value("Price change")
     run(at)
-    assert "Sub · FWD · GW13" in texts(at)
+    assert table_rows(at)[0] == 32  # Sub
     tap(at, "record")  # the card is on Record
     assert "FPL&#x27;s price forecast" in texts(at) and "No night scored yet" in texts(at)

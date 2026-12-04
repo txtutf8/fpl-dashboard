@@ -162,7 +162,7 @@ def test_no_secret_says_how_to_add_it_and_the_page_works(team_page):
     for text in ("Your team is not set up", "the number after /entry/ in the address", "share.streamlit.io",
                  "FPL_TEAM_ID = &quot;&lt;your ID&gt;&quot;"):
         assert text in page_text, text
-    assert "How the number is built" in texts(tap(at, "players"))  # the page works: another section opens
+    assert "Tap a player to open his page" in texts(tap(at, "players"))  # the page works: another section opens
     assert team_page["fpl"].calls == []
 
 
@@ -193,7 +193,7 @@ def test_fpl_not_answering_shows_the_message_and_the_rest_works(team_page):
     at = run(with_secret())
     assert [w.value for w in at.warning] == ["FPL did not answer. Try again later."]
     assert fake_fpl.TEAM_ID not in page_dump(at)
-    assert "How the number is built" in texts(tap(at, "players")) and "Scoreboard" in texts(tap(at, "record"))
+    assert "Tap a player to open his page" in texts(tap(at, "players")) and "Scoreboard" in texts(tap(at, "record"))
 
 
 def test_an_unknown_id_and_a_bad_id_show_messages_without_the_value(team_page):
@@ -210,4 +210,4 @@ def test_an_unexpected_answer_shows_a_message_without_details(team_page):
     team_page["fpl"].answers[fake_fpl.ENTRY + "history/"] = {"current": "not a list"}
     at = run(with_secret())
     assert [w.value for w in at.warning] == ["Your team did not load: FPL's answer was not as expected. Try again later."]
-    assert "How the number is built" in texts(tap(at, "players"))
+    assert "Tap a player to open his page" in texts(tap(at, "players"))
