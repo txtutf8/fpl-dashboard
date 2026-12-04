@@ -78,14 +78,18 @@ def tap(at: AppTest, section: str) -> AppTest:
     return run(at)
 
 
-def table_rows(at: AppTest) -> list[int]:
-    """Step 11c: the player ids of the Players table, in order (the table is a component; its HTML is its data)."""
+def component_html(at: AppTest, key: str) -> str:
+    """Step 11e: the HTML of a tap component ("players_list" or "players_map"; its HTML is its data). "": not shown."""
     import json
+    found = [e for e in at.get("bidi_component") if key in e.proto.id]
+    return json.loads(found[0].proto.json)["html"] if found else ""
+
+
+def table_rows(at: AppTest) -> list[int]:
+    """Step 11e: the player ids of the Players list, in order (step 11c: the table)."""
     import re
-    tables = [e for e in at.get("bidi_component") if "projections_table" in e.proto.id]
-    if not tables:
-        return []
-    return [int(x) for x in re.findall(r"data-pid='(\d+)'", json.loads(tables[0].proto.json)["html"])]
+    return [int(x) for x in re.findall(r"<div class='pr[^']*' role='listitem' data-pid='(\d+)'",
+                                       component_html(at, "players_list"))]
 
 
 def section_labels(at: AppTest) -> list[str]:
@@ -114,19 +118,26 @@ def test_expected_so_far_starts_in_the_background_and_no_screen_shows_it(page, m
 
 
 def test_every_section_shows_todays_tab_with_every_element(page):
-    """Step 11b: Players shows the Projections tab and Record the Track record tab, unchanged (decision 7).
+    """Step 11b: Record shows the Track record tab, unchanged (decision 7). Step 11e: Players is the new screen.
     Week (Your team) and Plan (Model team) have their own tests: test_app_team.py, test_app_model_team.py."""
     at = run(at_section("players"))
     assert section_labels(at) == SECTION_LABELS
     page_text = texts(at)
     assert "FPL·ORBIT" in page_text  # step 5.2: the page's name. Step 11b: no tagline ("Data updated after")
     assert "Data updated after" not in page_text
-    # Players: the Projections tab
-    for text in ("Low", "High", "Tap a player to open his page", "Pts per extra £m"):
+    # Players (step 11e): the page opens on All, so the map's place holds a note (decision 4)
+    for text in ("Tap a player to open his page", "The value map needs one position. Pick one above.",
+                 "Pts per extra £m</b> = (his points − the replacement's points)"):
         assert text in page_text, text
+    assert at.button_group(key="position").value == "All" and at.button_group(key="sort").value == "Pts per extra £m"
+    assert not component_html(at, "players_map")
+    listed = component_html(at, "players_list")
+    for text in ("Most points per extra £m", "so far · vs model", "GW11 scored · GW13 → GW18",
+                 "under 2, 2–3, 3–4, 4–5, 5 or more", "The ranking uses only the forecast from now"):
+        assert text in listed, text
     # Step 11c: the panel "How the number is built" moved to the Player page; the table links each name to it
     assert "How the number is built" not in page_text and "Step 1 · Minute buckets" not in page_text
-    assert table_rows(at)[0] == 41  # Wall: the top projection to GW38
+    assert table_rows(at)[0] == 41  # Wall: the most points per extra £m (24.4)
     assert "Scoreboard" not in page_text  # Record is closed: its code did not run
     # Record: the Track record tab. The live record has scored gameweeks, so it shows first
     at = run(at_section("record"))
@@ -222,7 +233,7 @@ def test_players_fpl_hides_and_the_switch(page, monkeypatch):
 
 
 def test_sort_by_owned(page):
-    """Step 5.1: the first row: Wall by To GW38, Mid One (61% owned) by Owned."""
+    """Step 5.1: the first row: Wall by points per extra £m (step 11e's default), Mid One (61% owned) by Owned."""
     at = run(at_section("players"))
     assert table_rows(at)[0] == 41
     at.button_group(key="sort").set_value("Owned")
@@ -231,7 +242,7 @@ def test_sort_by_owned(page):
 
 
 def test_price_forecast_sort_line_and_card(page, monkeypatch, tmp_path):
-    """Step 1.9: the sort "Price change" puts Sub (FPL's 150%) first; the line under the table names the hour; the
+    """Step 1.9: the sort "Price change" puts Sub (FPL's 150%) first; the line under the list names the hour; the
     Track record shows the card "FPL's price forecast" (no night scored in the fake saved data)."""
     monkeypatch.setattr(sources, "projection_data",
                         lambda *a, **k: fake.with_prices(fake.projection_data(), tmp_path / "prices-src"))

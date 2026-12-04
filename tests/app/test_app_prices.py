@@ -1,6 +1,6 @@
 """Step 1.9: FPL's price forecast on the page (docs/steps/step-1.9-price-changes.md, chunks 2 and 3).
-The Projections table: "▲ tonight", "▼ tonight" or "locked" next to the price, a sort by price change, a line with the
-hour. The Track record: the card "FPL's price forecast". Fake world: fake_app.py (7 players, prices at 10:07 UTC)."""
+The Players list (step 11e; before it the Projections table): "▲ tonight", "▼ tonight" or "locked" next to the name, a
+sort by price change, a line with the hour. The Track record: the card "FPL's price forecast". Fake world: fake_app.py (7 players, prices at 10:07 UTC)."""
 
 from html import escape
 
@@ -10,6 +10,8 @@ import pytest
 import fake_app as fake
 import fake_prices as fp
 from app import projections_view as PV
+from app import players_render as PLR
+from app import players_view as PSV
 from app import render as R
 from app import sources
 from src.fpl.record import prices
@@ -22,6 +24,13 @@ def data(tmp_path):
     return fake.with_prices(fake.projection_data(), tmp_path)
 
 
+def players_list(data) -> str:
+    """Step 11e: the Players list's HTML at NOW."""
+    t = PSV.rows(data, now=NOW)
+    return PLR.players_list(t, PV.shown_gameweeks(data), data.updated_after, PSV.header(data), PV.DEFAULT_SORT,
+                            PSV.sentence(t), "")
+
+
 def marks(rows: pd.DataFrame) -> dict:
     return dict(zip(rows["player_id"], rows["price_mark"]))
 
@@ -31,10 +40,10 @@ def test_the_marks_follow_fpls_forecast(data):
     no mark. Keeper 50%: no mark."""
     rows = PV.table(data, now=NOW)
     assert marks(rows) == {11: "", 12: "", 21: "fall", 22: "", 31: "rise", 32: "", 41: "locked"}
-    html = R.projections_table(rows, PV.shown_gameweeks(data))
-    assert "<span class='sub good'>▲ tonight</span>" in html
-    assert "<span class='sub bad'>▼ tonight</span>" in html
-    assert "<span class='sub'>locked</span>" in html
+    html = players_list(data)
+    assert "<span class='tg pm'>▲ tonight</span>" in html  # step 11e: an amber tag next to the name ("look here")
+    assert "<span class='tg pm'>▼ tonight</span>" in html
+    assert "<span class='tg pm lk'>locked</span>" in html  # grey, as before
     assert html.count("tonight") == 2
 
 
@@ -65,7 +74,7 @@ def test_a_file_from_before_the_last_change_shows_no_marks(data):
     later = pd.Timestamp("2026-08-13T01:00Z")
     assert set(PV.table(data, now=later)["price_mark"]) == {""}
     assert PV.price_line(data, later) == ("FPL's price forecast, Wed 12 Aug, 10:00 UTC: it is from before the last price "
-                                          "change (00:00 UK time), so the table shows no marks.")
+                                          "change (00:00 UK time), so the list shows no marks.")
 
 
 def test_no_price_file_gives_no_marks_and_says_so():
@@ -74,7 +83,7 @@ def test_no_price_file_gives_no_marks_and_says_so():
     rows = PV.table(data, now=NOW)
     assert set(rows["price_mark"]) == {""} and rows["price_change"].isna().all()
     assert PV.price_line(data, NOW) == "FPL's price forecast: no hour file saved yet."
-    assert "tonight" not in R.projections_table(rows, PV.shown_gameweeks(data))
+    assert "tonight" not in players_list(data)
 
 
 def test_sources_reads_only_the_newest_file(tmp_path):

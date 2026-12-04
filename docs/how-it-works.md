@@ -3739,3 +3739,109 @@ Hand-made data only: step 6a's squad world (`tests/app/fake_pitch.py`), step 4.5
 | The runs and the words disagree | A test fails. | Fix before the merge. |
 | A sentence claims more than the data shows | Each sentence has a rule above, and a test. | Tell the chat; the rule changes, not the words alone. |
 | Your points differ from the FPL app | FPL's automatic substitutions added bench points. | Expected: the card says so. |
+
+## Step 11e: Players (4 Dec 2026)
+
+**Result:** Players shows who is worth the money: a value map for one position and a list with "so far", the next 6 gameweeks and points per extra £m.
+
+The step file is `docs/steps/step-11e-players.md`. The rules come from `docs/design.md`: "Screen: Players", decisions 4, 8, 9 and 11.
+Dashboard only (`app/`): no model, job or saved file changed. Not on the hourly jobs' path. Risks: R4, R7, R13.
+
+| All (the page opens here) | MID, with the value map |
+|---|---|
+| ![Players at 390 px: All](img/step-11e-all-390.png) | ![Players at 390 px: MID with the value map](img/step-11e-mid-390.png) |
+
+The images: the real data of 4 Dec 2026 (GW13 scored, forecast GW14 to GW38), a reader in Europe/London, 390 px wide. No team ID: Players needs none.
+
+### The parts, in order
+| Part | What it shows | Where the numbers come from |
+|---|---|---|
+| Top line | "Forecast for GW14 to GW38 · team news saved … · Tap a player to open his page." | The projections; the newest player list |
+| Filter and search | All · GK · DEF · MID · FWD (opens on All); a search field | Decision 4 |
+| Value map (one position) | Each player you can pick with 20+ points to GW38: price across, points up. The replacement as a ring. Lime lines to the 4 best values, dashed lines to the 2 highest totals. Names on those 6 and the ring | Step 3d's value table and replacement, on the players you can pick (step 5.1) |
+| Sort | Pts per extra £m (default) · To GW38 · Owned · Price change | Step 5's table, steps 5.1 and 1.9 |
+| The list | Per row: name and tags, position · club · price · points to GW38, "so far · vs model", last gameweek's points (outlined) and 6 heat cells, the value large at the right with "with captain" and "owned" | Step 5's table (unchanged numbers); step 11a's `players` row; step 2's saved results |
+| Under the list | The sentence, the back-test label, the key; "Show 20 more"; the price line; the switch for hidden players; the value note | Step 11a's label (R4); steps 1.9, 5.1 and 3d |
+
+### The rules
+- **The value rule does not change** (step 3d): (his points − the replacement's points) ÷ (his price − the replacement's price), to GW38. The replacement comes from the players you can pick.
+  The list's numbers are step 5's table's numbers: a test compares them for every sort.
+- **With All, no map:** "The value map needs one position. Pick one above." Prices and points differ by position.
+- **The search looks in every position** (decision 4), also when a position is picked. The value map keeps the position.
+- **Map dots:** players you can pick with 20 or more points to GW38. Hidden players and players under 20 points have no dot. Every player is in the list.
+- **Map marks:** the 4 best values (lime), then the 2 highest totals (white, dashed lines). The replacement is never one of them. A player in both: lime, both lines.
+- **Background dots** are decoration (decision 11): tap targets with no words, hidden from screen readers. The image's alt text says the map in words.
+- **The sentence:** among the 10 best values in the list, the player furthest ahead of the model and the one furthest behind, in whole points (half rounds up). Then: "The ranking uses only the forecast from now, not the points already scored."
+- **"So far" and "vs model"** are step 11a's `players` row, as on the Player page. A player with fewer counted gameweeks: "in 5 of 11 GWs". No row yet: 0. Loading: "so far loading".
+- **Lime and magenta (decision 9):** "vs model" lime above 0, magenta below. "Below floor" magenta.
+- **Taps (decision 8):** a tap on a dot or a row opens the Player page. Each name is also a plain link; a click with a modifier key opens a new tab.
+- **Hidden players and price marks:** step 5.1's switch and messages and step 1.9's rules, as before.
+
+### Why the map is an image under HTML dots
+- The lines to the best values are slanted, so they need SVG. Streamlit's `st.html` removes inline SVG (step 11c).
+- So the grid and the lines are an SVG image. Each dot is an HTML mark on top of it, placed in % of the plot.
+- The image holds no links. The dots do, so a tap works. A browser check at 390 px tapped a lime dot, a white dot, a name and a background dot.
+
+### Flow
+```mermaid
+flowchart TD
+    A[Players opens] --> B[Projections made now, step 3d]
+    B --> C[Step 5's table: value, to GW38, owned, price marks]
+    A --> D[Expected so far, step 11a, in the background]
+    C --> E{Position picked?}
+    E -- All --> F[Note: the map needs one position]
+    E -- GK, DEF, MID or FWD --> G[Value map: dots, ring, 4 lime lines, 2 dashed lines]
+    C --> H{Search text?}
+    H -- Yes --> I[List: every position]
+    H -- No --> J[List: the picked position]
+    D --> K{Tables ready?}
+    K -- No --> L[Rows say: so far loading]
+    K -- Yes --> M[Rows add so far and vs model]
+    I --> N[Rows, sentence, key, notes]
+    J --> N
+    L --> N
+    M --> N
+    G --> O[Tap a dot or a row]
+    N --> O
+    O --> P[Player page, step 11c]
+```
+
+### Chunks
+| Chunk | What it does | Why it is necessary |
+|---|---|---|
+| Numbers (`app/players_view.py`) | Makes the list's rows from step 5's table, the value map's dots, lines and scales, the sentence and the names' places. No Streamlit, no HTML. | Tests check every number and rule with plain inputs. |
+| Drawings (`app/players_render.py`) | Turns them into HTML: the map (SVG image and HTML dots), the rows, the cells, the key, the value note. | Streamlit removes inline SVG; HTML dots stay tappable. |
+| Look (`app/style.py`) | The map's and the list's classes; the position filter at full width. Colours only by name. | One place for the look (step 11b's rule). |
+| Last gameweek (`app/sources.py`) | Reads FPL's points of the last scored gameweek from step 2's saved results. | The outlined cell needs a real result, not a forecast. |
+| Page (`app/streamlit_app.py`) | Players in the order above. One tap component for the map and the list; 20 rows at first. | One way into a player; a short first load. |
+| Table numbers (`app/projections_view.py`) | Adds the sort "Pts per extra £m" (the default) and the replacement's player ID. The numbers do not change. | The design's default sort; the ring needs his ID. |
+| Today's table out (`app/render.py`, `tests/app/test_app_projections.py`) | Deletes the table's HTML, its legend and its tests. Their checks that still hold moved to the new test file. | One list. |
+
+### Changes to accept
+The list, with the reasons, is in the step file ("Changes to accept"). Main ones: the search field is always open; "owned" sits under the value; the flag tag follows Week's rule;
+the opponent is in each cell's title, not in the cell; the map's dots are smaller than 44 px (the names and the rows are the larger targets); 20 rows at first.
+
+### Result on real data (4 Dec 2026)
+- 571 players you can pick (106 hidden by FPL). The map: GK 20 dots, DEF 133, MID 179, FWD 39. Each map takes about 0.1 s; the list 0.1 s.
+- The rings: Walton (GK, £4.4m), Robinson (DEF, £4.4m), Schlager (MID, £4.9m), Thomas-Asante (FWD, £5.0m).
+- The highest totals: Raya and Verbruggen (GK), Gabriel and Virgil (DEF), Wirtz and B.Fernandes (MID), Isak and Haaland (FWD).
+- Sorted by value on All, cheap keepers come first (Leno 281.2 per £m): the gap to the keepers' replacement is small. This is step 3d's rule, unchanged.
+
+### The tests
+Hand-made data only: step 5's fake world (`tests/app/fake_app.py`), step 11c's hand-made expected so far, and a hand-made midfield world of 13 players with values worked out by hand. No team ID, no FPL call.
+- **Players** (`tests/app/test_app_players_screen.py`, 39): the filter and the search in every position; the value map by hand (ring, 4 lime lines, 2 dashed lines, scales, places);
+  its HTML (links, hidden background dots, no inline SVG, escaped names); no names overlap; the list's numbers equal step 5's table for every sort, and a hand formula;
+  "so far" equals step 11a's row and the Player page's tile; a new player (F42); loading; the sentence's cases and its top-10 rule; the cells; the flag tags; the whole page with MID, a search and "Show more".
+- **Changed tests:** step 5.1's and 1.9's list tests now read the new list; the page tests find the rows in the list component; the tap test reads the new script.
+- **By hand:** Chromium at 390 px on the real data: no sideways scroll for All, GK, DEF, MID and FWD; a tap on a lime dot, a white dot, a name, a background dot and a row opened the right Player page.
+
+### What can go wrong
+| Problem | How you see it | What to do |
+|---|---|---|
+| Names overlap on the map | Two names on top of each other. Only the 6 marked players and the ring have names; they move down when they would touch. | The list holds every player. Tell the chat with the position. |
+| A tap opens nothing | The page stays. | The name's plain link works. Tell the chat. |
+| Close dots cover each other | A tap on the shared spot opens the player on top. Real data: the 4 lime midfielders sit close together. | Tap the name or the list's row. |
+| Expected so far is still loading | The rows say "so far loading"; the sentence has only its second part. | Wait; the page checks again by itself. |
+| Expected so far failed | A red box: "Expected so far did not load…". The rest shows. | Tell the chat with the details. |
+| A position has no player with 20+ points | The map card says so, with no image. | Expected late in the season. |
+| No ring and no lines on the map | Step 3d found no replacement at that position (no regular starter you can pick). The key has no "the replacement". | Tell the chat with the position. |

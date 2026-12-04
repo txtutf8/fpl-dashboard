@@ -523,9 +523,13 @@ def test_a_failed_expected_so_far_shows_a_message_and_the_forecast(player_page, 
     assert "disk gone" in words and "How the" in words and "Minutes · GW13" in words
 
 
-def test_the_table_opens_the_page_with_a_tap():
-    """The Players table's script sends the tapped row's player id (decision 8); the name is also a plain link.
-    The script runs only in a browser, so this test reads it (a tap was checked by hand in a browser at 390 px)."""
+def test_the_list_and_the_map_open_the_page_with_a_tap():
+    """Step 11e: the Players list's and the value map's script sends the tapped row's or dot's player id (decision 8);
+    each name is also a plain link. The script runs only in a browser, so this test reads it (taps on a row, a lime
+    name, a top dot and a background dot were checked by hand in Chromium at 390 px)."""
     source = Path(APP).read_text(encoding="utf-8")
-    assert "setTriggerValue('open', Number(tr.dataset.pid))" in source
-    assert 'on_open_change=lambda: None' in source and 'open_player(int(tapped), "players")' in source
+    assert "event.target.closest('[data-pid]')" in source
+    assert "setTriggerValue('open', Number(mark.dataset.pid))" in source
+    assert "event.metaKey || event.ctrlKey || event.shiftKey || event.altKey" in source  # a new tab stays a link
+    assert 'on_open_change=lambda: None' in source and 'open_player(int(pid), "players")' in source
+    assert 'tapped("players_map"' in source and 'tapped("players_list"' in source

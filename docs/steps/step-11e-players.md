@@ -2,7 +2,7 @@
 
 **Result:** who is worth the money: a value map per position and a list with "so far", the next 6 gameweeks and points per extra £m.
 
-**Status:** Planned (4 Dec 2026). After step 11d. Dashboard only (`app/`): not on the hourly jobs' path.
+**Status:** Built (4 Dec 2026). After step 11d. Dashboard only (`app/`): not on the hourly jobs' path. Done after Players loads on Streamlit Cloud and a tap on a phone opens a Player page (watch list).
 
 **Depends on:** step 11a (expected so far), 11b (look, sections), 11c (the Player page), 3d (projections, the value rule, the replacement player), 5.1 (hidden players, ownership), 1.9 (price marks). Only their Outputs.
 
@@ -32,14 +32,41 @@
 - **Price marks:** step 1.9's rules, as today (no marks from a file before the last price change).
 
 ## Done when
-- [ ] The filter opens on All; with All, the list and the note show, no map. Search finds a player in any position.
-- [ ] The value map for each position: the ring is step 3d's replacement; the 4 lime lines go to the 4 best values; the 2 dashed lines to the 2 highest totals. Tests with hand-made rows.
-- [ ] The list's numbers equal today's table's (value, to GW38, owned, price marks) for the same rows: a test.
-- [ ] "so far" and "vs model" equal 11a's `players` row.
-- [ ] A tap on a dot and a tap on a row open the Player page; every name has a plain link.
-- [ ] Sorts, the switch for hidden players and the search messages work as today (step 5.1's tests pass in the new screen).
-- [ ] No sideways scroll at 390 px. Screenshots in `docs/img/step-11e-*.png`: All, MID with the map.
-- [ ] The appendix's "Tab 1: Projections" is deleted from `docs/design.md`. `docs/how-it-works.md` and the status table are updated.
+- [x] The filter opens on All; with All, the list and the note show, no map. Search finds a player in any position.
+  (`test_the_filter_opens_on_all_with_the_list_and_a_note_not_a_map`, `test_the_search_looks_in_every_position_and_the_map_keeps_its_position`, `test_a_position_shows_its_map_and_the_search_still_looks_everywhere`.)
+- [x] The value map for each position: the ring is step 3d's replacement; the 4 lime lines go to the 4 best values; the 2 dashed lines to the 2 highest totals. Tests with hand-made rows.
+  (`test_the_value_map_by_hand`: 13 hand-made midfielders, values worked out by hand; `test_the_map_of_every_position_in_the_fake_world`.)
+- [x] The list's numbers equal today's table's (value, to GW38, owned, price marks) for the same rows: a test.
+  (`test_the_list_s_numbers_equal_today_s_table`, for every sort; `test_the_list_s_numbers_by_hand`.)
+- [x] "so far" and "vs model" equal 11a's `players` row. (`test_so_far_and_vs_model_equal_step_11a_s_players_row`: also equal to the Player page's tile.)
+- [x] A tap on a dot and a tap on a row open the Player page; every name has a plain link.
+  (Chromium at 390 px, real data, 4 Dec 2026: a lime dot, a white dot, a name, a background dot and a row. `test_the_list_and_the_map_open_the_page_with_a_tap` reads the script; `test_names_link_to_the_player_page_and_are_escaped`.)
+- [x] Sorts, the switch for hidden players and the search messages work as today (step 5.1's tests pass in the new screen).
+- [x] No sideways scroll at 390 px. Screenshots in `docs/img/step-11e-*.png`: All, MID with the map. (All, GK, DEF, MID and FWD checked: page width 390 px, no card wider than its box.)
+- [x] The appendix's "Tab 1: Projections" is deleted from `docs/design.md`. `docs/how-it-works.md` and the status table are updated.
+- [ ] Players loads on Streamlit Cloud after the merge, and a tap on a phone opens a Player page (watch list).
+
+## Changes to accept (built 4 Dec 2026)
+| # | Change | Why |
+|---|---|---|
+| 1 | The search field is always open. The design has a search button that opens it. | One tap fewer. Streamlit has no small button that opens a field without a rerun. |
+| 2 | With a search, the list looks in every position, also when a position is picked. The value map keeps the picked position. | Decision 4: a name must find him in any position. The map needs one position. |
+| 3 | The default sort changes from To GW38 (today's table) to points per extra £m. On All, cheap keepers come first (Leno 281.2 per £m on real data). | The design's default. Step 3d's rule is unchanged: a keeper's gap to his replacement is small. |
+| 4 | "N% owned" sits under the value, with "with captain: X" above it. | The Owned sort needs its number on the row. Today's table has both; the design's row has no place for them. |
+| 5 | The flag tag follows Week's rule: "75%", or the flag's word ("Injured") when FPL gives no chance. Not "back 13 Dec". | One rule for Week and Players. The return date is in FPL's news on the Player page. |
+| 6 | The price marks are tags next to the name: "▲ tonight" and "▼ tonight" amber, "locked" grey. | Step 11b's amber means "look here". Step 1.9's rules are unchanged. |
+| 7 | The cells show no opponent. Each cell's title has it, in capitals ("GW14: 3.7 expected · CHE H"). | A 20 px cell has no room. Step 5's lower case ("easier for him") needs a key the screen does not have. |
+| 8 | Last gameweek's cell is FPL's points from step 2's saved results (a new reader, `sources.last_points`). "–" with "no match" or "no result" in its title. | The outlined cell is a result, not a forecast. Saved results need no FPL call. |
+| 9 | A hidden player shows "Hidden by FPL: <news>" in place of "so far", grey cells and no flag tag. | Step 5.1's line, in the row's own place. |
+| 10 | The card's title follows the sort: "Most points per extra £m", "Most points to GW38", "Most owned", "Price change tonight". | The design's title is for the default sort. |
+| 11 | The map's dots are 14 px (16 px for the marked ones), under the 44 px tap size. | 179 midfielders on a 290 px plot: 44 px dots would cover each other. The names and the list's rows are the larger targets. |
+| 12 | The map's names move down when they would touch another name. No leader line. | Only 7 names; the list holds every player. |
+| 13 | The scales fit the dots and the ring: prices in steps of £0.5m to £5m, points in steps of 10 to 100, at most 6 steps. | One rule for every position and every week. |
+| 14 | The sentence counts whole points, half rounds up; it names the number of values ("Among the 3 best values…") when fewer than 10. Other words when no one is ahead or behind. | The Player page's rule. Every case has a sentence and a test. |
+| 15 | The list shows 20 rows at first; "Show 20 more (N left)" adds the next 20. | 571 players make a long page and a large component on a phone. |
+| 16 | The value note under the list drops step 5's sentence on lower-case opponents. | The cells show no opponent (change 7). |
+| 17 | A top line: "Forecast for GW14 to GW38 · team news saved … · Tap a player to open his page." | It says what the numbers are and how to open a player. Today's table had the tap line in its legend. |
+| 18 | Today's table is deleted: its HTML in `app/render.py` (table, legend, cells, note) and `tests/app/test_app_projections.py`. Its checks that still hold moved to `tests/app/test_app_players_screen.py`. | Chunk 6: one list. |
 
 ## How to check
 - `python -m pytest -q tests/app`.

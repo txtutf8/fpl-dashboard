@@ -117,13 +117,6 @@ table.fpl .sub {{ display: block; color: {MUTED}; font-size: 11px; font-weight: 
 table.fpl .name {{ font-weight: 600; }}
 table.fpl a.name {{ color: inherit; text-decoration: none; }}  /* step 11c: the plain link to his page (decision 8) */
 table.fpl .sticky {{ position: sticky; left: 0; background: var(--card-bg, {SURFACE}); z-index: 1; }}
-table.fpl td.gw {{ text-align: center; min-width: 44px; border-radius: {R_CELL}; border-bottom: 2px solid var(--card-bg, {SURFACE});
-  border-left: 2px solid var(--card-bg, {SURFACE}); }}
-table.fpl td.gw .pts {{ display: block; font-weight: 600; font-variant-numeric: tabular-nums; }}
-table.fpl td.gw .opp {{ display: block; font-size: 11px; }}
-table.fpl td.blank {{ background: {INK}; color: {MUTED}; }}
-table.fpl tr.pick {{ cursor: pointer; }}
-table.fpl tr.pick:hover td.sticky, table.fpl tr.pick:hover td.plain {{ background: {SURFACE_2}; }}
 table.fpl tr.off td.sticky, table.fpl tr.off td.plain {{ color: {MUTED}; }}
 table.fpl tr.off .name {{ font-weight: 500; }}
 table.fpl .news {{ white-space: normal; min-width: 140px; max-width: 190px; }}
@@ -434,6 +427,89 @@ details.fold .fbody {{ padding: 8px 0 14px 0; }}
 details.fold .fbody .card {{ margin: 10px 0 0 0; padding: 0; border: 0; box-shadow: none; }}
 """
 
+# ---------- step 11e: Players (app/players_render.py). It lives in the tap component's own style scope (a shadow root),
+# so it carries its own card, note and colour classes. Phone first: nothing scrolls sideways at 390 px ----------
+
+MAP_H = "240px"  # the value map's plot (players_view.PLOT_H: the names' overlap rule assumes it)
+CELL_W = "20px"  # one cell of the list's strip: 7 cells and a name fit 390 px
+PLAYERS_CSS = f"""
+.fpl-root {{ font-family: {BODY}; color: {TEXT}; font-variant-numeric: tabular-nums; }}
+.fpl-root a {{ color: inherit; }}
+.card {{ background: {SURFACE}; border: 1px solid {LINE}; border-radius: {R_CARD}; padding: 14px 16px; margin: 0 0 14px 0; }}
+.card > h3 {{ font-family: {DISPLAY}; font-weight: 700; font-size: 14px; letter-spacing: 1.5px; margin: 0; padding: 0;
+  text-transform: uppercase; color: {MUTED}; }}
+.vsub {{ margin: 2px 0 8px 0; font-size: 12.5px; color: {MUTED}; }}
+.vnote {{ margin: 4px 2px 14px 2px; font-size: 13.5px; color: {MUTED}; }}
+.note {{ color: {MUTED}; font-size: 12.5px; margin: 8px 0 0 0; line-height: 1.45; }}
+.muted {{ color: {MUTED}; }}
+.good {{ color: {GOOD}; font-weight: 600; }}
+.bad, .floor {{ color: {BAD}; font-weight: 600; }}
+/* The key above the map, then the plot: an SVG image (grid, lines) under HTML dots placed in % of the plot. */
+.vkey {{ display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; color: {MUTED}; margin: 0 0 8px 0; }}
+.vkey span {{ display: inline-flex; align-items: center; gap: 5px; }}
+.vkey .k {{ display: inline-block; width: 9px; height: 9px; border-radius: 50%; box-sizing: border-box; flex: none; }}
+.vkey .k.best {{ background: {LIME}; }}
+.vkey .k.top {{ background: {TEXT}; }}
+.vkey .k.ring {{ border: 2px solid {TEXT}; width: 11px; height: 11px; }}
+.vkey .k.back {{ background: {DEEP_SLATE}; }}
+.vmap {{ display: grid; grid-template-columns: 28px minmax(0, 1fr); }}
+.vy {{ position: relative; font-size: 10.5px; color: {MUTED}; }}
+.vy span {{ position: absolute; right: 5px; transform: translateY(-50%); line-height: 1; }}
+.vplot {{ position: relative; height: {MAP_H}; }}
+.vplot img {{ position: absolute; inset: 0; display: block; width: 100%; height: 100%; }}
+.vd {{ position: absolute; width: 14px; height: 14px; transform: translate(-50%, -50%); cursor: pointer; display: block;
+  text-decoration: none; }}
+.vd::after {{ content: ""; position: absolute; left: 50%; top: 50%; width: 7px; height: 7px; border-radius: 50%;
+  transform: translate(-50%, -50%); background: {DEEP_SLATE}; }}
+.vd.top, .vd.best, .vd.ring {{ width: 16px; height: 16px; z-index: 2; }}  /* the name next to it is the larger target */
+.vd.top::after {{ width: 9px; height: 9px; background: {TEXT}; }}
+.vd.best::after {{ width: 9px; height: 9px; background: {LIME}; }}
+.vd.ring::after {{ width: 11px; height: 11px; background: {SURFACE}; border: 2px solid {TEXT}; }}
+.vl {{ position: absolute; top: 50%; transform: translateY(-50%); white-space: nowrap; font-size: 11px; font-weight: 600;
+  line-height: 14px; color: {TEXT}; padding: 0 2px; background: {alpha(SURFACE, 0.8)}; border-radius: 3px; }}
+.vl.right {{ left: 16px; }}
+.vl.left {{ right: 16px; }}
+.vd.ring .vl {{ color: {MUTED}; font-weight: 500; }}
+.vx {{ position: relative; height: 15px; margin: 3px 0 0 28px; font-size: 10.5px; color: {MUTED}; }}
+.vx span {{ position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; }}
+.vxl {{ margin: 0 0 0 28px; font-size: 10.5px; color: {MUTED}; text-align: center; }}
+/* The list: one row per player, 64 px; the name and the value on top, so far and the strip of 7 cells below. */
+.lh {{ font-size: 10.5px; color: {MUTED}; border-bottom: 1px solid {LINE}; padding: 0 0 4px 0; }}
+.top, .bot {{ display: flex; justify-content: space-between; gap: 8px; }}
+.top {{ align-items: flex-start; }}
+.bot {{ align-items: center; margin-top: 3px; }}
+.pr {{ min-height: 64px; box-sizing: border-box; padding: 6px 0; border-bottom: 1px solid {ROW_LINE}; cursor: pointer; }}
+.pr:hover {{ background: {SURFACE_2}; }}
+.who {{ min-width: 0; flex: 1 1 auto; }}
+.nm {{ font-size: 14px; line-height: 18px; overflow-wrap: anywhere; }}
+.nm a.name {{ font-weight: 600; text-decoration: none; }}
+.mt {{ font-size: 11.5px; line-height: 15px; color: {MUTED}; overflow-wrap: anywhere; }}
+.tg {{ display: inline-block; margin-left: 5px; font-family: {DISPLAY}; font-weight: 700; font-size: 10.5px; line-height: 15px;
+  padding: 0 5px; border-radius: {R_PILL}; letter-spacing: 0.4px; vertical-align: 1px; white-space: nowrap; }}
+.tg.fl {{ background: {AMBER}; color: {DARK_TEXT}; }}
+.tg.pm {{ border: 1px solid {AMBER}; color: {AMBER}; line-height: 13px; }}
+.tg.pm.lk {{ border-color: {MUTED}; color: {MUTED}; }}
+.vc {{ flex: none; text-align: right; }}
+.vc .v {{ display: block; font-family: {DISPLAY}; font-weight: 700; font-size: 22px; line-height: 21px; color: {LIME}; }}
+.vc .v.floor {{ font-family: {BODY}; font-size: 12px; line-height: 18px; color: {BAD}; }}
+.vc .v.none {{ color: {MUTED}; }}
+.vc .cap, .vc .own {{ display: block; font-size: 10.5px; line-height: 13px; color: {MUTED}; white-space: nowrap; }}
+.sf {{ min-width: 0; flex: 1 1 auto; font-size: 11.5px; line-height: 15px; color: {MUTED}; overflow-wrap: anywhere; }}
+.st {{ display: flex; gap: 2px; flex: none; }}
+.c {{ display: inline-block; width: {CELL_W}; height: 18px; line-height: 18px; border-radius: 4px; font-style: normal;
+  font-size: 10px; font-weight: 600; text-align: center; box-sizing: border-box; color: {TEXT}; }}
+.c.ls {{ border: 1.5px solid {MUTED}; line-height: 15px; margin-right: 3px; }}
+.c.ls.h {{ border-color: {LIME}; }}
+.c.bl {{ background: {INK}; color: {MUTED}; }}
+.pr.off .nm, .pr.off .mt {{ color: {MUTED}; }}
+.pr.off .nm a.name {{ font-weight: 500; }}
+.sf.news {{ color: {MUTED}; }}
+.lkey {{ display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 10px 0 0 0; font-size: 11.5px; color: {MUTED}; }}
+.lkey span {{ display: inline-flex; align-items: center; gap: 2px; }}
+.lkey .c {{ margin-right: 2px; }}
+.lkey .c.ls {{ margin-right: 4px; }}
+"""
+
 # ---------- Streamlit's own parts: stable selectors only (data-testid, role, aria, st-key-*), never generated classes --
 
 SECTION_CSS = f"""
@@ -447,6 +523,19 @@ SECTION_CSS = f"""
 .st-key-{SECTION_KEY} button[role="radio"][aria-checked="true"] {{ background: {TEXT}; border-color: {TEXT};
   color: {DARK_TEXT}; }}
 .st-key-{SECTION_KEY} button[role="radio"] p {{ font-family: {BODY}; font-weight: 600; font-size: 14px; color: inherit;
+  white-space: nowrap; }}
+"""
+
+# Step 11e: Players' position filter (All · GK · DEF · MID · FWD): the section bar's look, one row, 44 px.
+POSITION_KEY = "position"  # Streamlit gives its box the class st-key-position
+POSITION_CSS = f"""
+.st-key-{POSITION_KEY} [data-testid="stButtonGroup"], .st-key-{POSITION_KEY} [role="radiogroup"] {{ width: 100%;
+  max-width: none; flex-wrap: nowrap; }}
+.st-key-{POSITION_KEY} button[role="radio"] {{ flex: 1 1 0; min-width: 0; min-height: {TAP}; padding: 0 4px;
+  background: {SURFACE}; border-color: {LINE}; color: {MUTED}; }}
+.st-key-{POSITION_KEY} button[role="radio"][aria-checked="true"] {{ background: {TEXT}; border-color: {TEXT};
+  color: {DARK_TEXT}; }}
+.st-key-{POSITION_KEY} button[role="radio"] p {{ font-family: {BODY}; font-weight: 600; font-size: 14px; color: inherit;
   white-space: nowrap; }}
 """
 
@@ -479,6 +568,7 @@ STREAMLIT_CSS = f"""
 {SECTION_CSS}
 {BACK_CSS}
 {LINEUP_CSS}
+{POSITION_CSS}
 """
 
 PAGE_CSS = f"""
@@ -559,6 +649,7 @@ h1, h2, h3, h4, .hd {{ font-family: {DISPLAY} !important; font-weight: 700 !impo
 .warn ul {{ margin: 0; padding-left: 18px; }}
 .warn li {{ margin: 2px 0; line-height: 1.4; }}
 .warn .note {{ color: {MUTED}; font-size: 12.5px; margin: 6px 0 0 0; }}
+.vnote {{ margin: 4px 2px 14px 2px; font-size: 13.5px; color: {MUTED}; font-family: {BODY}; }}  /* Players: All, no map */
 {TABLE_CSS}
 {PITCH_CSS}
 {PLAYER_CSS}

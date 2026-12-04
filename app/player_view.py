@@ -221,6 +221,16 @@ def head(data, pid: int, p: pd.Series, incoming=(), now=None, last_gameweek: int
 
 # ---------- 3. the tiles and the confidence line ----------
 
+def counted_gameweeks(summary) -> list[int]:
+    """The season's counted gameweeks (step 11a's summary row): the first to the last played, without the gameweeks
+    left out on both sides (edge case F40). Step 11e's list uses the same count for "in 5 of 11 gameweeks"."""
+    first, last = summary["first_gameweek"], summary["last_gameweek"]
+    left = {int(g) for g in (summary["left_out"] or [])}
+    if first is None or pd.isna(first):
+        return []
+    return [g for g in range(int(first), int(last) + 1) if g not in left]
+
+
 def season_part(so: dict | None, pid: int) -> dict | None:
     """His row of step 11a's players table and his weeks; the season's summary. None while it loads."""
     if so is None:
@@ -230,7 +240,7 @@ def season_part(so: dict | None, pid: int) -> dict | None:
     mine = weeks[weeks["player_id"] == pid].sort_values("gameweek")
     first, last = summary["first_gameweek"], summary["last_gameweek"]
     left = [int(g) for g in (summary["left_out"] or [])]
-    played = [] if first is None or pd.isna(first) else [g for g in range(int(first), int(last) + 1) if g not in left]
+    played = counted_gameweeks(summary)
     r = row.iloc[0] if len(row) else None
 
     def value(col, default=0.0):
