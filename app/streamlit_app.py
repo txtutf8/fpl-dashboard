@@ -11,6 +11,8 @@ The ID never goes on the page; FPL's answers are kept 10 minutes.
 Step 4.5: during a live gameweek (its deadline passed, its results not saved yet), a provisional card "GWnn so far"
 above the Scoreboard and a line with your points so far in "Your team", read live from FPL (src.fpl.live) and kept
 10 minutes. Outside a live gameweek the page fetches nothing for them.
+Step 4.5.1: under each player's points so far, his projection saved before that deadline ("proj 5.2"); the line adds
+the points and the projection of the same finished players. From the saved file (or a rebuilt file), never FPL.
 Step 6a: at the top of "Your team", the best 11 on a pitch, the bench order, the captain and vice, and one move or
 "hold", each with "better in N of 10" (src.fpl.optimizer, advice_view.py, pitch.py). Flagged players get an alert.
 Step 6a.1: a "Model team" tab. The model team's newest saved decision on the same pitch, then the points of the three
@@ -124,6 +126,20 @@ def model_team_live(gameweek: int, fetched_at: str, key: str, _answers: L.Live) 
 
 
 @st.cache_data(ttl=600, show_spinner=False)
+def saved_projection(gameweek: int, key: str) -> sources.LiveProjection:
+    """Step 4.5.1: main's saved (or rebuilt) projection for the live gameweek, kept until a file of main changes."""
+    return sources.live_projection(gameweek)
+
+
+def live_projection(gameweek: int) -> sources.LiveProjection:
+    """Step 4.5.1: the projection under your points. A file that does not load: the line says so; the rest works."""
+    try:
+        return saved_projection(gameweek, sources.live_projection_key(gameweek))
+    except Exception:  # the line says it did not load
+        return sources.LiveProjection(gameweek, None, sources.no_projection_rows(), failed=True)
+
+
+@st.cache_data(ttl=600, show_spinner=False)
 def fpl_free_hit_picks(team_id: str, gameweek: int):
     """Step 4.5: your Free Hit squad at the live deadline (step 1.8 shows the squad that comes back)."""
     return L.picks(team_id, gameweek)
@@ -137,6 +153,7 @@ if CODE_CHANGED:  # the slow tables in memory were made with the old code
     live_score.clear()
     fpl_free_hit_picks.clear()
     model_team_live.clear()  # step 6a.1
+    saved_projection.clear()  # step 4.5.1
 
 
 def show_error(what: str, error: str):
@@ -204,18 +221,20 @@ def secret_team_id() -> str | None:
 
 
 def team_so_far(team_id: str, answers: T.Answers, mine: T.Team, gameweek: int):
-    """Step 4.5: (the line, the rows' live points or None). After a Free Hit at the live deadline the line counts the
-    Free Hit squad, and the table (the squad that comes back) gets no live column. Every failure: a fixed line."""
+    """Step 4.5: (the line, the rows' live points or None, step 4.5.1's projection or None). After a Free Hit at the
+    live deadline the line counts the Free Hit squad, and the table (the squad that comes back) gets no live column.
+    Every failure: a fixed line. Step 4.5.1: the line adds the projection of the same finished players."""
     try:
         now = fpl_live(gameweek)
         free_hit = mine.free_hit == gameweek
         picks, chip = fpl_free_hit_picks(team_id, gameweek) if free_hit else (answers.picks, answers.active_chip)
         so = L.team_so_far(picks, chip, now)
-        return TV.live_line(so, free_hit), (None if free_hit else so)
+        p = TV.projected(so, now.matches, live_projection(gameweek))
+        return TV.live_line(so, free_hit, p), (None if free_hit else so), (None if free_hit else p)
     except L.LiveError as exc:
-        return f"GW{gameweek} so far: {exc.message}", None
+        return f"GW{gameweek} so far: {exc.message}", None, None
     except Exception:  # no details: they could hold FPL's raw answer
-        return f"GW{gameweek} so far {LIVE_UNREADABLE}", None
+        return f"GW{gameweek} so far {LIVE_UNREADABLE}", None, None
 
 
 def advice_section(bg: sources.Background, proj_key: str, mine: T.Team, data: sources.ProjectionData,
@@ -261,6 +280,7 @@ def team_tab(data: sources.ProjectionData | None, live_gw: int | None = None, bg
     """Your squad at the last deadline, with points, selling prices, free transfers and chips. Every failure shows a
     fixed message and leaves the other tabs working. Never the ID, your name, team name or rank.
     Step 4.5: during a live gameweek, your points so far (only when your team's last deadline is that gameweek).
+    Step 4.5.1: under each player's points, his projection saved before that deadline; the line compares the totals.
     Step 6a: above the squad, the best 11 on a pitch with one move or "hold" (advice_section)."""
     try:
         team_id = secret_team_id()
@@ -292,8 +312,8 @@ def team_tab(data: sources.ProjectionData | None, live_gw: int | None = None, bg
             advice_section(bg, proj_key, mine, data, warnings)
         live_line = ""
         if live_gw is not None and mine.last_gameweek == live_gw:
-            live_line, so = team_so_far(team_id, answers, mine, live_gw)
-            rows = TV.with_live(rows, so)
+            live_line, so, proj = team_so_far(team_id, answers, mine, live_gw)
+            rows = TV.with_live(rows, so, proj)
         st.html(R.team_squad(rows, data.made_for, s["line"], R.team_tiles(s), R.team_differs(s["differs"]),
                              live_line, live_gw))
     st.html(R.chips_card(mine.chips, mine.free_transfers.for_gameweek))

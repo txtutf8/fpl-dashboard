@@ -107,8 +107,10 @@ GW12_PLAYERS = [fake_live.element(11, [1201], minutes=90, total_points=6),
                 fake_live.element(41, [1202], minutes=60, total_points=2)]
 # By hand (tests/team/fake_fpl.py's page world, captain 31): 6 + 1 + 2 + 3 + 7 x 2 = 26; 901-906 have no match.
 # Finished or no match: 11, 12, 21 and 901-906, so 9 of 11. The bench: 22 has 2 points, not added.
-PAGE_LINE = ("GW12 so far: 26 points (provisional), 9 of 11 players' matches finished. Bench: 2 points, not added: FPL "
-             "makes automatic substitutions only at the end. Read from FPL at 16:40 UTC.")
+# Step 4.5.1: the fake data folder has no GW12 projection file, so the line says so (tests/app/test_app_projected.py).
+PAGE_LINE = ("GW12 so far: 26 points (provisional), 9 of 11 players' matches finished. No projection was saved before "
+             "the GW12 deadline. Bench: 2 points, not added: FPL makes automatic substitutions only at the end. Read "
+             "from FPL at 16:40 UTC.")
 
 
 @pytest.fixture

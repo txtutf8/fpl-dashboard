@@ -691,9 +691,12 @@ def team_table(rows: pd.DataFrame, gameweek: int | None, live_gameweek: int | No
     """One table of your players (the starting 11, or the bench in order), in the step file's order: Player · next
     gameweek's points with the range · To GW38 · Flag · Price (with step 1.9's mark) · Selling (and the buy price).
     The points come first: on a phone they show without a scroll.
-    Step 4.5: with live_pts in the rows, a first points column "GWnn so far" (provisional)."""
+    Step 4.5: with live_pts in the rows, a first points column "GWnn so far" (provisional).
+    Step 4.5.1: with live_proj_note in the rows, the saved projection under the points ("proj 5.2"), muted: no good
+    or bad colour (a miss has a direction, not a value)."""
     nxt = f"GW{gameweek}" if gameweek else "Next GW"
     live = "live_pts" in rows
+    with_proj = "live_proj_note" in rows
     so_far = f"<th class='num'>GW{live_gameweek} so far</th>" if live else ""
     head = (f"<tr><th class='sticky'>Player</th>{so_far}<th class='num'>{nxt}</th><th class='num'>To GW38</th>"
             "<th>Flag</th><th class='num'>Price</th><th class='num'>Selling</th></tr>")
@@ -711,13 +714,19 @@ def team_table(rows: pd.DataFrame, gameweek: int | None, live_gameweek: int | No
             f"<tr class='{'off' if r['hidden'] else ''}'><td class='sticky'><span class='name'>{escape(str(r['name']))}"
             f"</span>{role}<span class='sub'>{escape(club)}</span>{gone}</td>"
             + (f"<td class='num plain'><b>{num(r['live_pts'], 0)}</b><span class='sub'>{escape(str(r['live_note']))}"
-               "</span></td>" if live else "")
+               f"</span>{proj_note(r) if with_proj else ''}</td>" if live else "")
             + f"<td class='num plain'><b>{num(r['next_pts'])}</b><span class='sub'>{escape(str(r['next_range']))}</span></td>"
             f"<td class='num plain'>{num(r['to_gw38'])}</td>"
             f"<td class='wrap plain'>{escape(str(r['flag']))}{news}</td>"
             f"<td class='num plain'>{money(r['price'])}{price_mark(r['price_mark'])}</td>"
             f"<td class='num plain'><b>{money(r['selling_price'])}</b><span class='sub'>{escape(bought)}</span></td></tr>")
     return f"<div class='scroll'><table class='fpl'><thead>{head}</thead><tbody>{''.join(body)}</tbody></table></div>"
+
+
+def proj_note(r: dict) -> str:
+    """Step 4.5.1: "proj 5.2" under a player's points so far, in the muted colour. Nothing for a player with no match."""
+    note = r.get("live_proj_note")
+    return f"<span class='sub'>{escape(str(note))}</span>" if isinstance(note, str) and note else ""
 
 
 def team_squad(rows: pd.DataFrame, gameweek: int | None, line: str, tiles: str, differs: str, live_line: str = "",
@@ -735,6 +744,9 @@ def team_squad(rows: pd.DataFrame, gameweek: int | None, line: str, tiles: str, 
     live_note = (f" GW{live_gameweek} so far: FPL's live points, provisional; the captain's are doubled. If the "
                  "captain does not play, FPL gives the vice-captain his points at the end."
                  if "live_pts" in rows else "")
+    if "live_proj_note" in rows:
+        live_note += (f" proj: our projection for GW{live_gameweek}, saved before its deadline, with the same "
+                      "multiplier as the points (a double gameweek: both matches).")
     return card(body, "Your team",
                 "Selling: what FPL pays you if you sell him now. Above his buy price, you keep half the rise, rounded "
                 "down to £0.1m. A fall counts in full. (C) captain, (V) vice-captain. The range holds about 9 in 10 "

@@ -88,6 +88,7 @@ The work is split into standalone steps. See `docs/steps/README.md`. This page e
 - Step 1.9 saves FPL's own price forecast every hour. The table marks who rises or falls tonight. The Track record scores the forecast against the real changes.
 - Step 1.8 shows your FPL team in its own tab, read live from FPL: the squad, selling prices, bank, free transfers and chips. Nothing about your team is saved.
 - Step 4.5 shows the gameweek being played, read live from FPL: how the saved projections do as each match ends, and your points so far. It is provisional, and nothing is saved.
+- Step 4.5.1 puts each player's saved projection under his points so far in "Your team". The line compares the points and the projection of the same finished players.
 - Step 6a shows your best 11 on a pitch, the captain, and the best single transfer or "hold". A move must win in 7 of 10 simulations. Nothing is saved.
 - Step 6a.1 lets the model play FPL with its own team. Its decisions are saved before each deadline and scored against two teams to beat.
 
@@ -3033,3 +3034,78 @@ flowchart TD
 | A phone narrower than 375 px | The tab pills wrap to two rows. | Expected: never a sideways scroll. |
 | Glow slows an old phone | Scrolling is slow on the pitch. | Tell the chat: the glow is one name in `style.py` (`glow`). |
 | A dark page in bright sunlight | Harder to read. | Accepted; the contrast rule keeps the text strong. |
+
+## Step 4.5.1: the projection under the points (4 Dec 2026)
+
+**Result:** during a live gameweek, "Your team" shows each player's saved projection under his points so far, and the line compares the two totals.
+
+Why: you see at a glance who beat his projection this week, and who did not. The Track record stays the judge: this step adds no score and no check.
+Dashboard only (`app/`): it reads saved files and changes none. Not on the hourly jobs' path. The step file is `docs/steps/step-4.5.1-projected-under-points.md`.
+
+![Your team at 390 px during GW13: FPL's real live answer, the saved GW13 file and a made-up squad (team ID 999999999, which FPL does not have).](img/step-4.5.1-your-team-390.png)
+
+### What the page shows
+| Where | Content |
+|---|---|
+| Each player, under his points so far | "proj 5.2", muted, under step 4.5's note ("×2 · finished"). The captain's is ×2 ("proj 10.7"), ×3 with Triple Captain. A bench player's is his own. A double gameweek: both matches. |
+| A player with no match | "no match" only: no projection. |
+| No file | "proj –" under every player, and the line says "No projection was saved before the GW14 deadline." |
+| A rebuilt file | "proj 5.2 · rebuilt", and "(rebuilt file)" in the line. |
+| The line, while matches are left | "GW14 so far: 30 points (provisional), 5 of 11 players' matches finished. The 5 finished players: 3 points, projection 7.0." |
+| The line, every match finished | "GW13 so far: 51 points (provisional), 11 of 11 players' matches finished. Their projection: 54.9." |
+| Colour | None for good or bad. Above or below the projection is a miss, not a win (step 5.2's rule). |
+
+### The rules
+- **The file:** main's file that the Track record scores, chosen by step 4's own functions. A saved file counts if its meta proves a save before the deadline. With no saved file, a rebuilt file that meets rule 5 counts. Else "–".
+- **The rows:** only the rows made for the gameweek itself. A player's projection is the sum of the rows of the matches FPL lists for him now. A match postponed after the deadline drops out with its row (edge case D15).
+- **The same multiplier as the points:** FPL's multiplier from step 4.5 (captain ×2, Triple Captain ×3, Bench Boost adds the bench). A bench player not added shows his own.
+- **The same players on both sides of the line:** the players who count and whose every match has finished (or who have no match). These are step 4.5's "5 of 11".
+  Step 4.5's total (30 points) stays: it also holds points from matches still on. So the line adds the finished players' own points next to their projection.
+- **Before the first of your players' matches has finished:** no comparison. A player with no match adds 0 on both sides.
+- **A Free Hit at the live deadline:** the line counts the Free Hit squad, the projection too. The table shows the squad that comes back, with no live column.
+- **The file stays in the page's memory** until a file of main changes (a rebuilt file can come after the deadline), or 10 minutes.
+
+### Flow
+```mermaid
+flowchart TD
+    A[Your team, live gameweek<br/>step 4.5's points so far] --> B{Main's file for<br/>this gameweek?}
+    B -- saved before the deadline --> C[Saved file]
+    B -- no saved file --> D{Rebuilt file that<br/>meets rule 5?}
+    D -- yes --> E[Rebuilt file, marked rebuilt]
+    D -- no --> F[No file: proj – and<br/>a line that says so]
+    B -- saved after the deadline --> F
+    C --> G[Rows made for this gameweek]
+    E --> G
+    G --> H[Each player: sum of the rows of<br/>his matches FPL lists now]
+    H --> I[x the multiplier of his points:<br/>captain x2, bench own]
+    I --> J[Cell: proj N under the points]
+    I --> K[Line: the finished players'<br/>points and projection]
+```
+
+### Chunks
+| Chunk | What it does | Why it is necessary |
+|---|---|---|
+| The file (`app/sources.py`, `live_projection`) | Picks main's file for the live gameweek with step 4's `saved_files` and `rebuilt_files`, and keeps the rows made for it. | The number under the points is the number the Track record judges. One rule for both. |
+| The numbers (`app/team_view.py`, `projected`) | Sums each player's rows for his matches now, applies his multiplier, writes the note, and adds the finished players on both sides. | Points and projection must compare like with like. |
+| The line (`app/team_view.py`, `projection_text`) | Adds the comparison to step 4.5's line, or says what is missing. | The line shows the totals at a glance. |
+| Show (`app/render.py`, `app/streamlit_app.py`) | Puts "proj N" under the note in the muted colour. Loads the file once and keeps it. A file that does not load: the line says so, and the rest works. | You see each player's projection next to his points. |
+
+### The tests
+20 new tests in `tests/app/test_app_projected.py`, with hand-made live answers (`tests/live/fake_live.py`) and hand-made files. The team ID is one FPL does not have. No test asks FPL.
+- Each player: the projection under the points, captain ×2, Triple Captain ×3, a double gameweek's sum, a bench player's own, "no match" (also when the file had his postponed match), "–" with no file and for a player not in the file, "rebuilt".
+- The line: the finished players are worked out again in the test, and both totals use them. Every match finished; Bench Boost; before the first match ends; no file; a file that does not load; a Free Hit.
+- The file: a saved file before the deadline; no file; a rebuilt file only with no saved file and only when it meets rule 5 (and with no git history); a file saved after the deadline counts not and blocks a rebuilt file; the memory key changes with a new file.
+- The page: the projection shows under the points, the line compares, and the ID is nowhere on the page; a file that does not load leaves the rest working.
+- One old test changed: step 4.5's page line now ends its first sentence with "No projection was saved before the GW12 deadline." (its fake data has no GW12 file).
+- A check that the tests can fail: with the multiplier removed, or with every player counted in the line, 5 tests fail.
+- All 1,541 tests pass, the dry run included.
+- **By hand:** the app on this machine with FPL's real GW13 answer (4 Dec 2026, 08:06 UTC: 11 of 11 matches finished), the saved GW13 file and a made-up squad. 51 points, projection 54.9.
+  At 390 px the page has no sideways scroll (page width 390 px). The image: `docs/img/step-4.5.1-your-team-390.png`.
+
+### What can go wrong
+| Problem | How you see it | What to do |
+|---|---|---|
+| No file was saved before the deadline (a missed save) | "proj –" under every player; the line: "No projection was saved before the GW14 deadline." The Track record counts that gameweek as a fail. | Run Actions › Rebuild projections (mode fill). Then "rebuilt" shows. |
+| The file cannot be read | The line: "The saved projection did not load." The rest of the page works. | Tell the chat. The file is frozen: never edit it. |
+| A match moves after the deadline | That match's row drops out; a player left with no match shows "no match". | Nothing: expected (edge case D15). |
+| A player is not in the file | "proj –" under his points; he adds 0 to the line's projection. | Rare: the file holds every player FPL listed before the deadline. |
