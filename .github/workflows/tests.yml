@@ -9,7 +9,7 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 25  # 4 Dec 2026: the suite took 5 to 10 min; a run at 10.3 min was cancelled (#67)
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-python@v6
