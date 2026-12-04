@@ -1,15 +1,333 @@
 # Dashboard design
 
-This file describes what the dashboard must look like and show.
-It comes from the design sketch on the "FPL Dashboard – Sketch" canvas in claude.ai.
+This file describes what the dashboard must look like and show. Build the dashboard to match it.
+It comes from the design canvas "FPL·ORBIT layout options" in claude.ai, page "Rethink · Forecast" (decided 4 Dec 2026).
 Code sessions cannot open the canvas. Use this file instead.
 
+**Status (4 Dec 2026):** the Forecast design is decided. It is not built yet.
+The app today is the neon look (step 5.2) with four tabs. The appendix at the end describes it, as built to 4 Dec 2026.
+Each build step replaces part of the appendix: delete that part in the same pull request.
+The PM splits the build into steps. See "Open points for the PM".
+
 ## General rules
-- The dashboard must work on a phone. Wide tables scroll sideways inside their box.
+- The dashboard must work on a phone (390 px wide). Nothing scrolls sideways, except a wide table inside its own box.
 - Every number comes from real data. Show "sample data" only in tests.
-- Show when the data was last updated, at the top of each page.
-- Show no code and no technical words. Use the labels in this file.
-- Tool: Streamlit (see roadmap in CLAUDE.md).
+- Show the age of the data in the header of every screen.
+- Show no code and no technical words. Use the words in this file ("Words", below).
+- **Every forecast shows its spread, not only its average.** A floor and a ceiling, counted outcomes, or simulated runs.
+- **The past and the future use one drawing.** What the model expected, what happened, and what it expects next sit on the same marks (see "The visual grammar").
+- **A back-test number says so.** Numbers from the back-test carry the label "back-test" or "in-sample" (risk R4).
+- Tool: Streamlit. Draw the charts as HTML and SVG strings, as `app/render.py` does today. No new chart package.
+
+## Why this design (4 Dec 2026)
+- **The decision comes first.** The weekly job is "what do I do before the deadline". The first screen answers it: the deadline, the moves, the captain.
+- **Count, do not estimate.** People judge chance better from counted outcomes (dots) than from bars or percentages. Research: quantile dotplots for phone screens (Kay et al., 2016),
+  better decisions with them (Fernandes et al., 2018), FiveThirtyEight's 100 dots from 40,000 simulations (2020).
+- **Use fantasy words.** Fantasy tools say floor and ceiling (Yahoo, Draft Sharks). The app says floor and ceiling, not p10 and p90.
+- **One scale per list.** Range bars on one shared scale, with the scale printed. Apple Weather's 10-day bars use one scale, but users asked what they meant: so print a key.
+- **Keep it dense.** The starting 11 fits on one screen. A redesign that zoomed in and hid the roster (ESPN, 2025) angered its users.
+
+## The look: Forecast (4 Dec 2026)
+Every value is a name in `app/style.py`. The theme for Streamlit's own controls is in `.streamlit/config.toml`.
+No colour value is written anywhere else in `app/` (a test checks it today; keep the test).
+
+| Name | Value | Use |
+|---|---|---|
+| Ink | `#0B0F14` | Page background |
+| Surface | `#121820` | Cards |
+| Surface 2 | `#18202B` | Tiles and boxes inside a card; plain cells in the Plan lanes |
+| Track | `#1C2531` | The empty track of a bar; grid lines |
+| Line | `#243042` | Card edges, dividers, empty dashed boxes |
+| Row line | `#182029` | Lines between rows |
+| Text | `#ECF1F7` | Body text; the "expected" dot; selected tab (as a fill, with Ink text) |
+| Muted | `#9AA8B8` | Labels, second lines, axis labels |
+| Faint mark | `#56657A` | Range bars (floor to ceiling), grey outcome dots, the "out" player's bar. Marks only, never text |
+| Slate | `#8EA0B5` | Neutral bars: build-up steps, miss bars, value bars |
+| Deep slate | `#3A4A5C` | Background dots on the value map; past ranges |
+| Lime | `#B4F03C` | Gain, a haul (6+ points), beat the forecast, a run that comes out ahead, an arrival in the Plan. Ink text on lime |
+| Lime dim | `#24331A` (text `#D3F98A`) | Plan cells after an arrival |
+| Magenta | `#FF5AAE` | Loss, fell short of the forecast, a run that loses, cards and goals conceded |
+| Amber | `#FFC83D` (box `#1E1A0C`) | Look here: an FPL flag, "bonus provisional", the "Check the data" banner, the header dot when the data check warns |
+| Green dot | `#3DD68C` | The header dot when the data check finds nothing |
+| Heat 1–5 | `#16324A`, `#1F4E70`, `#2E78A6`, `#5AB0E0`, `#A8DBF7` | Projected points per gameweek: under 2, 2–3, 3–4, 4–5, 5 and more. Ink text from 4 |
+| Fonts | Barlow Condensed 600/700 (700 italic for the name) · Inter 400/500/600 | Barlow: headings, section labels (capitals, 1.5 px letter space), big numbers. Inter: everything else. Tabular numbers everywhere. Google Fonts, SIL Open Font License |
+| Shapes | Cards: radius 18 px, 1 px Line edge. Tiles: radius 14 px. Chips and pills: radius 999 px | Rows 40–48 px high. Every tap target is 44 px or more |
+| Glow | Lime, 24 px, 22% | Only on "The call" card. Nowhere else |
+
+- Lime against magenta is the gain-against-loss pair. They differ in lightness, so colour-blind readers can tell them apart. Never red against green.
+- Colour never carries meaning alone. A sign (+, −), a word or a shape goes with it.
+- Contrast: text 4.5:1 or more on its own background; a mark 3:1 or more.
+- Dropped from the neon look: the star field, the planet, Bungee, the glows by card kind, cyan and purple.
+
+## The visual grammar
+Learn it once, read it everywhere. Each mark has one meaning on every screen.
+
+| Mark | Meaning | Data |
+|---|---|---|
+| White dot ● | What the model expected | `xpts` (summed for a season or a team) |
+| Diamond ◆ | What he scored | FPL's points. Lime when 6 or more; white below 6. On a season total: white |
+| Line from dot to diamond | Beat the forecast (lime) or fell short (magenta) | scored − expected |
+| Range bar | Floor to ceiling. 1 match in 10 lands below the floor, 1 in 10 above the ceiling | `xpts_p10` to `xpts_p90` |
+| Dashed vertical line | "Now": played weeks to its left, forecast weeks to its right | — |
+| Outcome dots (20) | 20 matches like this one. Hollow: he does not play. Grey: 1 to 5 points. Lime: a haul, 6 or more | Hollow = round(20 × `p_0`); lime = round(20 × `p_6plus`); grey = the rest, so the total is 20 |
+| Runs (10) | 10 simulated futures of a decision, on a gain axis with 0 marked. Lime ahead, magenta behind; the average as a dashed line | The 5%, 15% … 95% points of the optimizer's gain over its draws. The words use the same count as the dots |
+| Squares (100) | How often, for the model itself: 1 square = 1 in 100 | For example the share of real scores inside the range |
+| Heat cell | Projected points in one gameweek | `xpts`, on the heat steps above |
+| Outlined cell | Points scored last gameweek. Lime edge when 6 or more | FPL's points |
+| Dashed cell | Points on the bench: they did not count | FPL's points |
+
+- Every chart prints its key above it and its scale under it.
+- All rows of one list share one scale: 0–15 for one gameweek, 0–90 for a season so far (raise it when a value is higher).
+- A range needs `xpts_p10` and `xpts_p90`. A file saved before step 3d.1 has none: draw the dot only.
+
+## Words
+| Word | Meaning |
+|---|---|
+| Expected | The model's average points (`xpts`) |
+| Floor, ceiling | The range's ends (`xpts_p10`, `xpts_p90`) |
+| Middle outcome | `xpts_p50`. Lower than "expected" for most players, because hauls pull the average up |
+| Haul | 6 points or more (`p_6plus`) |
+| Scored | FPL's points |
+| So far | Points scored this season, GW1 to the last played gameweek |
+| Expected so far | The model's expected points for the same gameweeks (see "Data the screens need") |
+| vs model | Scored so far − expected so far. "+25 vs model" |
+| Runs | Simulated futures of a decision. "7 of 10 runs come out ahead" |
+
+## Navigation and header
+```mermaid
+flowchart LR
+    H[Header: FPL·ORBIT, data dot] --> N{Week · Players · Plan · Record}
+    N --> W[Week]
+    N --> PL[Players]
+    N --> P[Plan]
+    N --> R[Record]
+    W -- tap a player --> PP[Player page]
+    PL -- tap a player or a dot --> PP
+    PP -- back --> PL
+```
+- **Header (every screen, stays at the top):** the name **FPL·ORBIT** (Barlow Condensed 700 italic, the dot lime). At its right: a dot and "Data 16 h old".
+  Green dot when the data check finds nothing; amber dot when it warns. The browser tab says "FPL·ORBIT".
+- **"Check the data" banner:** only when a save is missing or late (risk R12). An amber box under the header, one line per problem. The rules: `docs/how-it-works.md`, "Data age, warnings and spot check".
+- **Section bar:** four equal segments under the name: **Week · Players · Plan · Record**. The selected one: Text fill, Ink text. 44 px high. It stays at the top when the page scrolls.
+- **Player page:** opens from any player name or dot. A back link at the top left. No section bar on it.
+- Dropped: the tagline "Projected points for every player…", the planet.
+
+## Screen: Week
+The weekly decision. In this order:
+
+1. **Deadline.** "GW14 DEADLINE" (section label), then the date and time large, and the time left at the right in lime ("1d 3h").
+   Under it a thin bar: the share of the time from the last deadline to this one that has gone. The time zone: see "Open points".
+2. **Last week · GWnn** (a card). The team's points large in lime when it beat the forecast, then "points, 31 more than the forecast".
+   One line on a 0-to-max scale: the average manager (a tick, FPL's `average_entry_score`), the forecast (white dot), your points (diamond), a line between dot and diamond.
+   Labels under it: "avg 39 · forecast 47.1 · you 78". One sentence names the top scorers and the bench points that did not count.
+   An amber tag "bonus provisional" until FPL marks the gameweek finished and checked.
+   **During a live gameweek** the card is "This week so far · GWnn": points so far against the forecast for the same finished players (step 4.5's line and step 4.5.1's rule).
+   No team ID: no card.
+3. **The call** (a card, lime edge and the only glow). In this order:
+   - Section label "THE CALL", then one line in large type: "Make 2 transfers. Captain Haaland." Or "Save the transfer. Captain Haaland." Or "Hold: no move fits the bank."
+     The words of each case come from step 6a and 6b's move line (appendix), cut to the decision.
+   - **Runs:** "10 ways GW14–19 could go after these moves". The 10 runs on a gain axis (−20 to +60, 0 marked, the average dashed). Under it: "7 of 10 runs come out ahead" and "+22.0 pts avg".
+     On hold: the runs of the best plan that failed, and "Below the margin, so hold".
+   - **Each swap:** "Each swap · projected points GW14–19". Per swap, two bars on one scale: the player out (Faint mark), the player in (lime), each with his 6-week sum; the gain at the right ("+8.4").
+   - **Why, in one sentence.** Use "vs model" when it explains the move: "Both players out are running hot: Evanilson is 32 points above what the model expected so far, Ajer 25."
+     Then why the total is larger than the swaps, when it is (the captaincy).
+   - **Captain:** "Captain Haaland 4.9", "vice Silva 4.8". Ten tiles: N filled "H", the rest outlined "S". "A coin flip: Haaland outscores Silva in 5 of 10 runs." (Say "a coin flip" only for 4, 5 or 6 of 10.)
+   - **Two lines from risk R18, always shown:** "Settings not yet tested." and "Moves made since the GW13 deadline are not counted."
+   - Notes in amber when needed: "The data check found a problem … Check the advice before you use it." · "Low confidence: X (new player). These numbers stand on little data."
+4. **Flag strip** (amber box): one line per flagged player in your 15. "Anderson doubtful, 75%. He's on your bench, and the numbers already allow for it." No strip when no one is flagged.
+5. **Your lineup** (after this week's moves). A three-way switch, 44 px: **GW14 forecast · GW13 result · Season so far**. Default: GW14 forecast.
+   Eleven rows, in position order. Each row: name with C, V and IN tags; a second line; a bar on the view's scale; a number at the right.
+
+   | View | Second line | Bar (shared scale) | Right | Under the rows |
+   |---|---|---|---|---|
+   | GW14 forecast | position · opponent (H/A) | range bar + white dot, 0–15 | expected | "Expected for the XI, captain counted twice: 51.0" · the bench with expected points and flags · "Every starter's floor is 0 or 1 and every ceiling is 7 or more…" (true sentences only; write them from the data) |
+   | GW13 result | position · last opponent | that gameweek's saved range + dot + diamond + line, 0–15 | scored, lime if 6+ | "Inside the range the model gave before the match: 10 of 11" · the bench's points ("Bench points only count through automatic substitutions") · who beat the ceiling, who fell furthest short |
+   | Season so far | "89 scored · 64 expected" | dot (expected so far) + diamond (scored so far) + line, 0–90 | vs model, lime + or magenta − | "This XI so far: 701 scored, 552 expected, +149" · the bench's gaps · the regular starters' average gap (see Record) and who leads |
+
+   During a live gameweek the GW13 result view is "GW14 so far": points so far (provisional), the saved projection for the same players (step 4.5.1).
+   A blank gameweek: 0 and "no match". A double gameweek: the sum of his matches; no range (step 3d.1 has none for a sum), "2 matches" in the second line.
+6. **After this week** (a card): five tiles GW15 to GW19 with the number of moves and "N free". "Whole plan +32.9 pts, ahead in 8 of 10 runs. Only this week is fixed." A link "See the plan".
+7. **Fold-outs** (rows that open in place, 52 px): **Best single moves** (step 6a/6b's table) · **Squad, bank and chips** (step 1.8's tiles and tables: bank, squad value, free transfers, chips, selling prices) · **How this was worked out** (the settings line, what "gain" and "runs" mean).
+8. Small print: "Projections made 21:16 UTC · 2,000 runs per decision · so-far numbers from the back-test and the saved files".
+
+- **No team ID:** the deadline, then a card "Your team" with step 1.8's two steps to add the ID. The other sections are hidden.
+- **Messages in place of the call:** step 6a's messages (appendix) stay, in a plain card.
+- **Privacy (risk R13):** the app shows the squad and the plan to anyone with the link. It never shows the manager's name, team name, rank or ID.
+
+## Screen: Players
+Who is worth the money.
+1. **Position filter:** GK · DEF · MID · FWD (44 px). A search button opens a search field. See "Open points" for "All".
+2. **Value map** (a card per position): "VALUE MAP · MIDFIELDERS", "points GW14–38".
+   - Each dot is a player you can pick (FPL's hidden players left out) with 20 or more points to GW38. X: price. Y: points to GW38. Background dots in Deep slate.
+   - The replacement player (step 3d's rule: the best regular starter in the cheapest band that has one) is a ring, labelled with his name and "£4.9m bench option".
+   - Lines from the ring to the 4 players with the most points per extra £m (lime lines, lime dots) and to the 2 players with the most points (dashed Slate lines, white dots). Names next to the dots.
+   - Under it: "Each dot is a midfielder. Lines start at the cheapest good starter. The steeper the line, the more points each extra £m buys."
+   - Tap a dot: the Player page.
+3. **"Most points per extra £m"** (the list). Header: "GW13 scored · GW14 → GW19".
+   Each row (64 px): name with tags (FPL flag in amber: "75%", "back 13 Dec"; "▲ tonight", "▼ tonight", "locked" from step 1.9); club · price · "84.9 to GW38";
+   "46 so far · −5 vs model" (the gap in lime or magenta); a strip of 7 cells: last gameweek's points (outlined) and 6 heat cells; points per extra £m large in lime at the right.
+   Tap a row: the Player page.
+   - A sentence under the list from the data: who is behind the model, who is ahead, and "The ranking uses only the forecast from here, not points already scored."
+   - "Below floor" (magenta) for a player under the replacement, as today.
+   - Sort button: points per extra £m (default) · To GW38 · Owned · Price change (step 5.1, 1.9).
+   - Under the list: "Show players FPL hides (N)" (step 5.1's switch and messages), the price forecast's source line (step 1.9), and the replacement per position with his points.
+   - The key: outlined cell = scored last week, lime if 6+; the heat steps.
+
+## Screen: Player
+One player's past and future. In this order:
+1. Back link ("Players" or "Week"). At the right: "Results to GW13 · bonus provisional" when it applies.
+2. **Name** large; tags: "IN THIS WEEK" (lime) when the call buys him, the FPL flag (amber), price change. Second line: position · club · price · "owned by 76%". FPL's news under it, when he has a flag.
+3. **Three tiles:** "So far 89" with "+25 on the model" (lime or magenta) · "GW14 at BRE 4.8 expected" · "GW14–38 112.6, 1st of 569".
+   Confidence when not high, under the tiles: "Low confidence: new player. These numbers stand on little data." (step 3d.1's label and reason).
+4. **His season** (a card, "running total"): a chart from GW1 to GW38.
+   Scored so far (a solid Text line) and expected so far (a dashed Slate line) to the last played gameweek; the gap between them shaded lime when ahead, magenta when behind.
+   A dashed vertical "now". From "now", a dotted Text line: scored so far + the forecast for each remaining gameweek, to "≈202 by GW38". End labels: "89 scored", "64 expected", "≈202 by GW38".
+   One sentence: "He is 25 points ahead of what the model expected week by week. Regular starters sit about 6 ahead on average, partly because the model allows for being dropped. 25 is far beyond that."
+   (The regular starters' average is computed, as on Record.)
+5. **Week by week** (a card): one column per gameweek, GW1 to the next 6 forecast weeks, on a 0–15 scale. Played weeks: dot (expected), diamond (scored), the line between them.
+   A dashed "now" line. Forecast weeks: the range bar and the dot. Gameweek numbers under the columns.
+   The key under it. One sentence: "Last week he scored 8 against an expected 5.3. Next six: BRE (A), CHE (H), …"
+   A gameweek with no match: no marks, the number only. A double gameweek: the sum, "×2" over the column.
+6. **GWnn · 20 matches like this one** (a card): the outcome dots; the counts in words ("1 he doesn't play · 12 he scores 1 to 5 · 7 he hauls, 6 or more");
+   floor, middle outcome, ceiling as three large numbers; one sentence on why "expected" is above the middle, and his own haul count so far ("hauled in 9 of 13 weeks").
+7. **How the 4.8 builds up** (a card): one step per part, each starting where the last ended (a waterfall): appearance, goals, assists, clean sheet, saves, defensive points, bonus, then cards and goals conceded (magenta).
+   Parts at 0 are left out. The total as a white bar and a large number. Then step 5's tiles in one line: fixture factor ("×0.95 at BRE"), form factor ("×1.01"), and the two-method sentence ("A second method, points per minute, gives 4.82, a difference of +0.05…").
+8. **Minutes** (a card): 20 squares (full 90, 60–89, under 60, not at all) from the bucket chances; "79 expected"; the counts in words.
+9. **Top at his position** (a card): the 5 players with the most points GW14–38 at his position, with "so far" in a column and a bar for GW14–38. One sentence: "From here on, Haaland leads the next forward by 29.1 points."
+- **Hidden player** (status `u`): "Hidden by FPL: <FPL's news>" under the name; no forecast cards.
+
+## Screen: Plan
+What happens to your squad.
+1. **Summary:** "THE NEXT 6 GAMEWEEKS", the plan's gain large in lime ("+32.9"), "points over holding", "ahead in 8 of 10 runs", a strip of 10 bars (lime ahead, magenta behind), "Only GW14 is fixed. The rest is redrawn after every update."
+2. **Squad lanes** (a card): one row per place in the squad (15), grouped GK, DEF, MID, FWD; the row's label is today's player.
+   Columns: the last played gameweek ("GW13 scored"), then GW14 (solid header: fixed) and GW15 to GW19 (dashed headers: can change).
+   - The played column: that player's points; outlined; lime edge when 6+; dashed and Muted when he was on the bench.
+   - Forecast columns: a three-letter code. Lime cell with Ink text where a player arrives; Lime dim where he stays after arriving; Surface 2 where today's player stays.
+   - Rows under the lanes: **Captain** (codes), **Moves** (number), **Free** (free transfers), and **Hit** in magenta ("−4") only when the plan takes one. Chips (step 6b.1): a **Chip** row with the chip's name in the gameweek it is played.
+   - Each column is 37 px or more at 390 px. No sideways scroll.
+3. The key under the lanes. One sentence: "No hits: every move fits inside the free transfers." (from the data) and "Read across a row to follow one squad place, from what it scored last week to who holds it next."
+
+## Screen: Record
+"Checking our work". Is the model any good? In this order:
+1. **Title and verdict:** "Checking our work", then one sentence from the newest live result: "In GW13 (provisional) the model missed by less than FPL's own numbers. The real test runs for six gameweeks."
+2. **The bar's six gameweeks** (GW13–GW18): six boxes. Pass: lime edge, "pass". Fail: magenta edge, "fail". Being scored: amber dashed edge, "scoring". Not yet: dashed Line edge. "Pass or fail is set per gameweek once FPL locks it."
+3. **How far off, per player** (a card, "shorter is better"): the newest gameweek's typical error, ours (lime) against the season average and FPL's own (Faint mark), as bars; "provisional" while it is.
+   Then the back-test's three bars, thinner, labelled "Back-test · 126 past gameweeks · settings tuned on these, so flattering" (risk R4).
+   Then step 4.2's picks: our top 20 and our captain against FPL's, the season average's and the best, as a line of numbers.
+4. **Running hot, running cold** (a card, "GW1–13 · 600+ min"): the 5 players furthest ahead of the model and the 5 furthest behind, among players with 600 or more minutes.
+   Each row: name, position · club, dot (expected so far) and diamond (scored so far) on 0–90, the gap at the right.
+   A sentence from the data (example: "Whole defences move together: Brighton's is running hot, Man Utd's cold."), then: "Regular starters average about +6, partly because the model allows for being dropped, so read these gaps against that."
+   The average is the mean gap of the same group (600+ minutes), computed each time (+5.9 on 4 Dec 2026). Under it: "Expected so far: the back-test for GW1–12 plus the forecast saved for GW13. Your own players are on Week, under Season so far."
+5. **Luck: goals against xG** (a card): step 4's luck table and its rules (appendix, item 5), in the new look. See "Open points".
+6. **Does the range hold?** (a card): 100 squares, the share inside the range in Slate, the rest outlined magenta; the share large ("93.4%") and "of real scores landed between floor and ceiling. The promise was about 93%." Live and back-test, each labelled.
+7. **Too high or too low?** (a card): one row per projected band (0–2, 2–4, 4–6, 6–8, 8+) with its count; a dot left or right of a centre line (±2 points; "◀ too low", "too high ▶"); the difference at the right.
+   A band with fewer than 50 rows: a dashed hollow dot and "too few to read". Then the four positions on the same kind of row (bias by position).
+8. **Why we missed** (a card): one Slate bar per reason, largest first, with its share (step 4.1's reasons). One sentence: the top three reasons' share.
+9. **Biggest misses** (a card): the 5 largest misses of recent gameweeks. Each row: name, "GW12 · goals"; dot (expected) and diamond (scored) on 0–20, the line between them.
+10. **Model comparison** (a card, only with more than one active variant): step 4.2's table, in the new look.
+11. **FPL's price forecast** (a card): step 1.9's card, in the new look.
+12. **Spot check** (risk R7), at the end: step 5's 3 players and the button "Pick 3 other players".
+- Model team: see "Open points".
+
+## Where today's app goes
+| Today (appendix) | In the Forecast design |
+|---|---|
+| Header: name, data pill, tagline, planet | Header: name and data dot. Tagline and planet dropped. The deadline moves to Week |
+| "Check the data" banner (orange) | The same banner, amber |
+| Tab bar: Projections, Your team, Model team, Track record | Section bar: Week, Players, Plan, Record; and the Player page |
+| Projections table (filters, sorts, columns, value column, hidden players, price marks) | Players: value map and list. Filters, sorts, the switch, search messages, price marks and the value rule carry over |
+| Panel "How the number is built" | Player page: 20 matches, build-up, minutes. Fixture and form factors and the two-method sentence carry over |
+| Your team: flagged box | Week: flag strip |
+| Your team: pitch, bench, IN/OUT tags | Week: "Your lineup" rows (three views). The pitch is dropped (see "Open points") |
+| Move line, "better in" dots, captain line | Week: "The call" (runs, swaps, captain tiles) |
+| Plan strip | Week: "After this week"; Plan: squad lanes |
+| Best single moves, settings line, notes | Week: fold-outs and amber notes |
+| Your team: tiles and tables (bank, value, free transfers, chips, selling prices) | Week: fold-out "Squad, bank and chips"; Plan: the Free row |
+| This gameweek so far (step 4.5) and the projection under the points (step 4.5.1, built 4 Dec 2026) | Week: "This week so far" card and the lineup's result view. Step 4.5.1's words and rules carry over |
+| Model team tab | See "Open points" |
+| Track record: Scoreboard, GW so far, key numbers, calibration, bias, why we missed, luck, biggest misses, price forecast, spot check, model comparison | Record, in the order above |
+
+## Data the screens need
+| Data | Where it comes from | Status |
+|---|---|---|
+| Projections per player per gameweek, with range, haul chance, chance of 0 minutes, parts, minutes, confidence | Step 3d and 3d.1 (`projections`; saved files `data/projections/`) | Exists |
+| Points scored per player per gameweek | `data/gameweeks/gwNN.json.gz`; the live gameweek from step 4.5 | Exists |
+| Scored so far | FPL's `total_points` (daily file), or the sum of the gameweek points | Exists |
+| **Expected so far** per player | The Track record's rows for this season: the back-test (`projected`) for the gameweeks before the first live file (GW1–12), the live record from GW13 (saved, or rebuilt by rule 5). Sum per player. Label the back-test part (R4) | **New.** The back-test of this season takes about 40 s: compute it once per data update and cache it |
+| Gameweek forecast and scored for the team | Step 4.5.1's rule: saved projections × FPL's multipliers, the same finished players | Exists (step 4.5.1, built 4 Dec 2026) |
+| Average manager's points | FPL's `average_entry_score` per gameweek (season file in `data/daily/`) | Exists |
+| The 10 runs | The optimizer's gain over its draws for the chosen plan: the 5%, 15% … 95% points | **New** output of step 6a/6b |
+| Captain against vice share | Step 6a's captain line | Exists |
+| Value map | Projections, prices, the replacement (step 3d) | Exists |
+| Regular starters' average gap | Mean "vs model" of players with 600+ minutes | **New**, from "expected so far" |
+
+```mermaid
+flowchart TD
+    A[Back-test this season, GW1 to the gameweek before the first live file] --> C[Expected so far per player]
+    B[Live record: saved or rebuilt files from GW13] --> C
+    D[Gameweek files and the live gameweek] --> E[Scored so far per player]
+    C --> F[vs model = scored so far − expected so far]
+    E --> F
+    F --> W[Week: Season so far view]
+    F --> P[Player: tiles, His season, Week by week]
+    F --> L[Players: so far line]
+    F --> R[Record: running hot, running cold]
+```
+
+## Open points for the PM
+Decided: the look, the grammar, the five screens and their content (4 Dec 2026). Open:
+1. **Model team.** The design has no tab for it. Proposal: a card on Record ("Model team": the three teams' points as three running-total lines and step 6a.1's table), and its squad as lanes on Plan behind a switch "Your team · Model team".
+2. **The pitch.** Week shows the lineup as rows, not a pitch. Keep the pitch anywhere, or drop `app/pitch.py`?
+3. **Time zone** of the deadline and the times. The app uses UTC today. Streamlit cannot read the phone's time zone without a component. Options: UTC, a fixed zone setting, or a small component.
+4. **"All" on Players.** The value map needs one position. The list could also show all positions.
+5. **The luck table.** Keep it as its own card on Record (as above), or fold it into "Running hot, running cold".
+6. **Step 4.5.1** (built 4 Dec 2026) gives the live comparison. The Week step moves it into the "This week so far" card and the lineup's result view, with the Forecast marks (dot, diamond, line).
+7. **Build order.** A proposal, one step each: (a) the new data (expected so far, the 10 runs) → (b) the look, header and section bar → (c) Player → (d) Week → (e) Players → (f) Plan → (g) Record.
+   Each step deletes its part of the appendix. 6b.1 (chips) adds the Chip row to Plan and names a chip in "The call".
+8. **Streamlit fit.** The lineup's three views are a segmented control (a rerun per tap). The charts are HTML and SVG strings. A tap on a value-map dot needs a component or a list fallback.
+
+## Design for being wrong (30 Nov 2026)
+No model is perfect. Every screen follows these rules. The Forecast design shows each of them (4 Dec 2026).
+1. **A range and a confidence label on every number** (step 3d.1). Example: "6.2, range 2–11, high". Low confidence names its reason: new signing, back from an absence, rotation. Forecast: range bars, outcome dots, the confidence line.
+2. **A margin on every move** (step 6). Show "better in N of 10 simulations". If the gain is inside the error, the advice is "hold". Forecast: the 10 runs.
+3. **Decide late.** The plan runs to GW38, but only this gameweek's move is fixed. The plan is made again after each update. Forecast: Plan's solid and dashed headers.
+4. **Overrides.** Lock, ban or mark a player out. The Track record scores each override against the model.
+5. **Risk mode.** Expected points (default), chase rank or protect rank (uses ownership).
+6. **Decision journal.** Each move with its gain and how sure it was, then the result: "right call, bad luck" or "wrong call".
+7. **Say when it does not know.** Data age on every page. Stale data or a missing deadline copy shows a warning, not a confident number. Forecast: the header dot and the amber banner.
+
+## Later: top managers (step 1.5, 30 Nov 2026)
+- **Season table:** one row per manager, one column per season (rank and percentile), sortable by any season. Two tables: a random sample, and today's top 100k.
+- **Cohort view:** for each season's top 1% and top 10%, the share still there 1, 2 and 3 seasons later.
+- **Proven top 100 / 1,000:** what they own and captain, against our projections.
+- No names or team IDs on the page; rows get a random number.
+
+## Later: the full vision
+Build these only after the Forecast screens work and the Track record shows good projections. Each uses the Forecast look and grammar.
+
+| Part | What it shows |
+|---|---|
+| Head-to-head | On Week: a transfer as out against in, with bars per part (goals, assists, clean sheets…) |
+| Chips & doubles | Both chip sets (set 1 must be used before the GW19 deadline), a season strip GW1–GW38 with predicted double and blank gameweeks, and the planned chip for each |
+| Other comps | European and cup form in EPL terms: opponent strength from ClubElo, xG for and against, a signal from "Strong ++" to "Poor −−" |
+| Draft a team | Build a squad. The model scores it, checks the rules (£100m, max 3 per club, 15 players), and shows the route to the model's best squad week by week, with free transfers and hits |
+| Emergency fix | An amber banner when a starter has less than 75% chance to play, with the best bench swap or transfer |
+
+## Sources (research, 4 Dec 2026)
+- Kay, Kola, Hullman, Munson (2016). When(ish) is my bus? Quantile dotplots for phone screens. https://idl.uw.edu/papers/when-ish-is-my-bus
+- Fernandes, Walls, Munson, Hullman, Kay (2018). Quantile dotplots or CDFs improve transit decisions. https://idl.uw.edu/papers/uncertainty-bus
+- Hullman, Resnick, Adar (2015). Hypothetical outcome plots. https://idl.uw.edu/papers/hops
+- FiveThirtyEight (2020). How we designed the look of our 2020 forecast. https://fivethirtyeight.com/features/how-we-designed-the-look-of-our-2020-forecast
+- FiveThirtyEight. Checking our work (calibration and skill). https://projects.fivethirtyeight.com/checking-our-work
+- Yahoo Fantasy: weekly ceiling and floor projections. https://help.yahoo.com/kb/SLN37135.html
+- Draft Sharks: floor, projection and ceiling per player. https://www.draftsharks.com/who-should-i-start/ppr
+- Apple Weather 10-day range bars, and the questions about them. https://discussions.apple.com/thread/253179820
+
+---
+
+## Appendix: today's app (Version 1, as built to 4 Dec 2026)
+This is the app as it runs today, before the Forecast build. Its messages and rules carry over where "Where today's app goes" says so.
+Code comments in `app/` name these sections ("Version 1", "Look", "Projected points table", "Pitch view"). Delete each part when its Forecast step replaces it, and update the comment.
 
 ### Look (step 5.2, the neon space look, 3 Dec 2026)
 The sketch: `docs/img/step-5.2-sketch.png`. Every value is a name in `app/style.py`; the theme for Streamlit's own controls is in `.streamlit/config.toml`.
@@ -43,11 +361,9 @@ Colours that must differ also differ in lightness, and never red against green. 
 Contrast: text 4.5:1 or more on its own background, a mark 3:1 or more (`tests/app/test_app_look.py`).
 Before (light look, step 5 to 3 Dec 2026): page `#F4F5F7`, white cards, Inter, a teal accent, a blue scale for good and orange for bad.
 
----
+### Version 1: four tabs (Your team from step 1.8, 2 Dec 2026; Model team from step 6a.1, 3 Dec 2026)
 
-## Version 1: four tabs (Your team from step 1.8, 2 Dec 2026; Model team from step 6a.1, 3 Dec 2026)
-
-### Header (always visible)
+#### Header (always visible)
 - Title: **FPL·ORBIT** (step 5.2, 3 Dec 2026; was "FPL Projections"): Bungee, pink, the dot lime. The browser tab says "FPL·ORBIT".
 - At its right, a pill: "Data saved **3 h** ago" (the age of the newest saved data; 30 Nov 2026, risk R12). Teal edge; orange when the data check warns.
 - Line below: "Projected points for every player, every gameweek · Data updated after GW**NN**". A still planet with a ring at its right (decor, hidden from screen readers).
@@ -55,9 +371,9 @@ Before (light look, step 5 to 3 Dec 2026): page `#F4F5F7`, white cards, Inter, a
   A dark card with an orange edge and an orange title (step 5.2). The rules: `docs/how-it-works.md`, "Data age, warnings and spot check".
 - Tab bar: **Projections** | **Your team** (step 1.8, 2 Dec 2026) | **Model team** (step 6a.1) | **Track record**. Pills (step 5.2): the selected one lime with dark text; four fit one row at 390 px.
 
-### Tab 1: Projections
+#### Tab 1: Projections
 
-#### Projected points table
+##### Projected points table
 - Filter buttons: **All, GK, DEF, MID, FWD**.
 - Sort: by "To GW38", highest first. A choice "Sort, highest first": **To GW38** | **Owned** (step 5.1, 30 Nov 2026) | **Price change** (step 1.9, 1 Dec 2026: FPL's forecast for tonight).
 - Only players you can pick in FPL (step 5.1, 30 Nov 2026). FPL hides players with status `u` (they left the club); the FPL app does not list them.
@@ -83,7 +399,7 @@ Before (light look, step 5 to 3 Dec 2026): page `#F4F5F7`, white cards, Inter, a
 - A line under the table names the price forecast's source and hour: "FPL's price forecast, 22:00 UTC" (step 1.9). With a date when the file is not from today.
   When the newest file is from before the last price change (00:00 UK time), the table shows no marks, and the line says so.
 
-#### Panel: "How the number is built" (next gameweek)
+##### Panel: "How the number is built" (next gameweek)
 Shows for the selected player. On a phone, it shows below the table.
 1. **Three tiles:** Expected minutes · Fixture factor (for example ×1.08) · Form factor.
 2. **Step 1 · Minute buckets.** One row per bucket: 0 min, 1–59 min, 60–89 min, 90 min.
@@ -94,7 +410,7 @@ Shows for the selected player. On a phone, it shows below the table.
 4. **Total:** "Projected points" in large text.
 5. **Comparison box:** "Points per minute method: X · difference: ±Y", and one sentence on why they differ.
 
-### Pitch view: your team and the model team (decided 2 Dec 2026; built in step 6a, reused in step 6a.1)
+#### Pitch view: your team and the model team (decided 2 Dec 2026; built in step 6a, reused in step 6a.1)
 Two tabs look the same, so you can watch the model play its own team and then see what it suggests for yours.
 - **The pitch:** the best 11 in rows (GK, DEF, MID, FWD), the bench in order below. Each card: short name, next gameweek's points, a C or V badge, a yellow edge for an FPL flag (step 5.2; was orange).
 - **The move on the pitch:** the out player's card marked OUT; under the pitch: "Suggested: X → Y, +2.4 points over 6 gameweeks, better in 8 of 10", or "Hold: save the transfer".
@@ -156,7 +472,7 @@ Two tabs look the same, so you can watch the model play its own team and then se
 - **"Better in N of 10" as dots**, under the move line: ten dots, N filled lime, the rest empty (faint edge), and "N of 10" next to them. One label for screen readers: "Better in N of 10".
   N is the move line's first "better in" number (this week's moves alone when the line has two). No "better in" in the line: no dots.
 
-### Tab: Your team (step 1.8, 2 Dec 2026)
+#### Tab: Your team (step 1.8, 2 Dec 2026)
 Your FPL team, read live from FPL. The team ID is a secret of the app (`FPL_TEAM_ID`). The page never shows your name, team name, rank or ID.
 Anyone with the app's link can see the squad, but not whose it is.
 - **No secret:** a card "Your team" says how to add the ID (two steps: the number after `/entry/` on FPL's Points page; share.streamlit.io › the app's settings › Secrets).
@@ -192,7 +508,7 @@ The points come first, as in the step file: on a phone they show without a sidew
   When every match has finished: "… 11 of 11 players' matches finished. Their projection: 54.9." No file: "No projection was saved before the GW14 deadline."
   A file that does not load: "The saved projection did not load." Before the first of your players' matches has finished: no comparison yet.
 
-### Tab 2: Track record
+#### Tab 2: Track record
 **GWnn so far (provisional)** card above the Scoreboard, only during a live gameweek (step 4.5, 2 Dec 2026). "6 of 10 matches finished, 312 players counted. 1 match postponed. Read from FPL at 16:40 UTC."
 Four tiles: typical error, average error (ours against FPL's and the season average's), our top 20 (and the best), our captain (and the best). Note: "Provisional. Bonus points can still change.
 The official score comes when FPL locks the gameweek. Only players whose every match has finished count; a match not started or still on is left out, never counted as 0. Not part of the bar." Before the first match ends: the count only. No saved file: "No saved projection for GW14, so there is nothing to score."
@@ -236,34 +552,3 @@ Subtitle: "Each projection is saved at the deadline and cannot change later".
    Only players you can pick in FPL, who played this season or are owned by 0.1% or more of managers (step 5.1): a person must find them on the FPL site.
    Columns: Player (position · club) · Price · Flag (with FPL's news) · Next match · last gameweek's points.
    A note gives the player list's save time. A button "Pick 3 other players".
-
----
-
-## Design for being wrong (30 Nov 2026)
-No model is perfect. Every later tab follows these rules. Sketch: the "Finished · phone" artboard on the design canvas.
-1. **A range and a confidence label on every number** (step 3d.1). Example: "6.2, range 2–11, high". Low confidence names its reason: new signing, back from an absence, rotation.
-2. **A margin on every move** (step 6). Show "better in N of 10 simulations". If the gain is inside the error, the advice is "hold".
-3. **Decide late.** The plan runs to GW38, but only this gameweek's move is fixed. The plan is made again after each update.
-4. **Overrides.** Lock, ban or mark a player out. The Track record scores each override against the model.
-5. **Risk mode.** Expected points (default), chase rank or protect rank (uses ownership).
-6. **Decision journal.** Each move with its gain and how sure it was, then the result: "right call, bad luck" or "wrong call".
-7. **Say when it does not know.** Data age on every page. Stale data or a missing deadline copy shows a warning, not a confident number.
-   Version 1 has it since 30 Nov 2026: the header's data age and the "Check the data" banner.
-
-## Later: top managers (step 1.5, 30 Nov 2026)
-- **Season table:** one row per manager, one column per season (rank and percentile), sortable by any season. Two tables: a random sample, and today's top 100k.
-- **Cohort view:** for each season's top 1% and top 10%, the share still there 1, 2 and 3 seasons later.
-- **Proven top 100 / 1,000:** what they own and captain, against our projections.
-- No names or team IDs on the page; rows get a random number.
-
-## Later: the full vision (not in version 1)
-Build these only after version 1 works and the Track record shows good projections.
-
-| Tab | What it shows |
-|---|---|
-| My team | The team on a pitch, the bench, and suggested transfers as head-to-head cards (out vs in, with bars per metric). Players flagged out have an orange ring. Step 1.8 (2 Dec 2026) shows the squad as two tables, with selling prices, free transfers and chips. Step 6a (2 Dec 2026) adds the pitch, the best move and the flag alerts; the head-to-head cards come later. |
-| Transfer plan | A 6-gameweek plan: transfers, free transfers, captain, chips, and a lineup grid (start, bench, sold, bought, buy back). Includes "sell and buy back" moves, with the cost of 2 transfers and the price change. |
-| Chips & doubles | Both chip sets (set 1 must be used before the GW19 deadline), a season strip GW1–GW38 with predicted double and blank gameweeks, and the planned chip for each. |
-| Other comps | European and cup form in EPL terms: opponent strength from ClubElo, xG for and against, a signal from "Strong ++" to "Poor −−". |
-| Draft a team | Build a squad. The model scores it, checks the rules (£100m, max 3 per club, 15 players), and shows the route to the model's best squad week by week, with free transfers and hits. |
-| Emergency fix | A red banner when a starter has less than 75% chance to play, with the best bench swap or transfer. |

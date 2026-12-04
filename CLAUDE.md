@@ -98,6 +98,9 @@ Rules between the spheres:
 Out of scope for v1: pitch view, transfers, chips, emergency fix, other competitions, draft tool.
 Changed by "a finished version first" (30 Nov 2026): transfers and chips come with step 6. The pitch view comes with step 6a (2 Dec 2026), for your team and the model team (6a.1). Still out: emergency fix, other competitions, draft tool.
 The dashboard design (v1 and later tabs) is in `docs/design.md`. Build the dashboard to match it.
+**Forecast design (decided 4 Dec 2026):** five screens (Week, Players, Player, Plan, Record), a dark look, and one set of marks for expected against scored, past and future.
+Reasons: the weekly decision comes first, and every forecast shows its spread (counted outcomes, floor and ceiling). Not built yet: the PM splits it into steps (`docs/design.md`, "Open points for the PM").
+Until then the app is the neon look (step 5.2); `docs/design.md` keeps it as an appendix.
 
 ## Model decisions
 - **Minute buckets, not points per minute.** Buckets: 0, 1–59, 60–89, 90 min. FPL scoring jumps at 60 min
