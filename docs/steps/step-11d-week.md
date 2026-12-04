@@ -11,6 +11,8 @@
 ## Why
 - The weekly job is "what do I do before the deadline". Today the answer is spread over the pitch, the move line, the dots, the strip and the tables.
 - Risk R18 asks for two lines on the advice: "Settings not yet tested." and "Moves made since the GWnn deadline are not counted." The call shows them always.
+- **The team ID waits for this step (decided 4 Dec 2026).** R18 asks for the two lines before the team ID goes into the app. So the ID goes into the app's secrets after this step's merge, not before.
+  Reason: the advice then never shows on the real team without the two lines. Cost: the checks that need the ID (step 1.8 against the FPL app, 4.5.1 and 6a on the real team) wait too.
 
 ## What it builds
 | Chunk | What it does | Why it is necessary |
