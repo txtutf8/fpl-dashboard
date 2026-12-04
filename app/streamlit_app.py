@@ -228,8 +228,11 @@ def players_screen(bg: sources.Background, data: sources.ProjectionData):
         show(PLR.value_map(None))
     else:
         tapped("players_map", PLR.value_map(m))
-    sort = st.segmented_control("Sort, highest first", list(PSV.SORTS), default=PSV.DEFAULT_SORT, key="sort",
-                                required=True) or PSV.DEFAULT_SORT
+    want = PSV.default_sort(position)  # All opens on To GW38, a position on value (4 Dec 2026)
+    if st.session_state.get("sort") in (None, st.session_state.get("sort_default")):
+        st.session_state["sort"] = want  # the sort follows the filter until the reader picks another one
+    st.session_state["sort_default"] = want
+    sort = st.segmented_control("Sort, highest first", list(PSV.SORTS), key="sort", required=True) or want
     show_hidden = bool(st.session_state.get("show_hidden", False))  # the switch under the list (step 5.1)
     now = freshness.utc_now()  # step 1.9: no price marks from a file before the last price change
     so_key = sources.season_so_far_key()

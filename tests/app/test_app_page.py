@@ -129,10 +129,10 @@ def test_every_section_shows_todays_tab_with_every_element(page):
     for text in ("Tap a player to open his page", "The value map needs one position. Pick one above.",
                  "Pts per extra £m</b> = (his points − the replacement's points)"):
         assert text in page_text, text
-    assert at.button_group(key="position").value == "All" and at.button_group(key="sort").value == "Pts per extra £m"
+    assert at.button_group(key="position").value == "All" and at.button_group(key="sort").value == "To GW38"
     assert not component_html(at, "players_map")
     listed = component_html(at, "players_list")
-    for text in ("Most points per extra £m", "so far · vs model", "GW11 scored · GW13 → GW18",
+    for text in ("Most points to GW38", "so far · vs model", "GW11 scored · GW13 → GW18",  # All opens on To GW38
                  "under 2, 2–3, 3–4, 4–5, 5 or more", "The ranking uses only the forecast from now"):
         assert text in listed, text
     # Step 11c: the panel "How the number is built" moved to the Player page; the table links each name to it
@@ -233,8 +233,11 @@ def test_players_fpl_hides_and_the_switch(page, monkeypatch):
 
 
 def test_sort_by_owned(page):
-    """Step 5.1: the first row: Wall by points per extra £m (step 11e's default), Mid One (61% owned) by Owned."""
+    """Step 5.1: the first row: Wall by points per extra £m, Mid One (61% owned) by Owned. All opens on To GW38
+    (4 Dec 2026), so the test picks the value sort first."""
     at = run(at_section("players"))
+    at.button_group(key="sort").set_value("Pts per extra £m")
+    run(at)
     assert table_rows(at)[0] == 41
     at.button_group(key="sort").set_value("Owned")
     run(at)
@@ -254,3 +257,21 @@ def test_price_forecast_sort_line_and_card(page, monkeypatch, tmp_path):
     assert table_rows(at)[0] == 32  # Sub
     tap(at, "record")  # the card is on Record
     assert "FPL&#x27;s price forecast" in texts(at) and "No night scored yet" in texts(at)
+
+
+def test_the_sort_follows_the_filter_until_the_reader_picks_one(page):
+    """4 Dec 2026 (review of #72): All opens on To GW38, a position on points per extra £m. A sort the reader picks
+    stays when the filter changes."""
+    at = run(at_section("players"))
+    assert at.button_group(key="sort").value == "To GW38"
+    at.button_group(key="position").set_value("MID")
+    run(at)
+    assert at.button_group(key="sort").value == "Pts per extra £m"
+    at.button_group(key="position").set_value("All")
+    run(at)
+    assert at.button_group(key="sort").value == "To GW38"
+    at.button_group(key="sort").set_value("Owned")
+    run(at)
+    at.button_group(key="position").set_value("MID")
+    run(at)
+    assert at.button_group(key="sort").value == "Owned"

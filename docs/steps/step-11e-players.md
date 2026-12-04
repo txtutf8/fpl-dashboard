@@ -51,7 +51,7 @@
 |---|---|---|
 | 1 | The search field is always open. The design has a search button that opens it. | One tap fewer. Streamlit has no small button that opens a field without a rerun. |
 | 2 | With a search, the list looks in every position, also when a position is picked. The value map keeps the picked position. | Decision 4: a name must find him in any position. The map needs one position. |
-| 3 | The default sort changes from To GW38 (today's table) to points per extra £m. On All, cheap keepers come first (Leno 281.2 per £m on real data). | The design's default. Step 3d's rule is unchanged: a keeper's gap to his replacement is small. |
+| 3 | The default sort changes from To GW38 (today's table) to points per extra £m. On All, cheap keepers come first (Leno 281.2 per £m on real data). | The design's default. Step 3d's rule is unchanged: a keeper's gap to his replacement is small. **Changed after the review (4 Dec 2026):** All opens on To GW38, one position on points per extra £m. A sort the reader picks stays when the filter changes. |
 | 4 | "N% owned" sits under the value, with "with captain: X" above it. | The Owned sort needs its number on the row. Today's table has both; the design's row has no place for them. |
 | 5 | The flag tag follows Week's rule: "75%", or the flag's word ("Injured") when FPL gives no chance. Not "back 13 Dec". | One rule for Week and Players. The return date is in FPL's news on the Player page. |
 | 6 | The price marks are tags next to the name: "▲ tonight" and "▼ tonight" amber, "locked" grey. | Step 11b's amber means "look here". Step 1.9's rules are unchanged. |

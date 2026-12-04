@@ -3752,6 +3752,7 @@ Dashboard only (`app/`): no model, job or saved file changed. Not on the hourly 
 | ![Players at 390 px: All](img/step-11e-all-390.png) | ![Players at 390 px: MID with the value map](img/step-11e-mid-390.png) |
 
 The images: the real data of 4 Dec 2026 (GW13 scored, forecast GW14 to GW38), a reader in Europe/London, 390 px wide. No team ID: Players needs none.
+The All image shows the first default sort (points per extra £m). Since the review (below), All opens on To GW38.
 
 ### The parts, in order
 | Part | What it shows | Where the numbers come from |
@@ -3759,7 +3760,7 @@ The images: the real data of 4 Dec 2026 (GW13 scored, forecast GW14 to GW38), a 
 | Top line | "Forecast for GW14 to GW38 · team news saved … · Tap a player to open his page." | The projections; the newest player list |
 | Filter and search | All · GK · DEF · MID · FWD (opens on All); a search field | Decision 4 |
 | Value map (one position) | Each player you can pick with 20+ points to GW38: price across, points up. The replacement as a ring. Lime lines to the 4 best values, dashed lines to the 2 highest totals. Names on those 6 and the ring | Step 3d's value table and replacement, on the players you can pick (step 5.1) |
-| Sort | Pts per extra £m (default) · To GW38 · Owned · Price change | Step 5's table, steps 5.1 and 1.9 |
+| Sort | Pts per extra £m · To GW38 · Owned · Price change. All opens on To GW38, one position on Pts per extra £m (4 Dec 2026) | Step 5's table, steps 5.1 and 1.9 |
 | The list | Per row: name and tags, position · club · price · points to GW38, "so far · vs model", last gameweek's points (outlined) and 6 heat cells, the value large at the right with "with captain" and "owned" | Step 5's table (unchanged numbers); step 11a's `players` row; step 2's saved results |
 | Under the list | The sentence, the back-test label, the key; "Show 20 more"; the price line; the switch for hidden players; the value note | Step 11a's label (R4); steps 1.9, 5.1 and 3d |
 
@@ -3845,3 +3846,23 @@ Hand-made data only: step 5's fake world (`tests/app/fake_app.py`), step 11c's h
 | Expected so far failed | A red box: "Expected so far did not load…". The rest shows. | Tell the chat with the details. |
 | A position has no player with 20+ points | The map card says so, with no image. | Expected late in the season. |
 | No ring and no lines on the map | Step 3d found no replacement at that position (no regular starter you can pick). The key has no "the replacement". | Tell the chat with the position. |
+
+### Change after the review (4 Dec 2026): All opens on To GW38
+**Result:** All now opens on the most points to GW38. One position still opens on points per extra £m.
+
+| Chunk | What it does | Why it is necessary |
+|---|---|---|
+| The opening sort (`players_view.default_sort`) | Gives To GW38 for All, and points per extra £m for GK, DEF, MID and FWD. | A small price gap gives a huge value: Leno is £0.1m above his replacement, so 281 per £m. All opened on cheap keepers. |
+| The sort follows the filter (`players_screen`) | When the filter changes, the sort changes too, until the reader picks a sort. A picked sort stays. | The reader's own choice must not jump away. |
+
+```mermaid
+flowchart TD
+    A[Filter changes] --> B{Did the reader pick a sort?}
+    B -- No --> C{All?}
+    C -- Yes --> D[Sort: To GW38]
+    C -- No --> E[Sort: Pts per extra £m]
+    B -- Yes --> F[The picked sort stays]
+```
+
+Tested: All opens on To GW38 with the title "Most points to GW38"; MID moves to value; back to All moves to To GW38; a picked "Owned" stays on MID.
+What can go wrong: a reader who picks the sort the filter would give anyway is treated as "not picked", so the next filter change moves it. It shows as a sort change after a filter tap.

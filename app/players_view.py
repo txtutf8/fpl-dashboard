@@ -28,7 +28,8 @@ from .week_view import flag_tag  # step 11d's amber tag: "75%", or the flag's wo
 
 FILTERS = PV.FILTERS  # All · GK · DEF · MID · FWD
 SORTS = PV.SORTS  # Pts per extra £m (default) · To GW38 · Owned · Price change
-DEFAULT_SORT = PV.DEFAULT_SORT
+DEFAULT_SORT = PV.DEFAULT_SORT  # a position opens on it: the value map's measure
+ALL_SORT = "To GW38"  # All opens on it (4 Dec 2026): by value, All opened on £4.5m keepers (Leno 281 per £m)
 MAP_MIN = 20.0  # points to GW38: a dot on the value map (docs/design.md)
 BEST = 4  # lime lines: the players with the most points per extra £m
 TOP = 2  # dashed Slate lines: the players with the most points to GW38
@@ -42,6 +43,13 @@ LOADING = "loading"
 
 
 # ---------- 3. the list ----------
+
+def default_sort(position: str) -> str:
+    """The sort a filter opens on: To GW38 with All, else points per extra £m (decided 4 Dec 2026, review of #72).
+    Reason: a player who costs a little more than the replacement gets a huge value (Leno, £0.1m above it: 281 per
+    £m), so All opened on cheap keepers. One position still opens on value: that is the value map's measure."""
+    return ALL_SORT if position == "All" else DEFAULT_SORT
+
 
 def season_columns(so: dict | None) -> tuple[pd.DataFrame | None, int | None]:
     """(step 11a's players table by player_id: scored, vs_model, gameweeks ; the season's counted gameweeks). None
