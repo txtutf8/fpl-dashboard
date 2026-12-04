@@ -97,3 +97,30 @@ def test_parts_table_and_by_position():
     assert parts.loc["pts_goals", "ratio"] == 2.0
     pos = backtest.by_position(bt, ("xpts",)).set_index("position")
     assert pos.loc["FWD", "xpts_bias"] == -2.0 and pos.loc["GK", "rows"] == 0
+
+
+def test_last_gameweek_stops_the_season_back_test(monkeypatch):
+    """Step 11a: last_gameweek limits the gameweeks that steps 3a and 3b's back-tests make. None: every gameweek."""
+    from dataclasses import dataclass
+
+    from src.fpl.model.minutes import backtest as mb
+    from src.fpl.model.rates import backtest as rb
+    from src.fpl.model.teams import backtest as tb
+
+    @dataclass
+    class Season:
+        gameweeks: list
+
+    seen = {}
+    monkeypatch.setattr(tb, "this_season", lambda data_dir: Season(list(range(1, 39))))
+    monkeypatch.setattr(mb, "this_season", lambda data_dir: Season(list(range(1, 39))))
+    monkeypatch.setattr(rb, "this_season", lambda data_dir: None)
+    monkeypatch.setattr(backtest.load, "player_gameweeks", lambda *a, **k: pd.DataFrame())
+    sides = pd.DataFrame({c: [1] for c in ("gameweek", "fixture_id", "team_id", "opponent_id", "home", "goals_pred",
+                                           "conceded_pred", "cs_prob")})
+    monkeypatch.setattr(tb, "run", lambda season, first, data_dir: seen.update(teams=season.gameweeks) or sides)
+    monkeypatch.setattr(mb, "run", lambda season, *a, **k: seen.update(minutes=season.gameweeks) or pd.DataFrame())
+    assert backtest.season_inputs(None, last_gameweek=12).empty
+    assert seen == {"teams": list(range(1, 13)), "minutes": list(range(1, 13))}
+    backtest.season_inputs(None)
+    assert seen == {"teams": list(range(1, 39)), "minutes": list(range(1, 39))}

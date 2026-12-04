@@ -60,6 +60,7 @@ from . import advice as A
 from . import fresh as F
 from . import moves as M
 from . import plan as PL
+from . import runs as R
 from .lineup import Entry, Lineup, best_eleven
 from .settings import LAST_GAMEWEEK, Settings
 
@@ -174,6 +175,7 @@ class Option:
     share: float | None = None  # the share of draws with a gain above 0
     last: bool = False  # this chip's set ends at this deadline: the margin does not apply
     passes: bool = False
+    runs: tuple | None = None  # step 11a: the 10 runs of the gain against waiting (runs.py); None: no draws
 
     @property
     def better_in(self) -> int | None:
@@ -497,7 +499,7 @@ class Chooser:
             last = chip.stop == g0
             min_share, min_gain = self.margin(chip)
             ok = mean > EPS if last else (share + 1e-12 >= min_share and mean + 1e-12 >= min_gain)
-            out.options.append(Option(chip, at, float(total), mean, share, last, ok))
+            out.options.append(Option(chip, at, float(total), mean, share, last, ok, R.runs(gain)))
         rank = {c: i for i, c in enumerate(ORDER)}
         key = lambda o: (-o.gain, rank.get(o.chip.name, len(ORDER)))  # noqa: E731
         if out.options:

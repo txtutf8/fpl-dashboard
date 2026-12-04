@@ -163,6 +163,22 @@ def test_a_file_of_step_6a_1_still_reads(season):
     assert T.transfers_of(decision(14, move=move)) == [move] and T.transfers_of(decision(14)) == []
 
 
+def test_a_file_with_runs_and_one_without_score_the_same(season, tmp_path):
+    """Step 11a: a file from this step holds `runs` next to each share; a file of step 6a.1 or 6b has none. The score
+    reads neither, so both score the same."""
+    made = [{"out": 7, "in": 98, "out_name": "P7", "in_name": "P98"}]
+    numbers = {"gain": 5.2, "share": 0.9, "better_in": 9, "hits": 0}
+    runs = [-1.0, 0.5, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0]
+    old = {**decision(14), "transfers": made, "hit": 0, "status": T.MOVE, "plan": {"followed": dict(numbers)}}
+    del old["move"]
+    new = {**old, "plan": {"followed": {**numbers, "runs": runs, "this_week": {**numbers, "runs": runs}}}}
+    write(season, old)
+    other = tmp_path / "with_runs"
+    write(other, new)
+    pd.testing.assert_frame_equal(RM.score(season).rows, RM.score(other).rows)
+    assert RM.score(other).rows.set_index("gameweek").loc[14, "move_gain"] == 5.2
+
+
 def test_a_file_saved_after_its_deadline_is_not_played(season):
     write(season, decision(14))
     write(season, decision(15, captain=14, saved_hours=-1))  # saved after the deadline: does not count

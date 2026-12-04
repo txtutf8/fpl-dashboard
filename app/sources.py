@@ -16,6 +16,8 @@
   config/optimizer.json, for the advice in "Your team" (advice_view.py).
 - step 6a.1: the model team's saved decisions (data/model_team/, src.fpl.optimizer.team) and their score
   (src.fpl.record.model_team), for the "Model team" tab (model_team_view.py).
+- step 11a: expected so far (src.fpl.record.so_far.tables): each player's expected and scored points this season. Made
+  in the background with its own key (about 30 seconds: this season's back-test). No screen shows it yet (11c on).
 
 The back-test record takes about 1 minute, and the projections about 15 seconds. The page must not wait for them
 on every load. So a Background object makes them once per state of the data, in a thread, and keeps the newest
@@ -320,6 +322,22 @@ def model_team_so_far(live_answers, data_dir: Path | None = None) -> dict:
     """Step 4.5's points so far for each team's decision for the live gameweek (src.fpl.record.model_team.so_far)."""
     from src.fpl.record import model_team
     return model_team.so_far(live_answers, DATA_DIR if data_dir is None else Path(data_dir))
+
+
+# ---------- step 11a: expected so far ----------
+
+def season_so_far_key(data_dir: Path | None = None, variants_file: Path | None = None) -> str:
+    """Changes with new results, player lists, deadline copies, saved or rebuilt files, or variants."""
+    data_dir = DATA_DIR if data_dir is None else Path(data_dir)
+    folders = [data_dir / d for d in ("daily", "deadlines", "gameweeks", "projections", "rebuilt")]
+    return f"so_far-{fingerprint(folders + [VARIANTS_FILE if variants_file is None else Path(variants_file)])}"
+
+
+def season_so_far(data_dir: Path | None = None, variants_file: Path | None = None) -> dict:
+    """Step 11a's three tables (weeks, players, summary): expected so far against scored so far, this season."""
+    from src.fpl.record import so_far
+    return so_far.tables(DATA_DIR if data_dir is None else Path(data_dir),
+                         VARIANTS_FILE if variants_file is None else Path(variants_file))
 
 
 # ---------- step 1.9: the score of FPL's price forecast ----------

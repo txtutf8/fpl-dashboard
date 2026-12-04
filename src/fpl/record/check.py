@@ -24,6 +24,8 @@ The step's rules (docs/steps/step-4-record.md, "Done when"):
   The back-test is marked in-sample (risk R4).
 - Step 1.9 (FPL's price forecast): the totals print as INFO. After 4 weeks of nights, the chat decides from them
   whether we need our own price rule.
+- Step 11a (expected so far): the count line prints as INFO. Scored so far must equal FPL's total_points (the next
+  gameweek's deadline copy) for every player with no gameweek left out (a second source, risk R7).
 """
 
 from __future__ import annotations
@@ -35,7 +37,7 @@ import pandas as pd
 
 from src.fpl import accepted, load
 
-from . import Record, backtest_record, examples, live_record, luck, metrics, prices, scoreboard, shares
+from . import Record, backtest_record, examples, live_record, luck, metrics, prices, scoreboard, shares, so_far
 from .metrics import REASONS, TABLES
 
 LIVE_GAP = 0.10  # live and back-test: a gap in average error above 0.10 points per player-gameweek is a PROBLEM
@@ -457,6 +459,34 @@ def check_prices(sc: prices.Score) -> list[tuple[str, str]]:
     return out
 
 
+def check_so_far(t: dict, data_dir: Path = load.DATA_DIR) -> list[tuple[str, str]]:
+    """Step 11a: expected so far. INFO: the count line. A second source (risk R7): FPL's total_points in the next
+    gameweek's deadline copy. PROBLEM when a player with no gameweek left out has another scored sum."""
+    s, w, p = t["summary"].iloc[0], t["weeks"], t["players"]
+    if pd.isna(s["first_gameweek"]):
+        return [("INFO", "Expected so far (step 11a): no gameweek with results yet.")]
+    first, last = int(s["first_gameweek"]), int(s["last_gameweek"])
+    k = int(w.loc[w["source"] == so_far.BACKTEST, "gameweek"].nunique())
+    left = list(s["left_out"])
+    which = f" ({', '.join(f'GW{g}' for g in left)})" if left else ""
+    gap = (f" Regular starters ({int(s['starters'])} players with {so_far.STARTER_MINUTES}+ minutes): "
+           f"{s['starters_gap']:+.1f} points vs model on average." if int(s["starters"]) else "")
+    out = [("INFO", f"Expected so far: {len(p):,} players, GW{first} to GW{last}, {k} gameweeks from the back-test, "
+                    f"{len(left)} left out{which}.{gap}")]
+    totals, where = so_far.fpl_totals(data_dir, last)
+    if totals is None:
+        return out + [("INFO", f"Expected so far: scored so far is not checked against FPL's total_points: {where}.")]
+    diff = so_far.differences(p, totals)
+    checked = int(((p["left_out"] == 0) & p["player_id"].isin(totals.index)).sum())
+    if diff.empty:
+        return out + [("OK", f"Expected so far: scored so far equals FPL's total_points for all {checked:,} players "
+                             f"with no gameweek left out ({where}).")]
+    shown = "; ".join(f"player {r.player_id}: {r.scored:g} against {r.total_points:g}" for r in diff.head(5).itertuples())
+    more = f" and {len(diff) - 5} more" if len(diff) > 5 else ""
+    return out + [("PROBLEM", f"Expected so far: scored so far differs from FPL's total_points ({where}) for "
+                              f"{len(diff)} players with no gameweek left out: {shown}{more}.")]
+
+
 def run_checks(data_dir: Path = load.DATA_DIR, variants_file: Path | None = None, bt_rows: pd.DataFrame | None = None,
                bar_file: Path | None = None) -> dict:
     """All the checks. Returns the records and the rule lines ("results")."""
@@ -494,6 +524,12 @@ def run_checks(data_dir: Path = load.DATA_DIR, variants_file: Path | None = None
     report["live_vs_bt"] = cmp = live_vs_backtest(live, bt)
     res += check_live_vs_backtest(cmp)
     res += check_bar(live, bt)
+    try:  # step 11a: from the two records' rows (no second back-test)
+        report["so_far"] = sf = so_far.tables(data_dir, variants_file, backtest_rows=bt.rows if len(bt.rows) else None,
+                                              live=(live.rows, live.notes))
+        res += check_so_far(sf, data_dir)
+    except Exception as err:  # noqa: BLE001 - one line, the other checks still run
+        res.append(("PROBLEM", f"Expected so far (step 11a): it does not run: {type(err).__name__}: {err}"))
     report["prices"] = sc = prices.score(data_dir)
     res += check_prices(sc)
     return report

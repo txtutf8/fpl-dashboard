@@ -18,6 +18,8 @@ The search (a beam):
 
 The score: each plan's points per draw, summed over the horizon, minus hits, against "hold every week" on the same
 draws: the expected gain (the mean) and "better in N of 10" (the share of draws with a gain above 0).
+Step 11a: each plan with draws also keeps its 10 runs (runs.py, decision 10 of docs/design.md): N of them above 0,
+N = better_in. The runs only describe the draws; no decision reads them.
 Every single move of step 6a is a plan too (the move this week, then hold), with 6a's own numbers. So 6b never gives
 worse advice than 6a on the same data: if 6a's move passes, a plan with at least its gain passes.
 
@@ -61,6 +63,7 @@ import numpy as np
 
 from . import advice as A
 from . import moves as M
+from . import runs as R
 from .draws import Points
 from .lineup import FORMATIONS, POSITIONS, Entry, Lineup, best_eleven
 from .settings import Settings
@@ -124,6 +127,8 @@ class Candidate:
     bank_after: int = 0  # £0.1m after this week's moves
     alone: "Candidate | None" = None  # rule (b): this week's moves, then hold. None: the plan has no later move, so
     #                                   it is its own `alone` (or it holds this week)
+    runs: tuple | None = None  # step 11a: the 10 runs of the gain, low to high (runs.py, decision 10 of
+    #                            docs/design.md); better_in of them are above 0. None: no draws (FPL's numbers)
 
     @property
     def this_week(self) -> "Candidate | None":
@@ -492,7 +497,7 @@ def search(board: Board, squad: list[int], positions: dict, selling: dict, bank:
             share = None if board.draws is None else float((gain > 0).mean())
             signal = sum(int(marks.get(o) == M.FALL) + int(marks.get(i) == M.RISE) for o, i in node.weeks[0])
             cands[node.weeks] = Candidate(node.weeks, float(np.mean(gain)), share, sum(x.hit for x in weeks), signal,
-                                          weeks[0].bank)
+                                          weeks[0].bank, runs=_runs(board, gain))
         if singles is None and not first_fixed:
             for _, o, i, after in s.singles(root_squad, root.sell, bank, 0):
                 weeks = (((o, i),),) + ((),) * (n - 1)
@@ -502,7 +507,8 @@ def search(board: Board, squad: list[int], positions: dict, selling: dict, bank:
                 gain = s.per_draw(plan) - hold_total
                 share = None if board.draws is None else float((gain > 0).mean())
                 signal = int(marks.get(o) == M.FALL) + int(marks.get(i) == M.RISE)
-                cands[weeks] = Candidate(weeks, float(np.mean(gain)), share, sum(x.hit for x in plan), signal, after)
+                cands[weeks] = Candidate(weeks, float(np.mean(gain)), share, sum(x.hit for x in plan), signal, after,
+                                         runs=_runs(board, gain))
     for c in singles or []:
         cands[c.weeks] = c  # step 6a's own numbers (the same draws): its move is judged exactly as 6a judged it
     alone: dict = {}  # this week's moves -> "these moves, then hold" (rule b)
@@ -517,14 +523,15 @@ def search(board: Board, squad: list[int], positions: dict, selling: dict, bank:
                 plan = s.replay(squad, sell, bank, free, weeks)
                 gain = s.per_draw(plan) - hold_total
                 share = None if board.draws is None else float((gain > 0).mean())
-                got = Candidate(weeks, float(np.mean(gain)), share, sum(x.hit for x in plan), c.signal, plan[0].bank)
+                got = Candidate(weeks, float(np.mean(gain)), share, sum(x.hit for x in plan), c.signal, plan[0].bank,
+                                runs=_runs(board, gain))
             alone[c.now] = got
         cands[key] = replace(c, alone=got)
     allc = list(cands.values())
     out = Plan(HOLD, settings=_used(settings), plans=len(allc))
     if not allc:
         out.status = NO_MOVE
-        out.followed = Candidate(hold_weeks, 0.0, None if board.draws is None else 0.0, 0, 0, bank or 0)
+        out.followed = _hold_every_week(board, hold_weeks, bank)
         out.weeks = hold
         return out
     passing = [c for c in allc if rule.passes(c)]
@@ -535,10 +542,21 @@ def search(board: Board, squad: list[int], positions: dict, selling: dict, bank:
         out.status = MOVE if out.chosen.now else SAVE
     else:
         held = [c for c in allc if not c.now]
-        zero = Candidate(hold_weeks, 0.0, None if board.draws is None else 0.0, 0, 0, bank or 0)
+        zero = _hold_every_week(board, hold_weeks, bank)
         out.followed = rank(held, 1)[0] if held and rank(held, 1)[0].gain > 0 else zero
     out.weeks = s.replay(squad, sell, bank, free, out.followed.weeks)
     return out
+
+
+def _runs(board: Board, gain) -> tuple | None:
+    """Step 11a: the 10 runs of a plan's gain per draw (runs.py). None: no draws (FPL's numbers)."""
+    return None if board.draws is None else R.runs(gain)
+
+
+def _hold_every_week(board: Board, hold_weeks: tuple, bank: int | None) -> Candidate:
+    """"Hold every week" against itself: a gain of 0 in every draw, so better in 0 of 10 and 10 runs at 0."""
+    zero = None if board.draws is None else np.zeros(board.draws.shape[2])
+    return Candidate(hold_weeks, 0.0, None if board.draws is None else 0.0, 0, 0, bank or 0, runs=_runs(board, zero))
 
 
 def _used(settings: Settings) -> dict:
@@ -571,7 +589,7 @@ def make_prepared(prep: A.Prepared, squad: A.Squad, settings: Settings, price_ma
             return Plan(NO_LINEUP, advice=advice, settings=_used(settings), problem=advice.problem)
         n = len(prep.gameweeks)
         singles = [Candidate((((m.out_id, m.in_id),),) + ((),) * (n - 1), m.gain, m.share, 0, m.signal,
-                             M.tenths(m.bank_after)) for m in found]
+                             M.tenths(m.bank_after), runs=m.runs) for m in found]
     board = Board.of_points(prep.points)
     pool = {i for _, i, _ in prep.candidates}
     free = None if first_squad else squad.free_transfers

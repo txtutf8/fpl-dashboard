@@ -2,7 +2,7 @@
 
 **Result:** two new Outputs: "expected so far" for every player this season, and the 10 runs of every optimizer decision.
 
-**Status:** Planned (4 Dec 2026). After step 6b.1. No screen changes: steps 11c to 11g show the data.
+**Status:** Built (4 Dec 2026). No screen changes: steps 11c to 11g show the data. Real data: 28.7 s from a cold start; starters' gap +6.1 (193 players); scored so far equals FPL's `total_points` for all 675 players. Dry run 39 to 45 s (main 41 s). Done after the first model-team file with runs (watch list). Eight changes to accept: see "Changes to accept" below.
 **On the hourly jobs' path:** yes. The runs change `src/fpl/optimizer/` and the model team's files, which the save job writes. The dry run is the main test.
 No change to the collector, the workflows or the push script, so no real run by hand after the merge.
 
@@ -41,17 +41,31 @@ No change to the collector, the workflows or the push script, so no real run by 
 - **A new player:** only his gameweeks with rows. `gameweeks` says how many.
 - **Time:** the back-test of this season only (`backtest_season`, this season, from GW1), not the past seasons. The design measured about 40 s.
 
+## Changes to accept (4 Dec 2026)
+| # | Change | Why |
+|---|---|---|
+| 1 | The minutes back-test (step 3b's code) skips a gameweek with no result to test. Same rows out. | It made the history of 26 unplayed gameweeks, then dropped it. The back-test of this season went from 65 s to under 30 s. |
+| 2 | The points back-test (step 3d's code) takes `last_gameweek`. Without it, the result is the same as before. | "Expected so far" needs only the gameweeks before `live_from`. The time then stays flat all season. |
+| 3 | A player's `left_out` counts only gameweeks with minutes above 0 or points other than 0, and no projection. | 19 player-gameweeks (GW1: 13, GW2: 6) have a match and no back-test row. All have 0 minutes and 0 points: they change neither sum. |
+| 4 | The check reads `total_points` from the next gameweek's deadline copy, not the daily file. | The daily file can hold part of a gameweek being played. The deadline copy is saved before its first match. |
+| 5 | The middles use the "hazen" quantile rule. | One draw per slice gives that draw; two give the point halfway. A middle stays on its side of 0. |
+| 6 | A run above 0 saves as 0.01 at least; −0.0 saves as 0.0. | With 2 decimals, +0.004 would save as 0 and the file would lose one count. |
+| 7 | The check reuses step 4's rows, so its back-test ranges can differ from `so_far.tables()` alone by 1 point. | Step 3d.1 simulates per batch of rows. Means, sums and counts are the same. The check runs no second back-test. |
+| 8 | One old test changed: the model team file's key set has `runs`. | The new field. |
+- "Hold every week" has ten runs at 0: a gain of 0 in every draw, so 0 of 10.
+- The starters' gap on real data is +6.1 (193 players); the design saw +5.9.
+
 ## Done when
-- [ ] `so_far.tables()` gives the three tables with the columns above, from step 3d's and step 4's Outputs only.
-- [ ] Both sides cover the same gameweeks; a gameweek left out is in `summary.left_out`. A test with a missing file proves it.
-- [ ] On real data: `scored` equals FPL's `total_points` for every player with no gameweek left out, or the pull request lists each difference with its cause.
-- [ ] The pull request reports `starters_gap` and `starters` on real data (the design saw +5.9 on 4 Dec 2026).
-- [ ] Time on the build machine: under 60 s for this season, from a cold start. The pull request reports it.
-- [ ] The app loads it in the background with its own key; no screen shows it yet (11c and later).
-- [ ] Runs: tests with hand-made draws at the shares 0.0, 0.09, 0.10, 0.69, 0.70, 0.95 and 1.0. Each time exactly N lime runs (above 0), N = `better_in`, the rest at 0 or below, low to high.
-- [ ] The model team's files from this step hold `runs`; a file of step 6a.1 or 6b still reads and scores.
-- [ ] The tests pass, the dry run included. The pull request reports the dry run's time (limit 120 s).
-- [ ] The step 4 check has the new line. `docs/how-it-works.md`, `docs/edge-cases.md` (E45, F40 to F42) and the status table are updated.
+- [x] `so_far.tables()` gives the three tables with the columns above, from step 3d's and step 4's Outputs only.
+- [x] Both sides cover the same gameweeks; a gameweek left out is in `summary.left_out`. A test with a missing file proves it.
+- [x] On real data: `scored` equals FPL's `total_points` for every player with no gameweek left out, or the pull request lists each difference with its cause.
+- [x] The pull request reports `starters_gap` and `starters` on real data (the design saw +5.9 on 4 Dec 2026).
+- [x] Time on the build machine: under 60 s for this season, from a cold start. The pull request reports it.
+- [x] The app loads it in the background with its own key; no screen shows it yet (11c and later).
+- [x] Runs: tests with hand-made draws at the shares 0.0, 0.09, 0.10, 0.69, 0.70, 0.95 and 1.0. Each time exactly N lime runs (above 0), N = `better_in`, the rest at 0 or below, low to high.
+- [x] The model team's files from this step hold `runs`; a file of step 6a.1 or 6b still reads and scores.
+- [x] The tests pass, the dry run included. The pull request reports the dry run's time (limit 120 s).
+- [x] The step 4 check has the new line. `docs/how-it-works.md`, `docs/edge-cases.md` (E45, F40 to F42) and the status table are updated.
 
 ## How to check
 - `python -m pytest -q` (the dry run included).

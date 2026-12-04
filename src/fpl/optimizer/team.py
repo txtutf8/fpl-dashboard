@@ -65,6 +65,7 @@ from . import advice as A
 from . import chips as C
 from . import moves as M
 from . import plan as PL
+from . import runs as RU
 from .fresh import BENCH_WEIGHT, BUDGET, MAX_SWAPS, QUOTA, SQUAD_SIZE, best_squad, cheap_squad, squad_value  # noqa: F401
 from .lineup import POSITIONS, Entry, Lineup, best_eleven
 from .settings import LAST_GAMEWEEK, Settings
@@ -364,7 +365,7 @@ def _candidate(c: PL.Candidate | None, world: World) -> dict | None:
 def _numbers(c: PL.Candidate) -> dict:
     """A plan's numbers against hold every week. `this_week` (rule b): this week's moves, then hold."""
     return {"gain": round(c.gain, 4), "share": None if c.share is None else round(c.share, 4),
-            "better_in": c.better_in, "hits": c.hits}
+            "runs": RU.saved(c.runs), "better_in": c.better_in, "hits": c.hits}
 
 
 def plan_dict(plan: PL.Plan, world: World) -> dict:
@@ -386,9 +387,9 @@ def _move_dict(m: M.Move, world: World, numbers: str, suggested: bool = False) -
     out = {"out": m.out_id, "in": m.in_id, "out_name": _name(world, m.out_id), "in_name": _name(world, m.in_id),
            "gain": round(m.gain, 4), "bank_after": round(m.bank_after, 1)}
     if numbers == "ep_next":
-        out.update({"share": None, "better_in": None})
+        out.update({"share": None, "runs": None, "better_in": None})
     else:
-        out.update({"share": round(m.share, 4), "better_in": m.better_in})
+        out.update({"share": round(m.share, 4), "runs": RU.saved(m.runs), "better_in": m.better_in})
     if suggested:
         out["suggested"] = True
     return out
@@ -464,8 +465,8 @@ def chip_dict(ch: C.Chips | None) -> dict | None:
         if o is None or o.chip is None:
             return None
         return {"chip": o.chip.name, "set": o.chip.set, "gain": round(o.gain, 4),
-                "share": None if o.share is None else round(o.share, 4), "better_in": o.better_in, "last": o.last,
-                "passes": o.passes}
+                "share": None if o.share is None else round(o.share, 4), "runs": RU.saved(o.runs),
+                "better_in": o.better_in, "last": o.last, "passes": o.passes}
 
     horizon = set(ch.horizon)
     return {"status": ch.status, "chip": ch.chip.name if ch.chip else None,

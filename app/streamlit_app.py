@@ -543,6 +543,8 @@ def main():
     if status.warnings:
         show(R.warning_banner(status.warnings, freshness.FIX if status.fix else None))
     bg.get("spot", sources.spot_key(), sources.spot_data)  # starts in the background; shown in the Track record tab
+    bg.get("season_so_far", sources.season_so_far_key(), sources.season_so_far)  # step 11a: in the background; no
+    #                                                                            screen shows it yet (11c and later)
     with st.spinner("Making projections from the newest data (about 15 seconds)…"):
         proj, stale = bg.get("projections", sources.projection_key(), sources.projection_data, wait=True)
     data = proj.value if proj is not None and not proj.error else None

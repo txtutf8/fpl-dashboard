@@ -47,6 +47,19 @@ def test_baseline_and_real_minutes(bt):
     assert rot["bucket"] == 3 and rot["base_bucket"] == 0
 
 
+def test_a_gameweek_not_played_yet_makes_no_history(season):
+    """Step 11a: with results up to GW11, GW12 to GW16 have no target row. Their history is not made (the slow part),
+    and the rows of GW5 to GW11 do not change."""
+    full = backtest.backtest()
+    pg = season.tables["player_gameweeks"]
+    season.tables["player_gameweeks"] = pg[pg["gameweek"] <= 11].reset_index(drop=True)
+    season.calls.clear()
+    out = backtest.backtest()
+    asked = {as_of for name, as_of in season.calls if name == "player_gameweeks" and as_of is not None}
+    assert asked == {deadline(gw) for gw in range(5, 12)}
+    pd.testing.assert_frame_equal(out, full[full["gameweek"] <= 11].reset_index(drop=True))
+
+
 def test_horizons_predict_later_gameweeks(season):
     out = backtest.run(backtest.this_season(), model.load_formula(), first_gameweek=10, horizons=(0, 3))
     far = out[out.horizon == 3]
