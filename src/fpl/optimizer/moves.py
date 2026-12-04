@@ -23,6 +23,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from . import runs as R
 from .draws import Points
 from .lineup import Entry, Lineup, best_eleven
 
@@ -50,6 +51,7 @@ class Move:
     share: float  # the share of draws with a gain above 0
     bank_after: float  # £m left in the bank after the move
     signal: int = 0  # 0 to 2: his out player falls tonight, his in player rises tonight (step 1.9)
+    runs: tuple | None = None  # step 11a: the 10 runs of the gain, low to high (runs.py); None: no draws
 
     @property
     def better_in(self) -> int:
@@ -143,7 +145,8 @@ def gains(squad: list[int], positions: dict[int, str], points: Points, moves: li
         if not ok:
             continue
         signal = int(marks.get(o) == FALL) + int(marks.get(i) == RISE)
-        out.append(Move(o, i, float(total.mean()), float((total > 0).mean()), bank_after / 10, signal))
+        out.append(Move(o, i, float(total.mean()), float((total > 0).mean()), bank_after / 10, signal,
+                        R.runs(total)))
     return out
 
 

@@ -59,6 +59,26 @@ def run(at: AppTest) -> AppTest:
     return at
 
 
+def test_expected_so_far_starts_in_the_background_and_no_screen_shows_it(page, monkeypatch):
+    """Step 11a: the page starts expected so far with its own key and does not wait for it. Steps 11c on show it."""
+    import threading
+    started = threading.Event()
+    release = threading.Event()
+
+    def slow(*a, **k):
+        started.set()
+        release.wait(20)  # still running when the page is done: the page did not wait
+        return {}
+
+    monkeypatch.setattr(sources, "season_so_far", slow)
+    monkeypatch.setattr(sources, "season_so_far_key", lambda *a, **k: "so_far-test")
+    at = run(AppTest.from_file(APP, default_timeout=30))
+    assert started.wait(10)
+    release.set()
+    words = texts(at).lower()
+    assert "expected so far" not in words and "vs model" not in words
+
+
 def test_page_shows_both_tabs_with_every_element(page):
     at = run(AppTest.from_file(APP, default_timeout=30))
     time.sleep(0.3)  # the back-test thread (fake: instant)

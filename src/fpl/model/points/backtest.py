@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import gzip
 import json
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -89,11 +90,13 @@ def deadline_rules(data_dir: Path = load.DATA_DIR) -> tuple[int, list[str]] | No
 
 # ---------- 2. the inputs at past deadlines (the exception: steps 3a, 3b and 3c's back-test code) ----------
 
-def season_inputs(season: str | None, data_dir: Path = load.DATA_DIR, first_gameweek: int = 1) -> pd.DataFrame:
+def season_inputs(season: str | None, data_dir: Path = load.DATA_DIR, first_gameweek: int = 1,
+                  last_gameweek: int | None = None) -> pd.DataFrame:
     """For each gameweek N from first_gameweek: one row per player with one match in GW N, with the engine's inputs
     as made at the GW N deadline (combine()'s columns), and made_for = N. season None = this season (step 2).
     Players: those in the season's player stats for GW N (step 2 or 2b), as in step 3b's back-test.
-    Also: the real stats of GW N (step 2 or 2b player_gameweeks)."""
+    Also: the real stats of GW N (step 2 or 2b player_gameweeks).
+    last_gameweek (step 11a): stop after this gameweek (None: every gameweek). The rows up to it do not change."""
     from src.fpl.model.minutes import backtest as mb
     from src.fpl.model.minutes import model as mm
     from src.fpl.model.rates import backtest as rb
@@ -106,6 +109,9 @@ def season_inputs(season: str | None, data_dir: Path = load.DATA_DIR, first_game
     else:
         ts, ms, rs = tb.past_season(season, data_dir), mb.past_season(season, data_dir), rb.past_season(season, data_dir)
         truth = past.player_gameweeks(season, data_dir=data_dir)
+    if last_gameweek is not None:
+        ts = replace(ts, gameweeks=[g for g in ts.gameweeks if g <= last_gameweek])
+        ms = replace(ms, gameweeks=[g for g in ms.gameweeks if g <= last_gameweek])
     sides = tb.run(ts, first_gameweek, data_dir)
     if sides.empty:
         return pd.DataFrame()
@@ -223,10 +229,12 @@ def season_average(rows: pd.DataFrame, truth: pd.DataFrame) -> pd.Series:
     return pd.Series(lookup.reindex(keys).fillna(0.0).to_numpy(float), index=rows.index)
 
 
-def backtest_season(season: str | None, data_dir: Path = load.DATA_DIR, first_gameweek: int = 1) -> pd.DataFrame:
+def backtest_season(season: str | None, data_dir: Path = load.DATA_DIR, first_gameweek: int = 1,
+                    last_gameweek: int | None = None) -> pd.DataFrame:
     """The back-test rows of one season: season_inputs, the real points (points and the parts, with "real_"),
-    fpl (FPL's projection) and baseline. Apply the engine with add_projection()."""
-    rows = season_inputs(season, data_dir, first_gameweek)
+    fpl (FPL's projection) and baseline. Apply the engine with add_projection().
+    last_gameweek (step 11a): stop after this gameweek (None: every gameweek with results)."""
+    rows = season_inputs(season, data_dir, first_gameweek, last_gameweek)
     if rows.empty:
         return rows
     real = scoring.actual_parts(rows)

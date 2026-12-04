@@ -29,7 +29,7 @@ flowchart TD
     V[Variants: main + max 3 challengers] --> M
     M --> S[Save job: frozen file before each deadline]
     M --> R[Rebuild: only when a save is missing]
-    M --> O[Optimizer: this week, step 6a;<br/>transfer plan, step 6b; chips, step 6b.1]
+    M --> O[Optimizer: this week, step 6a;<br/>transfer plan, step 6b; chips, step 6b.1;<br/>10 runs per decision, step 11a]
     S --> MT[Model team: three teams' decisions,<br/>frozen before each deadline, step 6a.1]
     O --> MT
     subgraph S2[2. Model and optimizer]
@@ -48,11 +48,13 @@ flowchart TD
     W -. challenger ideas .-> V
     MT --> MS[Model team's points, step 6a.1]
     D --> MS
+    T --> SF[Expected so far per player,<br/>step 11a: never saved]
     subgraph S3[3. Tracking]
         T
         B
         W
         MS
+        SF
     end
     S1 --> APP[Dashboard: shows all three]
     S2 --> APP
@@ -91,6 +93,7 @@ The work is split into standalone steps. See `docs/steps/README.md`. This page e
 - Step 4.5.1 puts each player's saved projection under his points so far in "Your team". The line compares the points and the projection of the same finished players.
 - Step 6a shows your best 11 on a pitch, the captain, and the best single transfer or "hold". A move must win in 7 of 10 simulations. Nothing is saved.
 - Step 6a.1 lets the model play FPL with its own team. Its decisions are saved before each deadline and scored against two teams to beat.
+- Step 11a makes two new outputs for the Forecast screens: each player's expected and scored points so far this season, and the 10 runs of every optimizer decision. No screen shows them yet.
 
 ## Step 1: data collector (version 1.3)
 
@@ -3272,3 +3275,134 @@ GW14's decision, made from the GW13 data. Random squads of real players, picked 
 | The search is slow | "Built in N s" above 30 s, or "decided in N s" above 60 s in the save job. | Tell the chat. A smaller `beam` or `singles` helps. |
 | A later Free Hit week shows permanent moves | The strip shows "FH" and moves in the same week. | A written limit: that week is planned again when it comes. |
 | No chips table (no team ID, or FPL lists none) | No chip line, no lines under the strip. | Nothing: the advice works without chips. |
+
+## Step 11a: new data for the Forecast screens (4 Dec 2026)
+
+**Result:** two new outputs for the Forecast screens: each player's expected and scored points so far, and the 10 runs of every optimizer decision.
+
+No screen shows them yet: steps 11c to 11g draw them. The step file is `docs/steps/step-11a-forecast-data.md`.
+The rules come from `docs/design.md`: decision 10 (the runs) and "Data the screens need". Risks: R4, R7, R18; on the job path R2.
+
+### Expected so far (`src/fpl/record/so_far.py`)
+`so_far.tables()` gives three tables. Nothing is saved: tracking scores, it does not save (spheres rule 4).
+| Table | One row per | Columns |
+|---|---|---|
+| `weeks` | player and gameweek | `player_id`, `code`, `gameweek`, `expected`, `scored`, `xpts_p10`, `xpts_p90`, `minutes`, `source`, `matches` |
+| `players` | player | `player_id`, `code`, `gameweeks`, `expected`, `scored`, `vs_model` (scored − expected), `minutes`, `backtest_gameweeks`, `left_out` |
+| `summary` | (one row) | `first_gameweek`, `last_gameweek`, `live_from`, `left_out` (a list of gameweeks), `starters_gap`, `starters` |
+
+- **Sources by gameweek:** before main's first live gameweek (`start_gameweek`, GW13): step 3d's back-test of this season, with step 3d.1's ranges. `source` = "back-test".
+  From GW13: step 4's live rows, the file saved before the deadline, else a rebuilt file (rule 5). `source` = "saved" or "rebuilt".
+- **The back-test says so (R4):** every row of the back-test part has `source` = "back-test". The screens label it.
+- **Same gameweeks on both sides:** a gameweek counts only with a projection and a result. A gameweek with results and no file is left out of both sums, and listed in `summary.left_out` (F40).
+- **A player's `left_out`:** his gameweeks with minutes above 0 or points other than 0, and no projection. Only these change his scored sum.
+- **A double gameweek:** the sum of his matches. No range: step 3d.1 has none for a sum.
+- **A player who moved clubs (F41):** one player, one row per gameweek. FPL's player ID does not change in a season.
+- **A new player (F42):** only his gameweeks with rows. `gameweeks` says how many.
+- **Regular starters' average gap:** the mean `vs_model` of players with 600 or more minutes. The screens read a player's gap against it.
+- **Time:** the back-test of this season, up to the gameweek before GW13 (`last_gameweek`). So the time stays the same all season.
+
+### The 10 runs (`src/fpl/optimizer/runs.py`, decision 10)
+A decision's gain is known in each draw. The page draws it as 10 runs, so the words, the colours and the margin give one count.
+1. N = floor(10 × the share of draws with a gain above 0). This is step 6a's "better in N of 10".
+2. N runs come from the draws ahead of 0: the middles of N equal slices of them.
+3. 10 − N runs come from the draws at 0 or below: the middles of 10 − N equal slices of them.
+4. The runs go low to high. Exactly N runs are above 0.
+- **Why not the 5%, 15% … 95% points of all draws:** at a share of 0.69 they put 7 runs above 0, but the margin says 6 of 10 (E45).
+- **Where:** every plan with draws (step 6b), every single move (step 6a), and every chip option (step 6b.1). "Hold every week" has ten runs at 0.
+- **No draws, no runs:** FPL's numbers team has one number per player, so `runs` is empty (`null`).
+- **The model team's files:** `runs` next to each saved `share`: 10 numbers, 2 decimals. A run above 0 saves as 0.01 at least, so the file keeps the count.
+  An old file without `runs` still reads and scores. No decision reads the runs: they only describe the draws.
+
+### The check line (step 4 check)
+- INFO: "Expected so far: 675 players, GW1 to GW12, 12 gameweeks from the back-test, 0 left out. Regular starters (193 players with 600+ minutes): +6.1 points vs model on average."
+- OK or PROBLEM: scored so far against FPL's `total_points`, for every player with no gameweek left out (R7: a second source).
+  The source is the next gameweek's deadline copy: it is saved before any match of that gameweek, so it holds the points to the last finished gameweek exactly.
+- The check uses the rows step 4 already made, so it runs no second back-test.
+
+### The app
+`app/sources.py` has a loader with its own key (`season_so_far`). The page starts it in the background (`sources.Background`) and never waits for it.
+The key changes when a daily file, a deadline copy, a result, a saved or rebuilt file, or the variants file changes.
+
+### Changes to accept
+| Change | Why |
+|---|---|
+| The minutes back-test (step 3b) skips a gameweek that has no result to test. Same rows out. | It made the history of 26 unplayed gameweeks and then dropped it. The back-test of this season went from 65 s to under 30 s. |
+| The points back-test (step 3d) takes `last_gameweek`. | "Expected so far" needs the back-test only up to GW12. The time then stays the same all season. |
+| A player's `left_out` counts only gameweeks with minutes or points. | 19 player-gameweeks have a match and no back-test row, all with 0 minutes and 0 points. They change neither sum. |
+| The check reads `total_points` from the next deadline copy, not the daily file. | The daily file can hold part of a gameweek being played. The deadline copy is saved before its first match. |
+| The middles use the "hazen" rule. | One draw per slice gives that draw; two give the point halfway. A middle stays on its side of 0. |
+| A run above 0 saves as 0.01 at least. | With 2 decimals, a run of +0.004 would save as 0 and the file would lose one count. |
+| The check's back-test ranges can differ from `so_far.tables()` alone by 1 point. | Step 3d.1 simulates per batch of rows. The means, sums and counts do not change. |
+| One old test changed: the model team file's key set has `runs`. | The new field. |
+
+### Flow
+```mermaid
+flowchart TD
+    A[Results: data/gameweeks] --> D{Gameweek before GW13?}
+    D -- Yes --> E[Step 3d back-test of this season,<br/>to GW12, with ranges]
+    D -- No --> F[Step 4 live rows:<br/>saved, else rebuilt]
+    E --> G[source = back-test]
+    F --> H[source = saved or rebuilt]
+    G --> I[Weeks: expected and scored per gameweek]
+    H --> I
+    I --> J{Result but no projection?}
+    J -- Yes --> K[Left out on both sides, counted]
+    J -- No --> L[Players: sums, vs model]
+    L --> M[Starters' average gap: 600+ minutes]
+    L --> N[Check: scored = FPL total_points<br/>in the next deadline copy]
+    M --> O[App: loaded in the background, no screen yet]
+    P[Optimizer: gain per draw] --> Q[N = better in N of 10]
+    Q --> R[N runs from the draws ahead,<br/>10 - N from the draws behind]
+    R --> S[Plans, moves, chip options]
+    S --> T[Model team file: runs next to share]
+```
+
+### Chunks
+| Chunk | What it does | Why it is necessary |
+|---|---|---|
+| Expected so far (`src/fpl/record/so_far.py`, new) | The three tables from step 3d's back-test and step 4's live rows. | Week, Players, Player and Record show "vs model". |
+| Same gameweeks on both sides | Leaves out a gameweek with a result and no file, on both sides, and counts it. | Else "vs model" compares different weeks. |
+| Starters' average gap | The mean gap of players with 600+ minutes. | The screens read a player's gap against it. |
+| Back-test speed (`src/fpl/model/minutes/backtest.py`, `src/fpl/model/points/backtest.py`) | Skips unplayed gameweeks; stops at `last_gameweek`. | The design measured about 40 s. Now 28.7 s from a cold start. |
+| The app's loader (`app/sources.py`, `app/streamlit_app.py`) | One loader with its own key, made in the background. | Every later step reads the same result. The page never waits. |
+| The runs (`src/fpl/optimizer/runs.py` new, `plan.py`, `moves.py`, `chips.py`) | 10 runs for every plan, move and chip option with draws. | The call, After this week and Plan draw them. |
+| Runs in the model team's files (`src/fpl/optimizer/team.py`) | The save job writes `runs` next to `share`. | Plan's model team view draws them. |
+| A check line (`src/fpl/record/check.py`) | INFO with the count and the gap; OK or PROBLEM on `total_points`. | A second source checks the sum (R7). |
+| The dry run checks the runs (`tests/test_dry_run.py`) | Each model-team file must hold `runs` next to each share, `better_in` of them above 0. | The save job writes the runs: the dry run is the main test. |
+
+### Result on real data (4 Dec 2026)
+- **Time:** `so_far.tables()` took 28.7 s from a cold start (the limit is 60 s). Before the speed change, the back-test alone took 65 s.
+- **Count:** 675 players, GW1 to GW12, all 12 gameweeks from the back-test (GW13 has no results yet). No gameweek left out.
+- **Starters' average gap:** +6.1 points (193 players with 600+ minutes). The design saw +5.9.
+- **Second source:** scored so far equals FPL's `total_points` for all 675 players (the GW13 deadline copy, saved 01 Dec 18:15 UTC). No difference.
+- **No back-test row:** 19 player-gameweeks (GW1: 13, GW2: 6) have a match but no back-test row. All have 0 minutes and 0 points, so no sum changes.
+- **Moved clubs (F41):** 5 players changed clubs between GW1 and GW3. Each has one row per gameweek, and his sum equals FPL's.
+- **New players (F42):** 78 players have their first counted gameweek after GW1. All 78 sums equal FPL's.
+- **No double gameweek** this season yet. A test covers it.
+- **The runs (scratch save, a copy of `data/`, GW14, model team's first squad):** the plan gains +3.8, better in 5 of 10 (share 0.58); runs −22, −14, −9, −5, −2, 3, 8, 13, 18, 29.
+  The best chip gains +0.5, share 0.497, so better in 4 of 10; runs −11, −7, −4, −3, −1, 0, 1, 3, 6, 11: four above 0. FPL's numbers team: no runs. The save took 22 s.
+- **The step 4 check:** "all checks OK", with the two new lines.
+
+### The tests
+Hand-made worlds and draws only: no real team ID and no real manager's data.
+- **Runs** (`tests/optimizer/test_optimizer_runs.py`, 17): the seven shares 0.0, 0.09, 0.10, 0.69, 0.70, 0.95 and 1.0 give 0, 0, 1, 6, 7, 9 and 10 runs above 0;
+  the old way gives 7 at 0.69; the middles; no draws; the file's 2 decimals; plans, hold, FPL's numbers, step 6a's moves, a chip option; the model team file has runs next to each share.
+- **Expected so far** (`tests/record/test_record_expected_so_far.py`, 13): the columns and types; the sources; the same numbers as step 4's rows; a double gameweek; a missing file (F40);
+  a moved club (F41); a new player (F42); the left-out rule; the starters' gap; no results; totals equal, a difference, left-out players not compared.
+- **Check** (`tests/record/test_record_check.py`): the INFO line on the fake world.
+- **Back-test speed:** an unplayed gameweek makes no history (it fails on the old code); `last_gameweek` stops the season back-test.
+- **App:** the loader has its own key; the page starts it in the background and no screen shows it.
+- **Model team score:** a file with runs and one without score the same.
+- **Dry run** (`tests/test_dry_run.py`): each model-team file the save job writes has `runs` next to each share, `better_in` of them above 0; FPL's numbers team has none. A break test names each fault.
+  Alone: 39 s and 45 s in two runs (limit 120 s); `main` took 41 s on the same machine.
+- All 1,625 tests pass (the dry run included).
+
+### What can go wrong
+| Problem | How you see it | What to do |
+|---|---|---|
+| The back-test is slow on Streamlit Cloud | Nothing yet: no screen shows it. From 11c the so-far parts show "loading" longer. | Measure it after the merge. |
+| A wrong sum | The step 4 check's `total_points` line turns PROBLEM and names the players. | Find the cause (a missing result, a correction by FPL). Tell the chat. |
+| FPL corrects points after the deadline copy | The same PROBLEM line, for the players FPL corrected. | Compare with the newest daily file. |
+| The save job runs longer | The dry run's time rises. | The runs are a sort of numbers the optimizer has. The cost is small. |
+| A file without `runs` | Old files (before step 11a) have none. | Expected: the page draws the count only. |

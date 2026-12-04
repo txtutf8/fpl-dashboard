@@ -134,6 +134,8 @@ def test_run_checks_on_the_fake_world(two, monkeypatch):
     assert not [t for s, t in lines if s == "PROBLEM"], lines
     assert report["live_vs_bt"]["rows"] > 0
     assert any(s == "OK" and t.startswith("Variant comparison (live)") for s, t in lines)
+    # step 11a: main is live from GW1 here, so every gameweek comes from the saved files
+    assert ("INFO", "Expected so far: 24 players, GW1 to GW4, 0 gameweeks from the back-test, 0 left out.") in lines
 
 
 def test_pick_averages_use_common_gameweeks():

@@ -218,10 +218,13 @@ def run(season: Season, formula: model.Formula | None, first_gameweek: int = FIR
     truth = truth.merge(labels, on=["key", "gameweek"], how="left")
     truth[["after_gap", "after_t"]] = truth[["after_gap", "after_t"]].fillna(0).astype(int)
     earlier_keys = set(season.earlier["key"].astype("int64")) if len(season.earlier) else set()
+    with_rows = set(truth["gameweek"].dropna().astype(int))
     parts = []
     for gw in season.gameweeks:
         if gw < first_gameweek:
             continue
+        if not any(gw + h in with_rows for h in horizons):
+            continue  # step 11a: no target row (a gameweek not played yet), so skip the slow history (same rows out)
         try:
             as_of = season.deadline(gw)
         except KeyError:  # a gameweek with no matches has no deadline

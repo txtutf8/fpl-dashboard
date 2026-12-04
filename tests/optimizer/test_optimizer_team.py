@@ -121,7 +121,8 @@ def test_a_move_updates_the_bank_the_buy_prices_and_the_free_transfers(tmp_path)
     plan = d["plan"]["followed"]
     assert d["status"] == T.MOVE and plan["better_in"] >= 7 and plan["gain"] >= 1.0 and m["in"] == 201
     now = plan["this_week"]  # rule (b)'s numbers: this week's move, then hold; they pass step 6a's margin too
-    assert set(now) == {"gain", "share", "better_in", "hits"} and now["better_in"] >= 7 and now["gain"] >= 1.0
+    assert set(now) == {"gain", "share", "runs", "better_in", "hits"} and now["better_in"] >= 7 and now["gain"] >= 1.0
+    assert len(now["runs"]) == 10 and sum(r > 0 for r in now["runs"]) == now["better_in"]  # step 11a: the runs
     assert now["hits"] == 0 and (plan["later"] or now == {k: plan[k] for k in now})
     out_now = w.price(m["out"])
     assert m["selling_price"] == (out_now - 2) / 10 and m["price"] == w.price(201) / 10

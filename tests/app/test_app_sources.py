@@ -99,3 +99,23 @@ def test_background_reports_an_error():
 
     res, _ = bg.get("p", "k", broken, wait=True)
     assert res.value is None and "no data" in res.error
+
+
+def test_season_so_far_has_its_own_key_and_reads_step_11a(tmp_path, monkeypatch):
+    """Step 11a: the key changes with new results or a new saved file; the loader passes the folder and the variants."""
+    from src.fpl.record import so_far
+    vf = tmp_path / "variants.json"
+    vf.write_text("{}")
+    (tmp_path / "gameweeks").mkdir()
+    one = sources.season_so_far_key(tmp_path, vf)
+    assert one.startswith("so_far-") and one == sources.season_so_far_key(tmp_path, vf)
+    (tmp_path / "gameweeks" / "gw01.json.gz").write_bytes(b"x")
+    two = sources.season_so_far_key(tmp_path, vf)
+    (tmp_path / "projections" / "main").mkdir(parents=True)
+    (tmp_path / "projections" / "main" / "gw02.csv.gz").write_bytes(b"x")
+    assert len({one, two, sources.season_so_far_key(tmp_path, vf)}) == 3
+    seen = {}
+    monkeypatch.setattr(so_far, "tables", lambda data_dir, variants_file: seen.update(d=data_dir, v=variants_file)
+                        or {"summary": "made"})
+    assert sources.season_so_far(tmp_path, vf) == {"summary": "made"} and seen == {"d": tmp_path, "v": vf}
+

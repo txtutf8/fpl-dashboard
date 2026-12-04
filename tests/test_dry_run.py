@@ -14,6 +14,7 @@ window of the next deadline. A green run means the change does not break the sav
    pass step 3d's contract: columns, values, ranges and labels, every player in FPL's list, and one row per match of
    the player's club. Step 6a.1: the same run must save each team's decision (data/model_team/<team>/gwNN.json): a
    valid £100m squad (2/5/5/3, 3 per club at most), a valid 11 and the job's code version and model clock.
+   Step 11a: `runs` next to each saved share (10 numbers, better_in of them above 0); FPL's numbers team: none.
 5. Collector, then save job, at deadline - 1 h: a refresh. The collector's capture must pass step 1.7's data check
    and become the deadline copy. The save job's refresh must pass step 5b's sanity rule and write the file.
    Step 6a.1: each team's decision is refreshed too.
@@ -299,6 +300,35 @@ def plan_problems(d: dict, team: str, gameweek: int) -> list[str]:
     return out
 
 
+def runs_problems(d: dict, team: str) -> tuple[list[str], int]:
+    """Step 11a: `runs` next to every saved `share`: 10 numbers, low to high, 2 decimals, `better_in` of them above 0
+    (decision 10). No draws (FPL's numbers team, a share of None): no runs. Returns the problems and the count of runs."""
+    out, found = [], 0
+
+    def walk(node, path):
+        nonlocal found
+        if isinstance(node, dict):
+            if "share" in node:
+                runs = node.get("runs", "missing")
+                if node["share"] is None or team == model_team.FPL:
+                    if runs is not None:
+                        out.append(f"{path}: runs {runs!r} with no draws")
+                elif not (isinstance(runs, list) and len(runs) == 10 and runs == sorted(runs)
+                          and all(round(r, 2) == r for r in runs)
+                          and sum(r > 0 for r in runs) == node.get("better_in")):
+                    out.append(f"{path}: runs {runs!r} do not give better in {node.get('better_in')} of 10")
+                else:
+                    found += 1
+            for k, v in node.items():
+                walk(v, f"{path}.{k}")
+        elif isinstance(node, list):
+            for i, v in enumerate(node):
+                walk(v, f"{path}[{i}]")
+
+    walk(d, "")
+    return out, found
+
+
 # ---------- step 3d's contract for a saved file ----------
 
 def expected_rows(elements: list[dict], fixtures: list[dict], gameweek: int) -> pd.Series:
@@ -486,14 +516,19 @@ def dry_run(work: Path, source: Path = REAL_DATA, today: datetime | None = None,
                 found += plan_problems(d, t, gameweek)
                 if t != model_team.HOLD and "chips" not in d:  # step 6b.1: the deadline copy lists FPL's chips
                     found.append("no chips in the file")
+                bad, n_runs = runs_problems(d, t)  # step 11a: the 10 runs next to each share
+                found += bad
+                if t == model_team.MODEL and not n_runs:
+                    found.append("no runs in the file")
                 if found:
                     fail(part, when, f"the model team's {t}/{path.name} breaks FPL's rules: {'; '.join(found)}.")
                 said_line = next(line for line in out if line.startswith(said))
                 took = said_line.rsplit("decided in ", 1)[-1].split(" s)")[0] if "decided in " in said_line else "?"
                 weeks = len((d.get("plan") or {}).get("weeks") or [])
                 chip = f", chip {d['chip']}" if d.get("chip") else ""
+                runs = f", runs {n_runs}" if n_runs else ""
                 done.append(f"{t} ({d['status']}{chip}, bank £{d['bank']:.1f}m, plan {weeks} gameweek"
-                            f"{'' if weeks == 1 else 's'}, {took} s)")
+                            f"{'' if weeks == 1 else 's'}{runs}, {took} s)")
             return f"model team {kind}: {', '.join(done)}, FPL's rules OK"
 
         # 3. Collector at deadline - 2 h.
@@ -732,3 +767,19 @@ def test_the_rules_for_a_saved_decision_see_each_break():
         "the 11 is not a valid formation"]
     assert team_problems({**good, "captain": 2}, 14, {}) == ["the captain and the vice are not two players of the 11"]
     assert team_problems(good, 15, {"saved_at": "y"}) == ["gameweek is 14, not 15", "saved_at is 'x', not 'y'"]
+
+
+def test_the_runs_rule_for_a_saved_decision_sees_each_break():
+    """Step 11a: runs next to each share, better_in of them above 0; FPL's numbers team has none. Each break is named."""
+    runs = [-1.5, -0.2, 0.0, 0.0, 0.5, 1.0, 1.5, 2.0, 3.0, 4.25]  # 6 above 0
+    good = {"plan": {"followed": {"share": 0.64, "better_in": 6, "runs": runs}}}
+    assert runs_problems(good, model_team.MODEL) == ([], 1)
+    wrong = {"plan": {"followed": {"share": 0.74, "better_in": 7, "runs": runs}}}
+    assert runs_problems(wrong, model_team.MODEL)[0][0].startswith(".plan.followed: runs")
+    assert runs_problems({"plan": {"followed": {"share": 0.64, "better_in": 6}}}, model_team.MODEL)[0] == [
+        ".plan.followed: runs 'missing' do not give better in 6 of 10"]
+    assert runs_problems({"x": {"share": 0.6, "better_in": 6, "runs": runs[::-1]}}, model_team.MODEL)[0]  # not sorted
+    assert runs_problems({"x": {"share": 0.6, "better_in": 6, "runs": [0.123] + runs[1:]}}, model_team.MODEL)[0]
+    assert runs_problems({"x": {"share": None, "better_in": None, "runs": None}}, model_team.FPL) == ([], 0)
+    assert runs_problems({"x": {"share": None, "better_in": None, "runs": runs}}, model_team.FPL)[0] == [
+        f".x: runs {runs!r} with no draws"]
