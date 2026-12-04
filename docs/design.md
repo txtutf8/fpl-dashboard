@@ -194,6 +194,7 @@ Who is worth the money.
    - A sentence under the list from the data: who is behind the model, who is ahead, and "The ranking uses only the forecast from here, not points already scored."
    - "Below floor" (magenta) for a player under the replacement, as today.
    - Sort button: points per extra £m (default) · To GW38 · Owned · Price change (step 5.1, 1.9).
+     Changed 4 Dec 2026 (review of step 11e): All opens on To GW38, one position on points per extra £m. Reason: on All, the value sort put £4.5m keepers first (Leno 281 per £m).
    - Under the list: "Show players FPL hides (N)" (step 5.1's switch and messages), the price forecast's source line (step 1.9), and the replacement per position with his points.
    - The key: outlined cell = scored last week, lime if 6+; the heat steps.
 

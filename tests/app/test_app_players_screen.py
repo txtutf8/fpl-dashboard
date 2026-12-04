@@ -524,3 +524,10 @@ def test_show_more_adds_rows(page, monkeypatch):
     more[0].click()
     run(at)
     assert len(table_rows(at)) == 24 and not [b for b in at.button if b.label.startswith("Show ")]
+
+
+def test_all_opens_on_to_gw38_and_a_position_on_value():
+    """4 Dec 2026 (review of #72): by value, All opened on £4.5m keepers; All now opens on To GW38."""
+    assert PSV.default_sort("All") == "To GW38"
+    for position in ("GK", "DEF", "MID", "FWD"):
+        assert PSV.default_sort(position) == PSV.DEFAULT_SORT == "Pts per extra £m"
