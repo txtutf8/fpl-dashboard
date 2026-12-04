@@ -27,6 +27,7 @@
 - **The sentence under the list** comes from the data with a fixed rule: the player furthest ahead of the model and the one furthest behind, among the 10 best values shown.
 - **Background dots** (Deep slate) are decoration, hidden from screen readers. Every player is in the list (decision 11).
 - **Taps** use a small component (`st.components.v2.component`, no package), as today's table does. Each name is also a plain link (decision 8).
+- **The map's slanted lines** (to the 4 best values and the 2 highest totals) need SVG, and `st.html` removes inline SVG (step 11c). Draw the map inside the tap component, or as an SVG image under tappable HTML dots. Check in a browser that the dots stay tappable.
 - **Hidden players:** step 5.1's switch and messages, as today.
 - **Price marks:** step 1.9's rules, as today (no marks from a file before the last price change).
 
