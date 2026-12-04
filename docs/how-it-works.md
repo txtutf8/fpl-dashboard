@@ -59,7 +59,7 @@ flowchart TD
     S1 --> APP[Dashboard: shows all three]
     S2 --> APP
     S3 --> APP
-    FPL -. Your team: read live, never saved .-> APP
+    FPL -. Your team, on Week: read live, never saved .-> APP
     FPL -. This gameweek so far: read live, never saved, step 4.5 .-> APP
 ```
 
@@ -90,12 +90,13 @@ The work is split into standalone steps. See `docs/steps/README.md`. This page e
 - Step 1.9 saves FPL's own price forecast every hour. The table marks who rises or falls tonight. The Track record scores the forecast against the real changes.
 - Step 1.8 shows your FPL team in its own tab, read live from FPL: the squad, selling prices, bank, free transfers and chips. Nothing about your team is saved.
 - Step 4.5 shows the gameweek being played, read live from FPL: how the saved projections do as each match ends, and your points so far. It is provisional, and nothing is saved.
-- Step 4.5.1 puts each player's saved projection under his points so far in "Your team". The line compares the points and the projection of the same finished players.
-- Step 6a shows your best 11 on a pitch, the captain, and the best single transfer or "hold". A move must win in 7 of 10 simulations. Nothing is saved.
+- Step 4.5.1 puts each player's saved projection under his points so far in "Your team" (since step 11d: Week). The line compares the points and the projection of the same finished players.
+- Step 6a shows your best 11 on a pitch, the captain, and the best single transfer or "hold". A move must win in 7 of 10 simulations. Nothing is saved. Since step 11d your 11 is a list on Week; the pitch is for the model team.
 - Step 6a.1 lets the model play FPL with its own team. Its decisions are saved before each deadline and scored against two teams to beat.
 - Step 11a makes two new outputs for the Forecast screens: each player's expected and scored points so far this season, and the 10 runs of every optimizer decision. No screen shows them yet.
 - Step 11b gives the app the Forecast look, a new header and four sections: Week, Players, Plan and Record. Today's tabs moved into them unchanged. Every time shows in the reader's time zone.
 - Step 11c adds a page for each player: his season so far against the model, his next match and his forecast to GW38. It replaces the panel "How the number is built".
+- Step 11d rebuilds Week: the deadline, last week, the call with its 10 runs, flags, your lineup in three views and the plan's next weeks. It replaces the Your team tab's content.
 
 ## Step 1: data collector (version 1.3)
 
@@ -3633,3 +3634,108 @@ Hand-made data only: step 5's fake world (7 players, made for GW13) with a range
 | A Streamlit update keeps inline SVG out of images too | "His season" shows its words only (the image's alt text). | Draw it with HTML boxes. |
 | An old link names a player FPL removed | "No player with this link." and a link back. | Expected (F44). |
 | A wrong sum in a drawing | A test fails. | Fix before the merge. |
+
+## Step 11d: Week (4 Dec 2026)
+
+**Result:** Week answers "what do I do before the deadline": the deadline, last week, the call with its 10 runs, flags, your lineup and the plan's next weeks.
+
+The step file is `docs/steps/step-11d-week.md`. The rules come from `docs/design.md`: "Screen: Week", the visual grammar, decisions 2, 3, 6, 8, 9 and 10.
+Dashboard only (`app/`): no model, job or saved file changed. Risks: R18, R13, R4, R7.
+
+| A move week | A hold | A live gameweek |
+|---|---|---|
+| ![Week at 390 px: make 2 transfers](img/step-11d-move-390.png) | ![Week at 390 px: hold](img/step-11d-hold-390.png) | ![Week at 390 px: this week so far](img/step-11d-live-390.png) |
+
+The images: the hand-made squad of the advice tests (`tests/app/fake_pitch.py`), hand-made FPL answers, the fake team ID 999999999 (FPL has no such team), a reader in Europe/London, 390 px wide.
+The hold is made by raising every margin to 1,000 points. No real team, manager or ID.
+
+### The cards, in order
+| Card | What it shows | Where the numbers come from |
+|---|---|---|
+| Deadline | The next deadline in your time zone, the time left, a bar of the time gone since the last deadline | Step 2's deadlines; step 11b's time helper |
+| Last week · GW12 (or This week so far · GW12, amber) | Your points large, against the forecast for the same players and FPL's average; the two top scorers; the bench points that did not count; the chip | Step 4.5's points (live answers, or the saved results of a finished gameweek); step 4.5.1's forecast; FPL's average from the newest saved season file |
+| The call | One line; the 10 runs; each swap as two bars; one sentence on why; captain and vice with ten tiles; the chip; R18's two lines; amber notes | Step 6a, 6b and 6b.1's advice; step 11a's runs and "expected so far" |
+| Flagged by FPL | One line per flagged player in your 15. No card when no one is flagged | Step 6a's alerts |
+| Your lineup | A switch: next gameweek's forecast, last gameweek's result (or "so far"), the season so far. The 11 after this week's moves in rows; the formation in the title; the bench under them | Step 3d and 3d.1's projections; step 4.5's points and 4.5.1's saved file; step 11a's tables |
+| After this week | Five tiles (moves or "Save", the chip, the hit, free transfers); the whole plan's gain and runs; the chip lines; a link to Plan | Step 6b's plan; step 6b.1's chips |
+| Three fold-outs | Best single moves · Squad, bank and chips · How this was worked out | Step 6a's table; step 1.8's squad, tiles and chips, with step 4.5.1's column during a live gameweek; step 6b's move line, strip and settings |
+| Small print | Projection time, runs per decision, the back-test label, how long the call took | The projections; the optimizer's settings; step 11a's label |
+
+### The rules
+- **The call's line** is cut from step 6a and 6b's move line: "Make 2 transfers (−4). Captain X." · "Save the transfer." · "Hold: no plan passes the margin." · "Hold: no move fits the bank." Chips: "Play your Free Hit: 11 moves, no hit." or "Play Bench Boost."
+- **The runs (decision 10):** a move this week: "these moves, then hold". A saved transfer: the whole plan. A hold: the best plan, which failed the margin, and the margin in words.
+  N in "N of 10 runs come out ahead" = the lime runs = the margin's "better in N of 10". A chip that plays shows its own runs against waiting, above them.
+- **The captain tiles:** N filled = step 6a's captain "N of 10", rounded down. "A coin flip" only for 4, 5 or 6. The words: "scores at least as much as" (a tie counts for the captain).
+- **"Running hot"** only when the player out is 10 or more points above the regular starters' average "vs model" (step 11a's `starters_gap`). The 10 is a guess in one constant (`HOT`). Else the sentence gives the swaps' gains only.
+  When the decision's gain differs from the swaps' sum by half a point or more, the sentence says why: only the 11 who play count, the captain twice, and the hit.
+- **Last week's forecast (decision 6):** step 4.5.1's own functions, so the card and step 4.5.1's line give the same numbers (a test). The players who count and whose matches have finished, on both sides.
+  Your points have no automatic substitutions: FPL's total can be higher. The card says so.
+- **FPL's average** is "provisional" until FPL marks the gameweek finished and checked. During a live gameweek no average shows (it moves; the saved file is a day old).
+- **Lime and magenta (decision 9):** your points against the forecast, by whole points: lime above, magenta below, white when equal.
+- **The lineup's views** redraw from the kept advice. A tap never runs the optimizer again. A double gameweek: the sum, "2 matches", no range. A blank: 0, "no match".
+- **R18's two lines** show on the call in every case with a squad, also in a message card: "Settings not yet tested." · "Moves made since the GW12 deadline are not counted." The gameweek is your squad's last deadline.
+- **No team ID:** the deadline, then the card "Your team" with step 1.8's two steps. Nothing else: no projections are made.
+- **Messages** in place of the call (no model rows, a bad settings file, the advice failed): a plain card, with R18's lines.
+- **Privacy (R13):** never the manager's name, team name, rank or ID. The page shows the squad only.
+- **Every sentence states numbers.** A judgement word comes only from a rule above ("running hot", "a coin flip").
+
+### Flow
+```mermaid
+flowchart TD
+    A[Week opens] --> B[Deadline card]
+    B --> C{Team ID set?}
+    C -- No --> D[Card: how to add the ID. Stop]
+    C -- Yes --> E[Projections made now]
+    E --> F[Your team from FPL, step 1.8]
+    F --> G{Last deadline has results?}
+    G -- Live --> H[This week so far: step 4.5 and 4.5.1]
+    G -- Finished --> I[Last week: saved results, 4.5 and 4.5.1]
+    G -- No --> J[No card]
+    H --> K[The advice: step 6a, 6b, 6b.1, kept per state]
+    I --> K
+    J --> K
+    K --> L{Advice made?}
+    L -- No --> M[Message card with R18's lines]
+    L -- Yes --> N[The call: line, runs, swaps, why, captain, chip, R18's lines]
+    N --> O[Flags, your lineup in three views, after this week]
+    M --> P[Fold-outs and small print]
+    O --> P
+```
+
+### Chunks
+| Chunk | What it does | Why it is necessary |
+|---|---|---|
+| Numbers (`app/week_view.py`) | Turns the advice, step 4.5's points and step 11a's tables into the cards' numbers and sentences. No Streamlit, no HTML. | Tests check every number and every rule with plain inputs. |
+| Drawings (`app/week_render.py`) | Turns the numbers into HTML: the runs as bars, the swaps, the tiles, the lineup rows, the fold-outs. | Streamlit removes inline SVG; HTML boxes pass and read well on a phone. |
+| Look (`app/style.py`) | Week's classes and the lineup switch's colours. Colours only by name. | One place for the look (step 11b's rule). |
+| Two readers (`app/sources.py`) | The saved results of a finished gameweek in step 4.5's form; FPL's average and whether it is final. | Step 4.5's functions score last week as they score a live gameweek. |
+| Page (`app/streamlit_app.py`) | Week in the order above. The advice is made once per state and kept; the switch redraws only. | The deadline and last week show before the 7-second advice. |
+| Old content out (`app/render.py`, `app/advice_view.py`) | Deletes your team's pitch, the move card and the old order. `app/pitch.py` stays for the model team on Plan until step 11f. | One drawing of your 11 on Week. |
+
+### Changes to accept
+The list, with the reasons, is in the step file ("Changes to accept"). Main ones: your points have no automatic substitutions; FPL's average is "provisional" until checked;
+the lineup shows this week's 11 in all three views; "Call built in N s" times the advice only.
+
+### Timing on real data (4 Dec 2026)
+The real data of 4 Dec 2026 and the model team's GW14 squad as a hand-made team (fake team ID). The first load after a restart:
+the page took 48 s, of which the call 13 s. The rest: the projections made now (Players waits for them too) and step 11a's tables, made in parallel. A reload: 0.5 s.
+The step's bar: under 30 s for the call. Step 6b measured 6 to 7 s alone; step 11a's tables share the computer on the first load.
+
+### The tests
+Hand-made data only: step 6a's squad world (`tests/app/fake_pitch.py`), step 4.5's FPL answers (`tests/live/fake_live.py`) and the fake team ID. No real team ID, no manager, no FPL call.
+- **Week** (`tests/app/test_app_week.py`, 31): the deadline and time left; "This week so far" and "Last week" equal step 4.5.1's line for the same inputs; the runs at a move, a saved transfer and a hold
+  (words, lime runs and margin give the same N); the captain tiles equal step 6a's count (8, 6, 4 and 3 of 10, with "a coin flip" only for 4 to 6); the swaps and the "why" sentence; the 10-point rule at its edge; R18's two lines in every case with a squad;
+  a chip in the call and in "After this week"; the lineup's three views, tags, a double and a blank gameweek; the whole page: no team ID, a fake team, the switch, a live gameweek, a broken settings file, no model rows, no flag, the advice made once.
+- **Readers** (`tests/app/test_app_week_sources.py`, 4): the saved results score like step 4.5 on the real saved gameweek with a hand-made 15; FPL's average is final only when checked.
+- **Changed tests:** the pitch-card tests of step 6a now test Week's lineup and call; the message tests now look for plain cards; Week without a team ID makes no projections; a Free Hit test also checks "This week so far".
+- **By hand:** the three images at 390 px: no sideways scroll (the page is 390 px wide; tables scroll inside their own box). The real-data timing above.
+
+### What can go wrong
+| Problem | How you see it | What to do |
+|---|---|---|
+| The call is slow on Streamlit Cloud | A spinner "Working out the call…" under last week; "Call built in N s" in the small print. | Over 30 s: tell the chat. |
+| Expected so far is still loading | The season view says "loading"; "running hot" is left out. The other views work. | Wait; the page checks again by itself. |
+| FPL does not answer | A plain card "Your team did not load…" or "GW14 so far: FPL did not answer." | Try again later. |
+| The runs and the words disagree | A test fails. | Fix before the merge. |
+| A sentence claims more than the data shows | Each sentence has a rule above, and a test. | Tell the chat; the rule changes, not the words alone. |
+| Your points differ from the FPL app | FPL's automatic substitutions added bench points. | Expected: the card says so. |

@@ -34,6 +34,10 @@ time zone, named (times.py).
 Step 11c: the Player page (player_view.py, player_render.py). The address ?player=<id> opens it, with a back link to the
 section in the address. A tap on a row of the Players table opens it; the name is also a plain link. It replaces the
 panel "How the number is built".
+Step 11d: Week (week_view.py, week_render.py) replaces the Your team tab's content: the deadline, last week (step 4.5
+and 4.5.1's numbers), the call with its 10 runs, swaps, captain tiles, chip and risk R18's two lines, the flag strip,
+your lineup in three views, after this week, three fold-outs (the old tables) and the small print. The pitch stays for
+the model team only. Names link to the Player page.
 """
 
 from __future__ import annotations
@@ -69,6 +73,8 @@ from app import spot_check as SC  # noqa: E402
 from app import style as S  # noqa: E402
 from app import team_view as TV  # noqa: E402
 from app import times  # noqa: E402
+from app import week_render as WR  # noqa: E402
+from app import week_view as WV  # noqa: E402
 from src.fpl import live as L  # noqa: E402
 from src.fpl import optimizer as O  # noqa: E402
 from src.fpl.optimizer import plan as PL  # noqa: E402
@@ -148,6 +154,12 @@ def live_projection(gameweek: int) -> sources.LiveProjection:
 
 
 @st.cache_data(ttl=600, show_spinner=False)
+def saved_results(gameweek: int) -> L.Live | None:
+    """Step 11d: a finished gameweek's saved results (data/gameweeks/gwNN.json.gz), in step 4.5's form."""
+    return sources.saved_results(gameweek)
+
+
+@st.cache_data(ttl=600, show_spinner=False)
 def fpl_free_hit_picks(team_id: str, gameweek: int):
     """Step 4.5: your Free Hit squad at the live deadline (step 1.8 shows the squad that comes back)."""
     return L.picks(team_id, gameweek)
@@ -162,6 +174,7 @@ if CODE_CHANGED:  # the slow tables in memory were made with the old code
     fpl_free_hit_picks.clear()
     model_team_live.clear()  # step 6a.1
     saved_projection.clear()  # step 4.5.1
+    saved_results.clear()  # step 11d
 
 
 def show_in(where, html: str) -> None:
@@ -234,81 +247,101 @@ def secret_team_id() -> str | None:
     return T.read_id(secret)
 
 
-def team_so_far(team_id: str, answers: T.Answers, mine: T.Team, gameweek: int):
-    """Step 4.5: (the line, the rows' live points or None, step 4.5.1's projection or None). After a Free Hit at the
-    live deadline the line counts the Free Hit squad, and the table (the squad that comes back) gets no live column.
-    Every failure: a fixed line. Step 4.5.1: the line adds the projection of the same finished players."""
+# ---------- Week (step 11d) ----------
+
+LINEUP_KEY = S.LINEUP_KEY  # the switch of "Your lineup": forecast, result, season so far
+
+
+def last_result(team_id: str, answers: T.Answers, mine: T.Team, data: sources.ProjectionData, live_gw: int | None):
+    """Step 11d: your last gameweek, scored by step 4.5's and 4.5.1's own functions (decision 6). A live gameweek: FPL's
+    live answers (kept 10 minutes). A finished one: its saved results. (the card's numbers, the inputs of the lineup's
+    result view, a message) ; (None, None, "") when your last deadline has no results yet.
+    After a Free Hit at that deadline, the Free Hit squad counts (step 4.5's rule). Every failure: a fixed message."""
+    gw = mine.last_gameweek
+    if gw is None:
+        return None, None, ""
+    live = live_gw is not None and gw == live_gw
+    if not live and gw != data.updated_after:
+        return None, None, ""
     try:
-        now = fpl_live(gameweek)
-        free_hit = mine.free_hit == gameweek
-        picks, chip = fpl_free_hit_picks(team_id, gameweek) if free_hit else (answers.picks, answers.active_chip)
-        so = L.team_so_far(picks, chip, now)
-        p = TV.projected(so, now.matches, live_projection(gameweek))
-        return TV.live_line(so, free_hit, p), (None if free_hit else so), (None if free_hit else p)
+        now = fpl_live(gw) if live else saved_results(gw)
+        if now is None:
+            return None, None, ""
+        free_hit = mine.free_hit == gw
+        picks, chip = fpl_free_hit_picks(team_id, gw) if free_hit else (answers.picks, answers.active_chip)
+        s = L.team_so_far(picks, chip, now)
+        proj = live_projection(gw)
+        p = TV.projected(s, now.matches, proj)
+        average = None if live else sources.average_score(gw)
+        return (WV.team_result(s, p, WV.names_of(data), live, average), WV.result_inputs(now, proj, data),
+                "")
     except L.LiveError as exc:
-        return f"GW{gameweek} so far: {exc.message}", None, None
+        return None, None, f"GW{gw} so far: {exc.message}"
     except Exception:  # no details: they could hold FPL's raw answer
-        return f"GW{gameweek} so far {LIVE_UNREADABLE}", None, None
+        return None, None, f"GW{gw} {LIVE_UNREADABLE}"
 
 
-def advice_section(bg: sources.Background, proj_key: str, mine: T.Team, data: sources.ProjectionData,
-                   warnings: list[str] | None):
-    """Step 6a: the flagged players' alerts, then the best 11 on a pitch with this week's moves or "hold". Step 6b:
-    the plan strip under it. Made once per projection state, squad and settings (about 7 seconds on real data), and
-    kept. A failure shows a message; the rest works."""
+def advice(bg: sources.Background, proj_key: str, mine: T.Team, data: sources.ProjectionData):
+    """Step 6a, 6b and 6b.1's plan for your squad (about 7 seconds on real data), made once per projection state, squad
+    and settings, and kept. (the plan, its Result, a message): a failure gives a message and no plan."""
     try:
         settings = O.load_settings(sources.OPTIMIZER_FILE)
     except Exception as exc:  # the file holds no personal data: the details help
-        show(R.advice_message(f"The optimizer's settings did not load (config/optimizer.json). Details: {exc}"))
-        return
+        return None, None, f"The optimizer's settings did not load (config/optimizer.json). Details: {exc}"
     now = freshness.utc_now()
     squad = AV.squad(mine)
     key = "|".join([proj_key, str(mine.fetched_at), str(squad.player_ids), str(squad.bank),
-                    str(squad.free_transfers), str(settings.to_dict())])
-    with st.spinner("Working out the best 11, the transfer plan and the chips…"):
+                    str(squad.free_transfers), str(settings.to_dict())])  # incoming() reads the advice by this key
+    with st.spinner("Working out the call, the transfer plan and the chips…"):
         res, _ = bg.get("advice", key, lambda: AV.build(mine, data, settings, now), fresh=True)
     if res is None or res.key != key or res.error:
         detail = res.error if res is not None and res.error else "no result"
         if detail.startswith("AdviceError: "):
-            show(R.advice_message(detail.removeprefix("AdviceError: ")))
-        else:
-            show_error("The advice", detail)
-        return
+            return None, res, detail.removeprefix("AdviceError: ")
+        return None, res, f"The advice did not load. Details: {detail}"
     plan: PL.Plan = res.value
-    advice: O.Advice = plan.advice
-    show(R.flag_alerts(AV.alerts(mine, plan, data), AV.CHANCE_NOTE))
-    if advice is None or advice.lineup is None or plan.lineup is None:
-        show(R.advice_message(plan.problem or (advice.problem if advice is not None else "")))
-        return
-    # One 11 and one captain on the card: after this week's moves (pitch, captain line, the strip's first row).
-    # Step 6b.1: a Wildcard or Free Hit this week shows the new squad (IN marks); a chip that plays leads the card.
-    starters, bench = AV.cards(plan, data)
-    html = P.pitch(starters, bench, plan.lineup.captain, plan.lineup.vice, incoming=AV.incoming(plan))
-    made = () if AV.squad_chip(plan) else plan.moves
-    show(R.advice_card(advice.gameweek, html, AV.move_line(plan, data), AV.captain_line(plan, data),
-                          R.moves_table(AV.move_rows(advice, data, made)), AV.notes(plan, data, warnings),
-                          AV.settings_line(advice, data, res.seconds, plan), int(advice.settings["draws"]),
-                          R.plan_strip(AV.plan_rows(plan, data), lines=AV.chip_lines(plan, data)),
-                          moved=AV.makes_move(plan), chip=AV.chip_line(plan, data), chip_plays=AV.chip_plays(plan)))
+    if plan.advice is None or plan.advice.lineup is None or plan.lineup is None:
+        return None, res, plan.problem or (plan.advice.problem if plan.advice is not None else "") or "No advice."
+    return plan, res, ""
 
 
-def team_tab(data: sources.ProjectionData | None, live_gw: int | None = None, bg: sources.Background | None = None,
-             proj_key: str = "", warnings: list[str] | None = None):
-    """Your squad at the last deadline, with points, selling prices, free transfers and chips. Every failure shows a
-    fixed message and leaves the other tabs working. Never the ID, your name, team name or rank.
-    Step 4.5: during a live gameweek, your points so far (only when your team's last deadline is that gameweek).
-    Step 4.5.1: under each player's points, his projection saved before that deadline; the line compares the totals.
-    Step 6a: above the squad, the best 11 on a pitch with one move or "hold" (advice_section)."""
+def lineup_section(plan: PL.Plan, data: sources.ProjectionData, inputs: dict | None, live: bool, so: dict | None):
+    """Your lineup: the 11 after this week's moves, in three views (decision 2: the formation in the title)."""
+    last = inputs["gameweek"] if inputs is not None else None
+    labels = WV.view_labels(data.made_for, last, live)
+    views = [v for v in WV.VIEWS if v != "result" or inputs is not None]
+    if st.session_state.get(LINEUP_KEY) not in views:
+        st.session_state[LINEUP_KEY] = "forecast"
+    view = st.segmented_control("Your lineup", views, format_func=labels.get, key=LINEUP_KEY, required=True,
+                                label_visibility="collapsed", width="stretch")
+    if view == "result":
+        v = WV.result_view(plan, data, inputs, live)
+    elif view == "season":
+        v = WV.season_view(plan, data, so)
+    else:
+        v = WV.forecast_view(plan, data)
+    show(WR.lineup(v, view, WV.formation(plan), labels[view]))
+
+
+def week(bg: sources.Background, status: freshness.Status):
+    """Week (docs/design.md, "Screen: Week"; step 11d): the deadline, your last gameweek, the call, the flags, your
+    lineup, after this week, three fold-outs and the small print. Every failure shows a plain card and the rest of the
+    page works. Never the ID, your name, team name or rank. Without a team ID: the deadline and the setup card only."""
+    try:
+        show(WR.deadline(WV.deadline(sources.deadline_times(), status.now or freshness.utc_now())))
+    except Exception:  # the deadline is extra: the rest of Week works without it
+        pass
     try:
         team_id = secret_team_id()
     except T.TeamError as exc:
-        st.warning(exc.message)
+        show(WR.message(exc.message, title="Your team"))
         return
     if team_id is None:
-        show(R.team_setup(TV.SETUP))
+        show(WR.setup(TV.SETUP))
         return
+    proj, data = projections(bg)
     if data is None:
-        st.info(TV.NO_PROJECTIONS)
+        show(WR.message(TV.NO_PROJECTIONS, title="Your team"))
         return
     try:
         with st.spinner("Reading your team from FPL…"):
@@ -316,24 +349,51 @@ def team_tab(data: sources.ProjectionData | None, live_gw: int | None = None, bg
         mine = T.build(answers, TV.prices_now(data))
         rows = TV.rows(mine, data, freshness.utc_now())
     except T.TeamError as exc:
-        st.warning(exc.message)
+        show(WR.message(exc.message, title="Your team"))
         return
     except Exception:  # no details: they could hold FPL's raw answer
-        st.warning(TEAM_UNREADABLE)
+        show(WR.message(TEAM_UNREADABLE, title="Your team"))
         return
     s = TV.summary(mine)
-    if rows.empty:
-        st.info(s["line"])
+    if rows.empty:  # no gameweek yet: no squad, so no call and no R18 lines
+        show(WR.message(s["line"], title="Your team"))
+        return
+    live_gw = live_gameweek(status, data)
+    result, inputs, problem = last_result(team_id, answers, mine, data, live_gw)
+    live = result is not None and result["live"]
+    show(WR.result(result, problem))
+    so_key = sources.season_so_far_key()
+    so_res, _ = bg.get("season_so_far", so_key, sources.season_so_far)
+    so = so_res.value if so_res is not None and not so_res.error else None
+    plan, res, message = advice(bg, proj.key if proj is not None else "", mine, data)
+    r18 = WV.r18_lines(mine)
+    if plan is None:
+        show(WR.message(message, r18))
+        show(WR.flags(AV.alerts(mine, None, data), AV.CHANCE_NOTE))
     else:
-        if bg is not None:
-            advice_section(bg, proj_key, mine, data, warnings)
-        live_line = ""
-        if live_gw is not None and mine.last_gameweek == live_gw:
-            live_line, so, proj = team_so_far(team_id, answers, mine, live_gw)
-            rows = TV.with_live(rows, so, proj)
-        show(R.team_squad(rows, data.made_for, s["line"], R.team_tiles(s), R.team_differs(s["differs"]),
-                             live_line, live_gw))
-    show(R.chips_card(mine.chips, mine.free_transfers.for_gameweek))
+        show(WR.call(WV.call(plan, data, mine, so, status.warnings), plan.advice.gameweek))
+        show(WR.flags(AV.alerts(mine, plan, data), AV.CHANCE_NOTE))
+        lineup_section(plan, data, inputs, live, so)
+        show(WR.after(WV.after(plan, data)))
+        made = () if AV.squad_chip(plan) else plan.moves
+        show(WR.fold("Best single moves", R.moves_table(AV.move_rows(plan.advice, data, made))))
+    live_line, table = "", rows
+    if live and inputs is not None and mine.free_hit != live_gw:  # step 4.5.1: points and "proj" under each player
+        live_line, table = TV.live_line(result["s"], False, result["p"]), TV.with_live(rows, result["s"], result["p"])
+    elif live:
+        live_line = TV.live_line(result["s"], True, result["p"])
+    squad = R.team_squad(table, data.made_for, s["line"], R.team_tiles(s), R.team_differs(s["differs"]), live_line,
+                         live_gw if live else None)
+    show(WR.fold("Squad, bank and chips", squad + R.chips_card(mine.chips, mine.free_transfers.for_gameweek)))
+    if plan is not None:
+        how = (WR.para(AV.move_line(plan, data)) + WR.para(WV.HOW_RUNS)
+               + R.plan_strip(AV.plan_rows(plan, data), lines=AV.chip_lines(plan, data))
+               + WR.para(AV.settings_line(plan.advice, data, res.seconds if res is not None else None, plan),
+                         "pnote muted"))
+        show(WR.fold("How this was worked out", how))
+    show(WR.small_print(WV.small_print(data, plan, res.seconds if res is not None else None, live)))
+    if so is None and (so_res is None or not so_res.error):
+        wait_for_season(bg, so_key)
 
 
 # ---------- Model team tab (step 6a.1) ----------
@@ -611,12 +671,6 @@ def live_gameweek(status: freshness.Status, data: sources.ProjectionData | None 
         return sources.live_gameweek(newest, now=status.now)
     except Exception:
         return None
-
-
-def week(bg: sources.Background, status: freshness.Status):
-    """Week: today's "Your team" tab, unchanged (step 11d rebuilds it)."""
-    proj, data = projections(bg)
-    team_tab(data, live_gameweek(status, data), bg, proj.key if proj is not None else "", status.warnings)
 
 
 def players(bg: sources.Background, status: freshness.Status):

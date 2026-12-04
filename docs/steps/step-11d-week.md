@@ -2,7 +2,7 @@
 
 **Result:** the first screen answers "what do I do before the deadline": the deadline, last week, the call (moves, runs, captain), flags, your lineup and the plan's next weeks.
 
-**Status:** Planned (4 Dec 2026). After step 11c. Dashboard only (`app/`): not on the hourly jobs' path.
+**Status:** Built (4 Dec 2026). After step 11c. Dashboard only (`app/`): not on the hourly jobs' path. Done after Week loads on Streamlit Cloud and, once the team ID is set, the check against the FPL app (watch list).
 
 **Depends on:** step 11a (expected so far, the runs), 11b (look, sections, time helper), 11c (the Player page), 1.8 (your team), 4.5 and 4.5.1 (this gameweek so far, the projection under the points), 6a, 6b and 6b.1 (the advice, the plan, chips). Only their Outputs.
 
@@ -42,16 +42,39 @@
 - **Privacy (R13):** never the manager's name, team name, rank or ID.
 
 ## Done when
-- [ ] Each chunk shows with hand-made squads and hand-made FPL answers (never a real team ID).
-- [ ] The runs: tests at a move, a saved transfer and a hold; the words, the lime runs and the margin give the same N.
-- [ ] The captain tiles: N filled tiles equal step 6a's captain "N of 10".
-- [ ] "Last week" and "This week so far" give the same numbers as step 4.5.1's line for the same inputs (a test).
-- [ ] R18's two lines show in every case with a squad.
-- [ ] The lineup: the three views, the formation in the title, the bench; a blank and a double gameweek.
-- [ ] A chip from step 6b.1 shows in the call and in "After this week".
-- [ ] No team ID: only the deadline and the card. A test searches the page for a fake team ID: none.
-- [ ] "Built in N s" under 30 s on the build machine with real data (6b measured 6 to 7 s). No sideways scroll at 390 px. Screenshots in `docs/img/step-11d-*.png`: a move week, a hold, a live gameweek.
-- [ ] The appendix's Your team parts (the tab, the pitch view as built in 6a, 6b and 5.2 for your team, 4.5 and 4.5.1's lines) are deleted from `docs/design.md`. `docs/how-it-works.md`, `docs/edge-cases.md` and the status table are updated.
+- [x] Each chunk shows with hand-made squads and hand-made FPL answers (never a real team ID).
+- [x] The runs: tests at a move, a saved transfer and a hold; the words, the lime runs and the margin give the same N.
+- [x] The captain tiles: N filled tiles equal step 6a's captain "N of 10".
+- [x] "Last week" and "This week so far" give the same numbers as step 4.5.1's line for the same inputs (a test).
+- [x] R18's two lines show in every case with a squad.
+- [x] The lineup: the three views, the formation in the title, the bench; a blank and a double gameweek.
+- [x] A chip from step 6b.1 shows in the call and in "After this week".
+- [x] No team ID: only the deadline and the card. A test searches the page for a fake team ID: none.
+- [x] "Built in N s" under 30 s on the build machine with real data (6b measured 6 to 7 s). No sideways scroll at 390 px. Screenshots in `docs/img/step-11d-*.png`: a move week, a hold, a live gameweek.
+  Real data, 4 Dec 2026: the call 13 s on the first load after a restart (step 11a's tables built at the same time); the whole first load 48 s; a reload 0.5 s. Change 17.
+- [x] The appendix's Your team parts (the tab, the pitch view as built in 6a, 6b and 5.2 for your team, 4.5 and 4.5.1's lines) are deleted from `docs/design.md`. `docs/how-it-works.md`, `docs/edge-cases.md` and the status table are updated.
+
+## Changes to accept (built 4 Dec 2026)
+| # | Change | Why |
+|---|---|---|
+| 1 | Your points in "Last week" count as step 4.5 counts them: no automatic substitutions. FPL's total can be higher. The card says so; the result view adds "Bench points count only through FPL's automatic substitutions." | Decision 6: step 4.5.1's rules. The forecast is for the same players, so the comparison stays fair. |
+| 2 | FPL's average shows "(provisional)" and an amber note until FPL marks the gameweek finished and checked. During a live gameweek no average shows. | The average comes from the newest saved season file, a day old at most. During a live gameweek it moves every hour. |
+| 3 | The runs' axis fits the runs, in steps of 5, with 0 always on it (at least −5 to +5). | The design's −20 to +60 is one example. A fixed axis cuts a large gain or squeezes a small one into a dot. |
+| 4 | R18's second line names your squad's last deadline: "Moves made since the GW12 deadline are not counted." | FPL shows a move only after the next deadline (step 1.8). The call itself is for GW13. |
+| 5 | A Wildcard or Free Hit this week: no swap bars. Its move line lists the moves, and the chip's own runs decide. | Eleven pairs of bars do not fit a phone, and the pairs mean little in a new squad. |
+| 6 | The lineup's rows are the 11 after this week's moves in all three views. The result and season views show how those players did, also a player you buy this week. | One list of 11 on the screen. You judge the team you will field. |
+| 7 | The deadline shows before the projections load; last week shows before the advice. The advice has a spinner. | The two cards need no model. The page is useful while the 7-second advice runs. |
+| 8 | The fold-outs are HTML `details`, closed at first, not Streamlit expanders. | Same card look; no rerun when opened; screen readers know them. |
+| 9 | When the captain and the vice share a first letter, the tiles say "C" (filled) and "V" (outlined). | The design's letters ("H" and "S") would read the same; the tiles must differ without colour. |
+| 10 | A chip that plays this week shows its own 10 runs against waiting, above the move's runs. | Decision 10: every decision shows its runs. The chip is a decision of its own (step 6b.1's margin). |
+| 11 | No chip this week: the chip line is muted (Slate). | It is information, not a call. |
+| 12 | Messages in place of the call are plain cards (no Streamlit warning box). With a squad, R18's two lines go in the card. | One look; the two lines show in every case with a squad. |
+| 13 | The result view shows only when your last deadline has results (saved, or live). | Before the first match there is nothing to show. |
+| 14 | During a live gameweek, a player whose match has not started shows "–" and no diamond. | A 0 would read as "he scored 0". |
+| 15 | Without a team ID, Week makes no projections. | The step: "Nothing else." The projections take about 15 s; Players still makes them. One test changed (`test_week_without_a_team_id_does_not_wait_for_the_projections`). |
+| 16 | "Last week" shows only when your last deadline's gameweek is the newest with saved results (or live). | An older card would read as last week's. |
+| 17 | The small print says "Call built in N s": the advice's own time, the same as the settings line. | The step's bar and its "What can go wrong" are about the advice. The first load after a restart also makes the projections and step 11a's tables (48 s on real data). |
+| 18 | Your team's pitch, the move card and the old order are deleted (`render.advice_card`, `advice_view.cards`, `captain_line`). Best single moves moved into a fold-out. `app/pitch.py` stays for the model team. | Chunk 9: one drawing of your 11 on Week. |
 
 ## How to check
 - `python -m pytest -q tests/app tests/team tests/optimizer`.

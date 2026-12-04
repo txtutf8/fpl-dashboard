@@ -26,6 +26,7 @@ result. While a new result is made, the page shows the previous one.
 
 from __future__ import annotations
 
+import gzip
 import hashlib
 import json
 import threading
@@ -254,6 +255,7 @@ def so_far(live_answers, data_dir: Path | None = None, variants_file: Path | Non
 
 SAVED, REBUILT = "saved", "rebuilt"  # the same words as step 4's rows (src.fpl.record.rows.SAVED, REBUILT)
 LIVE_PROJECTION_COLUMNS = {"player_id": "int64", "fixture_id": "int64", "xpts": "float64"}
+LIVE_PROJECTION_EXTRA = ("opponent_team_id", "home", "xpts_p10", "xpts_p90")  # step 11d: kept when the file has them
 
 
 @dataclass
@@ -301,8 +303,48 @@ def live_projection(gameweek: int, data_dir: Path | None = None, variants_file: 
         return LiveProjection(gameweek, None, empty)
     t = record_rows.read_projections(path)
     t = t[(t["made_for_gameweek"] == gameweek) & (t["target_gameweek"] == gameweek)]
-    return LiveProjection(gameweek, source, t[list(LIVE_PROJECTION_COLUMNS)].astype(LIVE_PROJECTION_COLUMNS)
-                          .reset_index(drop=True))
+    extra = [c for c in LIVE_PROJECTION_EXTRA if c in t.columns]  # step 11d: the range and the opponent, when saved
+    return LiveProjection(gameweek, source, t[list(LIVE_PROJECTION_COLUMNS) + extra]
+                          .astype(LIVE_PROJECTION_COLUMNS).reset_index(drop=True))
+
+
+# ---------- step 11d: a finished gameweek's results, and FPL's average ----------
+
+def saved_results(gameweek: int, data_dir: Path | None = None):
+    """Step 11d: a finished gameweek's results from its saved file (data/gameweeks/gwNN.json.gz: the collector saves
+    FPL's event/NN/live answer once the gameweek is finished and checked), in step 4.5's form (src.fpl.live.Live), so
+    step 4.5's and 4.5.1's functions score it as they score a live read. Every match counts as finished.
+    None: no saved file."""
+    from src.fpl import live
+    from src.fpl.live import tables
+    data_dir = DATA_DIR if data_dir is None else Path(data_dir)
+    path = data_dir / "gameweeks" / f"gw{int(gameweek):02d}.json.gz"
+    if not path.exists():
+        return None
+    with gzip.open(path, "rt", encoding="utf-8") as f:
+        answer = json.load(f)
+    matches = tables.matches(answer)
+    fixtures = tables.fixtures([{"id": int(x), "event": int(gameweek), "started": True, "finished_provisional": True,
+                                 "finished": True} for x in sorted(set(matches["fixture_id"].astype("int64")))])
+    return live.Live(int(gameweek), tables.players(answer, gameweek), matches, fixtures, None)
+
+
+def average_score(gameweek: int, data_dir: Path | None = None) -> tuple[int | None, bool]:
+    """Step 11d: FPL's average manager's points for a gameweek, from the newest saved season file, and whether it is
+    final (FPL marks the gameweek finished and its data checked). (None, False): no file or no average yet."""
+    from src.fpl.load import loader
+    data_dir = DATA_DIR if data_dir is None else Path(data_dir)
+    try:
+        season = loader._pick(data_dir, "season", None)
+    except (FileNotFoundError, OSError, ValueError):
+        return None, False
+    for e in season.get("events") or []:
+        if isinstance(e, dict) and e.get("id") == int(gameweek):
+            avg = e.get("average_entry_score")
+            if not isinstance(avg, (int, float)) or avg <= 0:
+                return None, False
+            return int(avg), bool(e.get("finished")) and bool(e.get("data_checked"))
+    return None, False
 
 
 # ---------- step 6a.1: the model team ----------
