@@ -829,29 +829,6 @@ def _with_chip(move: str, chip: str, chip_plays: bool) -> tuple[str, str]:
     return move, f"<p class='pnote chipnote'>{escape(chip)}</p>"
 
 
-def advice_card(gameweek: int | None, pitch_html: str, move: str, captain: str, moves: str, notes: list[str],
-                settings: str, draws: int = 2000, plan_html: str = "", moved: bool = False, chip: str = "",
-                chip_plays: bool = False) -> str:
-    """The card at the top of "Your team": the best 11 on a pitch, this week's moves or "save", the captain, the plan
-    strip (step 6b), rule 8's notes, the best three single moves and the settings used.
-    Step 5.2: the move and everything under it sit in the move card (moved: this week's plan makes a move).
-    Step 6b.1: chip: the chip line; chip_plays: a chip plays this week (its line leads the move card)."""
-    title = f"Best 11 for GW{gameweek}" if gameweek else "Best 11"
-    head, second = _with_chip(move, chip, chip_plays)
-    warn = "".join(f"<p class='pnote warnnote'>{escape(n)}</p>" for n in notes)
-    cap = f"<p class='pnote'>{escape(captain)}</p>" if captain else ""
-    body = (f"{second}{cap}{plan_html}{warn}{moves}"
-            f"<p class='pnote muted'>{escape(settings)} Gain: the points of your best 11 (the captain twice) with the "
-            f"plan minus holding every week, hits taken off, over the gameweeks counted. A chip's gain: its points "
-            f"against waiting, on the same runs. Better in: the share of {draws:,} simulated runs where it gains.</p>")
-    return f"<div class='card pitch-card'><h3>{escape(title)}</h3>{pitch_html}{_move_box(head, moved, body)}</div>"
-
-
-def advice_message(text: str) -> str:
-    """The card when there is no pitch (for example, players the list does not know)."""
-    return card(f"<p class='muted' style='margin:0'>{escape(text)}</p>", "Best 11")
-
-
 # ---------- step 6a.1: the model team ----------
 
 def model_team_card(when: str, pitch_html: str, move: str, captain: str, detail: str, plan_html: str = "",
@@ -859,7 +836,7 @@ def model_team_card(when: str, pitch_html: str, move: str, captain: str, detail:
     """The card at the top of "Model team": the newest saved decision on the pitch, its moves or hold, the captain,
     its plan (step 6b; a file of step 6a.1 has none), and when and on what it was decided.
     Step 5.2: the move and everything under it sit in the move card (moved: the decision makes a move).
-    Step 6b.1: chip and chip_plays as in advice_card."""
+    Step 6b.1: chip: the chip line; chip_plays: a chip plays this week (its line leads the move card)."""
     head, second = _with_chip(move, chip, chip_plays)
     body = (f"{second}<p class='pnote'>{escape(captain)}</p>{plan_html}"
             f"<p class='pnote muted'>{escape(detail)} The model team plays FPL by FPL's rules: £100m, one free "

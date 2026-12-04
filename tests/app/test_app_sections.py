@@ -153,10 +153,16 @@ def test_plan_and_record_do_not_wait_for_the_projections(spies, section):
     assert spies["projections"] == 0
 
 
-@pytest.mark.parametrize("section", ["week", "players"])
-def test_week_and_players_make_the_projections(spies, section):
-    run(at_section(section))
+def test_players_makes_the_projections(spies):
+    run(at_section("players"))
     assert spies["projections"] == 1
+
+
+def test_week_without_a_team_id_does_not_wait_for_the_projections(spies):
+    """Step 11d: with no team ID, Week shows the deadline and the setup card only (its step file: "Nothing else").
+    With a team, Week makes the projections: tests/app/test_app_week.py."""
+    run(at_section("week"))
+    assert spies["week"] >= 1 and spies["projections"] == 0
 
 
 def test_a_tap_runs_only_the_new_section(spies):

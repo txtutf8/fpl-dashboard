@@ -2,6 +2,7 @@
 Hand-made FPL answers (tests/team/fake_fpl.py) and the step 5 fake world (fake_app.py). No real team ID."""
 
 import sys
+from html import escape
 from pathlib import Path
 
 import pandas as pd
@@ -191,7 +192,7 @@ def test_the_environment_variable_works_for_a_local_run(team_page, monkeypatch):
 def test_fpl_not_answering_shows_the_message_and_the_rest_works(team_page):
     team_page["fpl"] = fake_fpl.page_world(fail={fake_fpl.ENTRY + "history/"})
     at = run(with_secret())
-    assert [w.value for w in at.warning] == ["FPL did not answer. Try again later."]
+    assert not at.warning and "FPL did not answer. Try again later." in texts(at)  # step 11d: a plain card
     assert fake_fpl.TEAM_ID not in page_dump(at)
     assert "Tap a player to open his page" in texts(tap(at, "players")) and "Scoreboard" in texts(tap(at, "record"))
 
@@ -199,15 +200,16 @@ def test_fpl_not_answering_shows_the_message_and_the_rest_works(team_page):
 def test_an_unknown_id_and_a_bad_id_show_messages_without_the_value(team_page):
     del team_page["fpl"].answers[fake_fpl.ENTRY + "history/"]
     at = run(with_secret())
-    assert [w.value for w in at.warning] == [T.NO_TEAM]
+    assert not at.warning and escape(T.NO_TEAM) in texts(at)  # step 11d: messages go in a plain card
     assert fake_fpl.TEAM_ID not in page_dump(at)
     at = run(with_secret("12ab34"))
-    assert [w.value for w in at.warning] == [T.BAD_ID]
+    assert not at.warning and escape(T.BAD_ID) in texts(at)
     assert "12ab34" not in page_dump(at)
 
 
 def test_an_unexpected_answer_shows_a_message_without_details(team_page):
     team_page["fpl"].answers[fake_fpl.ENTRY + "history/"] = {"current": "not a list"}
     at = run(with_secret())
-    assert [w.value for w in at.warning] == ["Your team did not load: FPL's answer was not as expected. Try again later."]
+    assert not at.warning
+    assert escape("Your team did not load: FPL's answer was not as expected. Try again later.") in texts(at)
     assert "Tap a player to open his page" in texts(tap(at, "players"))

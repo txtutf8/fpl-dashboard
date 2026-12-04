@@ -310,13 +310,14 @@ def test_dots_show_the_lines_first_better_in():
 
 
 def test_the_move_card_is_lime_for_a_move_and_plain_for_hold():
+    """Step 11d: Week's call has its own card (k-call, the one glow); the move card stays on Plan (the model team)."""
     mine, data, advice, plan = world()
     assert AV.makes_move(plan)
-    html = R.advice_card(13, "", AV.move_line(plan, data), "", "", [], "", moved=AV.makes_move(plan))
+    html = R.model_team_card("w", "", AV.move_line(plan, data), "c", "d", moved=AV.makes_move(plan))
     assert "class='card movebox k-move'" in html and "class='dots'" in html
     held = PL.Plan(PL.HOLD, weeks=[replace(plan.weeks[0], moves=())])
     assert not AV.makes_move(held)
-    assert "class='card movebox k-hold'" in R.advice_card(13, "", "Hold: no move fits the bank.", "", "", [], "")
+    assert "class='card movebox k-hold'" in R.model_team_card("w", "", "Hold: no move fits the bank.", "c", "d")
     assert MV.makes_move(decision()) and not MV.makes_move(decision(move=False, status=T.HOLD_STATUS))
     assert MV.makes_move(plan_decision()) and not MV.makes_move(plan_decision(now=()))
     first = R.model_team_card("w", "", "First squad: picked fresh for £100m.", "c", "d", moved=False)
