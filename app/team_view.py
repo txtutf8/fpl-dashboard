@@ -5,18 +5,23 @@ free transfers and chips. This module adds, from the page's other data (sources.
 - step 2's newest player list: name, position, club, price now, FPL's flag and news, hidden by FPL (step 5.1);
 - step 3d's projections made now: next gameweek's points with the range and the label (step 3d.1), and To GW38;
 - step 1.9's price forecast: "▲ tonight", "▼ tonight" or "locked" under the price;
-- step 4.5: during a live gameweek, your points so far (src.fpl.live.team_so_far): a line, and a column per player.
+- step 4.5: during a live gameweek, your points so far (src.fpl.live.team_so_far): a line, and a column per player;
+- step 4.5.1: under each player's points so far, his projection saved before that deadline (sources.live_projection),
+  and in the line the points and the projection of the same finished players.
 Never your name, team name, rank or ID: FPL's answers here hold none of them.
 """
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+
+import numpy as np
 import pandas as pd
 
 from src.fpl import live as L
 
 from . import projections_view as PV
-from . import selectable
+from . import selectable, sources
 from .spot_check import flag
 
 SETUP = [  # how to add your team ID (the step file, "How you add your team ID")
@@ -114,12 +119,15 @@ def _points(n: int) -> str:
     return f"{n} point" if n == 1 else f"{n} points"
 
 
-def live_line(s: L.TeamSoFar, free_hit: bool = False) -> str:
+def live_line(s: L.TeamSoFar, free_hit: bool = False, p: Projected | None = None) -> str:
     """The line above the squad: "GW14 so far: 38 points (provisional), 7 of 11 players' matches finished."
-    A player with no match counts as finished: he has nothing left to play."""
+    A player with no match counts as finished: he has nothing left to play.
+    Step 4.5.1 (with p): the projection of the same finished players (projection_text)."""
     whose = "provisional, your Free Hit squad" if free_hit else "provisional"
     text = (f"GW{s.gameweek} so far: {_points(s.points)} ({whose}), {s.done} of {s.players} players' matches "
             "finished.")
+    if p is not None:
+        text += projection_text(p, s.gameweek)
     if s.chip == L.TRIPLE_CAPTAIN:
         text += " Triple Captain: the captain counts three times."
     if s.chip == L.BENCH_BOOST:
@@ -146,9 +154,10 @@ def live_note(state: str, matches: int, finished: int, multiplier: int, counts: 
     return text
 
 
-def with_live(rows: pd.DataFrame, s: L.TeamSoFar | None) -> pd.DataFrame:
+def with_live(rows: pd.DataFrame, s: L.TeamSoFar | None, p: Projected | None = None) -> pd.DataFrame:
     """The squad's rows with live_pts (the points that count: x2 for the captain; a bench player's own points) and
-    live_note. Without s (no live gameweek, or a Free Hit: the table shows another squad): the rows as they are."""
+    live_note. Without s (no live gameweek, or a Free Hit: the table shows another squad): the rows as they are.
+    Step 4.5.1 (with p): live_proj (the projection with the same multiplier) and live_proj_note ("proj 5.2")."""
     if s is None or rows.empty:
         return rows
     r = s.rows.set_index("player_id")
@@ -161,4 +170,80 @@ def with_live(rows: pd.DataFrame, s: L.TeamSoFar | None) -> pd.DataFrame:
         x = r.loc[pid]
         pts.append(float(x["counted_points"] if x["counts"] else x["points"]))
         notes.append(live_note(x["state"], int(x["matches"]), int(x["finished"]), int(x["multiplier"]), bool(x["counts"])))
-    return rows.assign(live_pts=pts, live_note=notes)
+    out = rows.assign(live_pts=pts, live_note=notes)
+    if p is None:
+        return out
+    q = p.rows.set_index("player_id")
+    return out.assign(live_proj=[float(q.at[i, "proj"]) if i in q.index else np.nan for i in out["player_id"]],
+                      live_proj_note=[str(q.at[i, "note"]) if i in q.index else "" for i in out["player_id"]])
+
+
+# ---------- step 4.5.1: the projection under the points ----------
+
+@dataclass
+class Projected:
+    """The saved projection next to your points so far (one live read, one squad)."""
+    gameweek: int
+    source: str | None  # sources.SAVED, sources.REBUILT, or None: no file the Track record scores
+    rows: pd.DataFrame  # player_id, own (his projection), proj (with the multiplier of his points), note
+    done: int  # the players who count whose every match has finished, or who have no match (TeamSoFar.done)
+    played: int  # of those, the players with a match (a player with no match adds 0 on both sides)
+    points: int  # their points that count (captain x2, x3 with Triple Captain)
+    total: float  # their projection, with the same multipliers
+    players: int  # the players who count (TeamSoFar.players)
+    failed: bool = False  # the saved file did not load
+
+
+def own_projection(proj: sources.LiveProjection | None, matches: pd.DataFrame) -> pd.Series:
+    """player_id -> his saved projection for the gameweek: the sum of the file's rows for the matches FPL lists for
+    him now (a double gameweek: both rows). A match postponed after the deadline drops out with its row.
+    Empty without a file."""
+    if proj is None or proj.source is None or proj.rows.empty or matches.empty:
+        return pd.Series(dtype="float64")
+    now = matches[["player_id", "fixture_id"]].astype("int64").drop_duplicates()
+    rows = proj.rows.astype({"player_id": "int64", "fixture_id": "int64"}).merge(now, on=["player_id", "fixture_id"])
+    return rows.groupby("player_id")["xpts"].sum()
+
+
+def projected(s: L.TeamSoFar, matches: pd.DataFrame, proj: sources.LiveProjection | None) -> Projected:
+    """Each pick's projection with the same multiplier as his points (step 4.5's rows): the captain's x2 (x3 with
+    Triple Captain), a bench player's own. A player with no match has none. The totals: the players who count whose
+    every match has finished (or who have no match), on both sides. A finished player missing from the file adds 0
+    to the projection; his cell shows "proj –"."""
+    source = proj.source if proj is not None else None
+    own = own_projection(proj, matches)
+    out = []
+    for r in s.rows.itertuples(index=False):
+        x = float(own.get(int(r.player_id), np.nan)) if source is not None else np.nan
+        value = x * (int(r.multiplier) if r.counts else 1)
+        if r.state == L.NO_MATCH:
+            value, note = np.nan, ""  # step 4.5's note already says "no match"
+        elif np.isnan(value):
+            note = "proj –"
+        else:
+            note = f"proj {value:.1f}" + (" · rebuilt" if source == sources.REBUILT else "")
+        out.append({"player_id": int(r.player_id), "own": x, "proj": value, "note": note})
+    rows = pd.DataFrame(out, columns=["player_id", "own", "proj", "note"])
+    done = (s.rows["counts"] & s.rows["state"].isin([L.FINISHED, L.NO_MATCH])).to_numpy()
+    played = (s.rows["counts"] & (s.rows["state"] == L.FINISHED)).to_numpy()
+    return Projected(gameweek=s.gameweek, source=source, rows=rows, done=int(done.sum()), played=int(played.sum()),
+                     points=int(s.rows.loc[done, "counted_points"].sum()),
+                     total=float(rows.loc[done, "proj"].fillna(0.0).sum()), players=s.players,
+                     failed=bool(proj is not None and proj.failed))
+
+
+def projection_text(p: Projected, gameweek: int) -> str:
+    """The line's part. Every match finished: " Their projection: 33.5." (the line's points are then the same players).
+    Matches left: " The 7 finished players: 30 points, projection 33.5." (the finished players only, on both sides).
+    Nothing before the first of your players' matches has finished. No file: says so."""
+    if p.failed:
+        return " The saved projection did not load."
+    if p.source is None:
+        return f" No projection was saved before the GW{gameweek} deadline."
+    if p.played == 0:
+        return ""
+    rebuilt = " (rebuilt file)" if p.source == sources.REBUILT else ""
+    if p.done == p.players:
+        return f" Their projection: {p.total:.1f}{rebuilt}."
+    who = "player" if p.done == 1 else "players"
+    return f" The {p.done} finished {who}: {_points(p.points)}, projection {p.total:.1f}{rebuilt}."

@@ -295,6 +295,29 @@ def test_the_pitch_shows_at_the_top_of_your_team(pitch_page):
     assert not at.warning and not at.error
 
 
+def test_a_squad_with_no_flagged_player_shows_every_tab(pitch_page):
+    """Found 4 Dec 2026: with no one in your 15 flagged, the flag box is empty, and Streamlit 1.67 stopped the page on
+    an empty st.html. "Your team" ended with an error, and the Model team and Track record tabs did not show."""
+    pitch_page["data"] = fake_pitch.projection_data(flags={})
+    at = run(with_secret())
+    page_text = texts(at)
+    assert not at.exception, at.exception
+    assert not at.error
+    assert "Flagged by FPL" not in page_text
+    assert "Best 11 for GW13" in page_text  # the pitch still shows
+    assert len(at.tabs) == 4  # Projections, Your team, Model team, Track record: the tabs after it are there too
+    assert "Starting 11" in page_text  # the rest of Your team comes after the empty flag box
+
+
+def test_the_page_shows_html_only_through_show_in():
+    """One rule for every part of the page: an empty part shows nothing, never an error (show_in)."""
+    import re
+    from pathlib import Path
+    source = Path(APP).read_text(encoding="utf-8")
+    calls = [line.strip() for line in source.splitlines() if re.search(r"\.html\(", line)]
+    assert calls == ["where.html(html)"], calls
+
+
 def test_no_team_id_no_pitch(pitch_page):
     at = run(AppTest.from_file(APP, default_timeout=30))
     assert "Best 11 for" not in texts(at) and "Your team is not set up" in texts(at)

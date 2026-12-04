@@ -80,7 +80,7 @@ Reason for the start values: a guess, written down. The season replay (rule 7) t
 5. **The bench scores 0 in a move's gain.** No automatic substitutions. Why: the step's gain uses the best 11 and the captain only. Bench cover belongs to step 6b.
 6. **Low confidence also names the best move's in player.** The step names the starters. Why: the move stands on his numbers too (rule 8).
 7. **The settings line ends with "Built in N s".** Why: the step asks for the time on Streamlit Cloud. The page shows it, so anyone can read it.
-8. **The alerts are one orange box, "Flagged by FPL"**, like the "Check the data" banner. A hidden player gets "Unavailable" with FPL's news. No box when no one is flagged.
+8. **The alerts are one orange box, "Flagged by FPL"**, like the "Check the data" banner. A hidden player gets "Unavailable" with FPL's news. No box when no one is flagged. (Fixed 4 Dec 2026: the empty box stopped the page; every part now goes through `show_in`, which skips empty text. Edge case E36.)
 9. **The advice is built once per state, and the page waits for this state's result.** The state is the projections, FPL's answer time, the squad, the bank, the free transfers and the settings.
    Why: advice for another squad never shows. A new state costs about 2 seconds.
 10. **Fixed messages in place of a move:** an unknown bank ("The bank is not known, so no move is worked out."), no free transfer ("You have no free transfer, …"),

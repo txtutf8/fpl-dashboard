@@ -10,6 +10,8 @@
 - step 1.9's score (src.fpl.record.prices): FPL's forecast against the real changes, for the Track record;
 - step 4.5: the live gameweek (from step 2's deadlines and saved results) and its provisional score
   (src.fpl.record.live) from FPL's live answers (src.fpl.live, read by the page and kept 10 minutes);
+- step 4.5.1: main's saved projection for the live gameweek (step 3d's file, else step 3e's rebuilt file, chosen as
+  step 4 chooses it: src.fpl.record.rows), under your points so far;
 - step 6a: the engine's rows behind the projections (kept with them, so the optimizer does not make them again) and
   config/optimizer.json, for the advice in "Your team" (advice_view.py).
 - step 6a.1: the model team's saved decisions (data/model_team/, src.fpl.optimizer.team) and their score
@@ -235,6 +237,61 @@ def so_far(live_answers, data_dir: Path | None = None, variants_file: Path | Non
     from src.fpl.record import live
     return live.so_far(live_answers, DATA_DIR if data_dir is None else Path(data_dir),
                        VARIANTS_FILE if variants_file is None else Path(variants_file))
+
+
+# ---------- step 4.5.1: the saved projection under your points so far ----------
+
+SAVED, REBUILT = "saved", "rebuilt"  # the same words as step 4's rows (src.fpl.record.rows.SAVED, REBUILT)
+LIVE_PROJECTION_COLUMNS = {"player_id": "int64", "fixture_id": "int64", "xpts": "float64"}
+
+
+@dataclass
+class LiveProjection:
+    gameweek: int
+    source: str | None  # SAVED, REBUILT, or None: no file that the Track record scores ("–" under the points)
+    rows: pd.DataFrame  # LIVE_PROJECTION_COLUMNS: main's rows made for the gameweek, one per player per match
+    failed: bool = False  # the file did not load (the line says so)
+
+
+def no_projection_rows() -> pd.DataFrame:
+    return pd.DataFrame({c: pd.Series(dtype=t) for c, t in LIVE_PROJECTION_COLUMNS.items()})
+
+
+def live_projection_key(gameweek: int, data_dir: Path | None = None, variants_file: Path | None = None) -> str:
+    """Changes with a new saved or rebuilt file of main (a rebuilt file can come after the deadline)."""
+    data_dir = DATA_DIR if data_dir is None else Path(data_dir)
+    variant = main_variant(VARIANTS_FILE if variants_file is None else Path(variants_file))
+    folders = [data_dir / "projections" / variant, data_dir / "rebuilt" / variant]
+    return f"projection-{gameweek}-{fingerprint(folders)}"
+
+
+def live_projection(gameweek: int, data_dir: Path | None = None, variants_file: Path | None = None,
+                    checker="git") -> LiveProjection:
+    """Step 4.5.1: main's projection for the live gameweek, the file that the Track record (step 4) scores:
+    data/projections/main/gwNN.csv.gz if its meta proves a save before the deadline; with no saved file, a rebuilt
+    file that meets rule 5 (step 3e). Neither: source None. A saved file that is not proven blocks a rebuilt file, as
+    in step 4. Only the rows made for the gameweek itself (made_for_gameweek = target_gameweek = gameweek)."""
+    from src.fpl.record import rows as record_rows
+    data_dir = DATA_DIR if data_dir is None else Path(data_dir)
+    variant = main_variant(VARIANTS_FILE if variants_file is None else Path(variants_file))
+    empty = no_projection_rows()
+    saved = record_rows.saved_files(data_dir)
+    saved = saved[(saved["variant"] == variant) & (saved["gameweek"] == gameweek)]
+    path, source = None, None
+    if len(saved):
+        if bool(saved["proven"].iloc[0]):
+            path, source = saved["path"].iloc[0], SAVED
+    else:
+        rebuilt = record_rows.rebuilt_files(data_dir, checker)
+        rebuilt = rebuilt[(rebuilt["variant"] == variant) & (rebuilt["gameweek"] == gameweek)]
+        if len(rebuilt) and not rebuilt["reason"].iloc[0]:
+            path, source = rebuilt["path"].iloc[0], REBUILT
+    if path is None:
+        return LiveProjection(gameweek, None, empty)
+    t = record_rows.read_projections(path)
+    t = t[(t["made_for_gameweek"] == gameweek) & (t["target_gameweek"] == gameweek)]
+    return LiveProjection(gameweek, source, t[list(LIVE_PROJECTION_COLUMNS)].astype(LIVE_PROJECTION_COLUMNS)
+                          .reset_index(drop=True))
 
 
 # ---------- step 6a.1: the model team ----------

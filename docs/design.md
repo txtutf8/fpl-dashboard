@@ -185,6 +185,12 @@ The points come first, as in the step file: on a phone they show without a sidew
   "GW14 so far: 30 points (provisional), 5 of 11 players' matches finished. Bench: 3 points, not added: FPL makes automatic substitutions only at the end. Read from FPL at 16:40 UTC."
   Triple Captain, Bench Boost and Free Hit change the line's words. A column "GW14 so far" after "GWnn": the points that count, with a note ("×2 · finished", "playing", "not started", "1 of 2 finished · not added").
   The line shows only when your team's last deadline is the live gameweek. After a Free Hit: the line only (the table shows the squad that comes back). FPL down: "GW14 so far: FPL did not answer. Try again later."
+- **The projection under the points (step 4.5.1, 4 Dec 2026):** under each player's points so far and his note, "proj 5.2" in the muted colour: his projection for the live gameweek,
+  from the file saved before its deadline (the file the Track record scores). The same multiplier as the points: captain ×2 ("proj 10.4"), Triple Captain ×3, a bench player's own. A double gameweek: both matches.
+  A rebuilt file: "proj 5.2 · rebuilt". No file: "proj –". A player with no match: "no match" only. No good or bad colour: above or below the projection is a miss, not a win.
+  The line adds the same finished players on both sides. While matches are left: "… 5 of 11 players' matches finished. The 5 finished players: 3 points, projection 7.0."
+  When every match has finished: "… 11 of 11 players' matches finished. Their projection: 54.9." No file: "No projection was saved before the GW14 deadline."
+  A file that does not load: "The saved projection did not load." Before the first of your players' matches has finished: no comparison yet.
 
 ### Tab 2: Track record
 **GWnn so far (provisional)** card above the Scoreboard, only during a live gameweek (step 4.5, 2 Dec 2026). "6 of 10 matches finished, 312 players counted. 1 match postponed. Read from FPL at 16:40 UTC."
