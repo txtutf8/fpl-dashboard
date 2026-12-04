@@ -156,6 +156,19 @@ if CODE_CHANGED:  # the slow tables in memory were made with the old code
     saved_projection.clear()  # step 4.5.1
 
 
+def show_in(where, html: str) -> None:
+    """Shows HTML in `where` (the page, or a placeholder such as the header). Empty text shows nothing.
+    Reason (4 Dec 2026): Streamlit 1.67 stops the page on an empty st.html, so every tab after it was missing.
+    Some parts are empty on purpose, for example the flag box when no one in your 15 is flagged."""
+    if html:
+        where.html(html)
+
+
+def show(html: str) -> None:
+    """Shows HTML on the page; empty text shows nothing (show_in). The page's only way to show HTML."""
+    show_in(st, html)
+
+
 def show_error(what: str, error: str):
     st.error(f"{what} did not load. The page shows the rest. Details: {error}")
 
@@ -181,7 +194,7 @@ def projections_tab(data: sources.ProjectionData):
         picked = st.session_state.get("player")
         if picked is None or picked not in set(rows["player_id"]):
             picked = int(rows["player_id"].iloc[0]) if len(rows) else None
-        st.html(R.legend())
+        show(R.legend())
         result = table_component()(
             key="projections_table", data={"html": R.projections_table(rows.head(shown), gws, picked)},
             default={"player": None}, on_player_change=lambda: None)
@@ -199,9 +212,9 @@ def projections_tab(data: sources.ProjectionData):
         st.toggle(f"Show players FPL hides ({PV.hidden_count(data)})", key="show_hidden",
                   help="FPL hides players who left the club, on loan or for good. You cannot pick them. "
                        "They show greyed, with FPL's news.")
-        st.html(R.card(f"<p class='note' style='margin:0'>{R.value_note(PV.replacements(data))}</p>"))
+        show(R.card(f"<p class='note' style='margin:0'>{R.value_note(PV.replacements(data))}</p>"))
     with right:
-        st.html("<div id='panel-anchor'></div>" + R.panel(PV.panel(data, picked) if picked is not None else None))
+        show("<div id='panel-anchor'></div>" + R.panel(PV.panel(data, picked) if picked is not None else None))
 
 
 # ---------- Your team tab (step 1.8) ----------
@@ -245,7 +258,7 @@ def advice_section(bg: sources.Background, proj_key: str, mine: T.Team, data: so
     try:
         settings = O.load_settings(sources.OPTIMIZER_FILE)
     except Exception as exc:  # the file holds no personal data: the details help
-        st.html(R.advice_message(f"The optimizer's settings did not load (config/optimizer.json). Details: {exc}"))
+        show(R.advice_message(f"The optimizer's settings did not load (config/optimizer.json). Details: {exc}"))
         return
     now = freshness.utc_now()
     squad = AV.squad(mine)
@@ -256,20 +269,20 @@ def advice_section(bg: sources.Background, proj_key: str, mine: T.Team, data: so
     if res is None or res.key != key or res.error:
         detail = res.error if res is not None and res.error else "no result"
         if detail.startswith("AdviceError: "):
-            st.html(R.advice_message(detail.removeprefix("AdviceError: ")))
+            show(R.advice_message(detail.removeprefix("AdviceError: ")))
         else:
             show_error("The advice", detail)
         return
     plan: PL.Plan = res.value
     advice: O.Advice = plan.advice
-    st.html(R.flag_alerts(AV.alerts(mine, plan, data), AV.CHANCE_NOTE))
+    show(R.flag_alerts(AV.alerts(mine, plan, data), AV.CHANCE_NOTE))
     if advice is None or advice.lineup is None or plan.lineup is None:
-        st.html(R.advice_message(plan.problem or (advice.problem if advice is not None else "")))
+        show(R.advice_message(plan.problem or (advice.problem if advice is not None else "")))
         return
     # One 11 and one captain on the card: after this week's moves (pitch, captain line, the strip's first row).
     starters, bench = AV.cards(plan, data)
     html = P.pitch(starters, bench, plan.lineup.captain, plan.lineup.vice, incoming=AV.incoming(plan))
-    st.html(R.advice_card(advice.gameweek, html, AV.move_line(plan, data), AV.captain_line(plan, data),
+    show(R.advice_card(advice.gameweek, html, AV.move_line(plan, data), AV.captain_line(plan, data),
                           R.moves_table(AV.move_rows(advice, data, plan.moves)), AV.notes(plan, data, warnings),
                           AV.settings_line(advice, data, res.seconds, plan), int(advice.settings["draws"]),
                           R.plan_strip(AV.plan_rows(plan, data)), moved=AV.makes_move(plan)))
@@ -288,7 +301,7 @@ def team_tab(data: sources.ProjectionData | None, live_gw: int | None = None, bg
         st.warning(exc.message)
         return
     if team_id is None:
-        st.html(R.team_setup(TV.SETUP))
+        show(R.team_setup(TV.SETUP))
         return
     if data is None:
         st.info(TV.NO_PROJECTIONS)
@@ -314,9 +327,9 @@ def team_tab(data: sources.ProjectionData | None, live_gw: int | None = None, bg
         if live_gw is not None and mine.last_gameweek == live_gw:
             live_line, so, proj = team_so_far(team_id, answers, mine, live_gw)
             rows = TV.with_live(rows, so, proj)
-        st.html(R.team_squad(rows, data.made_for, s["line"], R.team_tiles(s), R.team_differs(s["differs"]),
+        show(R.team_squad(rows, data.made_for, s["line"], R.team_tiles(s), R.team_differs(s["differs"]),
                              live_line, live_gw))
-    st.html(R.chips_card(mine.chips, mine.free_transfers.for_gameweek))
+    show(R.chips_card(mine.chips, mine.free_transfers.for_gameweek))
 
 
 # ---------- Model team tab (step 6a.1) ----------
@@ -347,15 +360,15 @@ def model_team_tab(bg: sources.Background, live_gw: int | None = None):
         starters, bench = MV.cards(decision)
         html = P.pitch(starters, bench, int(decision["captain"]), int(decision["vice"]),
                        incoming=MV.incoming(decision))
-        st.html(R.model_team_card(MV.when_line(decision, freshness.utc_now()), html, MV.move_line(decision),
+        show(R.model_team_card(MV.when_line(decision, freshness.utc_now()), html, MV.move_line(decision),
                                   MV.captain_line(decision), MV.detail_line(decision),
                                   R.plan_strip(MV.plan_rows(decision)), moved=MV.makes_move(decision)))
     else:
-        st.html(R.model_team_message(MV.NO_FILE))
+        show(R.model_team_message(MV.NO_FILE))
         if score.rows.empty:
             return
     live_line, has_points = model_team_live_line(live_gw, key) if live_gw is not None else ("", False)
-    st.html(R.model_team_record(MV.tiles(RM.totals(score.rows)), MV.table_rows(RM.by_gameweek(score.rows)),
+    show(R.model_team_record(MV.tiles(RM.totals(score.rows)), MV.table_rows(RM.by_gameweek(score.rows)),
                                 MV.TEAM_NAMES, live_line, MV.LIVE_NOTE if has_points else "", MV.NO_SCORE,
                                 MV.SCORE_NOTE))
 
@@ -410,13 +423,13 @@ def so_far_section(gameweek: int):
             answers = fpl_live(gameweek)
             s = live_score(gameweek, str(answers.fetched_at), sources.record_key("live"), answers)
     except L.LiveError as exc:
-        st.html(R.so_far_card(gameweek=gameweek, message=exc.message))
+        show(R.so_far_card(gameweek=gameweek, message=exc.message))
         return
     except Exception as exc:  # FPL's live answers hold no personal data: the details help
-        st.html(R.so_far_card(gameweek=gameweek, message=f"The numbers {LIVE_UNREADABLE} Details: "
+        show(R.so_far_card(gameweek=gameweek, message=f"The numbers {LIVE_UNREADABLE} Details: "
                                                           f"{type(exc).__name__}: {exc}"))
         return
-    st.html(R.so_far_card(s))
+    show(R.so_far_card(s))
 
 
 def record_tab(bg: sources.Background, live_gw: int | None = None):
@@ -425,7 +438,7 @@ def record_tab(bg: sources.Background, live_gw: int | None = None):
     live, _ = bg.get("live", sources.record_key("live"), lambda: sources.record_data("live"), wait=True)
     bt_key = sources.record_key("backtest")
     bt, bt_stale = bg.get("backtest", bt_key, lambda: sources.record_data("backtest"))
-    st.html(scoreboard(live, bt))
+    show(scoreboard(live, bt))
     if bt is None:  # one box for the whole tab; it reruns the page when the back-test is ready
         wait_for_backtest(bg, bt_key)
     live_ok = live is not None and live.value is not None and RV.has_rows(live.value.tables)
@@ -454,7 +467,7 @@ def record_tab(bg: sources.Background, live_gw: int | None = None):
         st.info(f"The live record starts when GW{start}'s results are saved. Until then, see the back-test. "
                 "The luck table below already uses this season's goals and assists.")
         newest = RV.newest_season(t) or ""
-        st.html(R.luck_table(RV.luck(t, variant, newest), RV.season_label(newest),
+        show(R.luck_table(RV.luck(t, variant, newest), RV.season_label(newest),
                              RV.luck_rarity(t, variant, newest)))
         return
     options = RV.seasons(t)
@@ -462,18 +475,18 @@ def record_tab(bg: sources.Background, live_gw: int | None = None):
         if len(options) > 1 else options[0]
     comparison = R.comparison_card(RV.comparison(t, rec.variants, season))
     if comparison:  # only with 2+ active variants
-        st.html(comparison)
+        show(comparison)
     fpl_note = "FPL's own projection is saved only from GW13 of 2026/27."
-    st.html(R.kpis(RV.key_numbers(t, variant, season), fpl_note))
+    show(R.kpis(RV.key_numbers(t, variant, season), fpl_note))
     a, b = st.columns(2, gap="medium")
     with a:
-        st.html(R.calibration_chart(RV.calibration(t, variant, season)))
+        show(R.calibration_chart(RV.calibration(t, variant, season)))
     with b:
-        st.html(R.bias_chart(RV.bias(t, variant, season), RV.bias_text))
-        st.html(R.reasons_bar(RV.reasons(t, variant, season)))
+        show(R.bias_chart(RV.bias(t, variant, season), RV.bias_text))
+        show(R.reasons_bar(RV.reasons(t, variant, season)))
     shown = RV.season_label(season if season != RV.ALL else RV.newest_season(t) or "")
-    st.html(R.luck_table(RV.luck(t, variant, season), shown, RV.luck_rarity(t, variant, season)))
-    st.html(R.misses_list(RV.misses(t, variant, season), shown))
+    show(R.luck_table(RV.luck(t, variant, season), shown, RV.luck_rarity(t, variant, season)))
+    show(R.misses_list(RV.misses(t, variant, season), shown))
 
 
 # ---------- FPL's price forecast against the real changes (step 1.9) ----------
@@ -483,7 +496,7 @@ def price_section(bg: sources.Background):
     if res is None or res.error:
         show_error("FPL's price forecast", res.error if res else "no result")
         return
-    st.html(R.price_card(res.value))
+    show(R.price_card(res.value))
 
 
 # ---------- Spot check (risk R7) ----------
@@ -499,7 +512,7 @@ def spot_check_section(bg: sources.Background):
     gameweek = SC.next_gameweek(d.gameweeks, freshness.utc_now())
     picked = SC.pick(SC.candidates(d.players, d.played), seed)  # step 5.1: players the FPL site lists
     rows = SC.rows(d.players, d.teams, d.fixtures, gameweek, d.last_points, picked)
-    st.html(R.spot_check(rows, gameweek, d.last_gameweek, d.list_saved_at))
+    show(R.spot_check(rows, gameweek, d.last_gameweek, d.list_saved_at))
     if st.button("Pick 3 other players", key="spot_new"):
         st.session_state["spot_seed"] = random.randrange(1_000_000_000)
         st.rerun()
@@ -509,7 +522,7 @@ def spot_check_section(bg: sources.Background):
 
 def main():
     st.set_page_config(page_title=R.NAME, page_icon="⚽", layout="wide")
-    st.html(f"<style>{S.PAGE_CSS}</style>")
+    show(f"<style>{S.PAGE_CSS}</style>")
     bg = background()
     # The data age and the warnings first: they are fast, and they show while the projections load (risk R12).
     try:
@@ -518,14 +531,14 @@ def main():
         status = freshness.Status(now=None, newest_save=None,
                                   warnings=[f"The data check did not run. Details: {type(exc).__name__}: {exc}"])
     head = st.empty()
-    head.html(R.header(None, status.newest_save, status.now, stale=bool(status.warnings)))
+    show_in(head, R.header(None, status.newest_save, status.now, stale=bool(status.warnings)))
     if status.warnings:
-        st.html(R.warning_banner(status.warnings, freshness.FIX if status.fix else None))
+        show(R.warning_banner(status.warnings, freshness.FIX if status.fix else None))
     bg.get("spot", sources.spot_key(), sources.spot_data)  # starts in the background; shown in the Track record tab
     with st.spinner("Making projections from the newest data (about 15 seconds)…"):
         proj, stale = bg.get("projections", sources.projection_key(), sources.projection_data, wait=True)
     data = proj.value if proj is not None and not proj.error else None
-    head.html(R.header(data.updated_after if data else None, status.newest_save, status.now,
+    show_in(head, R.header(data.updated_after if data else None, status.newest_save, status.now,
                        stale=bool(status.warnings)))
     if stale and bg.busy("projections"):
         st.caption("Updating with new data…")

@@ -48,6 +48,7 @@ Done after the check by hand during GW14 (watch list). Seven changes to accept (
 7. **The Free Hit line adds the projection of the Free Hit squad**, by the same rule (the line counts that squad). The table shows the squad that comes back, so it has no "proj", as the plan says.
 
 ## Found while building (not changed here)
+- **Fixed 4 Dec 2026 in the next pull request** (on top of this one): every part of the page goes through `show_in`, which skips empty text. Edge case E36.
 - **"Your team" stops with an error when none of your 15 players is flagged** (since step 6a, 2 Dec 2026). `app/streamlit_app.py` calls `st.html(R.flag_alerts(...))`; with no flagged player the text is empty, and Streamlit 1.67 refuses an empty `st.html` ("The `body` parameter is required").
   The page stops there: the Model team and Track record tabs come after it, so they do not show either.
   The scratch run showed it with a squad of available players. The tests do not show it: the pitch test's squad holds a flagged player, and the other page tests' squads hold players step 2 does not know, so the advice stops before the alerts. Fix (one line and a test, in its own pull request): call `st.html` only when the text is not empty.

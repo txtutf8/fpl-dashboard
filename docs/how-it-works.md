@@ -2683,6 +2683,16 @@ A random squad of real players, picked by a script, with a fake team ID. No mana
 | A player FPL's list does not know | "The best 11 needs 1 goalkeeper, 3 defenders …". No pitch. | Wait for the next daily file. Else tell the chat. |
 | The advice is slow on Streamlit Cloud | "Built in N s" shows more than 30 s. | Tell the chat. Fewer draws or fewer candidates would help. |
 
+### Fixed after the build: a squad with no flagged player (4 Dec 2026)
+- **What happened:** with no one in your 15 flagged, the flag box is empty. Streamlit 1.67 stops the page on empty HTML.
+  "Your team" ended with an error, and the Model team and Track record tabs did not show.
+- **Why the tests missed it:** the pitch test's squad has a flagged player. The other page tests stop before the box.
+- **The fix:** every part of the page goes through one function, `show_in` (`app/streamlit_app.py`). It shows nothing for empty text.
+  One rule for all 32 places, not a guard on the one that failed. Some parts are empty on purpose.
+- **Tests:** the whole page with no flagged player shows every tab (`test_a_squad_with_no_flagged_player_shows_every_tab`).
+  No direct HTML call comes back (`test_the_page_shows_html_only_through_show_in`). On the old page, the first test fails with Streamlit's error.
+- Edge case E36.
+
 ## Step 6a.1: the model team (3 Dec 2026)
 
 **Result:** the model plays FPL with its own team, saved before each deadline, and the page scores it against two teams to beat.

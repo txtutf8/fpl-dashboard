@@ -139,6 +139,7 @@ flowchart LR
 | E33 | The bank allows no pair (step 6b) | A pair must fit the bank after both moves. If none fits, the plan uses single moves only. | 🟡 | Test: `test_the_bank_allows_no_pair_so_singles_only`. |
 | E34 | A player bought this week and sold next week (step 6b) | Allowed. He sells at his price: the plan keeps prices as now, so no rise and no fee. | 🟡 | Test: `test_a_player_bought_this_week_and_sold_next_week_sells_at_his_price`. A limit: real prices move. |
 | E35 | This week's moves pass only with later moves (step 6b review, 3 Dec 2026) | Rule (b): "this week's moves, then hold" must pass the margin too (the hit margin with a hit this week). A pair with a −4 that rides on a later move is not made. A stepping stone (a move that pays only with a later move) is not made either: a written limit. | 🟡 | Tests: `test_this_weeks_pair_with_a_hit_must_pass_the_hit_margin_alone`, `test_a_single_move_that_passes_alone_is_still_made`, `test_a_stepping_stone_is_not_made_this_week`. |
+| E36 | No one in your 15 is flagged (step 6a; found 4 Dec 2026) | The flag box is empty, so the page shows nothing there. Before the fix, Streamlit 1.67 stopped the page on the empty box: "Your team" ended with an error, and the Model team and Track record tabs did not show. Every part of the page now goes through `show_in`, which skips empty text. | 🟡 | Tests: `test_a_squad_with_no_flagged_player_shows_every_tab` (the whole page) and `test_the_page_shows_html_only_through_show_in` (no direct call comes back). |
 
 ## F. Data
 
