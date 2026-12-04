@@ -13,7 +13,7 @@ from streamlit.testing.v1 import AppTest
 
 from app import projections_view as PV
 from app import sections, sources
-from src.fpl import team
+from app import week_view as WV
 from test_app_page import (APP, SECTION_LABELS, at_section, page, run, section_labels, tap,  # noqa: F401  (page: fixture)
                            texts)
 
@@ -130,7 +130,7 @@ def spies(page, monkeypatch):
             return real(*a, **k)
         monkeypatch.setattr(module, attr, counted)
 
-    spy("week", team, "read_id")  # reads the team ID: Week only
+    spy("week", WV, "deadline")  # the deadline card: Week only (step 11f: Plan reads the team ID too, for its switch)
     spy("players", PV, "table")  # the players' table: Players only
     spy("plan", sources, "model_team_key")  # the model team's files: Plan only
     spy("record", sources, "record_key")  # the Track record's tables: Record only (and Week with a live team)

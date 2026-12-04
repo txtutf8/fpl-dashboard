@@ -36,11 +36,16 @@ section in the address. A tap on a row of the Players table opens it; the name i
 panel "How the number is built".
 Step 11d: Week (week_view.py, week_render.py) replaces the Your team tab's content: the deadline, last week (step 4.5
 and 4.5.1's numbers), the call with its 10 runs, swaps, captain tiles, chip and risk R18's two lines, the flag strip,
-your lineup in three views, after this week, three fold-outs (the old tables) and the small print. The pitch stays for
-the model team only. Names link to the Player page.
+your lineup in three views, after this week, three fold-outs (the old tables) and the small print. Names link to the
+Player page.
 Step 11e: Players (players_view.py, players_render.py) replaces the projections table: the position filter (opens on
 All) and the search, a value map for one position, the list with so far, last gameweek and the next 6, the sorts, the
 switch for hidden players. A tap on a dot or a row opens the Player page (one tap component); each name is a link.
+Step 11f: Plan (plan_view.py, plan_render.py) replaces the Model team tab: a switch Your team · Model team (decision 1;
+with no team ID it opens on Model team), the plan's summary with its 10 runs, the squad lanes (one row per squad place,
+the last played gameweek, then this gameweek fixed and the next 5) and the rows under them. Your team's plan is Week's
+advice; the model team's comes from its newest saved file. The card "Model team: points" stays at the bottom of the
+model team's view until step 11g. The pitch (pitch.py) is deleted (decision 2).
 """
 
 from __future__ import annotations
@@ -64,7 +69,8 @@ CODE_CHANGED = fresh.reload_if_code_changed()
 from app import advice_view as AV  # noqa: E402
 from app import freshness  # noqa: E402
 from app import model_team_view as MV  # noqa: E402
-from app import pitch as P  # noqa: E402
+from app import plan_render as PNR  # noqa: E402
+from app import plan_view as PNV  # noqa: E402
 from app import player_render as PR  # noqa: E402
 from app import player_view as PLV  # noqa: E402
 from app import players_render as PLR  # noqa: E402
@@ -426,10 +432,76 @@ def week(bg: sources.Background, status: freshness.Status):
         wait_for_season(bg, so_key)
 
 
-# ---------- Model team tab (step 6a.1) ----------
+# ---------- Plan (step 11f) ----------
+
+def plan_switch(has_id: bool) -> str:
+    """Your team · Model team (decision 1), 44 px, the section bar's look. With no team ID it opens on Model team."""
+    if st.session_state.get(S.PLAN_KEY) not in PNV.SWITCH:
+        st.session_state[S.PLAN_KEY] = PNV.MINE if has_id else PNV.MODEL
+    picked = st.segmented_control("Whose plan", list(PNV.SWITCH), format_func=PNV.SWITCH.get, key=S.PLAN_KEY,
+                                  required=True, label_visibility="collapsed", width="stretch")
+    return picked or (PNV.MINE if has_id else PNV.MODEL)
+
+
+def plan_mine(bg: sources.Background, status: freshness.Status, team_id: str | None, problem: str):
+    """Your team's plan: Week's advice (the same plan, made once and kept), as a summary and lanes. Every failure shows
+    a plain card. Never the ID, your name, team name or rank."""
+    title = PNV.SWITCH[PNV.MINE]
+    if problem:
+        show(PNR.message(problem, title))
+        return
+    if team_id is None:
+        show(WR.setup(TV.SETUP))
+        return
+    proj, data = projections(bg)
+    if data is None:
+        show(PNR.message(TV.NO_PROJECTIONS, title))
+        return
+    try:
+        with st.spinner("Reading your team from FPL…"):
+            answers = fpl_team(team_id)
+        mine = T.build(answers, TV.prices_now(data))
+        rows = TV.rows(mine, data, freshness.utc_now())
+    except T.TeamError as exc:
+        show(PNR.message(exc.message, title))
+        return
+    except Exception:  # no details: they could hold FPL's raw answer
+        show(PNR.message(TEAM_UNREADABLE, title))
+        return
+    if rows.empty:  # no gameweek yet: no squad, so no plan
+        show(PNR.message(TV.summary(mine)["line"], title))
+        return
+    result, inputs, _ = last_result(team_id, answers, mine, data, live_gameweek(status, data))
+    plan, res, message = advice(bg, proj.key if proj is not None else "", mine, data)
+    r18 = WV.r18_lines(mine)
+    if plan is None:
+        show(PNR.message(message, title, r18))
+        return
+    sq = PNV.from_plan(plan, mine, data)
+    played = None
+    if result is not None and inputs is not None:
+        played = PNV.played(inputs["gameweek"], inputs["players"], PNV.counted_of(result["s"]), result["live"])
+    show(PNR.summary(PNV.summary(sq), r18=r18))
+    first = sq.weeks[0].gameweek if sq.weeks else None
+    show(PNR.lanes(PNV.lanes(sq, played), PNV.moves_lines(sq), AV.chip_lines(plan, data),
+                   note=PNV.no_played_line(sq, first) if played is None else ""))
+    show(PNR.small_print([AV.chip_line(plan, data),
+                          AV.settings_line(plan.advice, data, res.seconds if res is not None else None, plan)]))
+
+
+def model_played_column(files: dict, gameweek: int, live_gw: int | None) -> dict | None:
+    """The model team's played column: the gameweek before its newest file, from its saved results, or FPL's live
+    answer while it is being played ("so far"). A failure: no column (a line says why); the rest of Plan works."""
+    last = gameweek - 1
+    try:
+        live = live_gw is not None and last == live_gw
+        return PNV.model_played(files, gameweek, fpl_live(last) if live else saved_results(last), live)
+    except Exception:  # the column is extra
+        return None
+
 
 def model_team_live_line(gameweek: int, key: str) -> tuple[str, bool]:
-    """(the line, True when it holds points). Every failure: a fixed line; the rest of the tab works."""
+    """(the line, True when it holds points). Every failure: a fixed line; the rest of Plan works."""
     try:
         answers = fpl_live(gameweek)
         line = MV.live_line(model_team_live(gameweek, str(answers.fetched_at), key, answers), gameweek)
@@ -440,9 +512,10 @@ def model_team_live_line(gameweek: int, key: str) -> tuple[str, bool]:
         return f"GW{gameweek} so far {LIVE_UNREADABLE} Details: {type(exc).__name__}: {exc}", False
 
 
-def model_team_tab(bg: sources.Background, live_gw: int | None = None):
-    """The model team's newest saved decision on the pitch, then the three teams' points per gameweek.
-    It reads only saved files (data/model_team/, data/gameweeks/); during a live gameweek also FPL's live answers."""
+def plan_model(bg: sources.Background, live_gw: int | None = None):
+    """The model team's plan from its newest saved file (decision 1): the summary, the lanes, its move line and the
+    rule line in small print; at the bottom the card "Model team: points" (until step 11g). It reads only saved files
+    (data/model_team/, data/gameweeks/); during a live gameweek also FPL's live answers."""
     key = sources.model_team_key()
     res, _ = bg.get("model_team", key, sources.model_team_data, wait=True)
     if res is None or res.error:
@@ -450,17 +523,23 @@ def model_team_tab(bg: sources.Background, live_gw: int | None = None):
         return
     score: RM.Score = res.value
     if MT.MODEL in score.newest:
-        _, decision = score.newest[MT.MODEL]
-        starters, bench = MV.cards(decision)
-        html = P.pitch(starters, bench, int(decision["captain"]), int(decision["vice"]),
-                       incoming=MV.incoming(decision))
-        show(R.model_team_card(MV.when_line(decision, freshness.utc_now()), html, MV.move_line(decision),
-                                  MV.captain_line(decision), MV.detail_line(decision),
-                                  R.plan_strip(MV.plan_rows(decision), lines=MV.chip_lines(decision)),
-                                  moved=MV.makes_move(decision), chip=MV.chip_line(decision),
-                                  chip_plays=MV.chip_plays(decision)))
+        gameweek, decision = score.newest[MT.MODEL]
+        now = freshness.utc_now()
+        sq = PNV.from_file(decision)
+        try:
+            deadlines = sources.deadline_times()
+        except Exception:  # the missed line and the chips' set ends are extra
+            deadlines = None
+        s = PNV.summary(sq)
+        s["lines"] = [x for x in [PNV.missed_line(gameweek, deadlines, now)] if x] + s["lines"]
+        show(PNR.summary(s, top=MV.when_line(decision, now)))
+        played = model_played_column(score.files.get(MT.MODEL, {}), gameweek, live_gw)
+        show(PNR.lanes(PNV.lanes(sq, played), PNV.moves_lines(sq), MV.chip_lines(decision, deadlines),
+                       note=PNV.no_played_line(sq, gameweek) if played is None else ""))
+        show(PNR.small_print([MV.move_line(decision), MV.chip_line(decision),
+                              f"{MV.detail_line(decision)} {MV.RULES}"]))
     else:
-        show(R.model_team_message(MV.NO_FILE))
+        show(PNR.message(MV.NO_FILE, PNV.SWITCH[PNV.MODEL]))
         if score.rows.empty:
             return
     live_line, has_points = model_team_live_line(live_gw, key) if live_gw is not None else ("", False)
@@ -715,8 +794,16 @@ def players(bg: sources.Background, status: freshness.Status):
 
 
 def plan(bg: sources.Background, status: freshness.Status):
-    """Plan: today's "Model team" tab, unchanged (step 11f rebuilds it)."""
-    model_team_tab(bg, live_gameweek(status))
+    """Plan (docs/design.md, "Screen: Plan"; step 11f): the switch, then the chosen squad's summary and lanes. Your
+    team needs the team ID and the projections; the model team reads only its saved files."""
+    try:
+        team_id, problem = secret_team_id(), ""
+    except T.TeamError as exc:
+        team_id, problem = None, exc.message
+    if plan_switch(team_id is not None or bool(problem)) == PNV.MINE:
+        plan_mine(bg, status, team_id, problem)
+    else:
+        plan_model(bg, live_gameweek(status))
 
 
 def record(bg: sources.Background, status: freshness.Status):

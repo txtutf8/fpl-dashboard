@@ -673,10 +673,10 @@ def chips_card(chips: pd.DataFrame, next_gameweek: int | None) -> str:
     return card(table, "Chips", "Two sets, one per half. A chip of the first set ends at the GW19 deadline.")
 
 
-# ---------- step 6a: this week (the pitch, the move, the alerts) ----------
+# ---------- step 6a: this week (the move, the alerts) ----------
 
 def flag_alerts(lines: list[str], note: str) -> str:
-    """The box above the pitch: one line per flagged player in your 15. Empty text when no one is flagged."""
+    """The flag box: one line per flagged player in your 15. Empty text when no one is flagged."""
     if not lines:
         return ""
     items = "".join(f"<li>{escape(x)}</li>" for x in lines)
@@ -706,8 +706,9 @@ PLAN_NOTE = "Each move beyond the free transfers costs 4 points (a hit, shown as
 
 def plan_strip(rows: list[dict], note: str = PLAN_NOTE, lines: list[str] | None = None) -> str:
     """Step 6b: the strip "Plan", one row per gameweek: the moves (or "Save"), the hit, the captain and the free
-    transfers. This week: "fixed"; later weeks: "planned, can change". Rows from advice_view.plan_rows or
-    model_team_view.plan_rows. The text wraps: no sideways scroll at 390 px.
+    transfers. This week: "fixed"; later weeks: "planned, can change". Rows from advice_view.plan_rows (Week's fold-out
+    "How this was worked out"; step 11f moved the model team to Plan's lanes). The text wraps: no sideways scroll at
+    390 px.
     Step 6b.1: a chip tag (WC, FH, BB, TC) on each week with a chip, with the chip's name for screen readers; lines:
     the chips' planned weeks and the sets that end, under the strip."""
     if not rows:
@@ -752,39 +753,7 @@ def better_dots(move: str) -> str:
             f"<span class='dtxt'>{n} of 10</span></div>")
 
 
-def _move_box(move: str, moved: bool, body: str) -> str:
-    """The move card: a lime edge when it makes or suggests a move, a plain edge when it saves or holds (step 11b)."""
-    return (f"<div class='card movebox k-{'move' if moved else 'hold'}'><p class='pnote mv'><b>{escape(move)}</b></p>"
-            f"{better_dots(move)}{body}</div>")
-
-
-def _with_chip(move: str, chip: str, chip_plays: bool) -> tuple[str, str]:
-    """Step 6b.1: (the move card's first line, the line under it). A chip that plays leads the card (its "better in"
-    gives the dots); else the move line leads and "No chip this week." follows."""
-    if not chip:
-        return move, ""
-    if chip_plays:
-        return chip, f"<p class='pnote'>{escape(move)}</p>" if move else ""
-    return move, f"<p class='pnote chipnote'>{escape(chip)}</p>"
-
-
 # ---------- step 6a.1: the model team ----------
-
-def model_team_card(when: str, pitch_html: str, move: str, captain: str, detail: str, plan_html: str = "",
-                    moved: bool = False, chip: str = "", chip_plays: bool = False) -> str:
-    """The card at the top of "Model team": the newest saved decision on the pitch, its moves or hold, the captain,
-    its plan (step 6b; a file of step 6a.1 has none), and when and on what it was decided.
-    Step 5.2: the move and everything under it sit in the move card (moved: the decision makes a move).
-    Step 6b.1: chip: the chip line; chip_plays: a chip plays this week (its line leads the move card)."""
-    head, second = _with_chip(move, chip, chip_plays)
-    body = (f"{second}<p class='pnote'>{escape(captain)}</p>{plan_html}"
-            f"<p class='pnote muted'>{escape(detail)} The model team plays FPL by FPL's rules: £100m, one free "
-            "transfer a gameweek (up to 5 saved), 4 points for each move beyond the free ones, and the chips. Its "
-            "plan and its chips must pass the same margins as your advice; only this week's moves are made. FPL's "
-            "numbers team plays the model team's chip in the same week; the no-transfers team plays none.</p>")
-    return (f"<div class='card pitch-card'><h3>Model team</h3><p class='pnote'>{escape(when)}</p>{pitch_html}"
-            f"{_move_box(head, moved, body)}</div>")
-
 
 def model_team_record(tiles: list[tuple[str, str, str]], rows: list[dict], names: dict, live_line: str = "",
                       live_note: str = "", empty: str = "", note: str = "") -> str:
@@ -808,8 +777,3 @@ def model_team_record(tiles: list[tuple[str, str, str]], rows: list[dict], names
     table = (f"<div class='scroll' style='margin-top:8px'><table class='fpl'><thead>{head}</thead>"
              f"<tbody>{''.join(body)}</tbody></table></div>")
     return card(live + top + table, "Model team: points", note)
-
-
-def model_team_message(text: str) -> str:
-    """The card when the model team has no saved decision, or it does not load."""
-    return card(f"<p class='muted' style='margin:0'>{escape(text)}</p>", "Model team")

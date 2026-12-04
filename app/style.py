@@ -38,11 +38,10 @@ DARK_TEXT = INK  # text on a lime, magenta, amber or Text fill
 
 GOOD, BAD = LIME, MAGENTA  # the gain-against-loss pair: they differ in lightness, never red against green
 
-# Card kinds: (edge, background, title colour). Plain cards carry no meaning in their edge.
+# Card kinds: (edge, background, title colour). Plain cards carry no meaning in their edge. Step 11f deleted "move" and
+# "hold": the model team's move card went with the pitch (its move line is small print on Plan).
 CARDS = {
     "plain": (LINE, SURFACE, MUTED),
-    "move": (LIME, SURFACE, MUTED),  # the move card when this week's plan makes a move (the edge is a mark)
-    "hold": (LINE, SURFACE, MUTED),  # the move card when it saves or holds: not a gain, not a loss
     "live": (AMBER, SURFACE, AMBER),  # this gameweek so far: provisional, so "look here"
     "call": (LIME, SURFACE, MUTED),  # "The call" (step 11d): the lime edge and the one glow
 }
@@ -132,44 +131,13 @@ table.fpl td.wrap {{ white-space: normal; min-width: 80px; }}
 table.fpl.spot th {{ white-space: normal; vertical-align: bottom; }}
 """
 
-# ---------- step 6a: the pitch view (app/pitch.py, until step 11f). A row of 5 cards fits 390 px ----------
+# ---------- shared notes, step 5.2's ten dots and step 6b's plan strip (Week's fold-out) ----------
+# Step 11f deleted the pitch view (app/pitch.py) and its rules: Plan's lanes replace it (decision 2).
 
-PITCH_CSS = f"""
-.card.pitch-card {{ background: transparent; border: 0; box-shadow: none; padding: 0; }}
-.card.pitch-card > h3 {{ font-size: 22px; color: {TEXT}; margin: 2px 0 8px 2px; line-height: 1.1; letter-spacing: 0.5px;
-  text-transform: none; }}
-.card.pitch-card > .pnote {{ padding: 0 2px; margin: 0 0 10px 0; color: {MUTED}; }}
-.pitch {{ position: relative; background: {SURFACE}; border: 1px solid {LINE}; border-radius: {R_CARD};
-  padding: 14px 4px; display: flex; flex-direction: column; gap: 12px; overflow: hidden; }}
-.pitch::before {{ content: ""; position: absolute; left: 10px; right: 10px; top: 50%; height: 1px; background: {LINE}; }}
-.pitch::after {{ content: ""; position: absolute; left: 50%; top: 50%; width: 84px; height: 84px; margin: -42px 0 0 -42px;
-  border: 1px solid {LINE}; border-radius: 50%; }}
-.prow {{ position: relative; z-index: 1; display: flex; justify-content: center; gap: 5px; min-width: 0; }}
-.pc {{ position: relative; flex: 0 1 72px; min-width: 0; background: {SURFACE_2}; border: 1px solid {LINE};
-  border-radius: {R_TILE}; padding: 6px 3px 5px 3px; text-align: center; font-family: {BODY}; color: {TEXT}; }}
-.pc.flag {{ border: 1.5px solid {AMBER}; }}
-.pc.out {{ background: {INK}; color: {MUTED}; border-color: {FAINT}; }}
-.pc .nm {{ font-size: 11.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }}
-.pc .pt {{ font-family: {DISPLAY}; font-weight: 700; font-size: 18px; line-height: 1.2; color: {TEXT}; }}
-.pc.out .pt {{ color: {MUTED}; }}
-.pc .badge {{ position: absolute; top: -8px; right: -5px; width: 18px; height: 18px; border-radius: 50%;
-  font-family: {DISPLAY}; font-weight: 700; font-size: 11px; line-height: 16px; border: 1px solid {TEXT}; z-index: 2; }}
-.pc .badge.c {{ background: {TEXT}; color: {DARK_TEXT}; }}
-.pc .badge.v {{ background: {SURFACE_2}; color: {TEXT}; }}
-.pc .tag {{ position: absolute; top: -9px; left: 50%; transform: translateX(-50%); background: {MAGENTA}; color: {DARK_TEXT};
-  font-family: {DISPLAY}; font-weight: 700; font-size: 10px; padding: 0 6px; border-radius: {R_PILL}; letter-spacing: 0.5px;
-  z-index: 2; }}
-.pc .tag.in {{ background: {LIME}; }}  /* step 6a.1: the new player */
-.pc .ord {{ position: absolute; top: 2px; left: 6px; line-height: 12px; font-size: 9.5px; color: {MUTED}; }}
-.bench .pc {{ padding-top: 13px; }}  /* room for the order number above a long name */
-.bench {{ padding: 4px 4px 2px 4px; margin-top: 12px; }}
-.bench .blbl {{ font-family: {DISPLAY}; font-weight: 700; color: {MUTED}; font-size: 13px; letter-spacing: 1.5px;
-  text-transform: uppercase; margin: 0 0 10px 2px; }}
+SHARED_CSS = f"""
 .pnote {{ font-size: 13.5px; margin: 8px 0 0 0; line-height: 1.45; }}
 .pnote.muted {{ font-size: 12.5px; color: {MUTED}; }}
 .pnote.warnnote {{ color: {AMBER}; }}
-.card.movebox {{ margin: 14px 0 12px 0; }}
-.card.movebox > .pnote.mv {{ margin-top: 0; font-size: 14.5px; }}
 table.fpl.moves td, table.fpl.moves th {{ white-space: normal; }}
 /* Step 5.2: "better in N of 10" as ten dots (role img); the words stay next to them. Lime: a run that comes out ahead. */
 .dots {{ display: flex; align-items: center; gap: 5px; margin: 10px 0 2px 0; flex-wrap: wrap; }}
@@ -427,6 +395,88 @@ details.fold .fbody {{ padding: 8px 0 14px 0; }}
 details.fold .fbody .card {{ margin: 10px 0 0 0; padding: 0; border: 0; box-shadow: none; }}
 """
 
+# ---------- step 11f: Plan (app/plan_render.py). Phone first: each lane column is 37 px or more at 390 px ----------
+
+LANE_MIN = 37  # px: the narrowest a gameweek column may be at 390 px (the step file)
+LANE_NAME = 56  # px: the narrowest the place's name column may be
+LANE_GAP = 2  # px between columns
+LANE_PAD = 10  # px: the lanes card's side padding (a plain card has 16)
+LANE_COLUMNS = 7  # the played column and 6 gameweeks: plan_view.WEEKS + 1
+PLAN_KEY = "plan_team"  # the switch's widget key: Streamlit gives its box the class st-key-plan_team
+PLAN_CSS = f"""
+/* 1. The summary: the gain large, "ahead in N of 10 runs", the 10 runs as bars from 0 (lime ahead, magenta behind). */
+.plp .pnote.ahead {{ margin: 0 0 6px 0; font-size: 14px; }}
+.rstrip {{ position: relative; display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 4px; height: 64px;
+  margin: 4px 0 0 0; }}
+.rstrip .rc {{ position: relative; }}
+.rstrip .rc i {{ position: absolute; left: 0; right: 0; display: block; border-radius: 2px; }}
+.rstrip .rc i.up, .skey .k.rk.up {{ background: {LIME}; }}
+.rstrip .rc i.dn, .skey .k.rk.dn {{ background: {MAGENTA}; }}
+.rstrip .rz {{ position: absolute; left: -2px; right: -2px; border-top: 1px solid {MUTED}; display: block; z-index: 1; }}
+.rstrip .ra {{ position: absolute; left: -2px; right: -2px; border-top: 1.5px dashed {TEXT}; display: block; z-index: 2; }}
+.plp .pnote.rsc {{ font-size: 11px; margin: 4px 0 0 0; }}
+.skey .k.rk {{ width: 8px; height: 12px; border-radius: 2px; }}
+.skey .k.avg {{ width: 18px; height: 0; border-top: 1.5px dashed {TEXT}; }}
+/* 2. The lanes: one grid per row, the same columns in every row, so nothing scrolls sideways. */
+.card.lanes-card {{ padding-left: {LANE_PAD}px; padding-right: {LANE_PAD}px; }}
+.card.lanes-card > h3, .card.lanes-card > .note, .card.lanes-card > .pnote, .card.lanes-card > .skey {{
+  padding-left: 4px; padding-right: 4px; }}
+.lanes {{ font-family: {BODY}; font-variant-numeric: tabular-nums; margin: 4px 0 6px 0; }}
+.lanes .lrw {{ display: grid; gap: {LANE_GAP}px; align-items: stretch; margin: 0 0 {LANE_GAP}px 0;
+  grid-template-columns: minmax({LANE_NAME}px, 1.6fr) repeat(var(--n), minmax({LANE_MIN}px, 1fr)); }}
+.lanes .lnm {{ min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px;
+  line-height: 28px; padding: 0 2px; color: {TEXT}; }}
+.lanes .lnm.hid {{ color: {MUTED}; }}
+.lanes .lgp {{ font-family: {DISPLAY}; font-weight: 700; font-size: 12px; letter-spacing: 1.5px; color: {MUTED};
+  margin: 8px 0 3px 2px; }}
+.lanes .lh {{ min-width: 0; text-align: center; font-family: {DISPLAY}; font-weight: 700; font-size: 12.5px;
+  line-height: 1.15; color: {MUTED}; border-radius: {R_CELL}; padding: 3px 0; border: 1.5px dashed {FAINT}; }}
+.lanes .lh span {{ display: block; font-family: {BODY}; font-weight: 500; font-size: 9.5px; }}
+.lanes .lh.fx {{ border: 1.5px solid {SLATE}; color: {TEXT}; }}
+.lanes .lh.pl {{ border: 0; }}
+.lanes .lc {{ min-width: 0; text-align: center; border-radius: {R_CELL}; font-family: {DISPLAY}; font-weight: 700;
+  font-size: 13px; line-height: 28px; letter-spacing: 0.3px; overflow: hidden; white-space: nowrap; }}
+.lanes .lc.stay {{ background: {SURFACE_2}; color: {TEXT}; }}
+.lanes .lc.stay.hid {{ color: {MUTED}; }}
+.lanes .lc.arrive {{ background: {LIME}; color: {DARK_TEXT}; }}
+.lanes .lc.after {{ background: {LIME_DIM}; color: {LIME_DIM_TEXT}; }}
+/* The played column: outlined; a lime edge at 6+; dashed and Muted when he did not count (the bench). */
+.lanes .lc.pl {{ background: transparent; color: {TEXT}; border: 1.5px solid {MUTED}; line-height: 25px;
+  font-family: {BODY}; font-weight: 600; font-size: 12px; }}
+.lanes .lc.pl.h {{ border-color: {LIME}; }}
+.lanes .lc.pl.b {{ border-style: dashed; color: {MUTED}; }}
+.lanes .lc.pl.b.h {{ border-color: {LIME}; }}
+.skey .k.lk {{ width: 14px; height: 12px; border-radius: 3px; box-sizing: border-box; }}
+.skey .k.lk.arrive {{ background: {LIME}; }}
+.skey .k.lk.after {{ background: {LIME_DIM}; border: 1px solid {LIME}; }}
+.skey .k.lk.stay {{ background: {SURFACE_2}; border: 1px solid {FAINT}; }}
+.skey .k.lk.pl {{ border: 1.5px solid {MUTED}; }}
+/* 3. The rows under the lanes: Captain (codes), Moves, Free, Hit in magenta, the Chip tag. */
+.lanes .lrw.lun {{ margin: 0; border-top: 1px solid {ROW_LINE}; }}
+.lanes .lrw.lun.first {{ margin-top: 8px; border-top: 1px solid {LINE}; }}
+.lanes .lnm.lul {{ color: {MUTED}; font-size: 11.5px; }}
+.lanes .lv {{ min-width: 0; text-align: center; font-size: 12px; line-height: 28px; color: {TEXT}; white-space: nowrap;
+  overflow: hidden; }}
+.lanes .lv.cap {{ font-family: {DISPLAY}; font-weight: 700; font-size: 13px; }}
+.lanes .lv .hit {{ color: {BAD}; font-weight: 600; }}
+.lanes .lv .chip {{ display: inline-block; background: {AMBER}; color: {DARK_TEXT}; font-family: {DISPLAY}; font-weight: 700;
+  font-size: 11px; line-height: 16px; padding: 0 5px; border-radius: {R_PILL}; letter-spacing: 0.4px; }}
+.plp .psmall {{ margin: 0 2px 18px 2px; }}
+.plp .psmall .pnote.small {{ margin: 4px 0 0 0; }}
+"""
+
+# Step 11f: Plan's switch (Your team · Model team): the section bar's look, one row, 44 px (decision 1).
+PLAN_SWITCH_CSS = f"""
+.st-key-{PLAN_KEY} [data-testid="stButtonGroup"], .st-key-{PLAN_KEY} [role="radiogroup"] {{ width: 100%;
+  max-width: none; flex-wrap: nowrap; }}
+.st-key-{PLAN_KEY} button[role="radio"] {{ flex: 1 1 0; min-width: 0; min-height: {TAP}; padding: 0 4px;
+  background: {SURFACE}; border-color: {LINE}; color: {MUTED}; }}
+.st-key-{PLAN_KEY} button[role="radio"][aria-checked="true"] {{ background: {TEXT}; border-color: {TEXT};
+  color: {DARK_TEXT}; }}
+.st-key-{PLAN_KEY} button[role="radio"] p {{ font-family: {BODY}; font-weight: 600; font-size: 14px; color: inherit;
+  white-space: nowrap; }}
+"""
+
 # ---------- step 11e: Players (app/players_render.py). It lives in the tap component's own style scope (a shadow root),
 # so it carries its own card, note and colour classes. Phone first: nothing scrolls sideways at 390 px ----------
 
@@ -569,6 +619,7 @@ STREAMLIT_CSS = f"""
 {BACK_CSS}
 {LINEUP_CSS}
 {POSITION_CSS}
+{PLAN_SWITCH_CSS}
 """
 
 PAGE_CSS = f"""
@@ -651,7 +702,8 @@ h1, h2, h3, h4, .hd {{ font-family: {DISPLAY} !important; font-weight: 700 !impo
 .warn .note {{ color: {MUTED}; font-size: 12.5px; margin: 6px 0 0 0; }}
 .vnote {{ margin: 4px 2px 14px 2px; font-size: 13.5px; color: {MUTED}; font-family: {BODY}; }}  /* Players: All, no map */
 {TABLE_CSS}
-{PITCH_CSS}
+{SHARED_CSS}
 {PLAYER_CSS}
 {WEEK_CSS}
+{PLAN_CSS}
 """

@@ -16,7 +16,6 @@ from streamlit.testing.v1 import AppTest
 
 import fake_pitch
 from app import advice_view as AV
-from app import pitch as P
 from app import render as R
 from app import sources
 from app import team_view as TV
@@ -39,44 +38,6 @@ def world(data=None, settings=SETTINGS):
     mine = T.build(REAL_FETCH(fake_pitch.fake_fpl.TEAM_ID, get=fake_pitch.fpl()), TV.prices_now(data))
     plan = AV.build(mine, data, settings)
     return mine, data, plan.advice, plan
-
-
-# ---------- the pitch: plain inputs, so step 6a.1 can reuse it ----------
-
-CARDS = [P.Card(1, "Raya", "GK", 4.6), P.Card(3, "Gabriel", "DEF", 5.1), P.Card(4, "Saliba", "DEF", 4.9, flagged=True),
-         P.Card(5, "Timber", "DEF", 4.2), P.Card(8, "<b>Saka</b>", "MID", 6.3), P.Card(9, "Rice", "MID", 4.4),
-         P.Card(13, "Haaland", "FWD", 7.8)]
-BENCH = [P.Card(2, "Kepa", "GK", 1.0), P.Card(7, "Lewis-Skelly", "DEF", 2.0), P.Card(12, "Nwaneri", "MID", None)]
-
-
-def test_the_pitch_takes_plain_inputs():
-    html = P.pitch(CARDS, BENCH, captain=13, vice=8, out=9)
-    rows = html.split("class='prow'")
-    assert len(rows) == 1 + 4 + 1  # GK, DEF, MID, FWD, then the bench row
-    assert "Raya" in rows[1] and "Gabriel" in rows[2] and "Rice" in rows[3] and "Haaland" in rows[4]
-    assert "<span class='badge c' title='Captain'>C</span><div class='nm'>Haaland" in html
-    assert "badge v" in html.split("data-pid='8'")[1].split("</div></div>")[0]
-    assert "class='pc out' data-pid='9'" in html and "<span class='tag'>OUT</span>" in html
-    assert "class='pc flag' data-pid='4'" in html
-    assert "&lt;b&gt;Saka&lt;/b&gt;" in html and "<b>Saka</b>" not in html  # names are escaped
-    assert [s.split("</span>")[0] for s in html.split("<span class='ord'>")[1:]] == ["1", "2", "3"]  # bench order
-    assert ">–</div>" in html and ">7.8</div>" in html
-
-
-def test_the_pitch_marks_two_moves():
-    """Step 6b: this week's plan can make two moves: two OUT marks (your team) or two IN marks (the model team)."""
-    html = P.pitch(CARDS, BENCH, captain=13, vice=8, out=[9, 5])
-    assert html.count("<span class='tag'>OUT</span>") == 2
-    assert "class='pc out' data-pid='9'" in html and "class='pc out' data-pid='5'" in html
-    html = P.pitch(CARDS, BENCH, captain=13, vice=8, incoming=(9, 13))
-    assert html.count("<span class='tag in'>IN</span>") == 2 and "OUT" not in html
-    assert P.pitch(CARDS, BENCH, 13, 8, out=[]) == P.pitch(CARDS, BENCH, 13, 8)
-
-
-def test_the_model_team_needs_no_move():
-    """Step 6a.1 gives the model's own team: no out player, no OUT mark."""
-    html = P.pitch(CARDS, BENCH, captain=13, vice=8)
-    assert "OUT" not in html and "class='pc out'" not in html
 
 
 # ---------- the advice's words ----------

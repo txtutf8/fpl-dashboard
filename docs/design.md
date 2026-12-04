@@ -4,8 +4,8 @@ This file describes what the dashboard must look like and show. Build the dashbo
 It comes from the design canvas "FPL·ORBIT layout options" in claude.ai, page "Rethink · Forecast" (decided 4 Dec 2026).
 Code sessions cannot open the canvas. Use this file instead.
 
-**Status (4 Dec 2026):** the Forecast design is decided. Steps 11a to 11e are built: the new data, the look, the header and the four sections, the Player page, Week and Players.
-Plan and Record still show today's tabs (decision 7). The appendix at the end describes them, as built to 4 Dec 2026.
+**Status (4 Dec 2026):** the Forecast design is decided. Steps 11a to 11f are built: the new data, the look, the header and the four sections, the Player page, Week, Players and Plan.
+Record still shows today's tab, and Plan keeps the model team's points card until step 11g (decision 7). The appendix at the end describes them, as built to 4 Dec 2026.
 Each build step replaces part of the appendix: delete that part in the same pull request.
 The build is seven steps, 11a to 11g, after step 6b.1 (decided 4 Dec 2026). See "Decisions on the open points" and `docs/steps/README.md`.
 
@@ -250,6 +250,30 @@ What happens to your squad.
    - Each column is 37 px or more at 390 px. No sideways scroll.
 3. The key under the lanes. One sentence: "No hits: every move fits inside the free transfers." (from the data) and "Read across a row to follow one squad place, from what it scored last week to who holds it next."
 
+**As built in step 11f (4 Dec 2026)** (`app/plan_view.py`, `app/plan_render.py`; `docs/img/step-11f-your-team-390.png`, `-model-team-390.png`, `-chip-390.png`):
+- **Switch:** a segmented control, 44 px, the section bar's look. With a team ID it opens on Your team; with none, on Model team. "Your team" with no ID shows Week's setup card.
+  Model team never waits for the projections: it reads only its saved files.
+- **Summary:** "THE NEXT 6 GAMEWEEKS" (the plan's horizon), the gain large ("+5.1", lime above 0), "points over holding every week" (", after hits" with a hit), "ahead in N of 10 runs" in bold.
+  The 10 runs as vertical bars from 0 (lime ahead, magenta at 0 or below, the average dashed), a key above and the scale under it. The average line is the plan's gain (Week's rule, decision 10).
+  A model team file saved before step 11a: step 5.2's ten tiles ("N of 10") and "Saved before step 11a: the count only, no values for the runs."
+  Status lines from the data: a first squad; a hold names the margin ("No plan passes the margin (better in 7 of 10 and 1.0 points or more; with a hit 8 of 10 and 2.0 points), so this week holds.") and marks later moves as "below the margin: they can change";
+  a Free Hit or Wildcard this week: "GW14 plays the Free Hit: the chip line under the lanes gives its own gain. The number above is the rest of the plan, from the squad that returns."
+  Then "Only GW14 is fixed. The rest is redrawn after every update." (your team) or "… at the model team's next save." (model team). Your team: risk R18's two lines under it.
+  The model team: "Plan for GW14, fixed at the deadline (…)." at the top, and "No decision was saved for GW15: …" when a later deadline passed with no file (F37).
+- **Lanes:** a key ("arrives", "stays after arriving", "today's player", "scored: lime edge 6+, dashed on the bench"), then one grid per row with the same columns, so nothing scrolls sideways.
+  The name column 56 px or more; each gameweek column 37 px or more (37.4 px at 390 px, measured in Chromium). The card's side padding is 10 px (16 px elsewhere) to make room.
+  A place's label is today's player (your team: FPL's slots; the model team: its file's 11, then its bench, with this week's buys mapped back to the players they replace).
+  A move puts the in player in the out player's place. A Free Hit this week holds its squad for that week only; the next week starts from the squad that returns. A chip planned later changes no lane: the Chip row shows it.
+  Codes: the first three letters of FPL's short name after its initial, in capitals, accents dropped ("B.Fernandes" → FER, "Ødegaard" → ODE). A clash takes the first, second and last letters, then other fallbacks: unique on one screen. The full name is in each cell's label.
+  The played column: the gameweek before the plan's first. "GW13 scored", or "GW13 so far" while it is being played. "–" for no match or a match not started. Dashed when he was not in the 11 (the bench; outside a Free Hit squad), with no automatic substitutions.
+  No column, with a line under the lanes: the model team's first squad ("No GW13 column: the model team's first squad is for GW14."), or no results yet.
+  A player FPL hides keeps his code, greyed, and his name is greyed. The headers: this gameweek solid with "fixed"; later weeks dashed ("can change" for screen readers). A plan longer than 6 weeks shows its first 6, with a line.
+- **Rows under the lanes:** Captain (codes; this week the file's own captain), Moves, Free ("–" for a first squad), Hit ("−4" in magenta; the row only when a week has a hit), Chip (the WC, FH, BB, TC pill; only with a chip).
+  Then the sentence: "Hits: −4 in GW17. Each move beyond the free transfers costs 4 points." · "No hits: every move fits inside the free transfers." · "No hits: the Free Hit's moves are free, and every other move fits inside the free transfers." · "No moves: the plan holds every week."
+  Then the key sentence, the moves in full names week by week ("GW16: Ives → Quinn, Nash → Reed."), and step 6b.1's chip lines.
+- **Small print:** your team: the chip line and the settings line. The model team: its move line, its chip line, its detail line and the rule line.
+- **The model team's points card** stays at the bottom of the Model team view, unchanged, until step 11g moves it to Record. FPL's numbers team is only on that card.
+
 ## Screen: Record
 "Checking our work". Is the model any good? In this order:
 1. **Title and verdict:** "Checking our work", then one sentence from the newest live result: "In GW13 (provisional) the model missed by less than FPL's own numbers. The real test runs for six gameweeks."
@@ -285,11 +309,11 @@ What happens to your squad.
 | Your team: flagged box | Week: flag strip |
 | Your team: pitch, bench, IN/OUT tags | Week: "Your lineup" rows (three views), the formation in the card's title. The pitch is dropped (decision 2) |
 | Move line, "better in" dots, captain line | Week: "The call" (runs, swaps, captain tiles) |
-| Plan strip | Week: "After this week"; Plan: squad lanes |
+| Plan strip | Week: "After this week"; Plan: squad lanes. Built in step 11f (4 Dec 2026); the strip stays in Week's fold-out "How this was worked out" |
 | Best single moves, settings line, notes | Week: fold-outs and amber notes |
 | Your team: tiles and tables (bank, value, free transfers, chips, selling prices) | Week: fold-out "Squad, bank and chips"; Plan: the Free row |
 | This gameweek so far (step 4.5) and the projection under the points (step 4.5.1, built 4 Dec 2026) | Week: "This week so far" card and the lineup's result view. Step 4.5.1's words and rules carry over |
-| Model team tab | Record: the card "The model team" (points). Plan: the switch "Your team · Model team" (squad and plan). The tab goes (decision 1) |
+| Model team tab | Record: the card "The model team" (points). Plan: the switch "Your team · Model team" (squad and plan). The tab goes (decision 1). Built in step 11f (4 Dec 2026): the pitch, the card and its move card are gone; the points card stays at the bottom of Plan until step 11g |
 | Track record: Scoreboard, GW so far, key numbers, calibration, bias, why we missed, luck, biggest misses, price forecast, spot check, model comparison | Record, in the order above |
 
 ## Data the screens need
@@ -327,7 +351,7 @@ The build steps are 11a to 11g (`docs/steps/README.md`). A step file names the d
    - Record: the card "The model team", after "How far off, per player": the three teams' points as three running-total lines, then step 6a.1's table (newest first).
    - Plan: a switch "Your team · Model team" at the top. The model team's lanes, captain, moves, free transfers and hits come from its saved files. With no team ID, Plan opens on Model team.
    - Reason: the model team tests the advice, so its score goes with the other tests on Record. Its squad and plan are like yours, so they use the same drawing.
-2. **The pitch: dropped.** Week shows the 11 as rows. Step 11f deletes `app/pitch.py` and its tests, when the last screen that uses it is replaced.
+2. **The pitch: dropped.** Week shows the 11 as rows. Step 11f deletes `app/pitch.py` and its tests, when the last screen that uses it is replaced (done 4 Dec 2026).
    - The lineup card's title names the formation, for example "Your lineup · 3-4-3". So the shape stays visible.
    - Reason: a row holds a range, a result and a season on one scale. A 64 px pitch card holds one number. Two drawings of the same 11 double the work of every change.
 3. **Time zone: the reader's own.** Streamlit 1.67 gives the browser's time zone (`st.context.timezone`), with no component (checked 4 Dec 2026).
@@ -423,79 +447,53 @@ Build these only after the Forecast screens work and the Track record shows good
 
 ## Appendix: today's app (Version 1, as built to 4 Dec 2026)
 This is the app as it runs today, before the Forecast build. Its messages and rules carry over where "Where today's app goes" says so.
-Code comments in `app/` name these sections ("Version 1", "Pitch view"; "Projected points table" until step 11e). Delete each part when its Forecast step replaces it, and update the comment.
+Code comments in `app/` name these sections ("Version 1"; "Projected points table" until step 11e; "Pitch view" until step 11f). Delete each part when its Forecast step replaces it, and update the comment.
 
 ### Version 1: today's four tabs, in the sections of step 11b (Your team from step 1.8, 2 Dec 2026; Model team from step 6a.1, 3 Dec 2026)
 Step 11b (4 Dec 2026): each tab moved, unchanged, into a section: Your team in Week, Projections in Players, Model team in Plan, Track record in Record.
 Step 11d (4 Dec 2026): Week is rebuilt ("Screen: Week", "As built in step 11d"). The Your team parts below are deleted: the tab, its pitch and move card, and step 4.5 and 4.5.1's lines.
 Step 11e (4 Dec 2026): Players is rebuilt ("Screen: Players", "As built in step 11e"). The part "Tab 1: Projections" is deleted.
+Step 11f (4 Dec 2026): Plan is rebuilt ("Screen: Plan", "As built in step 11f"). The part "Pitch view: the model team" is deleted: the pitch, the Model team card, its move card and its strip.
+What Week's fold-outs and the points card still use is in "Week's fold-outs and the model team's points" below.
 The header, the banner and the section bar are in "Navigation and header"; the look is in "The look: Forecast".
 Colour words below (pink, yellow, cyan, purple) are the neon look's. Step 11b replaced them: see "The look: Forecast" and `app/style.py`.
 
-#### Pitch view: the model team (decided 2 Dec 2026; built in step 6a, reused in step 6a.1; on Plan until step 11f)
-Step 11d (4 Dec 2026) took the pitch off Week: your lineup is a list with the formation in its title (decision 2). The pitch stays for the model team on Plan (`app/pitch.py`).
-- **The pitch:** the best 11 in rows (GK, DEF, MID, FWD), the bench in order below. Each card: short name, next gameweek's points, a C or V badge, an amber edge for an FPL flag.
-  A card is 72 px wide at most and shrinks to 64 px in a row of 5. A long name ends with "…". Phone first: a row of 5 cards fits 390 px.
-
-**As built in step 6a.1 (3 Dec 2026)**, the tab "Model team" (in Plan since step 11b):
-1. **Model team** (a card): "Plan for GW14, fixed at the deadline (Sat 05 Dec 11:00 UTC)." before the deadline, "Played in GW14." after it. Then the pitch and "Bench, in order".
-   The pitch shows the squad that plays, after the move: the new player's card is marked IN (lime tag, top centre). It shows no OUT card: the sold player is gone.
-   Each card: the points the decision used, and a yellow edge when FPL flagged him in that player list.
-2. The move line, in bold: "Move: X → Y, +2.4 points over 6 gameweeks, better in 8 of 10." · "Hold: save the transfer. The best move (X → Y) gains 0.8 points …" ·
-   "Hold: no move fits the bank." · "First squad: picked fresh for £100m. £0.0m left in the bank." (No transfers: "No transfers: this team keeps its first squad all season.")
-3. The captain line: "Captain X, vice Y."
-4. A small grey line: the numbers used, the save time, the player list's time, free transfers, bank, settings, missed deadlines; then the rules in one sentence.
-5. **Model team: points** (a card): during a live gameweek, "GW14 so far (provisional): Model team 54, No transfers 54, FPL's numbers 47." with a note.
-   Then three tiles (each team's total, "since GWnn"; the other two: "Model team +12 since GW15"), then a table: GW · Model team · No transfers · FPL's numbers · Move · Captain
-   (newest first; "missed deadline" when the decision was carried over; "(vice)" when the vice's points counted twice). A note on how the points are scored.
-- Messages: no decision yet ("The model team has no saved decision yet. It starts at the first deadline after step 6a.1 is merged …") · no scored gameweek ("No gameweek is scored yet …").
-- Phone (390 px): no sideways scroll; the table scrolls inside its box (`docs/img/step-6a.1-model-team-390.png`).
-
-**As built in step 6b (3 Dec 2026)**, the transfer plan (`docs/img/step-6b-plan-390.png`):
-- **The pitch** (Model team) shows the 11 after this week's moves: IN on each new player, one or two. One 11 and one captain per card (review, 3 Dec 2026).
-- **Your advice's move line** (from step 11d in Week's fold-out "How this was worked out"; the call's line is cut from it) names the players out (before each arrow):
+#### Week's fold-outs and the model team's points (built in steps 6a.1 to 6b.1; the points card on Plan until step 11g)
+Step 11f (4 Dec 2026) deleted the pitch view (`app/pitch.py`) and the Model team card. These parts stay:
+- **Model team: points** (a card, at the bottom of Plan's Model team view): during a live gameweek, "GW14 so far (provisional): Model team 54, No transfers 54, FPL's numbers 47." with a note.
+  Then three tiles (each team's total, "since GWnn"; the other two: "Model team +12 since GW15"), then a table: GW · Model team · No transfers · FPL's numbers · Move · Captain
+  (newest first; "missed deadline" when the decision was carried over; "(vice)" when the vice's points counted twice). A note on how the points are scored.
+  Step 6b.1: a column "Chip" (only once a chip has played) names the model team's chip each gameweek; each tile adds "· chips +13 (TC, BB)": the chips' points inside the total.
+  The note says how chips score: Triple Captain three times; Bench Boost all 15, no substitutions; the Free Hit squad, then the old squad returns; a Wildcard takes no hit.
+  Messages: no decision yet ("The model team has no saved decision yet. It starts at the first deadline after step 6a.1 is merged …") · no scored gameweek ("No gameweek is scored yet …").
+  Phone (390 px): no sideways scroll; the table scrolls inside its box.
+- **The model team's words** (Plan's small print since step 11f): the move line ("Move: X → Y, +2.4 points over 6 gameweeks, better in 8 of 10." · "Moves: X → Y, A → B (−4). These moves, then hold, gain … The whole plan gains … It makes 1 move later." ·
+  "Save the transfer: the plan makes 2 moves later and gains …" · "Hold: save the transfer. The best move (X → Y) gains 0.8 points …" · "Hold: no move fits the bank." · "First squad: picked fresh for £100m. £0.0m left in the bank." · "No transfers: this team keeps its first squad all season.");
+  a Wildcard or Free Hit names its moves ("Free Hit for this gameweek: A → B, … (11 moves, no hit). Your squad returns at the GW15 deadline. …"); a file of step 6a.1 keeps its old line.
+  The detail line: the numbers used, the save time, the player list's time, free transfers, bank, settings, missed deadlines. The rule line: "The model team plays FPL by FPL's rules: £100m, one free transfer a gameweek (up to 5 saved), 4 points for each move beyond the free ones, and the chips. Its plan and its chips must pass the same margins as your advice; only this week's moves are made. …"
+- **Your advice's move line** (Week's fold-out "How this was worked out"; the call's line is cut from it) names the players out (before each arrow):
   "This week: X → Y, A → B (−4). These moves, then hold, gain +2.2 points over 6 gameweeks (hits taken off), better in 8 of 10.
   The whole plan gains +3.1 points …, better in 9 of 10. It makes 2 more moves later." With no later move, one set of numbers: "The plan gains …".
   Or "This week: save the transfer. The plan gains … It makes 2 moves later." Or "Hold: save the transfer. No plan passes the margin. The best plan (X → Y this week) gains …" (and, when it makes later moves, "These moves, then hold, gain …": why it fails).
   Or "Hold: no move fits the bank." / "Hold: you have no free transfer, so no move is worked out."
-  "Model team": "Moves: X → Y, A → B (−4). These moves, then hold, gain … The whole plan gains … It makes 1 move later." · "Save the transfer: the plan makes 2 moves later and gains …". A file of step 6a.1 keeps its old line.
-- **The strip "Plan"** (Model team; your plan in Week's fold-out): one row per gameweek. Left: "GW15" and, below it, "fixed" (this week) or "planned, can change".
+- **The strip "Plan"** (Week's fold-out): one row per gameweek. Left: "GW15" and, below it, "fixed" (this week) or "planned, can change".
   Right: the moves ("X → Y, A → B") or "Save", the hit ("−4"), then "Captain X · 2 free transfers". The text wraps, so 390 px never scrolls sideways.
-  A note: "Each move beyond the free transfers costs 4 points (a hit, shown as −4)." A file of step 6a.1 has no strip.
-- **Best single moves** (Week's fold-out): step 6a's best three: Best single moves (X → Y) · Gain · Better in · Bank after; "(this week)" marks one when this week's plan is that one move.
-  The suggestion is the best move that passes the margin (decided 2 Dec 2026), so a row above 7 of 10 can have less gain than a row below it.
-- **The settings line** (Week's fold-out): "For your squad at the GW13 deadline. Settings: horizon 6, 7 of 10, 1.0 point; with a hit 8 of 10, 2.0 points; up to 2 moves a week, 20 plans kept. Projections made 14:05 UTC. Built in 2 s."
-- **Messages in place of the advice** (Week: a plain card with R18's lines): "The advice needs the model's rows, and they did not load. The other tabs say why." ·
-  "The optimizer's settings did not load (config/optimizer.json). Details: …" · "The best 11 needs 1 goalkeeper, 3 defenders, 2 midfielders and 1 forward that the player list knows."
-- The model team's grey rule line: "… and the chips. Its plan and its chips must pass the same margins as your advice; only this week's moves are made."
-
-**As built in step 6b.1 (4 Dec 2026)**, the chips (Model team; from step 11d your chips are in Week's call, "After this week" and its fold-outs) (`docs/img/step-6b.1-chip-now-390.png`, `docs/img/step-6b.1-chips-planned-390.png`):
-- **A chip this week leads the move card** (lime): "Play Triple Captain: Haaland scores three times. +5.2 points against waiting, better in 7 of 10."
-  Triple Captain on the vice: "Play Triple Captain: X (the vice: the captain has no match) scores three times. …". Bench Boost: "… your four bench players' points count too."
-  Free Hit: "… a new squad for GW14 only." Wildcard: "… a new squad for good, with no hit." At a set's last deadline: "Set 1 ends at this deadline, so the chip plays when it gains anything (no margin)."
-  The dots show the chip's "better in". The move line follows under it, in plain weight.
-- **No chip this week:** the move line leads, as before; under it, in plain weight: "No chip this week. The best chip now, Bench Boost, gains +1.2 points against waiting, better in 6 of 10: below the margin (7 of 10 and 2.0 points)."
-  No chip left: "No chips left to play." No chips table (no team ID, or FPL lists none): no chip line.
-- **A Wildcard or Free Hit this week:** the pitch (Week: the lineup) shows the new squad, with IN on each new player. The move line names the moves: "Free Hit for this gameweek: A → B, … (11 moves, no hit).
-  Your squad returns at the GW15 deadline. The next deadline keeps your 1 free transfer, with no new one." A Wildcard: "Wildcard this week: … (9 moves, no hit). …".
-  A flagged player out of the Free Hit squad: "Out of the Free Hit squad this week." (not "Sold").
-- **The strip "Plan":** a chip tag before the moves of each week with a chip: WC, FH, BB, TC (yellow pill, dark text, "look here"; screen readers hear the chip's name).
+  A note: "Each move beyond the free transfers costs 4 points (a hit, shown as −4)." Step 6b.1: a chip tag before the moves of each week with a chip: WC, FH, BB, TC (amber pill, dark text; screen readers hear the chip's name).
   A Wildcard or Free Hit week says "Free Hit: 11 moves, no hit" (the move line lists them).
-- **Lines under the strip** (plain text): "Planned: Bench Boost GW17, Triple Captain GW18." · "Later, beyond the horizon: Bench Boost GW33." ·
+- **Lines under the strip and under Plan's lanes** (step 6b.1, plain text): "Planned: Bench Boost GW17, Triple Captain GW18." · "Later, beyond the horizon: Bench Boost GW33." ·
   "On hold: Wildcard (set 2), Free Hit (set 2). A Free Hit or Wildcard waits for a week inside the horizon." ·
   "Not planned: Bench Boost. It gains no points in the weeks the advice looks at (one chip a gameweek; a Wildcard: this week only). If nothing changes, it is lost at its set's end." ·
   "Set 1 ends at the GW19 deadline (Fri 1 Jan): 3 chips left, 6 deadlines." and, with more chips than deadlines, "One chip a gameweek: 1 will be lost."
-  A chip name gets "(set N)" when the same chip is left in both sets.
-- **The note** (Week: under "After this week"): "If you already played a chip for GW14, this advice does not know it. FPL shows a chip only after the deadline."
-- **The settings line** adds: "a chip 7 of 10 and 2.0 points against waiting, a Wildcard 8 of 10 and 6.0 points". The gain note: "A chip's gain: its points against waiting, on the same runs."
-- **Model team: points:** a column "Chip" (only once a chip has played) names the model team's chip each gameweek; each tile adds "· chips +13 (TC, BB)": the chips' points inside the total.
-  The note says how chips score: Triple Captain three times; Bench Boost all 15, no substitutions; the Free Hit squad, then the old squad returns; a Wildcard takes no hit.
-
-**As built in step 5.2 (3 Dec 2026)**, the look of the pitch card (`docs/img/step-5.2-model-team-390.png`; step 11b's Forecast look replaced the neon colours):
-- Player cards: dark, the name bold, the points in the display font. A flagged player: amber edge. C: filled, dark text. V: outlined. IN: lime, dark text.
-- "Bench, in order"; its cards as the pitch's, with the order number.
-- **The move card** under the bench holds the move line, the dots, the captain line, the strip "Plan" and the rule line. Its edge: lime when this week's plan makes a move, plain when it saves or holds (holding is not bad).
-- **"Better in N of 10" as dots**, under the move line: ten dots, N filled lime, the rest empty, and "N of 10" next to them. One label for screen readers. N is the move line's first "better in" number.
+  A chip name gets "(set N)" when the same chip is left in both sets. The note: "If you already played a chip for GW14, this advice does not know it. FPL shows a chip only after the deadline."
+- **The chip line** (Plan's small print; Week's call): "Play Triple Captain: Haaland scores three times. +5.2 points against waiting, better in 7 of 10." ·
+  "No chip this week. The best chip now, Bench Boost, gains +1.2 points against waiting, better in 6 of 10: below the margin (7 of 10 and 2.0 points)." · "No chips left to play."
+- **Best single moves** (Week's fold-out): step 6a's best three: Best single moves (X → Y) · Gain · Better in · Bank after; "(this week)" marks one when this week's plan is that one move.
+  The suggestion is the best move that passes the margin (decided 2 Dec 2026), so a row above 7 of 10 can have less gain than a row below it.
+- **The settings line** (Week's fold-out; Plan's small print): "For your squad at the GW13 deadline. Settings: horizon 6, 7 of 10, 1.0 point; with a hit 8 of 10, 2.0 points; up to 2 moves a week, 20 plans kept. Projections made 14:05 UTC. Built in 2 s."
+  Step 6b.1 adds: "a chip 7 of 10 and 2.0 points against waiting, a Wildcard 8 of 10 and 6.0 points". The gain note: "A chip's gain: its points against waiting, on the same runs."
+- **Messages in place of the advice** (Week and Plan: a plain card with R18's lines): "The advice needs the model's rows, and they did not load. The other tabs say why." ·
+  "The optimizer's settings did not load (config/optimizer.json). Details: …" · "The best 11 needs 1 goalkeeper, 3 defenders, 2 midfielders and 1 forward that the player list knows."
+- **"Better in N of 10" as ten tiles** (step 5.2): ten dots, N filled lime, the rest empty, and "N of 10" next to them. One label for screen readers. Since step 11f: Plan's count for a model team file saved before step 11a.
 
 #### Tab 2: Track record
 **GWnn so far (provisional)** card above the Scoreboard, only during a live gameweek (step 4.5, 2 Dec 2026). "6 of 10 matches finished, 312 players counted. 1 match postponed. Read from FPL at 16:40 UTC."

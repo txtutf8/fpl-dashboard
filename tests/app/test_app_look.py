@@ -9,21 +9,14 @@ a miss). Step 11b replaced it.
 
 import re
 import tomllib
-from dataclasses import replace
 from pathlib import Path
 
 import pandas as pd
 import pytest
 
-from app import advice_view as AV
-from app import model_team_view as MV
 from app import record_view as RV
 from app import render as R
 from app import style as S
-from src.fpl.optimizer import plan as PL
-from src.fpl.optimizer import team as T
-from test_app_advice import world
-from test_app_model_team import decision, plan_decision
 
 ROOT = Path(__file__).resolve().parents[2]
 APP = ROOT / "app"
@@ -279,7 +272,7 @@ def test_cards_carry_their_kind():
         assert "k-plain" in html  # step 11b: no edge colour per card kind
     assert "k-live" in R.so_far_card(gameweek=14, message="x")  # provisional: an amber edge
     assert "class='warn flags'" in R.flag_alerts(["a"], "b")
-    assert set(S.CARDS) == {"plain", "move", "hold", "live", "call"}
+    assert set(S.CARDS) == {"plain", "live", "call"}  # step 11f: the move card went with the pitch
     for kind in S.CARDS:
         assert f".card.k-{kind} " in S.PAGE_CSS
 
@@ -307,22 +300,6 @@ def test_dots_show_the_lines_first_better_in():
     assert R.better_dots("better in 10 of 10").count("class='d on'") == 10
     assert R.better_dots("better in 0 of 10").count("class='d on'") == 0
     assert f".dots .d.on {{ background: {S.LIME};" in S.PAGE_CSS  # lime: a run that comes out ahead
-
-
-def test_the_move_card_is_lime_for_a_move_and_plain_for_hold():
-    """Step 11d: Week's call has its own card (k-call, the one glow); the move card stays on Plan (the model team)."""
-    mine, data, advice, plan = world()
-    assert AV.makes_move(plan)
-    html = R.model_team_card("w", "", AV.move_line(plan, data), "c", "d", moved=AV.makes_move(plan))
-    assert "class='card movebox k-move'" in html and "class='dots'" in html
-    held = PL.Plan(PL.HOLD, weeks=[replace(plan.weeks[0], moves=())])
-    assert not AV.makes_move(held)
-    assert "class='card movebox k-hold'" in R.model_team_card("w", "", "Hold: no move fits the bank.", "c", "d")
-    assert MV.makes_move(decision()) and not MV.makes_move(decision(move=False, status=T.HOLD_STATUS))
-    assert MV.makes_move(plan_decision()) and not MV.makes_move(plan_decision(now=()))
-    first = R.model_team_card("w", "", "First squad: picked fresh for £100m.", "c", "d", moved=False)
-    assert "k-hold" in first and "class='dots'" not in first
-    assert S.CARDS["move"][0] == S.LIME and S.CARDS["hold"][0] == S.LINE  # holding is not a loss: no magenta
 
 
 # ---------- the bar's six gameweeks ----------
