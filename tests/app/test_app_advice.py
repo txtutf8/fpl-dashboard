@@ -1,4 +1,6 @@
 """Step 6a, chunk 4: the pitch view, the move or hold, and the alerts in "Your team" (docs/steps/step-6a-this-week.md).
+Step 11d: Week replaced the pitch card of "Your team" with the call and the lineup (test_app_week.py); the pitch stays for
+Plan (step 6a.1's model team), so its tests stay here.
 Step 6b: this week's moves come from the transfer plan, with the strip "Plan" (docs/steps/step-6b-transfer-plan.md).
 Hand-made squads only (fake_pitch.py, tests/optimizer/fake_optimizer.py, tests/team/fake_fpl.py). No real team ID and
 no real manager's data."""
@@ -18,13 +20,14 @@ from app import pitch as P
 from app import render as R
 from app import sources
 from app import team_view as TV
+from app import week_render as WR
+from app import week_view as WV
 from dataclasses import replace
 
 from src.fpl import optimizer as O
 from src.fpl import team as T
 from src.fpl.optimizer import plan as PL
 from test_app_page import APP, SECTION_LABELS, page, run, section_labels, tap, texts  # noqa: F401  (page: the step 5 fixture)
-from test_app_team import page_dump
 
 REAL_FETCH = T.fetch
 SETTINGS = O.load_settings()
@@ -78,36 +81,34 @@ def test_the_model_team_needs_no_move():
 
 # ---------- the advice's words ----------
 
-def test_cards_follow_the_best_11_and_flag_fpls_flags():
+def test_weeks_lineup_follows_the_best_11_and_flags_fpls_flags():
+    """Step 11d: Week's lineup (a list, decision 2) replaced the pitch of step 6a; the same 11 and the same points."""
     mine, data, advice, plan = world()
-    starters, bench = AV.cards(plan, data)  # the 11 after this week's moves
-    assert [c.player_id for c in starters] == list(plan.lineup.starters)
-    assert [c.player_id for c in bench] == list(plan.lineup.bench) and bench[0].position == "GK"
-    flagged = {c.player_id for c in starters + bench if c.flagged}
+    v = WV.forecast_view(plan, data)  # the 11 after this week's moves
+    assert [r["player_id"] for r in v["rows"]] == list(plan.lineup.starters)
+    assert [r["player_id"] for r in v["bench"]] == list(plan.lineup.bench) and v["bench"][0]["position"] == "GK"
+    flagged = {r["player_id"] for r in v["rows"] + v["bench"] if r["flag"]}
     assert flagged == {105}
-    assert starters[0].points == pytest.approx(plan.xpts[starters[0].player_id])
-    # the points on a card are next gameweek's points in the tab's table, on the same draws as step 6a
+    assert v["rows"][0]["expected"] == pytest.approx(plan.xpts[v["rows"][0]["player_id"]])
+    # next gameweek's points in the squad table, on the same draws as step 6a
     rows = TV.rows(mine, data).set_index("player_id")
     assert plan.xpts[113] == pytest.approx(rows.loc[113, "next_pts"]) == pytest.approx(advice.xpts[113])
 
 
-def test_the_pitch_the_captain_line_and_the_strip_show_one_captain():
-    """Review of 3 Dec 2026: one 11 and one captain per card, after this week's moves. Here the in player Star Mid
-    (201) becomes the captain; before the moves it was Striker A (113)."""
+def test_the_lineup_the_captain_and_the_strip_show_one_captain():
+    """Review of 3 Dec 2026: one 11 and one captain, after this week's moves. Here the in player Star Mid (201) becomes
+    the captain; before the moves it was Striker A (113). Step 11d: Week's lineup and captain tiles show it."""
     mine, data, advice, plan = world()
     assert plan.moves == ((104, 204), (111, 201)) and advice.lineup.captain == 113  # step 6a's 11: before the moves
     lu = plan.lineup
     assert lu is plan.weeks[0].lineup and lu.captain == 201 and lu.vice == 113
     assert {201, 204} <= set(lu.starters + lu.bench) and not {104, 111} & set(lu.starters + lu.bench)
-    assert AV.captain_line(plan, data) == ("Captain Star Mid, vice Striker A. The captain scores at least as much as "
-                                           f"the vice in {plan.captain_better_in} of 10 simulations.")
+    cap = WV.captain(plan, data)
+    assert (cap["captain"], cap["vice"], cap["n"]) == ("Star Mid", "Striker A", plan.captain_better_in)
     assert AV.plan_rows(plan, data)[0]["captain"] == "Star Mid"
-    starters, bench = AV.cards(plan, data)
-    html = P.pitch(starters, bench, lu.captain, lu.vice, incoming=AV.incoming(plan))
-    star = html.split("data-pid='201'")[1].split("</div></div>")[0]
-    assert "badge c" in star and "<span class='tag in'>IN</span>" in star and "in this week&#x27;s moves" in html
-    assert html.count("<span class='tag in'>IN</span>") == 2 and "OUT" not in html
-    assert "data-pid='104'" not in html and "data-pid='111'" not in html  # the players out are in the move line
+    tags = {r["player_id"]: r["tags"] for r in WV.forecast_view(plan, data)["rows"]}
+    assert tags[201] == ["C", "IN"] and tags[204] == ["IN"]
+    assert 104 not in tags and 111 not in tags  # the players out are in the swaps, not the lineup
 
 
 def test_the_alerts_name_each_flagged_player_and_whether_he_starts():
@@ -146,7 +147,7 @@ def test_the_move_line_the_captain_line_and_the_table():
                                         f"10. The whole plan gains +{c.gain:.1f} points over 6 gameweeks, better in "
                                         f"{c.better_in} of 10. It makes {later} more moves later.")
     assert c.gain >= advice.suggested.gain  # never worse than step 6a
-    assert AV.captain_line(plan, data).startswith("Captain Star Mid, vice Striker A.")  # after this week's moves
+    assert WV.captain(plan, data)["captain"] == "Star Mid"  # after this week's moves (step 11d: Week's tiles)
     rows = AV.move_rows(advice, data, plan.moves)
     assert len(rows) == 3 and not any(r["suggested"] for r in rows)  # this week is a pair, not one of the singles
     table = R.moves_table(rows)
@@ -227,22 +228,6 @@ def test_the_settings_line_records_what_the_page_used():
                                                          "Built in 2 s.")
 
 
-def test_the_advice_card():
-    mine, data, advice, plan = world()
-    starters, bench = AV.cards(plan, data)
-    pitch = P.pitch(starters, bench, plan.lineup.captain, plan.lineup.vice, incoming=AV.incoming(plan))
-    html = R.advice_card(13, pitch, AV.move_line(plan, data),
-                         AV.captain_line(plan, data), R.moves_table(AV.move_rows(advice, data, plan.moves)),
-                         ["A note."], AV.settings_line(advice, data, None, plan), 2000,
-                         R.plan_strip(AV.plan_rows(plan, data)))
-    for text in ("Best 11 for GW13", "This week: Back B → Club 1 Def, Mid D → Star Mid", "Captain Star Mid",
-                 "Best single moves", "A note.", "Settings: horizon 6", "share of 2,000 simulated runs",
-                 "aria-label='Plan'", "planned, can change", "hits taken off"):
-        assert text in html, text
-    assert html.count("<span class='tag in'>IN</span>") == 2 and "<span class='tag'>OUT</span>" not in html
-    assert html.index("class='pitch'") < html.index("aria-label='Plan'") < html.index("Best single moves")
-
-
 def test_no_rows_no_advice():
     mine, data, *_ = world()
     with pytest.raises(AV.AdviceError):
@@ -285,20 +270,6 @@ def with_secret() -> AppTest:
     return at
 
 
-def test_the_pitch_shows_at_the_top_of_your_team(pitch_page):
-    at = run(with_secret())
-    page_text = texts(at)
-    for text in ("Best 11 for GW13", "This week: Back B → Club 1 Def, Mid D → Star Mid",
-                 "<span class='tag in'>IN</span>", "Flagged by FPL", "Back C: Doubtful, 75%",
-                 "already use FPL&#x27;s chance of playing", "Captain Star Mid, vice Striker A",
-                 "For your squad at the GW12 deadline. Settings: horizon 6, 7 of 10, 1.0 point;", "Starting 11",
-                 "aria-label='Plan'", "planned, can change"):
-        assert text in page_text, text
-    assert page_text.index("Best 11 for GW13") < page_text.index("Starting 11")  # the pitch comes first
-    assert fake_pitch.fake_fpl.TEAM_ID not in page_dump(at)
-    assert not at.warning and not at.error
-
-
 def test_a_squad_with_no_flagged_player_shows_every_tab(pitch_page):
     """Found 4 Dec 2026: with no one in your 15 flagged, the flag box is empty, and Streamlit 1.67 stopped the page on
     an empty st.html. "Your team" ended with an error, and the Model team and Track record tabs did not show.
@@ -309,9 +280,9 @@ def test_a_squad_with_no_flagged_player_shows_every_tab(pitch_page):
     assert not at.exception, at.exception
     assert not at.error
     assert "Flagged by FPL" not in page_text
-    assert "Best 11 for GW13" in page_text  # the pitch still shows
+    assert "Your lineup · " in page_text  # step 11d: Week's lineup still shows
     assert section_labels(at) == SECTION_LABELS  # the section bar after it is there too
-    assert "Starting 11" in page_text  # the rest of Your team comes after the empty flag box
+    assert "Starting 11" in page_text  # the squad fold-out comes after the empty flag box
     assert "Scoreboard" in texts(tap(at, "record"))
 
 
@@ -324,9 +295,9 @@ def test_the_page_shows_html_only_through_show_in():
     assert calls == ["where.html(html)"], calls
 
 
-def test_no_team_id_no_pitch(pitch_page):
+def test_no_team_id_no_call(pitch_page):
     at = run(AppTest.from_file(APP, default_timeout=30))
-    assert "Best 11 for" not in texts(at) and "Your team is not set up" in texts(at)
+    assert "<h3>The call" not in texts(at) and "Your team is not set up" in texts(at)
 
 
 def test_without_the_models_rows_the_page_says_so(pitch_page):
@@ -394,20 +365,19 @@ def test_the_card_says_which_chip_to_play():
                         "after the deadline."
     strip = R.plan_strip(rows, lines=lines)
     assert f"<span class='chip' aria-hidden='true'>{rows[0]['chip']}</span>" in strip and "class='pnote chipnote'" in strip
-    html = R.advice_card(13, "", AV.move_line(plan, data), "", "", [], "", plan_html=strip, moved=True, chip=line,
-                         chip_plays=True)
-    assert html.split("class='pnote mv'><b>")[1].startswith(escape(line))  # the chip leads the move card
-    assert "k-move" in html
+    html = WR.call(WV.call(plan, data, mine, None, None), 13)  # step 11d: the chip leads Week's call
+    assert "Play " in html.split("class='callh'>")[1].split("</p>")[0]
+    assert f"<p class='pnote'>{escape(line)}</p>" in html and "k-call" in html
     used = ending.assign(status="used", used_in=5)
     none = AV.build(replace(mine, chips=used), data, SETTINGS)
     assert AV.chip_line(none, data) == "No chips left to play." and AV.chip_lines(none, data) == []
     assert not AV.chip_plays(none)
 
 
-def test_no_chip_this_week_is_a_line_under_the_move():
+def test_no_chip_this_week_is_a_muted_line_in_the_call():
     mine, data, _, plan = world()
     line = AV.chip_line(plan, data)
     assert line.startswith("No chip this week.")
-    html = R.advice_card(13, "", "This week: save the transfer.", "", "", [], "", chip=line)
-    assert html.split("class='pnote mv'><b>")[1].startswith("This week: save the transfer.")
-    assert f"<p class='pnote chipnote'>{escape(line)}</p>" in html
+    html = WR.call(WV.call(plan, data, mine, None, None), 13)
+    assert f"<p class='pnote muted'>{escape(line)}</p>" in html
+    assert html.index("class='callh'") < html.index(escape(line))  # the move leads

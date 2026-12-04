@@ -184,3 +184,4 @@ def test_after_a_free_hit_the_line_counts_the_free_hit_squad(live_page, team_pag
     assert escape("GW12 so far: 0 points (provisional, your Free Hit squad), 11 of 11 players' matches finished.") \
         in page_text
     assert "GW12 so far</th>" not in page_text  # the table shows the squad that comes back: no live column
+    assert "This week so far · GW12" in page_text  # step 11d: Week's card counts the Free Hit squad too (E46)

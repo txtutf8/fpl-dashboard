@@ -329,6 +329,111 @@ PLAYER_CSS = f"""
   background: {SLATE}; }}
 """
 
+# ---------- step 11d: Week (app/week_render.py). Phone first: nothing scrolls sideways at 390 px ----------
+
+WEEK_CSS = f"""
+.wkp .card {{ margin-bottom: 14px; }}
+.wkp .pnote.small {{ font-size: 12px; margin: 4px 2px 18px 2px; }}
+/* 1. The deadline: the time left in lime, a thin bar of the time gone since the last deadline. */
+.wdl .dl {{ display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }}
+.wdl .dl .left {{ font-family: {DISPLAY}; font-weight: 700; font-size: 34px; line-height: 1; color: {LIME}; }}
+.wdl .dl span {{ color: {MUTED}; font-size: 13px; }}
+.wdl .dlbar {{ height: 4px; margin-top: 10px; }}
+.wdl .dlbar i {{ position: absolute; left: 0; top: 0; height: 4px; border-radius: 4px; display: block; background: {SLATE}; }}
+/* 2. Last week: the big number, then one scale line (average tick, forecast dot, your diamond). */
+.wbig {{ display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin: 0 0 8px 0; }}
+.wbig b {{ font-family: {DISPLAY}; font-weight: 700; font-size: 48px; line-height: 1; color: {TEXT}; }}
+.wbig b.good {{ color: {GOOD}; }}
+.wbig b.bad {{ color: {BAD}; }}
+.wbig span {{ color: {MUTED}; font-size: 13.5px; }}
+.sline, .lb {{ position: relative; height: 16px; }}
+.sline::before, .lb::before {{ content: ""; position: absolute; left: 0; right: 0; top: 50%; border-top: 1px solid {TRACK}; }}
+.sline {{ margin: 10px 4px 0 4px; }}
+.sline i, .lb i {{ position: absolute; top: 50%; display: block; }}
+.sline .av {{ width: 0; height: 16px; border-left: 2px solid {MUTED}; transform: translate(-1px, -50%); }}
+.sline .xd, .lb .xd {{ width: 8px; height: 8px; border-radius: 50%; background: {TEXT}; transform: translate(-50%, -50%);
+  z-index: 3; }}
+.sline .sd, .lb .sd {{ width: 8px; height: 8px; background: {TEXT}; transform: translate(-50%, -50%) rotate(45deg); z-index: 4; }}
+.sline .sd.h, .lb .sd.h {{ background: {LIME}; }}
+.sline .ln, .lb .ln {{ height: 2px; transform: translateY(-50%); z-index: 2; }}
+.sline .ln.up, .lb .ln.up {{ background: {LIME}; }}
+.sline .ln.dn, .lb .ln.dn {{ background: {MAGENTA}; }}
+.lb .rg {{ height: 6px; border-radius: 3px; background: {FAINT}; transform: translateY(-50%); z-index: 1; }}
+.slbl {{ display: flex; justify-content: space-between; margin: 2px 4px 0 4px; font-size: 10.5px; color: {MUTED}; }}
+.skey .k.avk {{ width: 0; height: 12px; border-left: 2px solid {MUTED}; }}
+.skey .k.rng.h {{ width: 16px; height: 6px; }}
+.skey .k.dia.w {{ background: {TEXT}; }}
+/* 3. The call: the line, the runs (one bar per run from 0), each swap, the captain's ten tiles, R18's lines. */
+.callh {{ font-family: {DISPLAY}; font-weight: 700; font-size: 25px; line-height: 1.15; color: {TEXT}; margin: 0 0 6px 0; }}
+.runs {{ margin: 12px 0 4px 0; }}
+.runs .rhead {{ font-size: 12.5px; color: {MUTED}; margin: 0 0 4px 0; }}
+.runs .rnums {{ display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 10px; font-size: 13.5px;
+  margin: 0 0 6px 0; }}
+.runs .rnums span {{ color: {MUTED}; }}
+.rplot {{ position: relative; padding: 2px 0; }}
+.rplot .rr {{ position: relative; height: 9px; margin: 3px 0; }}
+.rplot .rb {{ position: absolute; top: 0; height: 9px; border-radius: 3px; display: block; }}
+.rplot .rb.up {{ background: {LIME}; }}
+.rplot .rb.dn {{ background: {MAGENTA}; }}
+.rplot .rzero {{ position: absolute; top: 0; bottom: 0; border-left: 1px solid {MUTED}; display: block; }}
+.rplot .ravg {{ position: absolute; top: -2px; bottom: -2px; border-left: 1.5px dashed {TEXT}; display: block; z-index: 2; }}
+.rscale {{ position: relative; height: 14px; font-size: 10.5px; color: {MUTED}; margin-top: 2px; }}
+.rscale span {{ position: absolute; top: 0; white-space: nowrap; }}
+.rscale span:first-child {{ left: 0; }}
+.rscale span:nth-child(2) {{ transform: translateX(-50%); }}
+.rscale span:last-child {{ right: 0; }}
+.swaps {{ margin: 10px 0 4px 0; }}
+.swap {{ padding: 6px 0; border-top: 1px solid {ROW_LINE}; }}
+.swap .sw {{ display: grid; grid-template-columns: minmax(0, 9em) minmax(0, 1fr) 2.8em; gap: 8px; align-items: center;
+  font-size: 13px; min-height: 28px; }}
+.swap .who {{ overflow-wrap: anywhere; color: {MUTED}; }}
+.swap .who a {{ color: {TEXT}; }}
+.swap .sw b {{ text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }}
+.swap .bar-track i {{ position: absolute; left: 0; top: 0; height: 10px; border-radius: 4px; display: block; }}
+.swap .bar-track i.o {{ background: {FAINT}; }}
+.swap .bar-track i.n {{ background: {LIME}; }}
+.swap .sgain {{ margin: 2px 0 0 0; font-size: 12.5px; color: {MUTED}; }}
+.cap {{ margin-top: 10px; }}
+.ctiles {{ display: flex; flex-wrap: wrap; gap: 5px; margin: 8px 0 0 0; }}
+.ctiles .ct {{ width: 24px; height: 24px; border-radius: 6px; box-sizing: border-box; border: 1.5px solid {FAINT};
+  color: {MUTED}; font-family: {DISPLAY}; font-weight: 700; font-size: 13px; line-height: 21px; text-align: center; }}
+.ctiles .ct.on {{ background: {TEXT}; border-color: {TEXT}; color: {DARK_TEXT}; }}
+.r18 {{ margin: 12px 0 0 0; padding-top: 8px; border-top: 1px solid {LINE}; }}
+.r18 p {{ margin: 2px 0; font-size: 12.5px; color: {MUTED}; }}
+/* 5. Your lineup: one row per starter, 44 px high; a name, his tags and a second line, then his marks and a number. */
+.lrows {{ margin-top: 2px; }}
+.lr {{ display: grid; grid-template-columns: minmax(0, 9.5em) minmax(0, 1fr) 2.8em; gap: 8px; align-items: center;
+  min-height: {TAP}; border-bottom: 1px solid {ROW_LINE}; font-size: 13.5px; }}
+.lr .nm {{ overflow-wrap: anywhere; line-height: 1.25; padding: 4px 0; }}
+.lr .nm .sub {{ display: block; color: {MUTED}; font-size: 11.5px; }}
+.lr > b {{ text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }}
+.lr.lx {{ min-height: 0; border: 0; }}
+.lr.lx .lxs {{ display: flex; justify-content: space-between; font-size: 10.5px; color: {MUTED}; }}
+.lt {{ display: inline-block; margin-left: 5px; font-family: {DISPLAY}; font-weight: 700; font-size: 10.5px;
+  line-height: 15px; padding: 0 5px; border-radius: {R_PILL}; letter-spacing: 0.4px; vertical-align: 1px; }}
+.lt.c {{ background: {TEXT}; color: {DARK_TEXT}; }}
+.lt.v {{ border: 1px solid {TEXT}; color: {TEXT}; line-height: 13px; }}
+.lt.in {{ background: {LIME}; color: {DARK_TEXT}; }}
+.lt.fl {{ background: {AMBER}; color: {DARK_TEXT}; }}
+/* 6. After this week: one tile per later week of the plan. */
+.atiles {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(58px, 1fr)); gap: 6px; margin: 0 0 6px 0; }}
+.atiles .at {{ background: {SURFACE_2}; border-radius: 10px; padding: 6px 6px; min-width: 0; font-size: 12px; }}
+.atiles .at b {{ display: block; font-family: {DISPLAY}; font-weight: 700; font-size: 15px; }}
+.atiles .at span {{ display: block; overflow-wrap: anywhere; }}
+.atiles .at .sub {{ color: {MUTED}; font-size: 11px; }}
+.atiles .at .hit {{ display: inline; color: {BAD}; font-weight: 600; }}
+.atiles .at .chip {{ display: inline-block; background: {AMBER}; color: {DARK_TEXT}; font-family: {DISPLAY}; font-weight: 700;
+  font-size: 11px; line-height: 15px; padding: 0 6px; border-radius: {R_PILL}; margin-right: 4px; }}
+/* 7. The fold-outs: HTML details, closed at first; the summary is a 44 px tap target. */
+details.fold {{ background: {SURFACE}; border: 1px solid {LINE}; border-radius: {R_CARD}; padding: 0 16px; margin: 0 0 10px 0;
+  --card-bg: {SURFACE}; }}
+details.fold > summary {{ min-height: {TAP}; display: flex; align-items: center; cursor: pointer; font-family: {DISPLAY};
+  font-weight: 700; font-size: 14px; letter-spacing: 1.5px; text-transform: uppercase; color: {TEXT}; }}
+details.fold[open] > summary {{ border-bottom: 1px solid {LINE}; }}
+details.fold .fbody {{ padding: 8px 0 14px 0; }}
+details.fold .fbody .card {{ margin: 10px 0 0 0; padding: 0; border: 0; box-shadow: none; }}
+"""
+
 # ---------- Streamlit's own parts: stable selectors only (data-testid, role, aria, st-key-*), never generated classes --
 
 SECTION_CSS = f"""
@@ -343,6 +448,19 @@ SECTION_CSS = f"""
   color: {DARK_TEXT}; }}
 .st-key-{SECTION_KEY} button[role="radio"] p {{ font-family: {BODY}; font-weight: 600; font-size: 14px; color: inherit;
   white-space: nowrap; }}
+"""
+
+# Step 11d: Week's lineup switch (forecast, result, season so far): the section bar's look, one row, 44 px.
+LINEUP_KEY = "lineup_view"  # Streamlit gives its box the class st-key-lineup_view
+LINEUP_CSS = f"""
+.st-key-{LINEUP_KEY} [data-testid="stButtonGroup"], .st-key-{LINEUP_KEY} [role="radiogroup"] {{ width: 100%;
+  max-width: none; flex-wrap: nowrap; }}
+.st-key-{LINEUP_KEY} button[role="radio"] {{ flex: 1 1 0; min-width: 0; min-height: {TAP}; padding: 0 4px;
+  background: {SURFACE}; border-color: {LINE}; color: {MUTED}; }}
+.st-key-{LINEUP_KEY} button[role="radio"][aria-checked="true"] {{ background: {TEXT}; border-color: {TEXT};
+  color: {DARK_TEXT}; }}
+.st-key-{LINEUP_KEY} button[role="radio"] p {{ font-family: {BODY}; font-weight: 600; font-size: 13px; color: inherit;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }}
 """
 
 # Step 11c: the Player page's back link ("‹ Players"): a Streamlit button that looks like a link, 44 px high.
@@ -360,6 +478,7 @@ STREAMLIT_CSS = f"""
 [data-testid="stButtonGroup"] button[role="radio"] {{ min-height: {TAP}; }}
 {SECTION_CSS}
 {BACK_CSS}
+{LINEUP_CSS}
 """
 
 PAGE_CSS = f"""
@@ -443,4 +562,5 @@ h1, h2, h3, h4, .hd {{ font-family: {DISPLAY} !important; font-weight: 700 !impo
 {TABLE_CSS}
 {PITCH_CSS}
 {PLAYER_CSS}
+{WEEK_CSS}
 """

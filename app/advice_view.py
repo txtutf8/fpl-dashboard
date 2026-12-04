@@ -4,14 +4,15 @@
 - build(): your team (step 1.8) as plain inputs for the optimizer (src.fpl.optimizer), with the page's data: step 2's
   newest player list, the engine's rows behind the projections, step 1.9's price marks and step 5.1's hidden players.
   Step 6b: it gives the transfer plan (src.fpl.optimizer.plan); step 6a's advice comes with it, on the same draws.
-- cards(): the pitch's cards (app/pitch.py) for the best 11 and the bench, after this week's moves (IN marks).
 - alerts(): one line per flagged player in your 15.
-- Lines: this week's moves or "save", the captain, the notes (rule 8: stale data, low confidence) and the settings used.
+- Lines: this week's moves or "save", the notes (rule 8: stale data, low confidence) and the settings used.
+- Step 11d: Week (week_view.py) shows the advice: this module gives it the plan, the alerts, the lines and the strip.
+  The pitch and the captain line of step 6a are gone from Week (decision 2: the lineup is a list with the formation).
 - plan_rows(): step 6b's strip "Plan", one row per gameweek: the moves or "Save", the hit, the free transfers and the
   captain. This week is fixed; the later weeks are planned and can change.
 - Step 6b.1, the chips: build() gives the optimizer your chips left (step 1.8's chips table, chips_left()); the plan
   holds the chips' decision (plan.chips). chip_line(), chip_lines() and the strip's tags say it (chips_view.py). A
-  Wildcard or Free Hit this week: the pitch shows the new squad with IN marks, and the move line names its moves.
+  Wildcard or Free Hit this week: the lineup shows the new squad with IN tags, and the move line names its moves.
 Never your name, team name, rank or ID: the optimizer gets only the 15 player IDs, their selling prices, the bank and the
 free transfers.
 """
@@ -28,7 +29,6 @@ from src.fpl.optimizer import team as T
 from . import chips_view as CV
 from . import projections_view as PV
 from . import selectable, times
-from .pitch import Card
 from .spot_check import flag
 
 NO_INPUTS = "The advice needs the model's rows, and they did not load. The other tabs say why."
@@ -99,22 +99,8 @@ def flagged(p) -> bool:
     return (pd.notna(status) and str(status) != "a") or (chance is not None and pd.notna(chance) and int(chance) < 100)
 
 
-def cards(plan: PL.Plan, data) -> tuple[list[Card], list[Card]]:
-    """(the 11's cards, the bench's cards in order): this gameweek's 11 after this week's moves (the plan's lineup), so
-    the in players are on the pitch and the out players are not."""
-    info = _info(data)
-
-    def one(pid: int) -> Card:
-        p = info.loc[pid] if pid in info.index else None
-        return Card(pid, str(p["name"]) if p is not None else f"Player {pid}",
-                    str(p["position"]) if p is not None else "", plan.xpts.get(pid), flagged(p))
-
-    lineup = plan.lineup
-    return [one(p) for p in lineup.starters], [one(p) for p in lineup.bench]
-
-
 def incoming(plan: PL.Plan) -> list[int]:
-    """The players this week's moves buy: marked IN on the pitch."""
+    """The players this week's moves buy: tagged IN in Week's lineup (step 11d) and on the Player page."""
     return [i for _, i in plan.moves]
 
 
@@ -255,14 +241,6 @@ def chip_lines(plan: PL.Plan, data) -> list[str]:
     if cd and cd.get("status") != C.NONE_LEFT and plan.chips.gameweek is not None:
         out.append(CV.NOTE.format(g=plan.chips.gameweek))
     return out
-
-
-def captain_line(plan: PL.Plan, data) -> str:
-    """The captain and vice of the 11 after this week's moves: the same as the pitch and the strip's first row."""
-    n = names(data)
-    lineup = plan.lineup
-    return (f"Captain {n.get(lineup.captain, lineup.captain)}, vice {n.get(lineup.vice, lineup.vice)}. The captain "
-            f"scores at least as much as the vice in {plan.captain_better_in} of 10 simulations.")
 
 
 def move_rows(advice: O.Advice, data, made: tuple = ()) -> list[dict]:
