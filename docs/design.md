@@ -4,8 +4,8 @@ This file describes what the dashboard must look like and show. Build the dashbo
 It comes from the design canvas "FPL·ORBIT layout options" in claude.ai, page "Rethink · Forecast" (decided 4 Dec 2026).
 Code sessions cannot open the canvas. Use this file instead.
 
-**Status (4 Dec 2026):** the Forecast design is decided. Steps 11a and 11b are built: the new data, the look, the header and the four sections.
-The sections still show today's tabs (decision 7). The appendix at the end describes them, as built to 4 Dec 2026.
+**Status (4 Dec 2026):** the Forecast design is decided. Steps 11a to 11e are built: the new data, the look, the header and the four sections, the Player page, Week and Players.
+Plan and Record still show today's tabs (decision 7). The appendix at the end describes them, as built to 4 Dec 2026.
 Each build step replaces part of the appendix: delete that part in the same pull request.
 The build is seven steps, 11a to 11g, after step 6b.1 (decided 4 Dec 2026). See "Decisions on the open points" and `docs/steps/README.md`.
 
@@ -197,6 +197,22 @@ Who is worth the money.
    - Under the list: "Show players FPL hides (N)" (step 5.1's switch and messages), the price forecast's source line (step 1.9), and the replacement per position with his points.
    - The key: outlined cell = scored last week, lime if 6+; the heat steps.
 
+**As built in step 11e (4 Dec 2026)** (`app/players_view.py`, `app/players_render.py`; `docs/img/step-11e-all-390.png`, `-mid-390.png`):
+- **Order:** a line ("Forecast for GW14 to GW38 · team news saved … · Tap a player to open his page."), the position filter, the search field, the value map (or the note), the sort, the list, "Show 20 more", the price line, the switch, the value note.
+- **Search:** the field is always open (no search button). With a search, the list looks in every position; the value map keeps the filter's position.
+- **Value map:** an SVG image (grid and lines) under HTML dots, in one tap component with the list's script. `st.html` removes inline SVG (step 11c), and the lines are slanted.
+  The marked dots (lime, white, the ring) are links with their names; background dots are tap targets with no words, hidden from screen readers. The image's alt text gives the map in words.
+  The scales fit the dots and the ring: prices in steps of £0.5m, £1m, £2m, £2.5m or £5m; points in steps of 10, 20, 25, 50 or 100; at most 6 steps. Names move down so that they do not overlap.
+  The ring's label: "Schlager · £4.9m bench option". A position with no dot: "No midfielder you can pick has 20 or more points to GW38."
+- **The list:** "pts per extra £m" large at the right, "with captain: X" and "N% owned" under it (the Owned sort needs its number). The card's title follows the sort ("Most owned").
+  The flag tag is Week's rule ("75%", or "Injured" with no chance). The price marks are tags next to the name: "▲ tonight" and "▼ tonight" amber, "locked" grey.
+  "so far" says "in 5 of 11 GWs" for a player with fewer counted gameweeks (edge case F42); "so far loading" while step 11a's tables load. A hidden player: "Hidden by FPL: <news>" in its place, grey cells.
+  Last gameweek's cell: FPL's points from step 2's saved results; "–" with "no match" or "no result" in its title. The opponents are in each cell's title, in capitals.
+  20 rows at first; "Show 20 more (239 left)" adds the next.
+- **The sentence:** among the 10 best values in the list (players FPL hides have none), the player furthest ahead of the model and the one furthest behind, by whole points (half rounds up).
+  Then "The ranking uses only the forecast from now, not the points already scored." Under it the back-test label of "so far" (risk R4, step 11c's words).
+- **Taps:** a tap on a dot or a row opens the Player page (`?section=players&player=<id>`). A click with a modifier key opens the name's link in a new tab.
+
 ## Screen: Player
 One player's past and future. In this order:
 Built in step 11c (4 Dec 2026). Its 18 changes to accept (for example the address `?section=…&player=…`, one set of dots per match in a double gameweek) are in `docs/steps/step-11c-player.md`.
@@ -263,7 +279,7 @@ What happens to your squad.
 | Header: name, data pill, tagline, planet | Header: name and data dot. Tagline and planet dropped. The deadline moves to Week |
 | "Check the data" banner (orange) | The same banner, amber |
 | Tab bar: Projections, Your team, Model team, Track record | Section bar: Week, Players, Plan, Record; and the Player page |
-| Projections table (filters, sorts, columns, value column, hidden players, price marks) | Players: value map and list. Filters, sorts, the switch, search messages, price marks and the value rule carry over |
+| Projections table (filters, sorts, columns, value column, hidden players, price marks) | Players: value map and list. Filters, sorts, the switch, search messages, price marks and the value rule carry over. Built in step 11e (4 Dec 2026): the table is gone |
 | Panel "How the number is built" | Player page: 20 matches, build-up, minutes. Fixture and form factors and the two-method sentence carry over. Built in step 11c (4 Dec 2026): the panel is gone |
 | Your team: flagged box | Week: flag strip |
 | Your team: pitch, bench, IN/OUT tags | Week: "Your lineup" rows (three views), the formation in the card's title. The pitch is dropped (decision 2) |
@@ -406,41 +422,14 @@ Build these only after the Forecast screens work and the Track record shows good
 
 ## Appendix: today's app (Version 1, as built to 4 Dec 2026)
 This is the app as it runs today, before the Forecast build. Its messages and rules carry over where "Where today's app goes" says so.
-Code comments in `app/` name these sections ("Version 1", "Projected points table", "Pitch view"). Delete each part when its Forecast step replaces it, and update the comment.
+Code comments in `app/` name these sections ("Version 1", "Pitch view"; "Projected points table" until step 11e). Delete each part when its Forecast step replaces it, and update the comment.
 
 ### Version 1: today's four tabs, in the sections of step 11b (Your team from step 1.8, 2 Dec 2026; Model team from step 6a.1, 3 Dec 2026)
 Step 11b (4 Dec 2026): each tab moved, unchanged, into a section: Your team in Week, Projections in Players, Model team in Plan, Track record in Record.
 Step 11d (4 Dec 2026): Week is rebuilt ("Screen: Week", "As built in step 11d"). The Your team parts below are deleted: the tab, its pitch and move card, and step 4.5 and 4.5.1's lines.
+Step 11e (4 Dec 2026): Players is rebuilt ("Screen: Players", "As built in step 11e"). The part "Tab 1: Projections" is deleted.
 The header, the banner and the section bar are in "Navigation and header"; the look is in "The look: Forecast".
 Colour words below (pink, yellow, cyan, purple) are the neon look's. Step 11b replaced them: see "The look: Forecast" and `app/style.py`.
-
-#### Tab 1: Projections
-
-##### Projected points table
-- Filter buttons: **All, GK, DEF, MID, FWD**.
-- Sort: by "To GW38", highest first. A choice "Sort, highest first": **To GW38** | **Owned** (step 5.1, 30 Nov 2026) | **Price change** (step 1.9, 1 Dec 2026: FPL's forecast for tonight).
-- Only players you can pick in FPL (step 5.1, 30 Nov 2026). FPL hides players with status `u` (they left the club); the FPL app does not list them.
-  A switch under the table, **"Show players FPL hides (N)"**, adds them: grey cells, "Hidden by FPL: <FPL's news>" under the name, "–" for value.
-  A search that finds only hidden players says so: "No player matches. 1 player FPL hides matches: use the switch below to show them."
-- Columns:
-
-| Column | Content |
-|---|---|
-| Player | Name, and below it: position · club |
-| Price | £X.Xm. Below it, from FPL's price forecast (step 1.9): **▲ tonight** when FPL's forecast for tonight is 100% or more, **▼ tonight** at −100% or less (both yellow, step 5.2), **locked** (grey) when FPL locks his price past tonight. No mark while FPL's forecast is calibrating. |
-| Owned | The share of managers who own him, from FPL: "61%" from 10%, "4.5%" below (step 5.1). |
-| Next 6 gameweeks | One cell per gameweek: projected points (1 decimal), and opponent below it, for example "ful H". Lower-case opponent = easier fixture. |
-| To GW38 | Total projected points to the end of the season |
-| Pts per extra £m | See "Value" below. Shows "Below floor" in pink if the player scores less than the replacement. |
-
-- Cell colours for projected points (step 5.2): below 3.5 `#0E2A33`; 3.5–5 `#145A6B` (light text); 5–7 `#1F9DB8`; 7 and more `#66D9EF` (dark text). The steps rise in lightness.
-- A legend above the table: "Low → High" colour scale. Text: "Tap a player to open his page" (step 11c: a tap on a row, or the name's plain link, opens his Player page).
-- **Value ("Pts per extra £m")** = (player points − replacement points) ÷ (player price − replacement price).
-  - Replacement = the best cheap player at the same position who starts most games, from the players you can pick in FPL. The data sets it each week.
-  - For the 3 midfielders or forwards most likely to be captain, add a second line: "with captain: X".
-  - A note under the table explains this and lists the replacement player and points for each position.
-- A line under the table names the price forecast's source and hour: "FPL's price forecast, 22:00 UTC" (step 1.9). With a date when the file is not from today.
-  When the newest file is from before the last price change (00:00 UK time), the table shows no marks, and the line says so.
 
 #### Pitch view: the model team (decided 2 Dec 2026; built in step 6a, reused in step 6a.1; on Plan until step 11f)
 Step 11d (4 Dec 2026) took the pitch off Week: your lineup is a list with the formation in its title (decision 2). The pitch stays for the model team on Plan (`app/pitch.py`).

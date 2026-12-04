@@ -79,25 +79,7 @@ def warning_banner(warnings: list[str], fix: str | None = None) -> str:
     return f"<div class='warn' role='alert'><p class='warn-title'>Check the data</p><ul>{items}</ul>{foot}</div>"
 
 
-# ---------- the Projections tab ----------
-
-def legend() -> str:
-    sw = "".join(f"<span class='sw' style='background:{c}'></span>" for c in S.HEAT)
-    return (f"<div class='legend'><span>Low</span>{sw}<span>High</span>"
-            "<span style='margin-left:8px'>· Tap a player to open his page</span></div>")
-
-
-def gw_cell(pts, fixtures: str, off: bool = False) -> str:
-    """One gameweek cell. off: a player FPL hides (step 5.1), grey instead of the heat colours."""
-    if pts is None or pd.isna(pts):
-        return "<td class='gw blank'><span class='pts'>–</span><span class='opp'>no match</span></td>"
-    if off:
-        return (f"<td class='gw blank'><span class='pts'>{num(pts)}</span>"
-                f"<span class='opp'>{escape(fixtures)}</span></td>")
-    bg, fg = S.cell_colours(float(pts))
-    return (f"<td class='gw' style='background:{bg};color:{fg}'><span class='pts'>{num(pts)}</span>"
-            f"<span class='opp'>{escape(fixtures)}</span></td>")
-
+# ---------- shared by Players (step 11e) and the squad table ----------
 
 def price_mark(mark) -> str:
     """Step 1.9: the mark under the price: "▲ tonight" (a rise), "▼ tonight" (a fall), "locked" (grey). Both arrows in
@@ -108,55 +90,12 @@ def price_mark(mark) -> str:
     return f"<span class='{cls}'>{escape(PRICE_MARKS[mark])}</span>"
 
 
-def projections_table(rows: pd.DataFrame, gameweeks: list[int]) -> str:
-    """The projected points table. Each row carries data-pid, so a tap opens the player's page (step 11c); his name is
-    also a plain link to it (decision 8), for a page without the script and for screen readers.
-    Step 5.1: an "Owned" column; a player FPL hides shows greyed, with "Hidden by FPL" and FPL's news.
-    Step 1.9: a mark under the price from FPL's price forecast ("▲ tonight", "▼ tonight" or "locked")."""
-    head = ("<tr><th class='sticky'>Player</th><th class='num'>Price</th><th class='num'>Owned</th>"
-            + "".join(f"<th style='text-align:center'>GW{g}</th>" for g in gameweeks)
-            + "<th class='num'>To GW38</th><th class='num'>Pts per extra £m</th></tr>")
-    body = []
-    for r in rows.itertuples(index=False):
-        r = r._asdict()
-        off = bool(r.get("hidden", False))
-        cls = "pick off" if off else "pick"
-        cells = "".join(gw_cell(r.get(f"gw_{g}_pts"), r.get(f"gw_{g}_fix", ""), off) for g in gameweeks)
-        kind = {"floor": "floor", "value": "", "none": "muted"}[r["value_kind"]]
-        cap = f"<span class='sub'>{escape(r['captain_text'])}</span>" if r["captain_text"] else ""
-        news = r.get("news") or ""
-        gone = (f"<span class='sub news'>Hidden by FPL{': ' + escape(str(news)) if news else ''}</span>"
-                if off else "")
-        body.append(
-            f"<tr class='{cls}' data-pid='{int(r['player_id'])}'>"
-            f"<td class='sticky'><a class='name' href='?section=players&amp;player={int(r['player_id'])}'>"
-            f"{escape(str(r['name']))}</a>"
-            f"<span class='sub'>{escape(str(r['position']))} · {escape(str(r['club']))}</span>{gone}</td>"
-            f"<td class='num plain'>£{r['price']:.1f}m{price_mark(r.get('price_mark', ''))}</td>"
-            f"<td class='num plain'>{escape(str(r.get('owned_text', '–')))}</td>{cells}"
-            f"<td class='num plain'><b>{num(r['to_gw38'])}</b></td>"
-            f"<td class='num plain'><span class='{kind}'>{escape(r['value_text'])}</span>{cap}</td></tr>")
-    return f"<div class='scroll'><table class='fpl'><thead>{head}</thead><tbody>{''.join(body)}</tbody></table></div>"
-
-
 def no_match(hidden: int) -> str:
-    """The line under an empty table. hidden: how many players FPL hides match the search (step 5.1)."""
+    """The line under an empty list. hidden: how many players FPL hides match the search (step 5.1)."""
     if hidden <= 0:
         return "No player matches."
     who = "1 player FPL hides matches" if hidden == 1 else f"{hidden} players FPL hides match"
     return f"No player matches. {who}: use the switch below to show them."
-
-
-def value_note(replacements: list[dict]) -> str:
-    repl = "; ".join(f"{escape(r['position'])}: {escape(r['name'])}, {num(r['points'])} pts, £{r['price']:.1f}m"
-                     for r in replacements) or "–"
-    return ("<b>Pts per extra £m</b> = (his points − the replacement's points) ÷ (his price − the replacement's price), "
-            "to GW38. The replacement is the best cheap player at his position who starts most games, "
-            "from the players you can pick in FPL. "
-            f"Replacements this week: {repl}. "
-            "<span class='floor'>Below floor</span> = he scores less than the replacement. "
-            "\"With captain\" counts the gameweeks in which he has the top projection twice. "
-            "Lower-case opponent = easier fixture (a match worth more to him than his average match).")
 
 
 def tile(label: str, value: str, sub: str = "", tone: str = "") -> str:

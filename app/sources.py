@@ -144,6 +144,8 @@ class ProjectionData:
     engine_rows: pd.DataFrame | None = None  # step 6a: the engine's rows behind `projections` (engine.live_inputs)
     engine_settings: object = None  # step 6a: main's engine settings (config/variants.json)
     deadlines: dict = field(default_factory=dict)  # step 6b.1: gameweek -> deadline time (UTC), step 2's gameweeks
+    # Step 11e: FPL's points in `updated_after`, per player (last_points); None = his club had no match. No key: no row.
+    last_points: dict = field(default_factory=dict)
 
 
 def newest_prices(data_dir: Path = DATA_DIR) -> pd.DataFrame | None:
@@ -163,6 +165,16 @@ def updated_after(player_gameweeks: pd.DataFrame) -> int | None:
     """The newest gameweek with saved results (step 2)."""
     gws = player_gameweeks["gameweek"].dropna()
     return int(gws.max()) if len(gws) else None
+
+
+def last_points(player_gameweeks: pd.DataFrame, gameweek: int | None) -> dict:
+    """Step 11e: FPL's points per player in one saved gameweek (step 2's rows: a double gameweek is one summed row).
+    None for a player whose club had no match (no fixture in FPL's explain list)."""
+    if gameweek is None:
+        return {}
+    pg = player_gameweeks[player_gameweeks["gameweek"] == gameweek].dropna(subset=["player_id"])
+    return {int(p): (float(pts) if pd.notna(pts) and n and n > 0 else None)
+            for p, pts, n in zip(pg["player_id"], pg["total_points"], pg["n_fixtures"].fillna(0))}
 
 
 def selectable_value(proj: pd.DataFrame, plist: pd.DataFrame) -> pd.DataFrame:
@@ -191,9 +203,11 @@ def projection_data(data_dir: Path = DATA_DIR, variants_file: Path = VARIANTS_FI
     files = saved_files(data_dir, variant)
     ref_gw = reference_gameweek(list(files), made_for)
     ref = read_saved(files[ref_gw]) if ref_gw is not None else None
+    pg = load.player_gameweeks(data_dir=data_dir)
+    last = updated_after(pg)
     return ProjectionData(
         projections=proj, value=val, minutes=mins, players=plist, teams=load.teams(data_dir=data_dir),
-        made_for=made_for, updated_after=updated_after(load.player_gameweeks(data_dir=data_dir)),
+        made_for=made_for, updated_after=last, last_points=last_points(pg, last),
         list_saved_at=plist["saved_at"].max() if len(plist) else None, reference=ref, reference_gameweek=ref_gw,
         prices=newest_prices(data_dir), engine_rows=inputs.rows, engine_settings=settings,
         deadlines=deadline_times(data_dir))

@@ -1,6 +1,6 @@
 """Step 5: the numbers of the Projections tab. Plain tables in, plain tables and dicts out (no Streamlit here).
 
-The table (docs/design.md, "Projected points table"):
+The table (docs/design.md, "Projected points table" until step 11e; now "Screen: Players"):
 - one row per player, sorted by "To GW38", highest first; filters All, GK, DEF, MID, FWD;
 - the next 6 gameweeks: projected points (double gameweeks summed) and the opponent below,
   lower-case when the match is easier for him (see EASIER);
@@ -14,6 +14,8 @@ The table (docs/design.md, "Projected points table"):
   A sort choice "Price change" (FPL's forecast for tonight, highest first). A line under the table names the hour.
 
 Step 11c: the panel "How the number is built" moved to the Player page (player_view.py): a tap on a row opens it.
+Step 11e: the table's HTML is gone. These numbers feed the Players screen's list and value map (players_view.py), with
+one more sort, "Pts per extra £m" (the default: step 3d's value, highest first). The numbers do not change.
 """
 
 from __future__ import annotations
@@ -28,8 +30,10 @@ FILTERS = ("All",) + POSITIONS
 SHOWN_GAMEWEEKS = 6
 CAPTAINS = 3  # "with captain" for the 3 midfielders or forwards most likely to be captain
 CAPTAIN_POSITIONS = ("MID", "FWD")
-SORTS = {"To GW38": "to_gw38", "Owned": "owned",  # step 5.1: the sort choices, highest first
+SORTS = {"Pts per extra £m": "value",  # step 11e: step 3d's value, the default
+         "To GW38": "to_gw38", "Owned": "owned",  # step 5.1: the sort choices, highest first
          "Price change": "price_change"}  # step 1.9: FPL's forecast for tonight (projected_percent_0)
+DEFAULT_SORT = "Pts per extra £m"
 PRICE_MARKS = {"rise": "▲ tonight", "fall": "▼ tonight", "locked": "locked"}  # step 1.9: step 2's forecast rule
 
 # ---------- the table ----------
@@ -101,13 +105,15 @@ def hidden_count(data, position: str = "All", search: str = "") -> int:
     return len(matching(info[info["hidden"] & info["player_id"].isin(ids)], position, search))
 
 
-def table(data, position: str = "All", search: str = "", show_hidden: bool = False, sort: str = "To GW38",
+def table(data, position: str = "All", search: str = "", show_hidden: bool = False, sort: str = DEFAULT_SORT,
           now=None) -> pd.DataFrame:
-    """The projected points table: one row per player you can pick in FPL, sorted by To GW38, Owned or Price change
-    (highest first). show_hidden adds the players FPL hides (step 5.1), with no value: you cannot pick them.
+    """The projected points table: one row per player you can pick in FPL, sorted by Pts per extra £m, To GW38, Owned
+    or Price change (highest first; no number last). show_hidden adds the players FPL hides (step 5.1), with no
+    value: you cannot pick them.
     data: sources.ProjectionData. now: the page's clock (step 1.9: no marks from a file before the last change).
-    Columns: player_id, name, position, club, price, owned, owned_text, hidden, news, price_change, price_mark,
-    to_gw38, value_text, value_kind, captain_text, and gw_<N>_pts / gw_<N>_fix for each shown gameweek."""
+    Columns: player_id, name, position, team_id, club, price, owned, owned_text, hidden, news, price_change,
+    price_mark, to_gw38, value (step 3d's number), value_text, value_kind, captain_text, and gw_<N>_pts / gw_<N>_fix
+    for each shown gameweek."""
     proj, val = data.projections, data.value.astype({"player_id": "int64"})
     gws = shown_gameweeks(data)
     info = player_info(data.players)
@@ -126,6 +132,7 @@ def table(data, position: str = "All", search: str = "", show_hidden: bool = Fal
     out["captain_text"] = [f"with captain: {x:.1f}" if pid in caps and pd.notna(x) else ""
                            for pid, x in zip(out["player_id"], out["pts_per_extra_m_with_captain"])]
     out["to_gw38"] = out["xpts_to_gw38"]
+    out["value"] = out["pts_per_extra_m"].astype("float64")  # step 11e: the sort; the text above stays the rule
     out["owned_text"] = [selectable.owned_text(x) for x in out["owned"]]
     pc = price_columns(data, now).set_index("player_id")  # step 1.9
     out["price_change"] = out["player_id"].map(pc["price_change"]).astype("float64")
@@ -135,12 +142,12 @@ def table(data, position: str = "All", search: str = "", show_hidden: bool = Fal
     for gw in gws:
         c = cells[cells["target_gameweek"] == gw].set_index("player_id")
         out[f"gw_{gw}_pts"] = out["player_id"].map(c["xpts"])
-        out[f"gw_{gw}_fix"] = out["player_id"].map(c["fixtures"]).fillna("")
-    key = SORTS.get(sort, "to_gw38")
+        out[f"gw_{gw}_fix"] = out["player_id"].map(c["fixtures"]).astype("object").fillna("")  # no match at all: ""
+    key = SORTS.get(sort, SORTS[DEFAULT_SORT])
     by = [key] + (["to_gw38"] if key != "to_gw38" else []) + ["player_id"]
     out = out.sort_values(by, ascending=[False] * (len(by) - 1) + [True], na_position="last").reset_index(drop=True)
-    keep = ["player_id", "name", "position", "club", "price", "owned", "owned_text", "hidden", "news", "price_change",
-            "price_mark", "to_gw38", "value_text", "value_kind", "captain_text"]
+    keep = ["player_id", "name", "position", "team_id", "club", "price", "owned", "owned_text", "hidden", "news",
+            "price_change", "price_mark", "to_gw38", "value", "value_text", "value_kind", "captain_text"]
     return out[keep + [c for gw in gws for c in (f"gw_{gw}_pts", f"gw_{gw}_fix")]]
 
 
@@ -174,7 +181,7 @@ def price_columns(data, now=None) -> pd.DataFrame:
 
 
 def price_line(data, now=None) -> str:
-    """The line under the table: the source and the hour of FPL's price forecast."""
+    """The line under the list: the source and the hour of FPL's price forecast."""
     p = getattr(data, "prices", None)
     if p is None or p.empty:
         return "FPL's price forecast: no hour file saved yet."
@@ -182,7 +189,7 @@ def price_line(data, now=None) -> str:
     when = times.clock_or_day(hour, now)  # step 11b: the reader's zone ("10:00 UTC", "Wed 12 Aug, 10:00 UTC")
     if not prices_current(data, now):
         return (f"FPL's price forecast, {when}: it is from before the last price change (00:00 UK time), "
-                "so the table shows no marks.")
+                "so the list shows no marks.")
     return f"FPL's price forecast, {when}."
 
 
@@ -193,8 +200,9 @@ def shown_gameweeks(data, n: int = SHOWN_GAMEWEEKS) -> list[int]:
 
 
 def replacements(data) -> list[dict]:
-    """The replacement player per position, for the note under the table: position, name, points, price.
-    Only players you can pick in FPL (step 5.1)."""
+    """The replacement player per position, for the note under the list and the value map's ring: position,
+    player_id (None when no player has his points and price), name, points, price. Only players you can pick in FPL
+    (step 5.1). Step 3d's value table holds his points and price, not his ID: he is the player with both."""
     info = player_info(data.players)
     val = data.value.astype({"player_id": "int64"}).merge(
         info.loc[~info["hidden"], ["player_id", "name", "position", "price"]], on="player_id", how="inner")
@@ -205,6 +213,7 @@ def replacements(data) -> list[dict]:
             continue
         rx, rp = float(v["replacement_xpts"].iloc[0]), float(v["replacement_price"].iloc[0])
         who = v[(np.isclose(v["xpts_to_gw38"], rx)) & (np.isclose(v["price"], rp))]
-        out.append({"position": pos, "name": str(who["name"].iloc[0]) if len(who) else "–",
-                    "points": rx, "price": rp})
+        who = who.sort_values("player_id")
+        out.append({"position": pos, "player_id": int(who["player_id"].iloc[0]) if len(who) else None,
+                    "name": str(who["name"].iloc[0]) if len(who) else "–", "points": rx, "price": rp})
     return out

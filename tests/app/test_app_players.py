@@ -6,6 +6,8 @@ import pytest
 import fake_app as fake
 from app import player_view as PLV
 from app import projections_view as PV
+from app import players_render as PLR
+from app import players_view as PSV
 from app import render as R
 from app import selectable, sources
 from app import spot_check as SC
@@ -38,6 +40,13 @@ def test_owned_text():
     assert selectable.owned_text(pd.NA) == "–"
 
 
+def players_list(data, sort: str = PV.DEFAULT_SORT, show_hidden: bool = False) -> str:
+    """Step 11e: the Players list's HTML (expected so far still loading)."""
+    t = PSV.rows(data, show_hidden=show_hidden, sort=sort)
+    return PLR.players_list(t, PV.shown_gameweeks(data), data.updated_after, PSV.header(data), sort,
+                            PSV.sentence(t), "")
+
+
 # ---------- 1. hide players FPL hides ----------
 
 def test_table_leaves_out_players_fpl_hides(data):
@@ -57,13 +66,15 @@ def test_the_switch_shows_them_greyed_with_fpls_news(data):
     assert back["to_gw38"] == pytest.approx(data.projections.query("player_id == 12")["xpts"].sum())
     assert back["value_text"] == "–" and back["value_kind"] == "none" and back["captain_text"] == ""
     assert list(PV.table(data, "DEF", "back", show_hidden=True)["player_id"]) == [12]
-    html = R.projections_table(t, PV.shown_gameweeks(data))
+    html = players_list(data, show_hidden=True)  # step 11e: the Players list
     row = html[html.index("data-pid='12'"):]
-    row = row[:row.index("</tr>")]
-    assert "class='pick off'" in html and "Hidden by FPL: Has joined &lt;b&gt;Getafe&lt;/b&gt; on loan" in row
-    assert "background:" not in row  # grey cells, no blue
+    row = row.split("role='listitem'")[0].split("<p class='note'>")[0]  # up to the next row, or the list's end
+    assert "class='pr off' role='listitem' data-pid='12'" in html
+    assert "Hidden by FPL: Has joined &lt;b&gt;Getafe&lt;/b&gt; on loan" in row
+    assert "background:" not in row and "class='c bl'" in row  # grey cells, no heat colours
+    assert "so far" not in row and "tg fl" not in row  # his own line in place of "so far" and of a flag
     assert "<b>Getafe</b>" not in html  # FPL's news is escaped
-    assert html.count("pick off") == 1  # the others are not greyed
+    assert html.count("class='pr off'") == 1  # the others are not greyed
 
 
 def test_a_player_back_from_u_shows_again():
@@ -115,14 +126,17 @@ def test_owned_column_shows_and_sorts(data):
     assert list(t["owned"]) == sorted(t["owned"], reverse=True)
     assert list(t["player_id"]) == [21, 31, 41, 11, 22, 32]  # 61.3, 30, 20, 12, 4.5, 0
     assert list(t["owned_text"]) == ["61%", "30%", "20%", "12%", "4.5%", "0.0%"]
-    by_points = PV.table(data)  # the default sort stays To GW38
+    by_points = PV.table(data, sort="To GW38")
     assert list(by_points["to_gw38"]) == sorted(by_points["to_gw38"], reverse=True)
+    by_value = PV.table(data)  # step 11e: the default sort is points per extra £m (docs/design.md, "Screen: Players")
+    assert list(by_value["player_id"][:3]) == [41, 31, 21] and by_value["value"].iloc[3:].isna().all()
     assert list(PV.table(data, "FWD", sort="Owned")["player_id"]) == [31, 32]
     with_hidden = PV.table(data, show_hidden=True, sort="Owned")
     assert list(with_hidden["player_id"]) == [21, 31, 41, 11, 22, 12, 32]  # Back: 0.3%
-    html = R.projections_table(t, PV.shown_gameweeks(data))
-    assert "<th class='num'>Owned</th>" in html
-    assert html.index("61%") < html.index("4.5%")  # the rows follow the sort
+    html = players_list(data, sort="Owned")
+    assert "<h3>Most owned</h3>" in html and "pts per extra £m · owned" in html
+    assert "<span class='own'>61% owned</span>" in html
+    assert html.index("61% owned") < html.index("4.5% owned")  # the rows follow the sort
 
 
 def test_owned_ties_sort_by_points_and_unknown_goes_last(data):

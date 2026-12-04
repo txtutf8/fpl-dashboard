@@ -38,6 +38,9 @@ Step 11d: Week (week_view.py, week_render.py) replaces the Your team tab's conte
 and 4.5.1's numbers), the call with its 10 runs, swaps, captain tiles, chip and risk R18's two lines, the flag strip,
 your lineup in three views, after this week, three fold-outs (the old tables) and the small print. The pitch stays for
 the model team only. Names link to the Player page.
+Step 11e: Players (players_view.py, players_render.py) replaces the projections table: the position filter (opens on
+All) and the search, a value map for one position, the list with so far, last gameweek and the next 6, the sorts, the
+switch for hidden players. A tap on a dot or a row opens the Player page (one tap component); each name is a link.
 """
 
 from __future__ import annotations
@@ -64,6 +67,8 @@ from app import model_team_view as MV  # noqa: E402
 from app import pitch as P  # noqa: E402
 from app import player_render as PR  # noqa: E402
 from app import player_view as PLV  # noqa: E402
+from app import players_render as PLR  # noqa: E402
+from app import players_view as PSV  # noqa: E402
 from app import projections_view as PV  # noqa: E402
 from app import record_view as RV  # noqa: E402
 from app import render as R  # noqa: E402
@@ -83,21 +88,24 @@ from src.fpl.optimizer import team as MT  # noqa: E402
 from src.fpl.record import model_team as RM  # noqa: E402
 from src.fpl.record.scoreboard import IN_SAMPLE  # noqa: E402
 
-PAGE_ROWS = 20  # rows of the table at first; "Show more" adds this many
+PAGE_ROWS = 20  # rows of the list at first; "Show more" adds this many
 
-TABLE_JS = """
+TAP_JS = """
 export default function (component) {
   const { parentElement, data, setTriggerValue } = component;
   const root = parentElement.querySelector('.fpl-root');
   if (!root) return;
   root.innerHTML = data.html;
-  root.querySelectorAll('tr[data-pid]').forEach((tr) => {
-    tr.addEventListener('click', (event) => {
-      // Step 11c: a tap opens the player's page in the app. The name's plain link does the same without this script.
-      event.preventDefault();
-      setTriggerValue('open', Number(tr.dataset.pid));
-    });
-  });
+  // Step 11e: a tap on a dot of the value map or a row of the list opens the player's page in the app (decision 8).
+  // One handler for the whole box (onclick replaces the last one, so a new draw adds none). Each name is also a
+  // plain link: it works without this script, and a click with a modifier key opens it in a new tab.
+  root.onclick = (event) => {
+    const mark = event.target.closest('[data-pid]');
+    if (!mark || !root.contains(mark)) return;
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+    event.preventDefault();
+    setTriggerValue('open', Number(mark.dataset.pid));
+  };
 }
 """
 
@@ -108,11 +116,11 @@ def background() -> sources.Background:
 
 
 @st.cache_resource
-def table_component():
-    """The tap-able table: plain HTML; a tap on a row sends the player's ID back to the page (a one-shot trigger,
-    step 11c), which opens his page."""
-    return st.components.v2.component("fpl_projections_table", html="<div class='fpl-root'></div>",
-                                      css=S.TABLE_CSS, js=TABLE_JS)
+def tap_component():
+    """Step 11e: the value map and the list. Plain HTML; a tap on a dot or a row sends the player's ID back to the
+    page (a one-shot trigger, step 11c), which opens his page. Two instances: the map and the list."""
+    return st.components.v2.component("fpl_players", html="<div class='fpl-root'></div>", css=S.PLAYERS_CSS,
+                                      js=TAP_JS)
 
 
 @st.cache_data(ttl=600, show_spinner=False)
@@ -167,7 +175,7 @@ def fpl_free_hit_picks(team_id: str, gameweek: int):
 
 if CODE_CHANGED:  # the slow tables in memory were made with the old code
     background.clear()
-    table_component.clear()  # the table keeps its CSS until it is made again (step 5.1 changed the CSS)
+    tap_component.clear()  # the component keeps its CSS until it is made again (step 5.1 changed the CSS)
     fpl_team.clear()  # step 1.8: the answers were cleaned by the old code
     fpl_live.clear()  # step 4.5: the same
     live_score.clear()
@@ -194,41 +202,60 @@ def show_error(what: str, error: str):
     st.error(f"{what} did not load. The page shows the rest. Details: {error}")
 
 
-# ---------- Projections tab ----------
+# ---------- Players (step 11e) ----------
 
-def projections_tab(data: sources.ProjectionData):
-    """Today's table. Step 11c: a tap on a row (or the plain link on the name) opens the player's page; the panel
-    "How the number is built" is gone (the Player page replaces it)."""
-    gws = PV.shown_gameweeks(data)
+def tapped(key: str, html: str) -> None:
+    """Shows HTML in the tap component; a tap on a dot or a row opens that player's page."""
+    result = tap_component()(key=key, data={"html": html}, on_open_change=lambda: None)
+    pid = getattr(result, "open", None)
+    if pid is not None:
+        open_player(int(pid), "players")
+
+
+def players_screen(bg: sources.Background, data: sources.ProjectionData):
+    """Players (docs/design.md, "Screen: Players"; step 11e): the position filter and the search, the value map for one
+    position (with All: a note), the list with its sorts, and under it the switch for the players FPL hides, the price
+    forecast's source line and the replacement per position. "So far" waits for step 11a's tables; the rest shows."""
     when = times.day_clock(data.list_saved_at) if data.list_saved_at is not None else "–"
-    st.caption(f"Projections for GW{data.made_for} to GW38 · team news saved {when}")
-    position = st.segmented_control("Position", PV.FILTERS, default="All", key="position", required=True,
-                                    label_visibility="collapsed") or "All"
-    search = st.text_input("Find a player", key="search", placeholder="Find a player",
+    first = f"GW{data.made_for} to GW38" if data.made_for is not None else "–"
+    st.caption(f"Forecast for {first} · team news saved {when} · Tap a player to open his page.")
+    position = st.segmented_control("Position", PSV.FILTERS, default="All", key=S.POSITION_KEY, required=True,
+                                    label_visibility="collapsed", width="stretch") or "All"
+    search = st.text_input("Find a player", key="search", placeholder="Find a player in any position",
                            label_visibility="collapsed")
-    sort = st.segmented_control("Sort, highest first", list(PV.SORTS), default="To GW38", key="sort",
-                                required=True) or "To GW38"
-    show_hidden = bool(st.session_state.get("show_hidden", False))  # the switch under the table (step 5.1)
+    m = PSV.value_map(data, position)
+    if m is None:
+        show(PLR.value_map(None))
+    else:
+        tapped("players_map", PLR.value_map(m))
+    sort = st.segmented_control("Sort, highest first", list(PSV.SORTS), default=PSV.DEFAULT_SORT, key="sort",
+                                required=True) or PSV.DEFAULT_SORT
+    show_hidden = bool(st.session_state.get("show_hidden", False))  # the switch under the list (step 5.1)
     now = freshness.utc_now()  # step 1.9: no price marks from a file before the last price change
-    rows = PV.table(data, position, search, show_hidden, sort, now)
+    so_key = sources.season_so_far_key()
+    so_res, _ = bg.get("season_so_far", so_key, sources.season_so_far)
+    so = so_res.value if so_res is not None and not so_res.error else None
+    rows = PSV.rows(data, position, search, show_hidden, sort, now, so)
     shown = st.session_state.setdefault("shown", PAGE_ROWS)
-    show(R.legend())
-    result = table_component()(key="projections_table", data={"html": R.projections_table(rows.head(shown), gws)},
-                               on_open_change=lambda: None)
-    tapped = getattr(result, "open", None)
-    if tapped is not None:
-        open_player(int(tapped), "players")
+    gws = PV.shown_gameweeks(data)
+    if rows.empty:
+        st.caption(R.no_match(0 if show_hidden else PV.hidden_count(data, PSV.list_position(position, search), search)))
+    else:
+        tapped("players_list", PLR.players_list(rows.head(shown), gws, data.updated_after, PSV.header(data), sort,
+                                                PSV.sentence(rows), PSV.source_line(so)))
     if len(rows) > shown:
         if st.button(f"Show {min(PAGE_ROWS, len(rows) - shown)} more ({len(rows) - shown} left)"):
             st.session_state["shown"] = shown + PAGE_ROWS
             st.rerun()
-    if rows.empty:
-        st.caption(R.no_match(0 if show_hidden else PV.hidden_count(data, position, search)))
     st.caption(PV.price_line(data, now))  # step 1.9: the source and the hour of the price marks
     st.toggle(f"Show players FPL hides ({PV.hidden_count(data)})", key="show_hidden",
               help="FPL hides players who left the club, on loan or for good. You cannot pick them. "
                    "They show greyed, with FPL's news.")
-    show(R.card(f"<p class='note' style='margin:0'>{R.value_note(PV.replacements(data))}</p>"))
+    show(R.card(f"<p class='note' style='margin:0'>{PLR.value_note(PV.replacements(data))}</p>"))
+    if so_res is not None and so_res.error:
+        show_error("Expected so far", so_res.error)
+    elif so_res is None:
+        wait_for_season(bg, so_key)  # "so far" fills in by itself (about 30 seconds after new data)
 
 
 # ---------- Your team tab (step 1.8) ----------
@@ -674,14 +701,14 @@ def live_gameweek(status: freshness.Status, data: sources.ProjectionData | None 
 
 
 def players(bg: sources.Background, status: freshness.Status):
-    """Players: today's "Projections" tab, unchanged (step 11e rebuilds it)."""
+    """Players (step 11e): the value map and the list."""
     proj, data = projections(bg)
     if data is None:
         show_error("The projections", proj.error if proj else "no result")
     elif data.projections.empty:
         st.info("No projections: the season has no gameweek left.")
     else:
-        projections_tab(data)
+        players_screen(bg, data)
 
 
 def plan(bg: sources.Background, status: freshness.Status):
