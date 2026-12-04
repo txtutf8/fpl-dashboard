@@ -3866,3 +3866,90 @@ flowchart TD
 
 Tested: All opens on To GW38 with the title "Most points to GW38"; MID moves to value; back to All moves to To GW38; a picked "Owned" stays on MID.
 What can go wrong: a reader who picks the sort the filter would give anyway is treated as "not picked", so the next filter change moves it. It shows as a sort change after a filter tap.
+
+## Step 11f: Plan (4 Dec 2026)
+
+**Result:** Plan shows what happens to the squad over the next 6 gameweeks: one row per squad place, for your team or the model team.
+
+The step file is `docs/steps/step-11f-plan.md`. The rules come from `docs/design.md`: "Screen: Plan", the visual grammar, decisions 1, 2 and 10.
+Dashboard only (`app/`): no model, job or saved file changed. Not on the hourly jobs' path. Risks: R18, R19.
+
+| Your team | The model team | A week with a chip |
+|---|---|---|
+| ![Plan at 390 px: your team](img/step-11f-your-team-390.png) | ![Plan at 390 px: the model team](img/step-11f-model-team-390.png) | ![Plan at 390 px: a Free Hit this week](img/step-11f-chip-390.png) |
+
+The images: hand-made data only, a reader in Europe/London, 390 px wide. Your team: the made-up squad of the advice tests (`tests/app/fake_pitch.py`) and the fake team ID (FPL has no such team).
+The model team: hand-made files of step 11a (made-up names, 10 runs): a move this week, two moves later and a −4 hit; and a Free Hit this week with a Bench Boost planned for GW18.
+
+### The parts, in order
+| Part | What it shows | Where the numbers come from |
+|---|---|---|
+| Switch | Your team · Model team, 44 px. No team ID: it opens on Model team | Decision 1 |
+| Summary | "THE NEXT 6 GAMEWEEKS", the plan's gain large, "points over holding every week", "ahead in N of 10 runs", the 10 runs as bars, the status lines, "Only GW14 is fixed." Your team: R18's two lines | Step 6b's plan (followed), step 11a's runs. Older files: step 5.2's ten tiles |
+| Squad lanes | A key; the played gameweek (outlined points); this gameweek (solid header, "fixed") and the next 5 (dashed); a three-letter code per cell | The plan's weeks (moves) and the played gameweek's results |
+| Rows under the lanes | Captain, Moves, Free, Hit (only with a hit), Chip (only with a chip); the sentence; the key sentence; the moves in full names; step 6b.1's chip lines | The plan's own numbers |
+| Small print | Your team: the chip line and the settings line. Model team: its move line, chip line, detail line and the rule line | Step 6a.1 to 6b.1's words |
+| Model team: points | The card as built in step 6a.1, at the bottom of the Model team view, until step 11g | Step 6a.1's score |
+
+### The rules
+- **A place's label is today's player.** Your team: FPL's slots (the 11, then the bench). The model team: its file's 11, then its bench; this week's buys map back to the players they replace.
+- **A move puts the in player in the out player's place.** FPL's moves are like for like, so each place keeps its position.
+- **A cell:** lime with dark text where a player arrives; Lime dim where he stays after arriving; plain where today's player stays. Each cell's label says which, with the full name.
+- **A Free Hit this week** holds its squad for that week only. The next week starts from the squad that returns (step 6b.1's `chips.apply`). A chip planned for a later week changes no lane: the Chip row shows it.
+- **The codes:** the first three letters of FPL's short name after its initial, accents dropped. A clash takes other letters; every code on one screen is different.
+- **The played column** is the gameweek before the plan's first. "–" for no match or a match not started. Dashed when he was not in the 11 (the bench, or outside a Free Hit squad). Lime edge at 6+. No automatic substitutions.
+  No column for the model team's first squad, or with no results yet: a line under the lanes says which.
+- **A player FPL hides** keeps his code, greyed; his name is greyed too.
+- **The summary is the whole plan** (decision 10): its gain against holding every week, after hits; "ahead in N of 10" is the margin's own count. A hold names the margin.
+- **The sentence** comes from the data: "No hits: every move fits inside the free transfers." only when no week has a hit.
+- **The width:** the name column 56 px or more and 7 columns 37 px or more, with 2 px gaps: 329 px. At 390 px the card has 336 px inside (page padding 16 px, card padding 10 px, edge 1 px).
+- **FPL's numbers team** is not on Plan: it has no plan of its own. Its points stay on the points card.
+
+### Flow
+```mermaid
+flowchart TD
+    A[Plan opens] --> B{Team ID set?}
+    B -- Yes --> C[Switch opens on Your team]
+    B -- No --> D[Switch opens on Model team]
+    C --> E[Projections, your squad from FPL, Week's advice: the same plan]
+    E --> F[Your last gameweek's results: the played column]
+    D --> G[The model team's newest saved file]
+    G --> H[Its results and the file before it: the played column]
+    E --> I[One squad shape: places, weeks, names]
+    G --> I
+    I --> J[Holders per week: a move fills the out player's place; a Free Hit squad returns]
+    J --> K[Summary, lanes, rows under them, small print]
+    G --> L[Model team: points, at the bottom]
+```
+
+### Chunks
+| Chunk | What it does | Why it is necessary |
+|---|---|---|
+| Numbers (`app/plan_view.py`) | One squad shape for both teams; the holders per week; the codes; the rows under the lanes; the summary and its lines; the played column. No Streamlit, no HTML. | Tests check every holder and number with hand-made plans. |
+| Drawings (`app/plan_render.py`) | The summary with the runs strip (or the ten tiles), the lanes grid with screen-reader labels, the rows under it, the small print. | Phone first: one grid with fixed minimum columns. |
+| Look (`app/style.py`) | The lanes' classes, the cell kinds, the switch at full width. The width rules as named numbers. Deletes the pitch's rules and the move card's kinds. | One place for the look (step 11b's rule); the 37 px test reads these numbers. |
+| Page (`app/streamlit_app.py`) | The switch, your team's plan (Week's advice, kept), the model team's file, its played column, the points card at the bottom. | Decision 1: one screen for both squads. |
+| Words (`app/model_team_view.py`) | Keeps the move, chip, detail and points words; adds the rule line; deletes the pitch helpers. | The words carry over (decision 1); the pitch goes (decision 2). |
+| Pitch out (`app/pitch.py`, `app/render.py`, tests) | Deletes the pitch, the Model team card, its move card and the tests that only test them. | Decision 2: no second drawing of the 11. |
+
+### Changes to accept
+The list, with the reasons, is in the step file ("Changes to accept"). Main ones: the runs are vertical bars (Week's are horizontal); a later Free Hit changes no lane;
+the played column shows FPL's points with no automatic substitutions; the model team's first squad has no played column; a summary line explains a Free Hit or Wildcard this week; the lanes card has 10 px side padding.
+
+### The tests
+Hand-made data only: made-up names, the made-up squad world of the advice tests and the fake team ID. No real team ID, no manager, no FPL call.
+- **Plan** (`tests/app/test_app_plan.py`, 21): a move this week, later moves and a hit; no hits; a Free Hit that returns; a Wildcard that stays; chips planned later; 5 free transfers (E31); bought then sold (E34);
+  a move with no place; the codes; hidden players; the played column; the runs and the count only; a hold; a missed deadline (F37); your team's plan from Week's advice (the rows equal the plan's numbers);
+  the 37 px arithmetic; the pitch is gone; the whole page: no ID opens on Model team, the fake team opens on Your team, the points card at the bottom.
+- **Changed tests:** the model team's pitch tests became lane tests (`tests/app/test_app_model_team.py`); the pitch tests and the move card's look test are deleted (`test_app_advice.py`, `test_app_look.py`).
+- **By hand:** Chromium at 390 px on the three images: page width 390 px, each column 37.4 px, the switch 44 px. The model team's real GW14 file: page 390 px, columns 42.6 px (no played column: a first squad), "ahead in 5 of 10" as tiles.
+
+### What can go wrong
+| Problem | How you see it | What to do |
+|---|---|---|
+| A lane shows the wrong player | A code in a row of another position, or the Moves row and the lime cells disagree. | Tell the chat with the file's gameweek. The test with a Free Hit covers the hardest case. |
+| A move names a player who holds no place | A line under the lanes: "A move names a player who holds no place, so it is not drawn: …". | The plan's own moves never do this. Tell the chat. |
+| Too many columns for a phone | Sideways scroll at 390 px. The 37 px test fails first. | Do not merge; the column count or a padding changed. |
+| Two names give the same three letters | The second takes other letters ("BAC", "BKC"). | Read the full name in the moves lines or a screen reader's label. |
+| No played column | A line says why: a first squad, or no results saved yet. | Expected; it shows after the results are saved. |
+| Your team's advice fails | A plain card with the message and R18's lines. The switch still opens the model team. | Tell the chat with the message. |

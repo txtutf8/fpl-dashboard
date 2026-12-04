@@ -1,7 +1,9 @@
-"""Step 6a.1, chunk 3: the "Model team" tab (app/model_team_view.py, render.py, the page). Hand-made decisions only:
-no real team ID and no real manager's data.
-Step 6b: a file with a plan (`transfers`, `hit`, `plan`) shows its moves and the strip "Plan"; a file of step 6a.1
-(`decision()` below: one `move`, no plan) still reads."""
+"""Step 6a.1, chunk 3: the model team's words and points card (app/model_team_view.py, render.py, the page). Hand-made
+decisions only: no real team ID and no real manager's data.
+Step 6b: a file with a plan (`transfers`, `hit`, `plan`) shows its moves; a file of step 6a.1 (`decision()` below: one
+`move`, no plan) still reads.
+Step 11f: the model team is on Plan's lanes (app/plan_view.py; tests/app/test_app_plan.py). The pitch and the strip
+are gone, so their checks here became lane checks."""
 
 import json
 import time
@@ -11,7 +13,8 @@ import pandas as pd
 from streamlit.testing.v1 import AppTest
 
 from app import model_team_view as MV
-from app import pitch as P
+from app import plan_render as PNR
+from app import plan_view as PNV
 from app import render as R
 from app import selectable, sources
 from src.fpl.optimizer import team as T
@@ -84,16 +87,24 @@ def test_the_hidden_rule_is_the_dashboards_rule():
     assert T.HIDDEN_STATUS == selectable.HIDDEN_STATUS
 
 
-def test_cards_and_the_new_player_marked_in():
+def test_a_file_of_step_6a1_draws_this_week_only():
+    """Step 11f: the pitch is gone. A file of step 6a.1 (one `move`, no plan) draws one week of lanes: today's player
+    (Old Forward) holds the place, the new player arrives in it, and the summary shows the count only."""
     d = decision()
-    starters, bench = MV.cards(d)
-    assert [c.player_id for c in starters] == d["starters"] and [c.player_id for c in bench] == d["bench"]
-    assert next(c for c in starters if c.player_id == 4).flagged and not starters[0].flagged
-    assert MV.incoming(d) == [13] and MV.incoming(decision(move=False)) == []
-    assert MV.plan_rows(d) == []  # a file of step 6a.1 has no plan: no strip
-    html = P.pitch(starters, bench, 13, 8, incoming=13)
-    assert html.count("class='tag in'>IN</span>") == 1 and "in this week&#x27;s moves" in html
+    sq = PNV.from_file(d)
+    assert [p["player_id"] for p in sq.places] == [1, 3, 4, 5, 6, 8, 9, 10, 11, 16, 14, 2, 12, 15, 7]
+    v = PNV.lanes(sq)
+    assert [c["gameweek"] for c in v["columns"]] == [3] and v["played"] is None
+    row = next(r for g in v["groups"] for r in g["rows"] if r["player_id"] == 16)
+    assert row["name"] == "Old Forward" and row["position"] == "FWD"
+    assert {k: row["cells"][0][k] for k in ("player_id", "name", "kind")} == {"player_id": 13, "name": "Player 13",
+                                                                             "kind": PNV.ARRIVE}
+    s = PNV.summary(sq)
+    assert s["count_only"] and s["better_in"] == 8 and s["gain"] == 2.4 and s["runs"] is None
+    assert any("saved before step 6b" in x for x in s["lines"])
+    html = PNR.lanes(v)
     assert "Player &lt;8&gt;" in html and "Player <8>" not in html  # escaped
+    assert PNV.from_file(decision(move=False, status=T.HOLD_STATUS)).weeks[0].moves == ()
 
 
 def test_the_lines():
@@ -102,7 +113,6 @@ def test_the_lines():
     assert MV.when_line(d, before) == "Plan for GW3, fixed at the deadline (Sat 15 Aug, 10:00 UTC)."
     assert MV.when_line(d, after) == "Played in GW3."
     assert MV.move_line(d) == "Move: Old Forward → Player 13, +2.4 points over 6 gameweeks, better in 8 of 10."
-    assert MV.captain_line(d) == "Captain Player 13, vice Player <8>."
     hold = {**decision(status=T.HOLD_STATUS, move=False), "moves": [{**d["move"], "gain": 0.4, "better_in": 6}]}
     assert MV.move_line(hold) == ("Hold: save the transfer. The best move (Old Forward → Player 13) gains 0.4 points "
                                   "over 6 gameweeks, better in 6 of 10.")
@@ -122,7 +132,6 @@ def test_a_file_with_a_plan():
     """Step 6b: two moves with a hit, the plan's numbers, the strip; a saved transfer; a hold with the best plan."""
     two = plan_decision(now=((16, 13), (7, 9)), hit=4, free=1,
                         later_weeks=[week(4, (), 1), week(5, ((3, 6),), 2), *[week(g, (), 1) for g in range(6, 9)]])
-    assert MV.incoming(two) == [13, 9]
     assert MV.move_line(two) == ("Moves: Out 16 → Player 13, Out 7 → Player 9 (−4). These moves, then hold, gain "
                                  "+2.1 points over 6 gameweeks (hits taken off), better in 8 of 10. The whole plan "
                                  "gains +3.1 points over 6 gameweeks (hits taken off), better in 8 of 10. It makes "
@@ -130,21 +139,17 @@ def test_a_file_with_a_plan():
     assert two["plan"]["followed"]["this_week"] == numbers(2.1, 8, 4)  # rule (b)'s numbers, saved in the file
     old = {**two, "plan": {**two["plan"], "followed": {**two["plan"]["followed"], "this_week": None}}}
     assert MV.move_line(old).startswith("Moves: Out 16 → Player 13, Out 7 → Player 9 (−4). The whole plan gains")
-    rows = MV.plan_rows(two)
-    assert rows[0] == {"gameweek": 3, "moves": "Out 16 → Player 13, Out 7 → Player 9", "hit": 4, "free": 1,
-                       "captain": "Player 13", "fixed": True, "chip": ""}
-    other = {**two, "plan": {**two["plan"], "weeks": [{**two["plan"]["weeks"][0], "captain": 14,
-                                                       "captain_name": "Player 14"}, *two["plan"]["weeks"][1:]]}}
-    assert MV.plan_rows(other)[0]["captain"] == "Player 13"  # this week: the file's captain, as on the pitch
-    assert [r["moves"] for r in rows[1:]] == ["Save", "Out 3 → Player 6", "Save", "Save", "Save"]
-    html = R.plan_strip(rows)
-    assert "<span class='hit'>−4</span>" in html and html.count("planned, can change") == 5
+    v = PNV.lanes(PNV.from_file(two))  # step 11f: the rows under the lanes are the plan's numbers
+    under = {u["label"]: u["values"] for u in v["under"]}
+    assert under["Moves"] == [2, 0, 1, 0, 0, 0] and under["Free"] == [1, 1, 2, 1, 1, 1]
+    assert under["Hit"] == [4, 0, 0, 0, 0, 0] and "Chip" not in under
+    assert v["sentence"] == "Hits: −4 in GW3. Each move beyond the free transfers costs 4 points."
     assert "with a hit 8 of 10, 2.0 points; up to 2 moves a week" in MV.detail_line(two)
     one = plan_decision()
     assert MV.move_line(one) == "Move: Out 16 → Player 13, +3.1 points over 6 gameweeks, better in 8 of 10."
     save = plan_decision(status=T.HOLD_STATUS, now=(), plan_status="save",
                          later_weeks=[week(4, ((16, 13), (7, 9)), 2), *[week(g, (), 1) for g in range(5, 9)]])
-    assert MV.incoming(save) == [] and save["transfers"] == []
+    assert save["transfers"] == []
     assert MV.move_line(save) == ("Save the transfer: the plan makes 2 moves later and gains +3.1 points over "
                                   "6 gameweeks, better in 8 of 10.")
     hold = plan_decision(status=T.HOLD_STATUS, now=(), plan_status="hold", followed=candidate(0.0, 0),
@@ -158,8 +163,8 @@ def test_a_file_with_a_plan():
                                        "better in 7 of 10.")  # why it fails: rule (b)
     first = {**plan_decision(status=T.FIRST_SQUAD, now=()), "free_transfers": None}
     first["plan"]["weeks"][0]["free_transfers"] = None
-    assert MV.plan_rows(first)[0]["moves"] == "First squad"
-    assert "free transfer" not in R.plan_strip(MV.plan_rows(first)[:1], note="")
+    assert PNV.summary(PNV.from_file(first))["lines"][0].startswith("First squad: picked fresh for £100m")
+    assert PNV.lanes(PNV.from_file(first))["under"][2]["values"][0] is None  # Free: "–" for a first squad
     fpl = {**plan_decision(), "numbers": "ep_next"}
     fpl["plan"]["followed"] = {**fpl["plan"]["followed"], "better_in": None, "share": None}
     assert MV.move_line(fpl) == "Move: Out 16 → Player 13, +3.1 points over next gameweek."
@@ -231,23 +236,24 @@ def test_the_tab_shows_the_plan_and_the_points(page):
     at = run(at_section("plan"))
     time.sleep(0.2)
     html = model_tab(run(at))
-    for text in ("Plan for GW3, fixed at the deadline (Sat 15 Aug, 10:00 UTC).", "class='pitch'",
-                 "Captain Player 13, vice Player &lt;8&gt;.", "Model team: points", "GW2",
+    for text in ("Plan for GW3, fixed at the deadline (Sat 15 Aug, 10:00 UTC).", "Squad lanes · GW3",
+                 "aria-label='GW3 captain: Player 13'", "Model team: points", "GW2", "GW2<span>scored</span>",
                  "No transfers", "Model team +0 since GW2", "Old Forward → Player 13"):
         assert text in html, text
-    assert "class='tag in'" not in html  # GW3 holds: no new player
-    assert "aria-label='Plan'" not in html  # files of step 6a.1: no plan, no strip
+    assert "class='lc arrive" not in html  # GW3 holds: no new player
+    assert "class='pitch'" not in html and "aria-label='Plan'" not in html  # step 11f: no pitch, no strip
+    assert html.index("Squad lanes") < html.index("Model team: points")  # the points card at the bottom
 
 
 def test_the_tab_shows_a_saved_plan(page):
-    """Step 6b: the newest file holds a plan: two IN marks on the pitch and the strip under it."""
+    """Step 6b: the newest file holds a plan. Step 11f: two arrivals in the lanes, the hit under them."""
     d = plan_decision(now=((16, 13), (7, 9)), hit=4)
     d["squad"].append({**d["squad"][0], "player_id": 16, "name": "Old Forward"})
     write(sources.DATA_DIR, d)
     at = run(at_section("plan"))
     time.sleep(0.2)
     html = model_tab(run(at))
-    for text in ("Moves: Out 16 → Player 13, Out 7 → Player 9 (−4)", "aria-label='Plan'", "planned, can change",
+    for text in ("Moves: Out 16 → Player 13, Out 7 → Player 9 (−4)", "Squad lanes · GW3–8", "GW3<span>fixed</span>",
                  "<span class='hit'>−4</span>", "4 points for each move beyond the free ones"):
         assert text in html, text
-    assert html.count("class='tag in'>IN</span>") == 2
+    assert html.count("class='lc arrive") == 2
