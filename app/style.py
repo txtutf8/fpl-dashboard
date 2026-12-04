@@ -115,6 +115,7 @@ table.fpl td {{ padding: 6px 6px; border-bottom: 1px solid {ROW_LINE}; vertical-
 table.fpl .num {{ text-align: right; font-variant-numeric: tabular-nums; }}
 table.fpl .sub {{ display: block; color: {MUTED}; font-size: 11px; font-weight: 400; }}
 table.fpl .name {{ font-weight: 600; }}
+table.fpl a.name {{ color: inherit; text-decoration: none; }}  /* step 11c: the plain link to his page (decision 8) */
 table.fpl .sticky {{ position: sticky; left: 0; background: var(--card-bg, {SURFACE}); z-index: 1; }}
 table.fpl td.gw {{ text-align: center; min-width: 44px; border-radius: {R_CELL}; border-bottom: 2px solid var(--card-bg, {SURFACE});
   border-left: 2px solid var(--card-bg, {SURFACE}); }}
@@ -123,8 +124,6 @@ table.fpl td.gw .opp {{ display: block; font-size: 11px; }}
 table.fpl td.blank {{ background: {INK}; color: {MUTED}; }}
 table.fpl tr.pick {{ cursor: pointer; }}
 table.fpl tr.pick:hover td.sticky, table.fpl tr.pick:hover td.plain {{ background: {SURFACE_2}; }}
-table.fpl tr.selected td.sticky, table.fpl tr.selected td.plain {{ background: {SURFACE_2}; }}
-table.fpl tr.selected td.sticky {{ box-shadow: inset 3px 0 0 {TEXT}; }}
 table.fpl tr.off td.sticky, table.fpl tr.off td.plain {{ color: {MUTED}; }}
 table.fpl tr.off .name {{ font-weight: 500; }}
 table.fpl .news {{ white-space: normal; min-width: 140px; max-width: 190px; }}
@@ -206,6 +205,130 @@ table.fpl.moves td, table.fpl.moves th {{ white-space: normal; }}
 .sr {{ position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }}
 """
 
+# ---------- step 11c: the Player page (app/player_render.py). Phone first: nothing scrolls sideways at 390 px ----------
+
+BACK_KEY = "player_back"  # the back link's widget key: Streamlit gives its box the class st-key-player_back
+DOT = "11px"  # outcome dots and minutes squares: 20 in a row fit 390 px
+PLAYER_CSS = f"""
+.pp {{ max-width: 760px; font-family: {BODY}; color: {TEXT}; }}
+.pp .pnote {{ font-size: 13.5px; margin: 8px 0 0 0; line-height: 1.45; }}
+.pp .pnote.muted {{ color: {MUTED}; }}
+.pp a.plink {{ color: {TEXT}; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: {SLATE}; }}
+.phead {{ margin: 0 0 12px 2px; }}
+.phead .pres {{ float: right; margin: 4px 0 0 8px; font-size: 12px; color: {MUTED}; }}
+.phead .pname {{ font-family: {DISPLAY} !important; font-weight: 700 !important; font-size: 34px; line-height: 1.05;
+  margin: 0; padding: 0; color: {TEXT}; overflow-wrap: anywhere; }}
+.phead .ptags {{ display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 2px 0; }}
+.ptag {{ font-family: {DISPLAY}; font-weight: 700; font-size: 12px; letter-spacing: 0.8px; padding: 2px 9px;
+  border-radius: {R_PILL}; border: 1px solid {AMBER}; color: {AMBER}; text-transform: uppercase; }}
+.ptag.in {{ background: {LIME}; border-color: {LIME}; color: {DARK_TEXT}; }}
+.ptag.flag {{ background: {AMBER}; color: {DARK_TEXT}; }}
+.phead .pline {{ margin: 6px 0 0 0; font-size: 14px; color: {MUTED}; }}
+.phead .pnews {{ margin: 6px 0 0 0; font-size: 13.5px; color: {AMBER}; line-height: 1.4; }}
+.ptiles {{ margin-bottom: 8px; }}
+.ptiles .tile {{ flex: 1 1 96px; min-width: 0; }}
+.ptiles .tile .lbl {{ overflow-wrap: anywhere; }}
+.ptiles .tile .sub {{ font-size: 12px; line-height: 1.35; }}
+.pconf {{ margin: 0 0 14px 0; padding: 8px 10px; border-left: 3px solid {SLATE}; background: {SURFACE};
+  border-radius: 0 10px 10px 0; font-size: 13px; color: {TEXT}; }}
+.skey {{ display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; color: {MUTED}; margin: 0 0 8px 0; }}
+.skey span {{ display: inline-flex; align-items: center; gap: 5px; }}
+.skey .k {{ display: inline-block; flex: none; }}
+.skey .k.solid {{ width: 18px; height: 0; border-top: 2px solid {TEXT}; }}
+.skey .k.dash {{ width: 18px; height: 0; border-top: 2px dashed {SLATE}; }}
+.skey .k.dot {{ width: 18px; height: 0; border-top: 2px dotted {TEXT}; }}
+.skey .k.xdot {{ width: 7px; height: 7px; border-radius: 50%; background: {TEXT}; }}
+.skey .k.dia {{ width: 7px; height: 7px; background: {LIME}; transform: rotate(45deg); }}
+.skey .k.rng {{ width: 5px; height: 14px; border-radius: 3px; background: {FAINT}; }}
+.skey .k.nowk {{ width: 0; height: 14px; border-left: 1.5px dashed {MUTED}; }}
+.skey .k.oh, .skey .k.og, .skey .k.ol {{ width: 10px; height: 10px; border-radius: 50%; box-sizing: border-box; }}
+.skey .k.oh {{ border: 1.5px solid {FAINT}; }}
+.skey .k.og {{ background: {FAINT}; }}
+.skey .k.ol {{ background: {LIME}; }}
+.skey .k.qf90, .skey .k.qf60, .skey .k.qu60, .skey .k.qno {{ width: 10px; height: 10px; border-radius: 2px;
+  box-sizing: border-box; }}
+.skey .k.qf90 {{ background: {TEXT}; }}
+.skey .k.qf60 {{ background: {SLATE}; }}
+.skey .k.qu60 {{ background: {FAINT}; }}
+.skey .k.qno {{ border: 1.5px solid {FAINT}; }}
+/* His season: an SVG image (st.html keeps no inline svg) with the scale in HTML around it. */
+.schart {{ display: grid; grid-template-columns: 30px minmax(0, 1fr); }}
+.schart .sy, .wb .wy {{ position: relative; font-size: 10.5px; color: {MUTED}; }}
+.schart .sy span, .wb .wy span {{ position: absolute; right: 5px; transform: translateY(50%); line-height: 1; }}
+.schart .splot img {{ display: block; width: 100%; height: 150px; }}
+.sx {{ position: relative; height: 16px; margin: 3px 0 0 30px; font-size: 10.5px; color: {MUTED}; }}
+.sx span {{ position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; }}
+.sx span:first-child {{ transform: none; }}
+.sx span:last-child {{ transform: translateX(-100%); }}
+/* Week by week: one column per gameweek, one scale; marks sit on the scale with bottom: N%. */
+.wb {{ display: grid; grid-template-columns: 24px minmax(0, 1fr); }}
+.wplot {{ position: relative; height: 150px; }}
+.wplot .g {{ position: absolute; left: 0; right: 0; height: 0; border-top: 1px solid {TRACK}; }}
+.wcols {{ position: absolute; inset: 0; display: flex; }}
+.wcols .c {{ position: relative; flex: 1 1 0; min-width: 0; }}
+.wcols .c.nw {{ border-left: 1.5px dashed {MUTED}; }}
+.wcols .c i {{ position: absolute; left: 50%; display: block; }}
+.wcols .c .x {{ width: 7px; height: 7px; border-radius: 50%; background: {TEXT}; transform: translate(-50%, 50%);
+  z-index: 3; }}
+.wcols .c .s {{ width: 6px; height: 6px; background: {TEXT}; transform: translate(-50%, 50%) rotate(45deg); z-index: 4; }}
+.wcols .c .s.h {{ background: {LIME}; }}
+.wcols .c .l {{ width: 2px; transform: translateX(-50%); z-index: 2; }}
+.wcols .c .l.up {{ background: {LIME}; }}
+.wcols .c .l.dn {{ background: {MAGENTA}; }}
+.wcols .c .r {{ width: 5px; border-radius: 3px; background: {FAINT}; transform: translateX(-50%); z-index: 1; }}
+.wcols .c .x2 {{ position: absolute; top: -2px; left: 0; right: 0; text-align: center; font-size: 9.5px; color: {MUTED};
+  font-weight: 600; }}
+.wx {{ display: grid; grid-template-columns: 24px minmax(0, 1fr); margin-top: 3px; }}
+.wx > div {{ display: flex; }}
+.wx > div span {{ flex: 1 1 0; min-width: 0; text-align: center; font-size: 10px; color: {MUTED}; overflow: visible;
+  white-space: nowrap; }}
+/* 20 matches like this one: outcome dots, then floor, middle outcome and ceiling. */
+.psub {{ font-size: 15px !important; margin: 10px 0 6px 0 !important; }}
+.od, .mq {{ display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0 2px 0; }}
+.od .o {{ width: {DOT}; height: {DOT}; border-radius: 50%; box-sizing: border-box; display: block; }}
+.od .o.h {{ border: 1.5px solid {FAINT}; }}
+.od .o.g {{ background: {FAINT}; }}
+.od .o.l {{ background: {LIME}; }}
+.pout, .pfac {{ margin-top: 10px; }}
+.pout .tile, .pfac .tile {{ flex: 1 1 80px; min-width: 0; }}
+.pout .tile .lbl {{ min-height: 2.7em; }}  /* "Middle outcome" takes 2 lines at 390 px: the numbers stay in one row */
+/* How the number builds up: a waterfall, each bar starting where the last ended. */
+.wf {{ display: grid; grid-template-columns: minmax(0, 9.5em) minmax(0, 1fr) 3.4em; gap: 8px; align-items: center;
+  font-size: 13px; margin: 5px 0; }}
+.wf span {{ overflow-wrap: anywhere; }}
+.wf b {{ text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }}
+.wf .bar-track i {{ position: absolute; top: 0; height: 10px; border-radius: 4px; display: block; }}
+.wf .bar-track i.p {{ background: {SLATE}; }}
+.wf .bar-track i.n {{ background: {MAGENTA}; }}
+.wf .bar-track i.t {{ background: {TEXT}; }}
+.wf.tot {{ border-top: 1px solid {LINE}; padding-top: 7px; margin-top: 8px; }}
+.wf.tot b {{ font-family: {DISPLAY}; font-weight: 700; font-size: 22px; }}
+/* Minutes: 20 squares. */
+.mbig {{ display: flex; align-items: baseline; gap: 8px; margin: 2px 0 6px 0; }}
+.mbig b {{ font-family: {DISPLAY}; font-weight: 700; font-size: 30px; line-height: 1; }}
+.mbig span {{ color: {MUTED}; font-size: 13px; }}
+.mq .q {{ width: {DOT}; height: {DOT}; border-radius: 2px; box-sizing: border-box; display: block; }}
+.mq .q.f90 {{ background: {TEXT}; }}
+.mq .q.f60 {{ background: {SLATE}; }}
+.mq .q.u60 {{ background: {FAINT}; }}
+.mq .q.no {{ border: 1.5px solid {FAINT}; }}
+/* Top at his position: rows of 44 px; every name is a plain link (decision 8). */
+.trow {{ display: grid; grid-template-columns: 1.6em minmax(0, 1fr) 3.4em minmax(0, 7.5em); gap: 8px; align-items: center;
+  min-height: {TAP}; border-bottom: 1px solid {ROW_LINE}; font-size: 13.5px; }}
+.trow.th {{ min-height: 0; padding-bottom: 4px; color: {MUTED}; font-size: 12px; }}
+.trow.gap {{ display: block; min-height: 0; text-align: center; color: {MUTED}; border: 0; }}
+.trow.me {{ background: {SURFACE_2}; border-radius: 8px; }}
+.trow .rk {{ color: {MUTED}; text-align: right; }}
+.trow .nm {{ overflow-wrap: anywhere; }}
+.trow .nm a {{ display: inline-block; padding: 12px 0; }}
+.trow .sf {{ text-align: right; font-variant-numeric: tabular-nums; }}
+.trow .tb {{ display: grid; grid-template-columns: minmax(0, 1fr) 3.2em; gap: 6px; align-items: center; }}
+.trow.th .tb {{ display: block; text-align: right; }}
+.trow .tb b {{ text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }}
+.trow .tb .bar-track i {{ position: absolute; left: 0; top: 0; height: 10px; border-radius: 4px; display: block;
+  background: {SLATE}; }}
+"""
+
 # ---------- Streamlit's own parts: stable selectors only (data-testid, role, aria, st-key-*), never generated classes --
 
 SECTION_CSS = f"""
@@ -222,12 +345,21 @@ SECTION_CSS = f"""
   white-space: nowrap; }}
 """
 
+# Step 11c: the Player page's back link ("‹ Players"): a Streamlit button that looks like a link, 44 px high.
+BACK_CSS = f"""
+.st-key-{BACK_KEY} button {{ background: transparent; border: 0; padding: 0 4px 0 0; min-height: {TAP}; color: {TEXT};
+  box-shadow: none; }}
+.st-key-{BACK_KEY} button p {{ font-family: {BODY}; font-weight: 600; font-size: 15px; color: inherit; }}
+.st-key-{BACK_KEY} button:hover {{ color: {SLATE}; }}
+"""
+
 STREAMLIT_CSS = f"""
 .stApp {{ background-color: {INK}; font-variant-numeric: tabular-nums; }}
 [data-testid="stHeader"] {{ background: transparent; }}
 [data-testid="stCaptionContainer"] {{ color: {MUTED}; }}
 [data-testid="stButtonGroup"] button[role="radio"] {{ min-height: {TAP}; }}
 {SECTION_CSS}
+{BACK_CSS}
 """
 
 PAGE_CSS = f"""
@@ -310,4 +442,5 @@ h1, h2, h3, h4, .hd {{ font-family: {DISPLAY} !important; font-weight: 700 !impo
 .warn .note {{ color: {MUTED}; font-size: 12.5px; margin: 6px 0 0 0; }}
 {TABLE_CSS}
 {PITCH_CSS}
+{PLAYER_CSS}
 """

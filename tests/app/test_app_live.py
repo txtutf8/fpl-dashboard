@@ -167,7 +167,7 @@ def test_fpl_not_answering_shows_in_both_places_and_the_rest_works(live_page):
     assert "GW12 so far (provisional)" in record and "GW12 so far: FPL did not answer. Try again later." in week
     assert week.count("FPL did not answer. Try again later.") == record.count("FPL did not answer. Try again later.") == 1
     for text, where in (("Scoreboard", record), ("Your team at the GW12 deadline", week), ("Starting 11", week),
-                        ("How the number is built", players)):
+                        ("Tap a player to open his page", players)):
         assert text in where, text
     assert not at.warning and not at.exception
 

@@ -4,6 +4,7 @@ import pandas as pd
 import pytest
 
 import fake_app as fake
+from app import player_view as PLV
 from app import projections_view as PV
 from app import render as R
 from app import selectable, sources
@@ -101,9 +102,10 @@ def test_the_replacement_is_a_player_you_can_pick():
 
 
 def test_the_model_keeps_every_player(data):
-    """The projections (step 3d) keep the hidden player: the panel can still show him."""
+    """The projections (step 3d) keep the hidden player: his Player page (step 11c) can still show him."""
     assert 12 in set(data.projections["player_id"])
-    assert PV.panel(data, 12)["name"] == "Back"
+    page = PLV.page(data, 12)
+    assert page["head"]["name"] == "Back" and page["hidden"] is True
 
 
 # ---------- 2. ownership ----------

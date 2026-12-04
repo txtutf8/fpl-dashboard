@@ -1,6 +1,6 @@
 """Step 5: the data for the page. It reads only the Outputs of earlier steps:
 - step 2: players (names, clubs, prices), teams, player_gameweeks (the newest finished gameweek);
-- step 3b: minute_probs (expected minutes, for the "How the number is built" panel);
+- step 3b: minute_probs (expected minutes, for the Player page's build-up and minutes cards, step 11c);
 - step 3d: projections (made now, for main), its value rule on the players you can pick in FPL (step 5.1),
   the saved files in data/projections/ (the form factor), config/variants.json (roles and start gameweeks);
 - step 4: record.tables("live") and record.tables("backtest");
@@ -468,6 +468,12 @@ class Background:
                 done = self._done.get(name)
             return done, done is None or done.key != key
         return done, True
+
+    def peek(self, name: str) -> Result | None:
+        """The newest result of a name, made or not for the current key. Starts nothing (step 11c: the Player page
+        reads the advice that Week made, and never runs the optimizer)."""
+        with self._lock:
+            return self._done.get(name)
 
     def busy(self, name: str) -> bool:
         with self._lock:

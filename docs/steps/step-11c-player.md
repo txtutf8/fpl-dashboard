@@ -2,7 +2,7 @@
 
 **Result:** one page per player: his past and his future on the Forecast marks. It opens from any player name.
 
-**Status:** Planned (4 Dec 2026). After step 11b. Dashboard only (`app/`): not on the hourly jobs' path.
+**Status:** Built (4 Dec 2026). After step 11b. Dashboard only (`app/`): not on the hourly jobs' path. Done after the so-far parts load on Streamlit Cloud (watch list).
 
 **Depends on:** step 11a ("expected so far"), 3d and 3d.1 (projections: parts, minutes buckets, ranges, `p_0`, `p_6plus`, confidence), 5 (the fixture and form factors, the two-method sentence), 1.9 (price marks), 5.1 (hidden players). Only their Outputs.
 
@@ -40,12 +40,36 @@
 - Every mark that opens another player also has a plain link (decision 8).
 
 ## Done when
-- [ ] The page opens from today's projections table and from its address; the back link returns to where it came from.
-- [ ] Each card's numbers come from the data. Tests with hand-made rows: the outcome dots add up to 20; the minutes squares add up to 20; the waterfall adds up to `xpts`; the tiles equal 11a's `players` row.
-- [ ] Tests for: no range, a blank gameweek, a double gameweek, a hidden player, low confidence, an unknown player, a player with gameweeks left out (11a).
-- [ ] Today's panel is gone; its numbers (factors, the two-method sentence) show on the page. The tests of the panel move to the page, or the pull request says why one is dropped.
-- [ ] No sideways scroll at 390 px. Screenshots in `docs/img/step-11c-*.png`: a forward with a haul chance, a keeper, a hidden player.
-- [ ] The appendix's "Panel: How the number is built" is deleted from `docs/design.md`. `docs/how-it-works.md`, `docs/edge-cases.md` and the status table are updated.
+- [x] The page opens from today's projections table and from its address; the back link returns to where it came from.
+  Tests: the address, the back link to Players and to Record. By hand in a browser (real data, 390 px): a tap on a row, a tap on the name link, the back link, the browser's Back.
+- [x] Each card's numbers come from the data. Tests with hand-made rows: the outcome dots add up to 20; the minutes squares add up to 20; the waterfall adds up to `xpts`; the tiles equal 11a's `players` row.
+- [x] Tests for: no range, a blank gameweek, a double gameweek, a hidden player, low confidence, an unknown player, a player with gameweeks left out (11a). Also: medium confidence, a new player (F42), loading, a failed load.
+- [x] Today's panel is gone; its numbers (factors, the two-method sentence) show on the page. The tests of the panel move to the page (`tests/app/test_app_player.py`); none is dropped.
+- [x] No sideways scroll at 390 px. Screenshots in `docs/img/step-11c-*.png`: a forward with a haul chance (Haaland), a keeper (Raya), a hidden player (Richarlison).
+- [x] The appendix's "Panel: How the number is built" is deleted from `docs/design.md`. `docs/how-it-works.md`, `docs/edge-cases.md` and the status table are updated.
+- [ ] On Streamlit Cloud after the merge: a player's page opens from a tap and from its link, and the so-far parts leave "loading" within a minute (watch list).
+
+## Changes to accept (built 4 Dec 2026)
+| # | Change | Why |
+|---|---|---|
+| 1 | "His season" is an SVG image (a data address in an `<img>`), not inline SVG. Its words are in the image's alt text and in the sentences under it. The other drawings are HTML boxes. | Streamlit's `st.html` removes inline `<svg>` (tested on Streamlit 1.67). An image passes. The running totals need slanted lines; the other drawings need only bars and dots. |
+| 2 | The address is `?section=<where he was opened>&player=<id>`. The back link returns to that section; no section, or an unknown one: Players. | One address for every screen. Steps 11d to 11g link from Week, Plan and Record with their own section. |
+| 3 | The back link is a button ("‹ Players"), not a plain link. | A button keeps the session (the filters, Week's advice) and opens at once. The browser's Back also works. |
+| 4 | "IN THIS WEEK" shows only when Week has already made your advice with the same projections. The page never runs the optimizer. | The optimizer takes about 7 seconds on real data. A page opened from a link has no advice yet: no tag. |
+| 5 | "bonus provisional" never shows. | The page reads saved results only. Step 1 saves a gameweek once FPL marks it finished and checked, so its bonus is final. Step 4.5's live points are not on this page. |
+| 6 | Step 5's bucket table (chance, points if so, weighted) is one sentence in Minutes: "Expected points if he plays the full 90: 5.5; 60–89 minutes: 4.8; …". Expected minutes moved from a tile to Minutes' big number. | The design's Minutes card has squares. The sentence keeps the bridge from minutes to points. |
+| 7 | A double gameweek: one set of outcome dots, floor and ceiling per match. | Step 3d.1 saves a range per match. Two matches have no saved range for their sum. |
+| 8 | Top at his position adds his own row, with his rank, under the 5 when he is not in them. | It shows where he stands, the card's purpose. |
+| 9 | The confidence line names the label's numbers: "Medium confidence: rotation. His chance of 60+ minutes is 50%, between 30% and 70%." | Every sentence states numbers. The design gave only the low line. |
+| 10 | The design's "25 is far beyond that." reads "+25 is far beyond that: 17 of 207 regular starters are further ahead." | The rule's count is a number the reader can check. |
+| 11 | The tile says "+25 vs model" (step 11a's name), not "+25 on the model". | One word, one meaning: step 11a's column is `vs_model`. |
+| 12 | Week by week: 0–15, raised in steps of 5 for a higher score, and below 0 in steps of 5 for a negative score. | A score of −2 (a red card) would fall off the drawing. |
+| 13 | Half rounds up (2.5 gives 3) in the dots, the squares and the whole numbers. | Python's `round` gives 2: a dot would change with the rounding rule of the computer. |
+| 14 | Week by week's gameweek numbers: all of them up to 20 columns; with more, GW1, every 5th, the last played and the first forecast week. | 38 numbers do not fit at 390 px. |
+| 15 | His rank among the players you can pick: a tie shares the better rank. | Two players with the same points have the same place. |
+| 16 | A player with no match left: a card "No forecast: he has no match left this season." | The design has no rule for it. The page says so. |
+| 17 | "Results to GW13" is step 11a's last gameweek. While 11a loads: step 2's newest gameweek with results. | The same gameweek; 11a's is the one the so-far numbers use. |
+| 18 | The Players table lost its selected-row highlight. | No panel to select for: a tap opens the page. |
 
 ## How to check
 - `python -m pytest -q tests/app`.

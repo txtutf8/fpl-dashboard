@@ -19,7 +19,7 @@ from test_app_page import (APP, SECTION_LABELS, at_section, page, run, section_l
 
 # One sign of each section: a text that only that section's code writes (today's tabs, decision 7).
 SIGN = {"week": "Your team is not set up",  # no team ID in the tests: Week shows how to add one
-        "players": "Tap a player to see how the number is built",
+        "players": "Tap a player to open his page",
         "plan": "The model team has no saved decision yet",  # the fake world saves no model team file
         "record": "Scoreboard"}
 
