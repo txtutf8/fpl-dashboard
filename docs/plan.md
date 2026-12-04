@@ -24,10 +24,12 @@ Build every block of the dashboard sketch that real data can feed now. Then run 
 | 4b | 6a.1 | The model team: a virtual FPL team run by the model and 6a, saved before each deadline, scored on real results against no transfers and FPL's numbers. Its own tab with the same pitch | Model, Tracking | Model team |
 | 5 | 6b built 3 Dec 2026 | A transfer plan over the horizon: saving transfers, several moves, hits (a −4 needs a clear win). Only this week is fixed. Your team and the model team | Model | Team, Model team |
 | 5a | 5.2 | The neon space look: a dark star-field page, neon cards, the name FPL·ORBIT. Only the look changes (`docs/img/step-5.2-sketch.png`) | Dashboard | All |
+| 5c | 4.5.1 | The projection under the points: during a live gameweek, each player's saved projection under his points so far (asked 3 Dec 2026). Dashboard only | Dashboard | Team |
 | 5b | 6b.1 | Chips: Wildcard, Free Hit, Bench Boost, Triple Captain, the best week for each, before each set ends (first set: GW19 deadline, 1 Jan 2027). Split from 6b on 3 Dec 2026 | Model | Team, Model team |
 | 6 | 6c | Risk mode, lock/ban/mark-out overrides, decision journal | Model, Tracking | This week, Players, Record |
 | 7 | 9 | Other competitions in a simple form: cup and European matches from ClubElo (free) | Data, Model | Players |
 | 8 | Tuning: 4.4, 4.3, challengers, markets (8) | After the finished version has run for a while | Tracking, Model | Record |
+Plans (3 Dec 2026): 6b.1, the chips (`docs/steps/step-6b.1-chips.md`), and 4.5.1, the projection under the points. 4.5.1 is dashboard only and can be built next to 6b.1.
 Order change (3 Dec 2026): 5.2, the neon space look, after 6b and before 6b.1. Dashboard only; the sketch was approved the same day.
 Split (3 Dec 2026): 6b is the transfer plan, 6b.1 the chips, so each session stays small. Both before the GW19 deadline (1 Jan 2027), when the first chip set ends.
 Order change (2 Dec 2026): 4.5 before 6a. Feedback as each match ends, live for GW14's matches (5–6 Dec). Dashboard only; the model does not use it.
