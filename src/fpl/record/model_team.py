@@ -11,6 +11,12 @@ results file (data/gameweeks/gwNN.json.gz, step 2's player_gameweeks):
    twice instead; if both played 0 minutes, no one's count twice.
 4. Step 6b: minus the decision's hit (4 points per move beyond the free ones), in the gameweek it was made. A missed
    deadline plays the earlier file again, with no new hit. A file of step 6a.1 has no hit (0).
+5. Step 6b.1, the chips (the file's `chip`, in the gameweek it was saved for): Triple Captain: the doubled player's
+   points count three times (the captain's, else the vice's if the captain played 0 minutes; FPL: "The triple points
+   bonus will be passed to your vice-captain"). Bench Boost: all 15 count, with no automatic substitutions. Free Hit:
+   the Free Hit squad scores (the file's squad); a missed deadline after it plays the squad that returns
+   (`returns_to`). Wildcard: no hit that week (the file's hit is 0). A chip's points: the points with the chip minus
+   the same file without it (a Free Hit: minus the squad that returns). Files without chips still read.
 Per gameweek and in total. The model team against the other two, over the gameweeks both have.
 During a live gameweek: step 4.5's points so far (src.fpl.live.team_so_far): the 11, the captain twice, no automatic
 substitutions until the end. Provisional.
@@ -28,6 +34,7 @@ import pandas as pd
 
 from src.fpl import live as _live
 from src.fpl import load
+from src.fpl.optimizer import chips as C
 from src.fpl.optimizer import team as T
 from src.fpl.optimizer.lineup import PLAY_LIMITS
 
@@ -35,7 +42,8 @@ TEAMS = T.TEAMS
 NAMES = T.TEAM_NAMES
 SAVED, MISSED = "saved", "missed"
 ROW_COLUMNS = ["team", "gameweek", "source", "decided_in", "points", "bench_points", "captain", "captain_name",
-               "doubled", "doubled_name", "vice_used", "subs", "move", "move_gain", "status", "hit"]
+               "doubled", "doubled_name", "vice_used", "subs", "move", "move_gain", "status", "hit", "chip",
+               "chip_points"]
 
 
 @dataclass
@@ -48,6 +56,7 @@ class Played:
     vice_used: bool
     bench_points: int  # the points of the bench after the substitutions (not added)
     hit: int = 0  # step 6b: taken off `points`
+    chip: str | None = None  # step 6b.1: the chip that played (Triple Captain, Bench Boost; a Free Hit's squad scores)
 
 
 def valid(eleven: list[int], pos: dict[int, str]) -> bool:
@@ -80,9 +89,11 @@ def auto_subs(starters: list[int], bench: list[int], pos: dict[int, str], played
     return eleven, subs
 
 
-def play(decision: dict, minutes: dict[int, int], points: dict[int, int], hit: int = 0) -> Played:
+def play(decision: dict, minutes: dict[int, int], points: dict[int, int], hit: int = 0, chip: str | None = None
+         ) -> Played:
     """One decision against one gameweek's results. minutes and points: player_id -> his gameweek's total (a double
-    gameweek: both matches; no row: 0). hit: the points the decision's moves cost (step 6b), taken off."""
+    gameweek: both matches; no row: 0). hit: the points the decision's moves cost (step 6b), taken off.
+    chip (step 6b.1): Triple Captain (the doubled player three times) or Bench Boost (all 15, no substitutions)."""
     pos = {int(p["player_id"]): p["position"] for p in decision["squad"]}
     starters = [int(p) for p in decision["starters"]]
     bench = [int(p) for p in decision["bench"]]
@@ -90,21 +101,53 @@ def play(decision: dict, minutes: dict[int, int], points: dict[int, int], hit: i
     def did(p):
         return minutes.get(p, 0) > 0
 
-    eleven, subs = auto_subs(starters, bench, pos, did)
+    if chip == C.BENCH_BOOST:  # FPL: "The points scored by your benched players ... will be added to your total."
+        eleven, subs = starters + bench, []
+    else:
+        eleven, subs = auto_subs(starters, bench, pos, did)
     captain, vice = int(decision["captain"]), int(decision["vice"])
     doubled = captain if did(captain) else (vice if did(vice) else None)
-    total = sum(points.get(p, 0) for p in eleven) + (points.get(doubled, 0) if doubled is not None else 0) - hit
+    times = 2 if chip == C.TRIPLE_CAPTAIN else 1  # the doubled player's extra counts
+    total = sum(points.get(p, 0) for p in eleven) + (times * points.get(doubled, 0) if doubled is not None else 0) - hit
     left = [p for p in starters + bench if p not in eleven]
     return Played(int(total), eleven, subs, doubled, doubled is not None and doubled != captain,
-                  int(sum(points.get(p, 0) for p in left)), int(hit))
+                  int(sum(points.get(p, 0) for p in left)), int(hit), chip)
 
 
 def decision_for(files: dict[int, dict], gameweek: int) -> tuple[dict | None, str]:
-    """(the decision that played the gameweek, SAVED or MISSED). A missed deadline plays the newest earlier file."""
+    """(the decision that played the gameweek, SAVED or MISSED). A missed deadline plays the newest earlier file.
+    Step 6b.1: after a Free Hit, a missed deadline plays the squad that returns (`returns_to`), not the Free Hit squad."""
     if gameweek in files:
         return files[gameweek], SAVED
     earlier = [g for g in files if g < gameweek]
-    return (files[max(earlier)], MISSED) if earlier else (None, "")
+    if not earlier:
+        return None, ""
+    last = files[max(earlier)]
+    back = last.get("returns_to") if last.get("chip") == C.FREE_HIT else None
+    return (returned(last) if back else last), MISSED
+
+
+def returned(decision: dict) -> dict:
+    """A Free Hit's file as the squad that returns after it: its squad, bank and 11 (`returns_to`), with no chip."""
+    back = decision["returns_to"]
+    return {**decision, **{k: back[k] for k in ("squad", "bank", "starters", "bench", "captain", "vice", "formation")},
+            "chip": None, "hit": 0}
+
+
+def chip_of(decision: dict, source: str) -> str | None:
+    """The chip a saved decision plays in its own gameweek (step 6b.1); a missed deadline plays none."""
+    return decision.get("chip") if source == SAVED else None
+
+
+def chip_points(decision: dict, source: str, minutes: dict, points: dict, played: Played) -> int | None:
+    """The points the chip added: with the chip minus the same file without it (a Free Hit: minus the squad that
+    returns). A Wildcard: None (its squad stays, so the gain cannot be split from the week). No chip: None."""
+    chip = chip_of(decision, source)
+    if chip in (C.TRIPLE_CAPTAIN, C.BENCH_BOOST):
+        return played.points - play(decision, minutes, points, played.hit).points
+    if chip == C.FREE_HIT and decision.get("returns_to"):
+        return played.points - play(returned(decision), minutes, points, played.hit).points
+    return None
 
 
 def _results(data_dir: Path) -> dict[int, tuple[dict, dict]]:
@@ -159,7 +202,8 @@ def score(data_dir: Path = load.DATA_DIR) -> Score:
             if decision is None:
                 continue
             minutes, points = results[g]
-            p = play(decision, minutes, points, hit_of(decision, source))
+            chip = chip_of(decision, source)
+            p = play(decision, minutes, points, hit_of(decision, source), chip)
             move, gain = _move(decision, source)
             rows.append({"team": team, "gameweek": g, "source": source, "decided_in": int(decision["gameweek"]),
                          "points": p.points, "bench_points": p.bench_points, "captain": int(decision["captain"]),
@@ -167,7 +211,8 @@ def score(data_dir: Path = load.DATA_DIR) -> Score:
                          "doubled_name": _name(decision, p.doubled), "vice_used": p.vice_used,
                          "subs": "; ".join(f"{_name(decision, a)} → {_name(decision, b)}" for a, b in p.subs),
                          "move": move, "move_gain": gain, "status": decision.get("status", "") if source == SAVED
-                         else MISSED, "hit": p.hit})
+                         else MISSED, "hit": p.hit, "chip": chip,
+                         "chip_points": chip_points(decision, source, minutes, points, p)})
     table = pd.DataFrame(rows, columns=ROW_COLUMNS)
     newest = {t: (max(f), f[max(f)]) for t, f in files.items() if f}
     return Score(table, files, newest)
@@ -180,7 +225,10 @@ def totals(rows: pd.DataFrame) -> dict:
     for team in TEAMS:
         r = rows[rows["team"] == team]
         if len(r):
-            out["teams"][team] = {"points": int(r["points"].sum()), "gameweeks": len(r), "since": int(r["gameweek"].min())}
+            chips = pd.to_numeric(r["chip_points"], errors="coerce") if "chip_points" in r else pd.Series(dtype=float)
+            out["teams"][team] = {"points": int(r["points"].sum()), "gameweeks": len(r), "since": int(r["gameweek"].min()),
+                                  "chip_points": int(chips.fillna(0).sum()),
+                                  "chips": [str(c) for c in r["chip"].dropna()] if "chip" in r else []}
     model = rows[rows["team"] == T.MODEL].set_index("gameweek")["points"]
     for other in TEAMS[1:]:
         o = rows[rows["team"] == other].set_index("gameweek")["points"]
@@ -192,12 +240,14 @@ def totals(rows: pd.DataFrame) -> dict:
 
 
 def by_gameweek(rows: pd.DataFrame) -> pd.DataFrame:
-    """One row per gameweek, newest first: each team's points, and the model team's move and captain."""
+    """One row per gameweek, newest first: each team's points, and the model team's move, chip (step 6b.1) and
+    captain."""
     if rows.empty:
-        return pd.DataFrame(columns=["gameweek", *TEAMS, "move", "captain", "source"])
+        return pd.DataFrame(columns=["gameweek", *TEAMS, "move", "chip", "captain", "source"])
     pts = rows.pivot(index="gameweek", columns="team", values="points").reindex(columns=list(TEAMS))
     model = rows[rows["team"] == T.MODEL].set_index("gameweek")
-    out = pts.assign(move=model["move"].reindex(pts.index).fillna(""),
+    chip = model["chip"].reindex(pts.index) if "chip" in model else pd.Series(None, index=pts.index, dtype=object)
+    out = pts.assign(move=model["move"].reindex(pts.index).fillna(""), chip=chip,
                      captain=model["doubled_name"].reindex(pts.index),
                      vice_used=model["vice_used"].reindex(pts.index).fillna(False).astype(bool),
                      source=model["source"].reindex(pts.index).fillna(""))
@@ -220,5 +270,5 @@ def so_far(live: _live.Live, data_dir: Path = load.DATA_DIR) -> dict:
     for team in TEAMS:
         decision, source = decision_for(T.decisions(team, data_dir), live.gameweek)
         if decision is not None:
-            out[team] = (_live.team_so_far(picks(decision), None, live), source)
+            out[team] = (_live.team_so_far(picks(decision), chip_of(decision, source), live), source)
     return out

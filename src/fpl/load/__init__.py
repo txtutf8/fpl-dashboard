@@ -10,6 +10,7 @@ from .loader import (
     FALL_AT,
     RISE_AT,
     UK,
+    chips,
     deadline,
     deadline_snapshots,
     fixtures,
@@ -24,6 +25,6 @@ from .loader import (
 )
 
 __all__ = [
-    "DATA_DIR", "FALL_AT", "RISE_AT", "UK", "deadline", "deadline_snapshots", "fixtures", "gameweeks",
+    "DATA_DIR", "FALL_AT", "RISE_AT", "UK", "chips", "deadline", "deadline_snapshots", "fixtures", "gameweeks",
     "load_all", "next_price_change", "player_gameweeks", "players", "price_files", "prices", "teams",
 ]

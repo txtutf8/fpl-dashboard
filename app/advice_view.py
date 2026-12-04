@@ -9,6 +9,9 @@
 - Lines: this week's moves or "save", the captain, the notes (rule 8: stale data, low confidence) and the settings used.
 - plan_rows(): step 6b's strip "Plan", one row per gameweek: the moves or "Save", the hit, the free transfers and the
   captain. This week is fixed; the later weeks are planned and can change.
+- Step 6b.1, the chips: build() gives the optimizer your chips left (step 1.8's chips table, chips_left()); the plan
+  holds the chips' decision (plan.chips). chip_line(), chip_lines() and the strip's tags say it (chips_view.py). A
+  Wildcard or Free Hit this week: the pitch shows the new squad with IN marks, and the move line names its moves.
 Never your name, team name, rank or ID: the optimizer gets only the 15 player IDs, their selling prices, the bank and the
 free transfers.
 """
@@ -18,8 +21,11 @@ from __future__ import annotations
 import pandas as pd
 
 from src.fpl import optimizer as O
+from src.fpl.optimizer import chips as C
 from src.fpl.optimizer import plan as PL
+from src.fpl.optimizer import team as T
 
+from . import chips_view as CV
 from . import projections_view as PV
 from . import selectable
 from .pitch import Card
@@ -53,12 +59,25 @@ def marks(data, now=None) -> dict[int, str]:
     return {int(p): str(x or "") for p, x in zip(m["player_id"], m["price_mark"])}
 
 
+def chips_left(team) -> C.Left | None:
+    """Step 1.8's chips table (set, name, start, stop, status, used_in) as the chips you can still play, and the
+    gameweek of your last Free Hit (no Free Hit the week after it). None: no chips table (no chip is looked at)."""
+    t = getattr(team, "chips", None)
+    if t is None or t.empty:
+        return None
+    left = tuple(C.Chip(str(n), int(a), int(b), int(st)) for n, a, b, st, status in
+                 zip(t["name"], t["start"], t["stop"], t["set"], t["status"]) if status == "left")
+    fh = [int(g) for n, g in zip(t["name"], t["used_in"]) if n == C.FREE_HIT and pd.notna(g)]
+    return C.Left(left, max(fh) if fh else None)
+
+
 def build(team, data, settings: O.Settings, now=None) -> PL.Plan:
-    """The plan for your squad from the page's data (sources.ProjectionData). Step 6a's advice is in its `advice`."""
+    """The plan for your squad from the page's data (sources.ProjectionData). Step 6a's advice is in its `advice`.
+    Step 6b.1: with your chips left, the plan holds the chips' decision (plan.chips)."""
     if getattr(data, "engine_rows", None) is None:
         raise AdviceError(NO_INPUTS)
-    return PL.make(squad(team), data.players, data.engine_rows, data.made_for, data.engine_settings, settings,
-                   marks(data, now), selectable.hidden_ids(data.players))
+    return C.make(squad(team), data.players, data.engine_rows, data.made_for, data.engine_settings, settings,
+                  marks(data, now), selectable.hidden_ids(data.players), chips_left(team))
 
 
 def _info(data) -> pd.DataFrame:
@@ -106,6 +125,7 @@ def alerts(team, plan: PL.Plan | None, data) -> list[str]:
     lineup = plan.lineup if plan is not None else None
     starters = set(lineup.starters) if lineup is not None else None
     sold = {o for o, _ in plan.moves} if plan is not None else set()
+    free_hit = squad_chip(plan) == C.FREE_HIT
     out = []
     for pid in team.squad["player_id"].astype("int64"):
         p = info.loc[pid] if pid in info.index else None
@@ -116,7 +136,7 @@ def alerts(team, plan: PL.Plan | None, data) -> list[str]:
         if news:
             text += f" {news.rstrip('.')}."
         if pid in sold:
-            text += " Sold in this week's moves."
+            text += " Out of the Free Hit squad this week." if free_hit else " Sold in this week's moves."
         elif starters is not None:
             text += " Starts in the best 11." if pid in starters else " On the bench."
         out.append(text)
@@ -165,6 +185,11 @@ def move_line(plan: PL.Plan, data) -> str:
     "Hold: save the transfer. No plan passes …"."""
     n = names(data)
     over = _gws(int(plan.settings.get("horizon", len(plan.weeks) or 1)))
+    chip = squad_chip(plan)
+    if chip is not None:  # step 6b.1: a Wildcard or Free Hit replaces this week's moves (no hit)
+        ch = plan.chips
+        free_next = plan.weeks[1].free if len(plan.weeks) > 1 else None
+        return CV.squad_line(chip, pairs(plan.moves, n), len(plan.moves), ch.returns_to, free_next)
     if plan.status == PL.MOVE:
         c = plan.chosen
         hit = f" (−{plan.hit})" if plan.hit else ""
@@ -191,8 +216,45 @@ def move_line(plan: PL.Plan, data) -> str:
 
 
 def makes_move(plan: PL.Plan) -> bool:
-    """Step 5.2: this week's plan makes a move (the move card is lime), else it saves or holds (cyan)."""
-    return plan.status == PL.MOVE and bool(plan.moves)
+    """Step 5.2: this week's plan makes a move (the move card is lime), else it saves or holds (cyan).
+    Step 6b.1: a chip this week is a move too (lime)."""
+    return chip_plays(plan) or (plan.status == PL.MOVE and bool(plan.moves))
+
+
+def chip_plays(plan: PL.Plan) -> bool:
+    """Step 6b.1: a chip plays this week."""
+    return plan.chips is not None and plan.chips.plays
+
+
+def squad_chip(plan: PL.Plan | None) -> str | None:
+    """Step 6b.1: the Wildcard or Free Hit that plays this week, else None."""
+    if plan is None or not chip_plays(plan):
+        return None
+    name = plan.chips.chip.name
+    return name if name in C.SQUAD_CHIPS else None
+
+
+def chip_decision(plan: PL.Plan) -> dict | None:
+    """Step 6b.1: the chips' decision in the model team file's shape (one shape for both tabs)."""
+    return T.chip_dict(plan.chips) if plan.chips is not None else None
+
+
+def chip_line(plan: PL.Plan, data) -> str:
+    """Step 6b.1: "Play Triple Captain: Haaland scores three times. +5.2 points against waiting, better in 7 of 10." or
+    "No chip this week. …". Empty when no chip was looked at."""
+    lineup = plan.lineup
+    return CV.chip_line(chip_decision(plan), names(data), plan.chips.gameweek if plan.chips is not None else None,
+                        lineup.captain if lineup is not None else None)
+
+
+def chip_lines(plan: PL.Plan, data) -> list[str]:
+    """Step 6b.1: under the plan strip: the chips' planned weeks, the sets that end inside the horizon, and the note
+    that a chip you set for the coming gameweek is not known."""
+    cd = chip_decision(plan)
+    out = CV.lines(cd, data.deadlines)
+    if cd and cd.get("status") != C.NONE_LEFT and plan.chips.gameweek is not None:
+        out.append(CV.NOTE.format(g=plan.chips.gameweek))
+    return out
 
 
 def captain_line(plan: PL.Plan, data) -> str:
@@ -217,9 +279,16 @@ def plan_rows(plan: PL.Plan, data) -> list[dict]:
     """Step 6b's strip: one row per gameweek of the plan followed. moves: "X → Y" or "Save"; hit in points; free: free
     transfers at that deadline; captain: FPL's short name; fixed: this week (the later weeks can change)."""
     n = names(data)
-    return [{"gameweek": w.gameweek, "moves": pairs(w.moves, n) if w.moves else "Save", "hit": w.hit, "free": w.free,
-             "captain": n.get(w.lineup.captain, str(w.lineup.captain)) if w.lineup is not None else "–",
-             "fixed": w.fixed} for w in plan.weeks]
+    chip = squad_chip(plan)
+    out = []
+    for k, w in enumerate(plan.weeks):
+        moves = pairs(w.moves, n) if w.moves else "Save"
+        if k == 0 and chip is not None:  # the move line lists the pairs; the strip counts them
+            moves = f"{C.name(chip)}: {len(w.moves)} move{'' if len(w.moves) == 1 else 's'}, no hit"
+        out.append({"gameweek": w.gameweek, "moves": moves, "hit": w.hit, "free": w.free,
+                    "captain": n.get(w.lineup.captain, str(w.lineup.captain)) if w.lineup is not None else "–",
+                    "fixed": w.fixed, "chip": CV.tag(getattr(w, "chip", None))})
+    return out
 
 
 def low_confidence(plan: PL.Plan, data) -> list[str]:
@@ -267,6 +336,9 @@ def settings_line(advice: O.Advice, data, seconds: float | None = None, plan: PL
         text += (f"; with a hit {p['hit_min_share'] * 10:g} of 10, {p['hit_min_gain']:.1f} point"
                  f"{'' if p['hit_min_gain'] == 1 else 's'}; up to {p['max_moves']} move"
                  f"{'' if p['max_moves'] == 1 else 's'} a week, {p['beam']} plans kept")
+    if "chip_min_share" in p and plan.chips is not None and plan.chips.status != C.NONE_LEFT:  # step 6b.1
+        text += (f"; a chip {p['chip_min_share'] * 10:g} of 10 and {p['chip_min_gain']:.1f} points against waiting, "
+                 f"a Wildcard {p['wildcard_min_share'] * 10:g} of 10 and {p['wildcard_min_gain']:.1f} points")
     text += "."
     made = getattr(data, "made_at", None)
     if made is not None:

@@ -139,6 +139,7 @@ class ProjectionData:
     prices: pd.DataFrame | None = None  # step 1.9: step 2's prices, the newest hour file only (None: no file yet)
     engine_rows: pd.DataFrame | None = None  # step 6a: the engine's rows behind `projections` (engine.live_inputs)
     engine_settings: object = None  # step 6a: main's engine settings (config/variants.json)
+    deadlines: dict = field(default_factory=dict)  # step 6b.1: gameweek -> deadline time (UTC), step 2's gameweeks
 
 
 def newest_prices(data_dir: Path = DATA_DIR) -> pd.DataFrame | None:
@@ -190,7 +191,14 @@ def projection_data(data_dir: Path = DATA_DIR, variants_file: Path = VARIANTS_FI
         projections=proj, value=val, minutes=mins, players=plist, teams=load.teams(data_dir=data_dir),
         made_for=made_for, updated_after=updated_after(load.player_gameweeks(data_dir=data_dir)),
         list_saved_at=plist["saved_at"].max() if len(plist) else None, reference=ref, reference_gameweek=ref_gw,
-        prices=newest_prices(data_dir), engine_rows=inputs.rows, engine_settings=settings)
+        prices=newest_prices(data_dir), engine_rows=inputs.rows, engine_settings=settings,
+        deadlines=deadline_times(data_dir))
+
+
+def deadline_times(data_dir: Path = DATA_DIR) -> dict:
+    """Step 6b.1: gameweek -> deadline time (UTC), from step 2's gameweeks (the set's last deadline on the page)."""
+    g = load.gameweeks(data_dir=data_dir).dropna(subset=["gameweek", "deadline_time"])
+    return {int(a): b for a, b in zip(g["gameweek"], g["deadline_time"])}
 
 
 # ---------- the Track record tab ----------

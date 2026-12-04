@@ -9,7 +9,8 @@ from src.fpl.optimizer import settings as S
 
 GOOD = {"horizon": 6, "draws": 2000, "seed": 20261130, "min_share": 0.7, "min_gain": 1.0, "fpl_min_gain": 1.0,
         "start_gameweek": None,  # step 6a.1: the model team's two settings
-        "beam": 20, "singles": 30, "pair_pool": 12, "max_moves": 2, "hit_min_share": 0.8, "hit_min_gain": 2.0}  # 6b
+        "beam": 20, "singles": 30, "pair_pool": 12, "max_moves": 2, "hit_min_share": 0.8, "hit_min_gain": 2.0,  # 6b
+        "chip_min_share": 0.7, "chip_min_gain": 2.0, "wildcard_min_share": 0.8, "wildcard_min_gain": 6.0}  # 6b.1
 
 
 def test_the_start_values_in_the_file():
@@ -26,6 +27,7 @@ def test_the_start_values_in_the_file():
     {"fpl_min_gain": -0.5}, {"start_gameweek": 0}, {"start_gameweek": 39}, {"start_gameweek": 14.0},  # step 6a.1
     {"beam": 0}, {"singles": 0}, {"max_moves": 0}, {"max_moves": 4}, {"pair_pool": 1}, {"hit_min_share": 1.5},
     {"hit_min_gain": -2}, {"beam": 2.0},  # step 6b
+    {"chip_min_share": 1.1}, {"chip_min_gain": -1}, {"wildcard_min_share": -0.1}, {"wildcard_min_gain": -6},  # 6b.1
 ])
 def test_a_bad_file_is_refused(tmp_path, change):
     values = {**GOOD, **change}
@@ -59,6 +61,15 @@ def test_step_6b_settings_must_be_in_the_file(tmp_path):
     path.write_text(json.dumps({**GOOD, "max_moves": 3}))
     assert S.load(path).max_moves == 3
     for name in ("beam", "singles", "pair_pool", "max_moves", "hit_min_share", "hit_min_gain"):
+        path.write_text(json.dumps({k: v for k, v in GOOD.items() if k != name}))
+        with pytest.raises(ValueError, match=name):
+            S.load(path)
+
+
+def test_step_6b_1_settings_must_be_in_the_file(tmp_path):
+    """Step 6b.1: the chips' margin against waiting. Every key must be in the file."""
+    path = tmp_path / "optimizer.json"
+    for name in ("chip_min_share", "chip_min_gain", "wildcard_min_share", "wildcard_min_gain"):
         path.write_text(json.dumps({k: v for k, v in GOOD.items() if k != name}))
         with pytest.raises(ValueError, match=name):
             S.load(path)

@@ -19,7 +19,8 @@ from src.fpl.optimizer import team as T
 
 SETTINGS = Settings(horizon=6, draws=200, seed=20261130, min_share=0.7, min_gain=1.0, fpl_min_gain=1.0,
                     start_gameweek=None,
-                    beam=20, singles=30, pair_pool=12, max_moves=2, hit_min_share=0.8, hit_min_gain=2.0)
+                    beam=20, singles=30, pair_pool=12, max_moves=2, hit_min_share=0.8, hit_min_gain=2.0,
+                    chip_min_share=0.7, chip_min_gain=2.0, wildcard_min_share=0.8, wildcard_min_gain=6.0)
 DEADLINES = {g: pd.Timestamp(f"2026-12-{d:02d}T11:00Z") for g, d in ((13, 5), (14, 12), (15, 19), (16, 26))}
 LIST_SAVED = pd.Timestamp("2026-12-01T05:00Z")
 # FPL's made-up ep_next: the strong cheap midfielder is FPL's top pick too.
@@ -43,11 +44,24 @@ def players(world: dict | None = None, hidden=fake.HIDDEN, scale: float = 1.0, e
     return p.assign(saved_at=LIST_SAVED, source="daily")
 
 
-def world(gameweek: int = 13, settings: Settings = SETTINGS, drop_rows=(), **kw) -> T.World:
-    """The model team's world at one deadline. drop_rows: players with no match rows (no projection)."""
+def chip_windows(rows=None) -> pd.DataFrame:
+    """Step 6b.1: FPL's chip windows as step 2's load.chips gives them (name, start, stop). Default: the 2026/27 sets."""
+    rows = FPL_CHIPS if rows is None else rows
+    return pd.DataFrame(rows, columns=["name", "start", "stop"]).astype({"name": "string", "start": "Int64",
+                                                                         "stop": "Int64"})
+
+
+# The 2026/27 windows (FPL's chips list, checked 3 Dec 2026): set 1 to GW19, set 2 from GW20.
+FPL_CHIPS = [("wildcard", 2, 19), ("freehit", 2, 19), ("bboost", 1, 19), ("3xc", 1, 19),
+             ("wildcard", 20, 38), ("freehit", 20, 38), ("bboost", 20, 38), ("3xc", 20, 38)]
+
+
+def world(gameweek: int = 13, settings: Settings = SETTINGS, drop_rows=(), chips=None, **kw) -> T.World:
+    """The model team's world at one deadline. drop_rows: players with no match rows (no projection).
+    chips (step 6b.1): FPL's chip windows (chip_windows()); None: no chips."""
     rows = fake.engine_rows()
     rows = rows[~rows["player_id"].isin(drop_rows)].reset_index(drop=True)
-    return T.World(gameweek, DEADLINES[gameweek], players(**kw), rows, engine.SETTINGS, settings)
+    return T.World(gameweek, DEADLINES[gameweek], players(**kw), rows, engine.SETTINGS, settings, chip_windows=chips)
 
 
 def state(squad=fake.WORLD_SQUAD, bank: int = 5, free: int = 1, buy: dict | None = None, start: int = 12,

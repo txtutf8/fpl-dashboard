@@ -93,8 +93,10 @@ class Prepared:
 
 
 def prepare(squad: Squad, players: pd.DataFrame, rows: pd.DataFrame, made_for: int, engine_settings,
-            settings: Settings, not_buyable=frozenset()) -> Prepared:
-    """The candidates and the draws of the advice (chunks 1 and 3's inputs). made_for: the next gameweek."""
+            settings: Settings, not_buyable=frozenset(), every_player: bool = False) -> Prepared:
+    """The candidates and the draws of the advice (chunks 1 and 3's inputs). made_for: the next gameweek.
+    every_player (step 6b.1): draw every player you can buy too, so a Free Hit or Wildcard squad is scored on the
+    same draws. More rows give other random numbers: the same seed, the same data, the same advice."""
     gws = horizon(made_for, settings)
     info = player_info(players)
     ids = [int(p) for p in squad.player_ids]
@@ -109,6 +111,9 @@ def prepare(squad: Squad, players: pd.DataFrame, rows: pd.DataFrame, made_for: i
     positions.update({i: info[i].position for _, i, _ in cands})
 
     wanted = set(ids) | {i for _, i, _ in cands}
+    if every_player:
+        wanted |= {p for p in buyable if info[p].position and info[p].club is not None and info[p].price is not None}
+        positions.update({p: info[p].position for p in wanted if p in info})
     mine = rows[rows["player_id"].astype("int64").isin(wanted) & rows["gameweek"].astype("int64").isin(gws)]
     scored = engine.points(mine.reset_index(drop=True), engine_settings) if len(mine) else mine.assign(xpts=[])
     pts = D.points(scored, wanted, gws, engine_settings, settings.draws, settings.seed)

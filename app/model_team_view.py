@@ -7,6 +7,9 @@ The model team's newest saved decision (src/fpl/optimizer/team.py) on the same p
 - step 6b: the strip "Plan", one row per gameweek of the saved plan (this week fixed, the later weeks can change).
   A file of step 6a.1 (one `move`, no plan) still reads: its move line as before, and no strip.
 - before the deadline "Plan for GW15, fixed at the deadline"; after it "Played in GW15".
+- step 6b.1: the chip line (the file's `chip_decision`, in chips_view's words), a Wildcard or Free Hit in place of the
+  move line, a chip tag in the strip and the chips' planned weeks under it; in the score a chip column and each team's
+  chip points. Files without chips still read.
 Under it the score (src/fpl/record/model_team.py): the three teams' totals, then one row per gameweek; during a live
 gameweek each team's points so far (step 4.5), marked provisional.
 The cards show what the model knew at the deadline: its points, and FPL's flag in the list it used.
@@ -16,8 +19,10 @@ from __future__ import annotations
 
 import pandas as pd
 
+from src.fpl.optimizer import chips as C
 from src.fpl.optimizer import team as T
 
+from . import chips_view as CV
 from .pitch import Card
 
 TEAM_NAMES = T.TEAM_NAMES
@@ -27,8 +32,12 @@ NO_SCORE = "No gameweek is scored yet. The points show when FPL locks the model 
 LIVE_NOTE = ("Provisional: the 11's points so far, the captain twice. FPL makes automatic substitutions, and moves the "
              "captain's double to the vice, only at the end.")
 SCORE_NOTE = ("Points: the final 11 after FPL's automatic substitutions (bench order, keeper for keeper, a valid "
-              "formation), the captain twice (the vice if the captain played 0 minutes). Each decision was saved "
-              "before its deadline and cannot change. A missed deadline keeps the last squad, 11 and captain.")
+              "formation), the captain twice (the vice if the captain played 0 minutes). Chips: Triple Captain "
+              "counts that player three times; Bench Boost counts all 15, with no substitutions; a Free Hit squad "
+              "scores for its gameweek, then the old squad returns; a Wildcard takes no hit. Chip points: the points "
+              "with the chip minus the same 11 without it (a Free Hit: minus the squad that returns). Each decision "
+              "was saved before its deadline and cannot change. A missed deadline keeps the last squad, 11 and "
+              "captain.")
 
 
 def _pts(x: float) -> str:
@@ -103,10 +112,31 @@ def when_line(decision: dict, now: pd.Timestamp) -> str:
     return f"Played in GW{g}."
 
 
+def chip_line(decision: dict) -> str:
+    """Step 6b.1: the chip line ("Play Bench Boost: …" or "No chip this week. …"). Empty in a file without chips."""
+    names = {int(p["player_id"]): p["name"] for p in decision["squad"]}
+    return CV.chip_line(decision.get("chip_decision"), names, decision["gameweek"], decision.get("captain"))
+
+
+def chip_plays(decision: dict) -> bool:
+    return bool(decision.get("chip"))
+
+
+def chip_lines(decision: dict, deadlines: dict | None = None) -> list[str]:
+    """Step 6b.1: under the strip, each chip's planned week and the sets that end inside the horizon."""
+    return CV.lines(decision.get("chip_decision"), deadlines)
+
+
 def move_line(decision: dict) -> str:
-    """This week's moves or hold, in words. Step 6b's file: the plan's numbers; step 6a.1's file: its one move's."""
+    """This week's moves or hold, in words. Step 6b's file: the plan's numbers; step 6a.1's file: its one move's.
+    Step 6b.1: a Wildcard or Free Hit names its moves (no hit) and, for a Free Hit, the deadline the squad returns at."""
     status = decision["status"]
     made, plan = T.transfers_of(decision), decision.get("plan") or {}
+    if decision.get("chip") in C.SQUAD_CHIPS:
+        weeks = plan.get("weeks") or []
+        back = decision.get("returns_to") or {}
+        return CV.squad_line(decision["chip"], _pairs(made), len(made), back.get("gameweek"),
+                             weeks[1].get("free_transfers") if len(weeks) > 1 else None)
     over = _gws(len(decision.get("horizon") or [])) if decision.get("numbers") == "xpts" else "next gameweek"
     if status == T.FIRST_SQUAD:
         return f"First squad: picked fresh for £100m. £{decision['bank']:.1f}m left in the bank."
@@ -146,8 +176,9 @@ def move_line(decision: dict) -> str:
 
 def makes_move(decision: dict) -> bool:
     """Step 5.2: the decision makes a move this week (the move card is lime), else it saves, holds or picks a first
-    squad (cyan)."""
-    return decision.get("status") not in (T.FIRST_SQUAD, T.NO_TRANSFERS) and bool(T.transfers_of(decision))
+    squad (cyan). Step 6b.1: a chip is a move too."""
+    return chip_plays(decision) or (decision.get("status") not in (T.FIRST_SQUAD, T.NO_TRANSFERS)
+                                    and bool(T.transfers_of(decision)))
 
 
 def captain_line(decision: dict) -> str:
@@ -180,9 +211,13 @@ def plan_rows(decision: dict) -> list[dict]:
     no plan: no rows. A first squad's week says "First squad". This week's row names the file's own captain, the one
     on the pitch and in the captain line (one captain per card)."""
     weeks = (decision.get("plan") or {}).get("weeks") or []
+    chip = decision.get("chip")
     out = []
     for k, w in enumerate(weeks):
-        if w["moves"]:
+        if k == 0 and chip in C.SQUAD_CHIPS:  # step 6b.1: the move line lists the pairs; the strip counts them
+            n = len(w["moves"])
+            moves = f"{C.name(chip)}: {n} move{'' if n == 1 else 's'}, no hit"
+        elif w["moves"]:
             moves = _pairs(w["moves"])
         else:
             moves = "First squad" if k == 0 and decision["status"] == T.FIRST_SQUAD else "Save"
@@ -190,7 +225,8 @@ def plan_rows(decision: dict) -> list[dict]:
         if k == 0 and decision.get("captain") is not None:
             captain = name(decision, decision["captain"])
         out.append({"gameweek": int(w["gameweek"]), "moves": moves, "hit": int(w.get("hit") or 0),
-                    "free": w.get("free_transfers"), "captain": captain, "fixed": bool(w.get("fixed"))})
+                    "free": w.get("free_transfers"), "captain": captain, "fixed": bool(w.get("fixed")),
+                    "chip": CV.tag(w.get("chip"))})
     return out
 
 
@@ -206,6 +242,10 @@ def tiles(totals: dict) -> list[tuple[str, str, str]]:
         if vs is not None:
             sign = "+" if vs["diff"] >= 0 else "−"
             sub = f"Model team {sign}{abs(vs['diff'])} since GW{vs['since']}"
+        if t.get("chips"):  # step 6b.1: the chips played and their points, inside the total
+            pts = int(t.get("chip_points") or 0)
+            sub += (f" · chips {'+' if pts >= 0 else '−'}{abs(pts)} "
+                    f"({', '.join(C.tag(c) for c in t['chips'])})")
         out.append((TEAM_NAMES[team], f"{t['points']}", sub))
     return out
 
@@ -217,9 +257,11 @@ def table_rows(by_gw: pd.DataFrame) -> list[dict]:
         cap = r.captain if isinstance(r.captain, str) else "–"
         if r.vice_used:
             cap += " (vice)"
+        chip = getattr(r, "chip", None)
         out.append({"gameweek": int(r.gameweek),
                     **{t: (None if pd.isna(getattr(r, t)) else int(getattr(r, t))) for t in T.TEAMS},
-                    "move": r.move or ("missed deadline" if r.source == "missed" else "–"), "captain": cap})
+                    "move": r.move or ("missed deadline" if r.source == "missed" else "–"), "captain": cap,
+                    "chip": C.name(chip) if isinstance(chip, str) and chip else ""})
     return out
 
 

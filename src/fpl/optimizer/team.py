@@ -11,6 +11,20 @@ Step 6b (docs/steps/step-6b-transfer-plan.md, 3 Dec 2026): the model team and FP
 move beyond the free ones: the file holds it (`hit`) and the score takes it off. FPL publishes one gameweek, so FPL's
 numbers plan with a horizon of 1: it never saves a transfer on purpose (a limit, written down).
 A file of step 6a.1 (`move`, no `plan`) still reads: transfers_of() gives its move.
+Step 6b.1 (docs/steps/step-6b.1-chips.md, 4 Dec 2026): the chips (src/fpl/optimizer/chips.py).
+- The model team plays chips by chips.py's rules. Its chips left: FPL's windows (the deadline copy's `chips`, step 2's
+  load.chips) minus the chips in its own files. It started with every chip of its first set (its first squad is not a
+  Wildcard). Its first squad's week can play a Triple Captain or Bench Boost, never a Free Hit or Wildcard.
+- FPL's numbers team plays the model team's chip in the same week, with its own picks on FPL's numbers: its captain,
+  its bench, its own Free Hit or Wildcard squad for one gameweek (fresh.py on ep_next). Reason: FPL gives one gameweek
+  of numbers, so it cannot time a chip; the same weeks keep the comparison about the numbers.
+- The no-transfers team plays no chips: it is the plain baseline.
+- The file adds `chip` (this week's chip or null), `chips` (per set and chip: left, used in GWnn, ended),
+  `chip_decision` (the model team's: the gain against waiting, each chip's planned week), a `chip` in each plan week,
+  and with a Free Hit `returns_to` (the squad, buy prices, bank and 11 that come back). The next file starts from it.
+- A Wildcard or Free Hit: no hit, and the next deadline keeps the saved free transfers, with no new one (step 1.8's
+  rule). Its `transfers` are the squad's changes, paired by position.
+Files of step 6b (no `chip`) still read: no chip played.
 
 The save job (src/fpl/model/points/save.py) calls run() after the projections, with the same model inputs and the same
 model clock (step 3e.1): no second model run. In each deadline window (24 hours, refreshed in the last 3 hours) each team
@@ -38,7 +52,7 @@ import json
 import math
 import os
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -48,23 +62,20 @@ import pandas as pd
 from src.fpl.model.points import engine
 
 from . import advice as A
+from . import chips as C
 from . import moves as M
 from . import plan as PL
-from .lineup import FORMATIONS, POSITIONS, Entry, Lineup, best_eleven
+from .fresh import BENCH_WEIGHT, BUDGET, MAX_SWAPS, QUOTA, SQUAD_SIZE, best_squad, cheap_squad, squad_value  # noqa: F401
+from .lineup import POSITIONS, Entry, Lineup, best_eleven
 from .settings import LAST_GAMEWEEK, Settings
 
 MODEL, HOLD, FPL = "model", "hold", "fpl"
 TEAMS = (MODEL, HOLD, FPL)
 TEAM_NAMES = {MODEL: "Model team", HOLD: "No transfers", FPL: "FPL's numbers"}
 FOLDER = "model_team"  # data/model_team/<team>/gwNN.json
-BUDGET = 1000  # £0.1m: FPL's squad_total_spend
-QUOTA = {"GK": 2, "DEF": 5, "MID": 5, "FWD": 3}  # FPL's squad_select
-SQUAD_SIZE = sum(QUOTA.values())
 MAX_FREE = 5  # free transfers saved at most: 1 + FPL's max_extra_free_transfers (4)
 SELL_ON_FEE = 0.5  # FPL's transfers_sell_on_fee
-BENCH_WEIGHT = 0.1  # the fresh squad counts the bench at 0.1 (the step file)
 HIDDEN_STATUS = "u"  # FPL hides these players: they cannot be bought (app/selectable.py has the same rule; a test)
-MAX_SWAPS = 500  # the fresh squad's search stops here at the latest
 EPS = 1e-9
 NUMBERS = {MODEL: "xpts", HOLD: "xpts", FPL: "ep_next"}  # whose numbers each team uses
 
@@ -155,6 +166,7 @@ class State:
     state_from: int | None  # the gameweek of the file it comes from (None: the model team's first squad)
     missed: list[int] = field(default_factory=list)  # deadlines with no file since state_from
     last: dict | None = None  # the file it comes from
+    played: list = field(default_factory=list)  # step 6b.1: (chip, gameweek) for each chip in the team's files
 
 
 def next_free(free: int | None, used: int, deadlines: int = 1) -> int:
@@ -172,18 +184,30 @@ def squad_of(decision: dict) -> tuple[list[int], dict[int, int]]:
     return ids, {int(p["player_id"]): int(round(float(p["buy_price"]) * 10)) for p in decision["squad"]}
 
 
+def played_chips(files: dict[int, dict], before: int) -> list[tuple[str, int]]:
+    """(chip, gameweek) for each chip the team's files played before a gameweek (step 6b.1)."""
+    return sorted((str(d["chip"]), int(g)) for g, d in files.items() if g < before and d.get("chip"))
+
+
 def state_at(files: dict[int, dict], gameweek: int) -> State | None:
-    """The state at a deadline from the team's newest file before it. None: no file (a fresh start)."""
+    """The state at a deadline from the team's newest file before it. None: no file (a fresh start).
+    Step 6b.1: after a Free Hit the squad, buy prices and bank of `returns_to` come back. After a Wildcard or a Free Hit
+    the saved free transfers are kept, with no new one; each missed deadline after it adds one."""
     earlier = [g for g in files if g < gameweek]
     if not earlier:
         return None
     last_gw = max(earlier)
     last = files[last_gw]
-    ids, buy = squad_of(last)
+    chip = last.get("chip")
+    source = last["returns_to"] if chip == C.FREE_HIT and last.get("returns_to") else last
+    ids, buy = squad_of(source)
     missed = list(range(last_gw + 1, gameweek))
-    free = next_free(last.get("free_transfers"), int(last.get("transfers_made") or 0), 1 + len(missed))
-    return State(ids, buy, int(round(float(last["bank"]) * 10)), free, int(last["start_gameweek"]), last_gw, missed,
-                 last)
+    if chip in C.SQUAD_CHIPS and last.get("free_transfers") is not None:
+        free = next_free(int(last["free_transfers"]), 0, len(missed))
+    else:
+        free = next_free(last.get("free_transfers"), int(last.get("transfers_made") or 0), 1 + len(missed))
+    return State(ids, buy, int(round(float(source["bank"]) * 10)), free, int(last["start_gameweek"]), last_gw, missed,
+                 last, played_chips(files, gameweek))
 
 
 def first_squad_state(model_files: dict[int, dict], gameweek: int) -> State | None:
@@ -211,8 +235,10 @@ class World:
     engine_settings: object  # main's engine.Settings
     settings: Settings
     variant: str = "main"
+    chip_windows: pd.DataFrame | None = None  # step 6b.1: FPL's chip windows (load.chips); None or empty: no chips
 
     def __post_init__(self):
+        self.chips = C.windows(self.chip_windows)
         self.info = A.player_info(self.players)
         p = self.players.dropna(subset=["player_id"]).drop_duplicates("player_id", keep="last")
         self.list = p.assign(player_id=p["player_id"].astype("int64")).set_index("player_id")
@@ -263,72 +289,9 @@ class World:
 
 # ---------- the fresh squad ----------
 
-def _prefix(values) -> np.ndarray:
-    return np.concatenate([[0.0], np.cumsum(sorted(values, reverse=True))])
-
-
-def squad_value(squad: list[int], pos: dict[int, str], values: dict[int, np.ndarray]) -> float:
-    """Over the gameweeks: the best 11 (the captain counted twice) plus BENCH_WEIGHT x the bench. Expected points."""
-    total = 0.0
-    g_count = len(next(iter(values.values()))) if values else 0
-    for g in range(g_count):
-        pref = {q: _prefix([values[p][g] for p in squad if pos[p] == q]) for q in POSITIONS}
-        best = max(pref["GK"][1] + pref["DEF"][d] + pref["MID"][m] + pref["FWD"][f] for d, m, f in FORMATIONS)
-        every = [values[p][g] for p in squad]
-        total += best + max(every) + BENCH_WEIGHT * (sum(every) - best)
-    return float(total)
-
-
-def _swap_values(rest: list[int], out_pos: str, x: np.ndarray, pos: dict[int, str], values: dict[int, np.ndarray]
-                 ) -> np.ndarray:
-    """The value of the squad rest + one in player of out_pos, for every in player at once.
-    x: in players x gameweeks. The top k of a position after the swap is max(top k of rest, top k-1 of rest + x)."""
-    n, g_count = x.shape
-    total = np.zeros(n)
-    for g in range(g_count):
-        xg = x[:, g]
-        pref = {q: _prefix([values[p][g] for p in rest if pos[p] == q]) for q in POSITIONS}
-
-        def top(q: str, k: int):
-            pq = pref[q]
-            keep = pq[k] if k < len(pq) else -np.inf
-            if q != out_pos:
-                return keep
-            return np.maximum(keep, pq[k - 1] + xg)
-
-        best = np.full(n, -np.inf)
-        for d, m, f in FORMATIONS:
-            best = np.maximum(best, top("GK", 1) + top("DEF", d) + top("MID", m) + top("FWD", f))
-        every = [values[p][g] for p in rest]
-        total += best + np.maximum(max(every), xg) + BENCH_WEIGHT * (sum(every) + xg - best)
-    return total
-
-
-def cheap_squad(pool: list[int], pos: dict[int, str], club: dict[int, int], price: dict[int, int],
-                values: dict[int, np.ndarray]) -> list[int] | None:
-    """A valid cheap squad: per position the cheapest players (more points first at one price), max 3 per club.
-    None when the pool cannot fill the squad within the budget."""
-    out, clubs = [], {}
-    for q in POSITIONS:
-        ranked = sorted((p for p in pool if pos[p] == q), key=lambda p: (price[p], -float(values[p].sum()), p))
-        need = QUOTA[q]
-        for p in ranked:
-            if need == 0:
-                break
-            if clubs.get(club[p], 0) >= M.MAX_PER_CLUB:
-                continue
-            out.append(p)
-            clubs[club[p]] = clubs.get(club[p], 0) + 1
-            need -= 1
-        if need:
-            return None
-    return out if sum(price[p] for p in out) <= BUDGET else None
-
-
 def fresh_squad(world: World, numbers: str) -> tuple[list[int], int] | None:
-    """(the 15, swaps made): a fresh £100m squad. Start from a valid cheap squad, then make the best single swap
-    (same position, within the budget and the club limit) until no swap gains. A tie goes to the swap that leaves more
-    money, then to the lower IDs (the same squad for the same data). None when no valid squad fits the budget."""
+    """(the 15, swaps made): a fresh £100m squad on the team's numbers over the horizon (fresh.best_squad: a valid
+    cheap squad, then the best single swap until no swap gains). None when no valid squad fits the budget."""
     ids, matrix = world.values(numbers)
     buyable = world.buyable()
     pool = [p for p in ids if p in buyable and world.info[p].position in QUOTA and world.info[p].club is not None
@@ -338,40 +301,7 @@ def fresh_squad(world: World, numbers: str) -> tuple[list[int], int] | None:
     pos = {p: world.info[p].position for p in pool}
     club = {p: world.info[p].club for p in pool}
     price = {p: world.info[p].price for p in pool}
-    squad = cheap_squad(pool, pos, club, price, values)
-    if squad is None:
-        return None
-    by_pos = {q: np.array(sorted(p for p in pool if pos[p] == q), dtype=np.int64) for q in POSITIONS}
-    swaps = 0
-    while swaps < MAX_SWAPS:
-        now = squad_value(squad, pos, values)
-        bank = BUDGET - sum(price[p] for p in squad)
-        best = None  # (gain, money spent, out, in)
-        for o in squad:
-            q = pos[o]
-            rest = [p for p in squad if p != o]
-            counts = {}
-            for p in rest:
-                counts[club[p]] = counts.get(club[p], 0) + 1
-            cands = [i for i in by_pos[q].tolist() if i not in squad and price[i] <= bank + price[o]
-                     and counts.get(club[i], 0) < M.MAX_PER_CLUB]
-            if not cands:
-                continue
-            gains = _swap_values(rest, q, np.array([values[i] for i in cands]), pos, values) - now
-            top = gains.max()
-            if top <= EPS:
-                continue
-            pick = min((price[i] - price[o], i) for i, gn in zip(cands, gains) if gn >= top - EPS)
-            key = (float(top), -pick[0], -o, -pick[1])
-            if best is None or key > best[0]:
-                best = (key, o, pick[1])
-        if best is None:
-            break
-        _, o, i = best
-        squad = sorted([i if p == o else p for p in squad])
-        swaps += 1
-    order = {q: n for n, q in enumerate(POSITIONS)}
-    return sorted(squad, key=lambda p: (order[pos[p]], p)), swaps
+    return best_squad(pool, pos, club, price, values, BUDGET)
 
 
 # ---------- the best 11 ----------
@@ -446,7 +376,8 @@ def plan_dict(plan: PL.Plan, world: World) -> dict:
                       "free_transfers": w.free, "hit": w.hit, "bank": pounds(w.bank),
                       "captain": lu.captain if lu else None, "captain_name": _name(world, lu.captain) if lu else None,
                       "vice": lu.vice if lu else None,
-                      "expected": round(w.expected, 4) if math.isfinite(w.expected) else None, "fixed": w.fixed})
+                      "expected": round(w.expected, 4) if math.isfinite(w.expected) else None, "fixed": w.fixed,
+                      "chip": w.chip})
     return {"status": plan.status, "passes": plan.chosen is not None, "followed": _candidate(plan.followed, world),
             "best": _candidate(plan.best, world), "plans": plan.plans, "weeks": weeks, "settings": plan.settings}
 
@@ -485,14 +416,79 @@ def _squad_rows(squad: list[int], buy: dict[int, int], world: World, numbers: st
     return out
 
 
-def decide(team: str, state: State | None, world: World, first: tuple[list[int], int] | None = None) -> dict:
+def chip_of(plan: PL.Plan | None) -> str | None:
+    """This week's chip of a plan made with the chips (step 6b.1), or None."""
+    ch = plan.chips if plan is not None else None
+    return ch.chip.name if ch is not None and ch.plays else None
+
+
+def can_play(left: C.Left | None, chip: str | None, gameweek: int, first_squad: bool = False) -> bool:
+    """The team still has this chip for this gameweek (its window, the Free Hit rule; a first squad: no Free Hit or
+    Wildcard)."""
+    if chip is None or left is None or (first_squad and chip in C.SQUAD_CHIPS):
+        return False
+    if chip == C.FREE_HIT and left.free_hit_last == gameweek - 1:
+        return False
+    return any(c.name == chip and c.start <= gameweek <= c.stop for c in left.chips)
+
+
+def fpl_squad_chip(squad: list[int], selling: dict, bank: int, world: World) -> list[int] | None:
+    """FPL's numbers team's Free Hit or Wildcard squad: fresh.py on ep_next for this gameweek, within its selling value
+    plus the bank (a player it owns costs his selling price), starting from its squad too. None: a selling price is
+    unknown or no squad fits."""
+    if any(selling.get(p) is None for p in squad):
+        return None
+    ids, matrix = world.values("ep_next")
+    cost = {p: int(selling[p]) for p in squad}
+    pool = []
+    for i, p in enumerate(ids):
+        info = world.info.get(p)
+        if (p in world.buyable() or p in cost) and info is not None and info.position in QUOTA and info.club is not None \
+                and (info.price is not None or p in cost):
+            cost.setdefault(p, info.price)
+            pool.append(p)
+    row = {p: i for i, p in enumerate(ids)}
+    values = {p: matrix[row[p]] for p in pool}
+    found = best_squad(pool, {p: world.info[p].position for p in pool}, {p: world.info[p].club for p in pool},
+                       {p: cost[p] for p in pool}, values, sum(cost[p] for p in squad) + bank, start=list(squad))
+    return None if found is None else found[0]
+
+
+def chip_dict(ch: C.Chips | None) -> dict | None:
+    """The chips' decision as the file saves it: this week's chip and its numbers against waiting, the best chip now
+    (also when it fails the margin), each chip's planned week, the sets that end inside the horizon, and the values."""
+    if ch is None:
+        return None
+
+    def option(o: C.Option | None) -> dict | None:
+        if o is None or o.chip is None:
+            return None
+        return {"chip": o.chip.name, "set": o.chip.set, "gain": round(o.gain, 4),
+                "share": None if o.share is None else round(o.share, 4), "better_in": o.better_in, "last": o.last,
+                "passes": o.passes}
+
+    horizon = set(ch.horizon)
+    return {"status": ch.status, "chip": ch.chip.name if ch.chip else None,
+            "played": option(ch.chosen) if ch.plays else None, "best": option(ch.best),
+            "planned": [{"chip": p.chip.name, "set": p.chip.set, "gameweek": p.gameweek, "kind": p.kind}
+                        for p in ch.planned],
+            "sets": list(ch.sets), "skipped": list(ch.skipped), "captain": ch.captain, "returns_to": ch.returns_to,
+            "values": [{"chip": c, "gameweek": g, "value": v} for (c, g), v in ch.values.items() if g in horizon],
+            "settings": dict(ch.settings)}
+
+
+def decide(team: str, state: State | None, world: World, first: tuple[list[int], int] | None = None,
+           model_chip: str | None = None) -> dict:
     """One team's decision at the deadline, as the file's content (without saved_at, code_version and model_clock).
     state: from state_at() (None: a fresh start). first: the model team's fresh squad of this run, for the
-    no-transfers team's start."""
+    no-transfers team's start. model_chip (step 6b.1): the model team's chip this week, for FPL's numbers team."""
     numbers = NUMBERS[team]
     g = world.gameweek
     moves, problem, plan, selling = [], "", None, {}
     made_moves: list[tuple[int, int]] = []
+    played = list(state.played) if state is not None else []
+    left = C.left_of(world.chips, played, g) if team != HOLD and world.chips else None
+    chip, returns_to, decision = None, None, None
     if state is None:
         if team == HOLD and first is None:
             raise ValueError("the no-transfers team starts from the model team's first squad, and there is none")
@@ -504,12 +500,16 @@ def decide(team: str, state: State | None, world: World, first: tuple[list[int],
         bank = BUDGET - sum(buy.values())
         status, free, start, state_from, missed, last = FIRST_SQUAD, None, g, None, [], None
         if team == MODEL:  # step 6b: the plan for the weeks after; no move this week, 1 free transfer next
-            plan = PL.make(A.Squad(tuple(squad), {p: pounds(v) for p, v in buy.items()}, pounds(bank), None, None),
-                           world.players, world.rows, g, world.engine_settings, world.settings, None, world.hidden,
-                           first_squad=True)
+            plan = C.make(A.Squad(tuple(squad), {p: pounds(v) for p, v in buy.items()}, pounds(bank), None, None),
+                          world.players, world.rows, g, world.engine_settings, world.settings, None, world.hidden,
+                          left, first_squad=True)
+            chip, decision = chip_of(plan), plan.chips
         elif team == FPL:
             plan = PL.on_numbers(squad, dict(buy), bank, None, world.info, world.buyable(), world.ep_next,
                                  world.playing, g, world.settings, first_squad=True)
+            chip = model_chip if can_play(left, model_chip, g, first_squad=True) else None
+            if chip is not None and plan.weeks:
+                plan.weeks = [replace(plan.weeks[0], chip=chip)] + list(plan.weeks[1:])
     else:
         squad, buy, bank = list(state.squad), dict(state.buy), state.bank
         free, start, state_from, missed, last = state.free_transfers, state.start_gameweek, state.state_from, \
@@ -519,9 +519,10 @@ def decide(team: str, state: State | None, world: World, first: tuple[list[int],
         if team == HOLD:
             status = NO_TRANSFERS
         elif team == MODEL:
-            plan = PL.make(A.Squad(tuple(squad), {p: pounds(v) for p, v in selling.items()}, pounds(bank), free,
-                                   state_from), world.players, world.rows, g, world.engine_settings, world.settings,
-                           None, world.hidden)
+            plan = C.make(A.Squad(tuple(squad), {p: pounds(v) for p, v in selling.items()}, pounds(bank), free,
+                                  state_from), world.players, world.rows, g, world.engine_settings, world.settings,
+                          None, world.hidden, left)
+            chip, decision = chip_of(plan), plan.chips
             made_moves = list(plan.moves)
             status = MOVE if made_moves else (HOLD_STATUS if plan.status in (PL.SAVE, PL.HOLD) else NO_MOVE)
             problem = plan.problem
@@ -530,12 +531,35 @@ def decide(team: str, state: State | None, world: World, first: tuple[list[int],
         else:
             found = fpl_moves(squad, selling, bank, world) if free >= 1 else []
             _, shown = M.choose(found, 1.0, world.settings.fpl_min_gain) if found else (None, [])
-            plan = PL.on_numbers(squad, selling, bank, free, world.info, world.buyable(), world.ep_next,
-                                 world.playing, g, world.settings)
+            chip = model_chip if can_play(left, model_chip, g) else None
+            new = fpl_squad_chip(squad, selling, bank, world) if chip in C.SQUAD_CHIPS else None
+            if chip in C.SQUAD_CHIPS and new is None:
+                chip = None  # no Free Hit or Wildcard squad can be made: no chip
+            if new is not None:  # its own squad for one gameweek on FPL's numbers; no hit, the free transfers kept
+                plan = PL.on_numbers(new, {p: selling.get(p, world.price(p)) for p in new},
+                                     bank + sum(selling[p] for p in squad if p not in new)
+                                     - sum(world.price(p) for p in new if p not in squad), free, world.info,
+                                     world.buyable(), world.ep_next, world.playing, g, world.settings, first_squad=True)
+                pos = {p: world.info[p].position for p in set(squad) | set(new) if p in world.info}
+                plan.weeks = [replace(plan.weeks[0], moves=C.squad_moves(squad, new, pos), hit=0, free=free)] \
+                    + list(plan.weeks[1:])
+            else:
+                plan = PL.on_numbers(squad, selling, bank, free, world.info, world.buyable(), world.ep_next,
+                                     world.playing, g, world.settings)
             made_moves = list(plan.moves)
             status = MOVE if made_moves else (HOLD_STATUS if found else NO_MOVE)
-            problem = "" if found else A.NO_FIT
+            problem = "" if found or new is not None else A.NO_FIT
             moves = [_move_dict(m, world, numbers, ((m.out_id, m.in_id),) == plan.moves) for m in shown]
+            if chip is not None and plan.weeks:
+                plan.weeks = [replace(plan.weeks[0], chip=chip)] + list(plan.weeks[1:])
+        if chip == C.FREE_HIT:  # the squad that comes back at the next deadline, with its 11 for this gameweek
+            back = lineup_of(squad, world, numbers)
+            returns_to = {"gameweek": g + 1, "squad": _squad_rows(squad, buy, world, numbers), "bank": pounds(bank),
+                          "starters": list(back.starters) if back else list(last["starters"]),
+                          "bench": list(back.bench) if back else list(last["bench"]),
+                          "captain": back.captain if back else last["captain"],
+                          "vice": back.vice if back else last["vice"],
+                          "formation": list(back.formation) if back else last["formation"]}
         for o, i in made_moves:  # step 6b: one move or more; a player is bought at today's price
             bank = bank + selling[o] - world.price(i)
             squad = [i if p == o else p for p in squad]
@@ -556,13 +580,14 @@ def decide(team: str, state: State | None, world: World, first: tuple[list[int],
     squad = sorted(squad, key=lambda p: (order.get(world.info[p].position if p in world.info else "", 9), p))
     s = world.settings
     search = {"beam": s.beam, "singles": s.singles, "pair_pool": s.pair_pool, "max_moves": s.max_moves}
+    chip_settings = {k: getattr(s, k) for k in C.CHIP_SETTINGS} if world.chips else {}
     used = {"horizon": len(world.horizon) if numbers == "xpts" else 1, "draws": s.draws, "seed": s.seed,
             "min_share": s.min_share, "min_gain": s.min_gain, **search, "hit_min_share": s.hit_min_share,
-            "hit_min_gain": s.hit_min_gain} if team == MODEL else (
+            "hit_min_gain": s.hit_min_gain, **chip_settings} if team == MODEL else (
         {"horizon": 1, "fpl_min_gain": s.fpl_min_gain, **search, "hit_min_gain": s.hit_min_gain} if team == FPL
         else {"horizon": 1})
-    hit = plan.hit if plan is not None and made_moves else 0
-    return {
+    hit = plan.hit if plan is not None and made_moves and chip not in C.SQUAD_CHIPS else 0
+    out = {
         "team": team, "gameweek": g, "deadline_time": _iso(world.deadline), "start_gameweek": start,
         "status": status, "problem": problem, "numbers": numbers,
         "variant": world.variant if numbers == "xpts" else None,
@@ -576,6 +601,12 @@ def decide(team: str, state: State | None, world: World, first: tuple[list[int],
         "expected": expected, "first_squad_swaps": swaps, "settings": used,
         "players_saved_at": world.list_saved_at, "players_source": world.list_source,
     }
+    if world.chips:  # step 6b.1: files of step 6b have none of these fields
+        out.update({"chip": chip, "chips": C.status(world.chips, played + ([(chip, g)] if chip else []), g)
+                    if team != HOLD else [], "chip_decision": chip_dict(decision) if team == MODEL else (
+                        {"follows": MODEL, "model_chip": model_chip} if team == FPL else None),
+                    "returns_to": returns_to})
+    return out
 
 
 # ---------- the save job's part ----------
@@ -597,6 +628,7 @@ def run(plans: dict[str, str], world: World | None, data_dir: Path, meta: dict, 
     g = world.gameweek if world is not None else None
     first = None  # the model team's first squad, when it starts at this deadline
     model_files = None
+    model_chip, model_done = None, False  # step 6b.1: the model team's chip this week, for FPL's numbers team
     for team in TEAMS:
         what = plans.get(team)
         if what == "starts":
@@ -622,7 +654,12 @@ def run(plans: dict[str, str], world: World | None, data_dir: Path, meta: dict, 
                     first = (squad_of(same)[0], same.get("first_squad_swaps"))
                 else:
                     state = first_squad_state(model_files, g)
-            payload = decide(team, state, world, first)
+            if team == FPL and not model_done:  # the model team did not decide in this run: its saved file says
+                model_files = decisions(MODEL, data_dir) if model_files is None else model_files
+                model_chip = (model_files.get(g) or {}).get("chip")
+            payload = decide(team, state, world, first, model_chip if team == FPL else None)
+            if team == MODEL:
+                model_chip, model_done = payload.get("chip"), True
             if team == MODEL and payload["status"] == FIRST_SQUAD:
                 first = ([int(p["player_id"]) for p in payload["squad"]], payload["first_squad_swaps"])
         except Exception as err:  # noqa: BLE001 - one team's failure is a PROBLEM line, the rest goes on
@@ -641,13 +678,18 @@ def summary(d: dict) -> str:
     """One line about a decision, for the job's report."""
     cap = next((p["name"] for p in d["squad"] if p["player_id"] == d["captain"]), d["captain"])
     made = transfers_of(d)
-    if d["status"] == FIRST_SQUAD:
+    chip = d.get("chip")
+    if chip in C.SQUAD_CHIPS:
+        what = f"{C.name(chip)}: {len(made)} new player{'' if len(made) == 1 else 's'}"
+    elif d["status"] == FIRST_SQUAD:
         what = f"first squad, bank £{d['bank']:.1f}m"
     elif made:
         what = (f"move{'s' if len(made) > 1 else ''} " + ", ".join(f"{m['out_name']} → {m['in_name']}" for m in made)
                 + (f" (−{d['hit']})" if d.get("hit") else "") + f", +{plan_gain(d) or 0:.1f}")
     else:
         what = d["status"]
+    if chip and chip not in C.SQUAD_CHIPS:
+        what += f", {C.name(chip)}"
     extra = f", {len(d['missed'])} missed" if d["missed"] else ""
     plan = d.get("plan")
     if plan and plan.get("weeks"):

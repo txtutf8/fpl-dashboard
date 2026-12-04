@@ -166,7 +166,9 @@ def test_one_move_a_week_marks_step_6as_move():
 
 def test_hold_save_and_no_move_lines():
     mine, data, advice, plan = world()
-    hold = AV.build(mine, data, replace(SETTINGS, min_gain=1000.0, hit_min_gain=1000.0))
+    # Step 6b.1: the chips' margins too, else a Wildcard beats a plan that holds every week.
+    hold = AV.build(mine, data, replace(SETTINGS, min_gain=1000.0, hit_min_gain=1000.0, chip_min_gain=1000.0,
+                                        wildcard_min_gain=1000.0))
     assert hold.status == PL.HOLD and hold.moves == ()
     line = AV.move_line(hold, data)
     assert line.startswith("Hold: save the transfer. No plan passes the margin. The best plan (Back B → Club 1 Def, "
@@ -192,7 +194,7 @@ def test_the_plan_strip():
     rows = AV.plan_rows(plan, data)
     assert [r["gameweek"] for r in rows] == list(range(13, 19))
     assert rows[0] == {"gameweek": 13, "moves": "Back B → Club 1 Def, Mid D → Star Mid", "hit": 0, "free": 5,
-                       "captain": "Star Mid", "fixed": True}
+                       "captain": "Star Mid", "fixed": True, "chip": ""}  # step 6b.1: no chip this week
     assert not any(r["fixed"] for r in rows[1:])
     html = R.plan_strip(rows)
     assert html.count("role='listitem'") == 6 and html.count("planned, can change") == 5 and ">fixed<" in html
@@ -219,7 +221,9 @@ def test_the_settings_line_records_what_the_page_used():
     data.made_at = pd.Timestamp("2026-12-02T14:05Z")
     assert AV.settings_line(advice, data, 2.4, plan) == ("For your squad at the GW12 deadline. Settings: horizon 6, "
                                                          "7 of 10, 1.0 point; with a hit 8 of 10, 2.0 points; up to 2 "
-                                                         "moves a week, 20 plans kept. Projections made 14:05 UTC. "
+                                                         "moves a week, 20 plans kept; a chip 7 of 10 and 2.0 points "
+                                                         "against waiting, a Wildcard 8 of 10 and 6.0 points. "
+                                                         "Projections made 14:05 UTC. "
                                                          "Built in 2 s.")
 
 
@@ -349,3 +353,59 @@ def test_the_advice_is_made_once_per_state(pitch_page, monkeypatch):
     at = run(with_secret())
     at.run(timeout=30)
     assert len(calls) == 1
+
+
+# ---------- step 6b.1: the chips ----------
+
+def test_your_chips_left_go_to_the_optimizer():
+    """Step 1.8's chips table (set, name, start, stop, status, used_in) becomes the chips left and the last Free Hit."""
+    mine, *_ = world()
+    t = mine.chips
+    left = AV.chips_left(mine)
+    want = {(n, int(s)) for n, s, st in zip(t["name"], t["set"], t["status"]) if st == "left"}
+    assert {(c.name, c.set) for c in left.chips} == want
+    fh = pd.DataFrame([{"set": 1, "name": "freehit", "start": 2, "stop": 19, "status": "used", "used_in": 12},
+                       {"set": 2, "name": "freehit", "start": 20, "stop": 38, "status": "left", "used_in": None}])
+    got = AV.chips_left(replace(mine, chips=fh))
+    assert got.free_hit_last == 12 and [(c.name, c.start, c.stop, c.set) for c in got.chips] == [("freehit", 20, 38, 2)]
+    assert AV.chips_left(replace(mine, chips=fh.iloc[0:0])) is None
+
+
+def test_the_card_says_which_chip_to_play():
+    """Two chips left, both ending at this deadline (GW13): the one with more points plays, without the margin; the
+    other is lost. The card leads with the chip line; the strip tags the week; the note says what FPL does not show."""
+    mine, data, _, _ = world()
+    ending = pd.DataFrame([{"set": 1, "name": n, "start": 1, "stop": 13, "status": "left", "used_in": None}
+                           for n in ("bboost", "3xc")])
+    plan = AV.build(replace(mine, chips=ending), data, SETTINGS)
+    assert AV.chip_plays(plan) and AV.makes_move(plan) and plan.chips.chosen.last
+    line = AV.chip_line(plan, data)
+    assert line.startswith("Play ") and "points against waiting, better in" in line
+    assert line.endswith("Set 1 ends at this deadline, so the chip plays when it gains anything (no margin).")
+    rows = AV.plan_rows(plan, data)
+    assert rows[0]["chip"] in ("TC", "BB") and all(r["chip"] == "" for r in rows[1:])
+    lines = AV.chip_lines(plan, data)
+    assert lines[0].startswith("Not planned: ") and lines[0].endswith("If nothing changes, it is lost at its set's end.")
+    assert lines[1] == ("Set 1 ends at the GW13 deadline: 2 chips left, 1 deadline. One chip a gameweek: 1 will be "
+                        "lost.")
+    assert lines[-1] == "If you already played a chip for GW13, this advice does not know it. FPL shows a chip only " \
+                        "after the deadline."
+    strip = R.plan_strip(rows, lines=lines)
+    assert f"<span class='chip' aria-hidden='true'>{rows[0]['chip']}</span>" in strip and "class='pnote chipnote'" in strip
+    html = R.advice_card(13, "", AV.move_line(plan, data), "", "", [], "", plan_html=strip, moved=True, chip=line,
+                         chip_plays=True)
+    assert html.split("class='pnote mv'><b>")[1].startswith(escape(line))  # the chip leads the move card
+    assert "k-move" in html
+    used = ending.assign(status="used", used_in=5)
+    none = AV.build(replace(mine, chips=used), data, SETTINGS)
+    assert AV.chip_line(none, data) == "No chips left to play." and AV.chip_lines(none, data) == []
+    assert not AV.chip_plays(none)
+
+
+def test_no_chip_this_week_is_a_line_under_the_move():
+    mine, data, _, plan = world()
+    line = AV.chip_line(plan, data)
+    assert line.startswith("No chip this week.")
+    html = R.advice_card(13, "", "This week: save the transfer.", "", "", [], "", chip=line)
+    assert html.split("class='pnote mv'><b>")[1].startswith("This week: save the transfer.")
+    assert f"<p class='pnote chipnote'>{escape(line)}</p>" in html
