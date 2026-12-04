@@ -1,0 +1,412 @@
+{
+  "bank": 0.0,
+  "bench": [
+    497,
+    613,
+    321,
+    651
+  ],
+  "captain": 426,
+  "code_version": "7fbcdd4c58bc260d79a698c172640f86405ccb2c",
+  "deadline_time": "2026-12-05T11:00:00Z",
+  "expected": 49.33,
+  "first_squad_swaps": 13,
+  "formation": [
+    5,
+    4,
+    1
+  ],
+  "free_transfers": null,
+  "gameweek": 14,
+  "hit": 0,
+  "horizon": [
+    14,
+    15,
+    16,
+    17,
+    18,
+    19
+  ],
+  "missed": [],
+  "model_clock": "2026-12-04T11:07:02Z",
+  "moves": [],
+  "numbers": "xpts",
+  "plan": {
+    "best": {
+      "better_in": 5,
+      "gain": 4.136,
+      "hits": 0,
+      "later": 5,
+      "now": [],
+      "share": 0.596,
+      "this_week": null
+    },
+    "followed": {
+      "better_in": 5,
+      "gain": 4.136,
+      "hits": 0,
+      "later": 5,
+      "now": [],
+      "share": 0.596,
+      "this_week": null
+    },
+    "passes": false,
+    "plans": 23,
+    "settings": {
+      "beam": 20,
+      "draws": 2000,
+      "hit_min_gain": 2.0,
+      "hit_min_share": 0.8,
+      "horizon": 6,
+      "max_moves": 2,
+      "min_gain": 1.0,
+      "min_share": 0.7,
+      "pair_pool": 12,
+      "seed": 20261130,
+      "singles": 30
+    },
+    "status": "hold",
+    "weeks": [
+      {
+        "bank": 0.0,
+        "captain": 426,
+        "captain_name": "B.Fernandes",
+        "expected": 49.7635,
+        "fixed": true,
+        "free_transfers": null,
+        "gameweek": 14,
+        "hit": 0,
+        "moves": [],
+        "vice": 68
+      },
+      {
+        "bank": 0.0,
+        "captain": 411,
+        "captain_name": "Haaland",
+        "expected": 48.336,
+        "fixed": false,
+        "free_transfers": 1,
+        "gameweek": 15,
+        "hit": 0,
+        "moves": [],
+        "vice": 426
+      },
+      {
+        "bank": 0.4,
+        "captain": 411,
+        "captain_name": "Haaland",
+        "expected": 47.9355,
+        "fixed": false,
+        "free_transfers": 2,
+        "gameweek": 16,
+        "hit": 0,
+        "moves": [
+          {
+            "in": 12,
+            "in_name": "Saka",
+            "out": 154,
+            "out_name": "Palmer"
+          },
+          {
+            "in": 212,
+            "in_name": "Hughes",
+            "out": 613,
+            "out_name": "Ahoka"
+          }
+        ],
+        "vice": 68
+      },
+      {
+        "bank": 0.0,
+        "captain": 426,
+        "captain_name": "B.Fernandes",
+        "expected": 45.5365,
+        "fixed": false,
+        "free_transfers": 1,
+        "gameweek": 17,
+        "hit": 0,
+        "moves": [
+          {
+            "in": 598,
+            "in_name": "Elvedi",
+            "out": 534,
+            "out_name": "Hume"
+          }
+        ],
+        "vice": 411
+      },
+      {
+        "bank": 0.0,
+        "captain": 426,
+        "captain_name": "B.Fernandes",
+        "expected": 45.41,
+        "fixed": false,
+        "free_transfers": 1,
+        "gameweek": 18,
+        "hit": 0,
+        "moves": [],
+        "vice": 411
+      },
+      {
+        "bank": 0.0,
+        "captain": 4,
+        "captain_name": "Gabriel",
+        "expected": 48.426,
+        "fixed": false,
+        "free_transfers": 2,
+        "gameweek": 19,
+        "hit": 0,
+        "moves": [
+          {
+            "in": 277,
+            "in_name": "Egan",
+            "out": 173,
+            "out_name": "Thomas"
+          },
+          {
+            "in": 539,
+            "in_name": "O'Nien",
+            "out": 304,
+            "out_name": "O'Shea"
+          }
+        ],
+        "vice": 12
+      }
+    ]
+  },
+  "players_saved_at": "2026-12-04T11:06:25Z",
+  "players_source": "deadline",
+  "problem": "",
+  "saved_at": "2026-12-04T11:07:15Z",
+  "settings": {
+    "beam": 20,
+    "draws": 2000,
+    "hit_min_gain": 2.0,
+    "hit_min_share": 0.8,
+    "horizon": 6,
+    "max_moves": 2,
+    "min_gain": 1.0,
+    "min_share": 0.7,
+    "pair_pool": 12,
+    "seed": 20261130,
+    "singles": 30
+  },
+  "squad": [
+    {
+      "buy_price": 6.2,
+      "chance": 100,
+      "club": 1,
+      "name": "Raya",
+      "player_id": 1,
+      "playing": true,
+      "points": 3.7396,
+      "position": "GK",
+      "price": 6.2,
+      "selling_price": 6.2,
+      "status": "a"
+    },
+    {
+      "buy_price": 3.9,
+      "chance": null,
+      "club": 19,
+      "name": "Dubravka",
+      "player_id": 497,
+      "playing": true,
+      "points": 0.3449,
+      "position": "GK",
+      "price": 3.9,
+      "selling_price": 3.9,
+      "status": "a"
+    },
+    {
+      "buy_price": 8.1,
+      "chance": null,
+      "club": 1,
+      "name": "Gabriel",
+      "player_id": 4,
+      "playing": true,
+      "points": 4.7238,
+      "position": "DEF",
+      "price": 8.1,
+      "selling_price": 8.1,
+      "status": "a"
+    },
+    {
+      "buy_price": 4.0,
+      "chance": 100,
+      "club": 7,
+      "name": "Thomas",
+      "player_id": 173,
+      "playing": true,
+      "points": 2.5454,
+      "position": "DEF",
+      "price": 4.0,
+      "selling_price": 4.0,
+      "status": "a"
+    },
+    {
+      "buy_price": 3.9,
+      "chance": null,
+      "club": 12,
+      "name": "O'Shea",
+      "player_id": 304,
+      "playing": true,
+      "points": 2.6134,
+      "position": "DEF",
+      "price": 3.9,
+      "selling_price": 3.9,
+      "status": "a"
+    },
+    {
+      "buy_price": 6.5,
+      "chance": 100,
+      "club": 14,
+      "name": "Virgil",
+      "player_id": 356,
+      "playing": true,
+      "points": 3.8686,
+      "position": "DEF",
+      "price": 6.5,
+      "selling_price": 6.5,
+      "status": "a"
+    },
+    {
+      "buy_price": 4.1,
+      "chance": null,
+      "club": 20,
+      "name": "Hume",
+      "player_id": 534,
+      "playing": true,
+      "points": 2.5103,
+      "position": "DEF",
+      "price": 4.1,
+      "selling_price": 4.1,
+      "status": "a"
+    },
+    {
+      "buy_price": 6.9,
+      "chance": null,
+      "club": 3,
+      "name": "Tavernier",
+      "player_id": 68,
+      "playing": true,
+      "points": 5.0189,
+      "position": "MID",
+      "price": 6.9,
+      "selling_price": 6.9,
+      "status": "a"
+    },
+    {
+      "buy_price": 6.4,
+      "chance": null,
+      "club": 5,
+      "name": "Gro\u00df",
+      "player_id": 124,
+      "playing": true,
+      "points": 3.9909,
+      "position": "MID",
+      "price": 6.4,
+      "selling_price": 6.4,
+      "status": "a"
+    },
+    {
+      "buy_price": 9.6,
+      "chance": 100,
+      "club": 6,
+      "name": "Palmer",
+      "player_id": 154,
+      "playing": true,
+      "points": 4.0853,
+      "position": "MID",
+      "price": 9.6,
+      "selling_price": 9.6,
+      "status": "a"
+    },
+    {
+      "buy_price": 11.6,
+      "chance": 100,
+      "club": 16,
+      "name": "B.Fernandes",
+      "player_id": 426,
+      "playing": true,
+      "points": 5.685,
+      "position": "MID",
+      "price": 11.6,
+      "selling_price": 11.6,
+      "status": "a"
+    },
+    {
+      "buy_price": 4.4,
+      "chance": null,
+      "club": 20,
+      "name": "Ahoka",
+      "player_id": 613,
+      "playing": true,
+      "points": 2.0795,
+      "position": "MID",
+      "price": 4.4,
+      "selling_price": 4.4,
+      "status": "a"
+    },
+    {
+      "buy_price": 4.3,
+      "chance": null,
+      "club": 12,
+      "name": "Walle Egeli",
+      "player_id": 321,
+      "playing": true,
+      "points": 0.1594,
+      "position": "FWD",
+      "price": 4.3,
+      "selling_price": 4.3,
+      "status": "a"
+    },
+    {
+      "buy_price": 15.7,
+      "chance": 100,
+      "club": 15,
+      "name": "Haaland",
+      "player_id": 411,
+      "playing": true,
+      "points": 4.8636,
+      "position": "FWD",
+      "price": 15.7,
+      "selling_price": 15.7,
+      "status": "a"
+    },
+    {
+      "buy_price": 4.4,
+      "chance": null,
+      "club": 20,
+      "name": "J.Angulo",
+      "player_id": 651,
+      "playing": true,
+      "points": 0.154,
+      "position": "FWD",
+      "price": 4.4,
+      "selling_price": 4.4,
+      "status": "a"
+    }
+  ],
+  "start_gameweek": 14,
+  "starters": [
+    1,
+    4,
+    356,
+    304,
+    173,
+    534,
+    426,
+    68,
+    154,
+    124,
+    411
+  ],
+  "state_from": null,
+  "status": "first squad",
+  "team": "model",
+  "transfers": [],
+  "transfers_made": 0,
+  "variant": "main",
+  "vice": 68
+}
