@@ -1,221 +1,188 @@
+Live risk register, updated daily by the Risk review. The repo copy (docs/risks.md) follows by pull request. If the two differ, the newer version wins.
+
 # Risk register
 
-The risks of the project, with an owner, an action and a "Done when" line for each.
-Every session reads this file before work on the pipeline, the model or anything that costs money (see `CLAUDE.md`).
-
-- **Roles:** PM (plans, decides scope and pass/fail bars), Coder (builds in Code sessions, opens pull requests), Risk (reviews, says no).
-  If a "no" blocks real progress, the PM decides, and the decision goes here with its date.
+- **Roles:** PM plans and sets scope and pass/fail bars. Coder builds in Code sessions and opens pull requests. Risk reviews and says no. If Risk blocks something, the PM decides. The decision goes here with its date.
 - **Severity:** 🔴 high, 🟠 medium, 🟡 low. Severity = impact × likelihood.
-- **Close an item:** give the evidence in the pull request's "Risks" section. The risk review changes the status here. Do not close an item yourself.
-- Version 1.2, 30 Nov 2026. Reviewed: `main` at `e235b43` (pull requests #23 to #32). Version 1.1 reviewed `d4601d1`. What changed: "Review log" at the end.
+- **Close an item:** put the evidence in the pull request's "Risks" section. Only the risk review closes an item. A closed item stays here, marked closed.
+- Version 1.6, 4 Dec 2026. Last assessed: 4 Dec 2026, main at 6e32b65 (pull requests #53 to #58). Version 1.5 reviewed b7ac96f.
 
-## Standing rule: merge check
-PM decision, 30 Nov 2026. It replaces the time-based deadline freeze of version 1.1. The full rule is in `CLAUDE.md` ("Merge check").
-- **The job path:** what the hourly jobs run. `src/fpl/collect/`, `src/fpl/load/`, `src/fpl/model/`, `src/fpl/past/`, `src/fpl/accepted.py`,
-  `config/variants.json`, `config/accepted.json`, `requirements*.txt`, `.github/workflows/`.
-- **On the job path, less than 24 hours before a deadline:** merge only after a dry run of the save job passes (a copy of `data/`, the clock inside the window). Else merge after the deadline.
-- **Off the job path** (docs, `app/`, `src/fpl/record/`, `config/bar.json`, tests): merge any time.
+## Deadline windows and the merge check
+- **The data freeze:** each deadline's files are frozen at the deadline. The 24 hours before it are the window. The first safety copy is saved in the window. Runs in the last 3 hours refresh it.
+- **The merge check (PM decision, 30 Nov 2026):** building never stops for a deadline. A change merges when its tests pass, at any time. The tests include a dry run of the collector and the save job on a copy of the real data, inside a deadline window.
+- **One extra rule:** a change to the collector, the workflows or the push script gets one real run by hand right after the merge. Reason: the dry run starts no workflow, so it cannot test GitHub's triggers, the push or FPL's live answer.
+- **The job path (from the repo's CLAUDE.md, 3 Dec 2026):** the collector, the loader, the model, the past-season loader, the accepted-lines helper, the code-version helper, the sanity rule, the optimizer (new with step 6a.1), the variants, accepted and optimizer settings files, the requirements files, the workflows and the push script. A change to any of these touches the save.
+- **Window merges this run:** none. #53 to #58 merged between 3 Dec 14:26 and 21:54 UTC. The GW14 window opens 4 Dec 11:00 UTC. No requirements or variant file changed. One workflow file changed (#54, the save job's push now includes the model team folder). Its real run by hand was done and green (3 Dec, 14:27 UTC collector run).
 
-Why: the deadline files are frozen. A broken job in the 24 hours loses that gameweek's live test for good.
-Why the change: the clock rule also blocked changes that cannot touch the save, for example the Track record and the dashboard.
+| GW | Window starts (UTC) | Deadline (UTC) | Window starts (Oslo) | Deadline (Oslo) |
+|---|---|---|---|---|
+| 14 | Fri 4 Dec 11:00 | Sat 5 Dec 11:00 | Fri 4 Dec 12:00 | Sat 5 Dec 12:00 |
+| 15 | Fri 11 Dec 13:30 | Sat 12 Dec 13:30 | Fri 11 Dec 14:30 | Sat 12 Dec 14:30 |
+| 16 | Fri 18 Dec 11:00 | Sat 19 Dec 11:00 | Fri 18 Dec 12:00 | Sat 19 Dec 12:00 |
 
-Risk review of the rule (30 Nov 2026):
-- **The path list is right.** An import scan of the collector, its check and the save job found 28 files. All are on the list except `src/__init__.py` and `src/fpl/__init__.py` (both empty). Proposal: name them too.
-- **No command makes the dry run.** `save.py` and the collector take no clock and no data folder from the command line. So each session builds its own dry run.
-  Proposal: add `--now` and `--data-dir` to both. It is cheap, and it is on the job path: build it with step 3e or plan item 5b.
-
-| GW | 24-hour window starts (UTC) | Deadline (UTC) |
-|---|---|---|
-| 13 | Mon 30 Nov 2026 18:30 | Tue 1 Dec 2026 18:30 |
-| 14 | Fri 4 Dec 11:00 | Sat 5 Dec 11:00 |
-| 15 | Fri 11 Dec 13:30 | Sat 12 Dec 13:30 |
-| 16 | Fri 18 Dec 11:00 | Sat 19 Dec 11:00 |
-| 17 | Fri 25 Dec 11:00 | Sat 26 Dec 11:00 |
-| 18 | Mon 28 Dec 18:00 | Tue 29 Dec 18:00 |
-
-Source: FPL's season file saved 30 Nov 2026. FPL can move a deadline: check it before each window.
+Source: FPL's season file saved 3 Dec 2026, 05:36 UTC. FPL can move a deadline. Check it before each window.
 
 ## Summary
 | ID | Risk | Sev | Owner | Due | Status |
 |---|---|---|---|---|---|
-| R1 | First live deadline run never tested | 🔴 | Coder, project owner | 30 Nov and 1 Dec 2026 | Open |
-| R2 | The projection job can freeze bad data | 🟠 | Coder | Before the GW14 deadline | Open |
+| R1 | First live deadline run | 🟠 | PM, Coder | — | ✅ Closed 2 Dec 2026. GW13 saved 13 min before the deadline |
+| R2 | The save job can freeze bad data | 🟠 | Coder | First failed collector run | Open. Half done |
 | R3 | Package versions not pinned | 🟠 | Coder | — | ✅ Closed 30 Nov 2026 (#26) |
-| R4 | The back-test is partly in-sample | 🔴 | PM, Coder | Label: any time (`app/` only) | Open. "Done when" met (#29); one label open |
-| R5 | The top end is not the deciding metric | 🔴 | PM, Coder | — | Open. "Done when" met (#28, #29); close proposed |
-| R6 | Accepted check lines pile up | 🟠 | PM | Challenger before GW20 | Open. Rule set (#29) |
-| R7 | All checks are self-graded | 🟠 | Project owner | Each gameweek | Open. Tool built (#32) |
-| R8 | Scope grows before evidence | 🟠 | PM | — | Open. "Done when" met (#29); close proposed |
-| R9 | Free only while the repo is public | 🟠 | PM | Before a visibility change | Open. Load up to 4× (#25) |
+| R4 | The back-test is partly in-sample | 🔴 | PM, Coder | Label: any time | Open. One label open |
+| R5 | The top end is not the deciding metric | 🔴 | PM, Coder | — | ✅ Closed 1 Dec 2026 |
+| R6 | Accepted check lines pile up | 🟠 | PM | Minutes line: after GW15 | Open. 2 of 3 lines used |
+| R7 | All checks are self-graded | 🟠 | Project owner | After GW13 results (Fri 4 Dec) | Open |
+| R8 | Optimizer settings not dated before use | 🟠 | PM | — | ✅ Closed 3 Dec 2026 |
+| R9 | Free only while the repo is public | 🟠 | PM | Before a visibility change | Open. Repo still public (4 Dec) |
 | R10 | Paid data | 🟡 | PM | Before any spend | Open |
-| R11 | In-game money rules (step 6) | 🟡 | PM, Coder | Step 6 design | Open |
-| R12 | Timed runs are skipped | 🔴 (was 🟡) | PM, Coder | Before the GW14 deadline | Open. Re-rated 30 Nov 2026 |
+| R11 | In-game money rules (transfers and hits) | 🟡 | PM, Coder | — | ✅ Closed 4 Dec 2026 (#56). Chips move to R19 |
+| R12 | Timed runs are skipped | 🔴 | PM, Owner | GW14 deadline | Open. About 1 timed run in 4 or 5 hours |
 | R13 | Data terms of use | 🟡 | PM | Before a new source | Open |
-| R14 | FPL blocks or changes its API | 🟠 | Coder, PM | With plan item 5b | Open. New 30 Nov 2026 |
+| R14 | FPL blocks or changes its API | 🟠 | Coder, PM | — | ✅ Closed 1 Dec 2026 (#37). Block risk accepted |
+| R15 | Job changes merged in the GW13 window, no real run since | 🟠 | PM, Coder | — | ✅ Closed 2 Dec 2026 |
+| R16 | Price forecast data has holes and grows | 🟡 | PM, Coder | 29 Dec decision | Open. 51 of 66 hours missing |
+| R17 | Changed save job has not saved for real yet | 🟡 | PM, Coder | GW14 window, Fri 4 Dec | Open. Now also runs the optimizer |
+| R18 | Move advice is live before any test | 🟠 | PM | Now: record the 6b decision | Open. 6b built with no recorded decision |
+| R19 | Chip rules (step 6b.1) | 🟡 | PM, Coder | 6b.1 merge, before GW19 | Open. New 4 Dec 2026 |
 
 ## Pipeline
 
-### R1 🔴 First live deadline run never tested
-- **What:** no deadline copy (`data/deadlines/`) and no projection file (`data/projections/`) exists yet. The first save is in the GW13 window.
-- **Why:** GW13 is the first test on data the model has not seen. If the save fails, the test is lost for good.
-- **Action:** follow the merge check. Run the jobs by hand in the window (plan item 2). After the first run in the window (about 30 Nov 19:00 UTC), confirm `data/projections/main/gw13.csv.gz`, `gw13.meta.json` and 3 files in `data/deadlines/gw13/`.
-  After 1 Dec 16:30 UTC, confirm a save time in the last 3 hours. If a file is missing: run Actions › Collect FPL data, then Actions › Save projections.
-- **Helps (30 Nov 2026):** four timer tries per hour (#25). The dashboard banner shows a missing copy or file in the window (#32).
-- **Done when:** both checks pass, and the step 3d check says "Saved projections" OK.
+### R1 🟠 First live deadline run — ✅ closed 2 Dec 2026
+- **Evidence:** the GW13 deadline copy names the capture of 18:15 UTC. The main projection file for GW13 was saved 18:16:37 UTC, 13 minutes before the deadline. Three captures are kept.
+- **Checked 4 Dec:** the step 3d check still says the saved file was saved before its deadline.
 
-### R2 🟠 The projection job can freeze bad data
-- **What:** the collector pushes its data, then checks it. The projection job starts after every collector run, also after a failed run.
-  In the last 3 hours it overwrites the safety copy, and after the deadline the copy is frozen.
-- **Likelihood:** low. The collector stops on network and server errors. The risk is a reply that looks valid but has bad data, or a collector bug.
-- **Action:** start the projection job only after a successful "Collect data" step. A red data check alone must not stop the save: the check runs after the save.
-  Before a refresh overwrites a saved file, check the data (player count, data age). Use the same check for R14.
-- **Step 3e does not reduce R2 on its own.** Rule 5 keeps a saved file, also a bad one. With plan item 5b it does: 5b refuses a bad save, and 3e fills the gap.
-- **Found 30 Nov 2026:** GitHub keeps one pending run per concurrency group. A newer run cancels a pending one ([GitHub docs](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency)).
-  The collector and the projection job share the group `collect-data`. So a new timed run can cancel a pending projection run: that refresh is lost.
-  Four tries per hour (#25) make it more likely. Fix: `queue: max` on the group (the same docs page). It is on the job path: build it with plan item 5b.
-- **When:** after the GW13 deadline, before the GW14 deadline.
-- **Done when:** merged, and a failed test run of the collector does not start a save.
+### R2 🟠 The save job can freeze bad data
+- **Built (#37, 30 Nov):** a gate that saves only when the collector's "Collect data" step passed. A data check before a refresh. A queue for waiting runs.
+- **New (#54, 3 Dec):** the model team's refresh waits when main's refresh fails the sanity rule. So bad data cannot reach the model team's files either. The tests cover this.
+- **Still open:** no failed collector run has been seen on main. The GitHub API is blocked from this review, so I cannot see failed runs. Only the tests show the gate blocks.
+- **Done when:** one failed collector run on main starts no save.
 
 ### R3 🟠 Package versions not pinned — ✅ closed 30 Nov 2026
-- **What it was:** requests, pandas and numpy accepted newer versions. A new release on a deadline day could break the save job.
-- **Evidence (#26):** both job files pin exact versions. The test `test_job_requirements_use_exact_versions` keeps the rule.
-  pip resolves `requirements.txt` to exactly the 9 pinned packages: no helper package floats. The projection run at 16:12 UTC installed exactly those 9 versions and passed.
-  All 673 tests pass with them on Python 3.12.
-- **Left, accepted as low:** the Actions use major tags (`@v6`), not commits. Python is `3.12`, so patch releases change. pip itself is not pinned. Look again only if one of them breaks a run.
+- **Evidence (#26):** the job files pin exact versions. A test keeps the rule.
+- **Checked 4 Dec:** no requirements file changed.
 
-### R12 🔴 Timed runs are skipped (re-rated 30 Nov 2026, was 🟡 "Skipped runs are silent")
-- **What:** GitHub drops timed runs under high load, with no alert ([GitHub docs](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows)). It is not "some" runs: it is most of them.
-- **Seen:** one line per hour from 28 Nov 18:16 to 30 Nov 14:16 UTC: 6 timed runs in 44 hours (14% of tries), 5 to 10 hours apart.
-  Four lines per hour from 14:16 UTC (#25): 1 timed run (16:12 UTC) in the next 3 hours, from about 12 tries. Too early to judge.
-- **Why high:** the refresh window is the last 3 hours. At the rate seen, a timed run lands in it about 1 time in 3.
-  Without a hand run, most frozen files miss deadline-day team news, for good. A window with no run at all loses the gameweek (R1).
-  Step 3e's rebuild does not cover a window with no run: its plan needs a deadline copy (see "Review: rule 5 and step 3e").
-- **The "silent" part is done (#32):** a banner shows old data and a missing save. Tests: `test_daily_file_older_than_30_hours_warns`, `test_deadline_passed_without_projection_file_warns`, `test_old_data_shows_the_warning_banner`.
-  But the banner shows only when someone opens the page.
+### R12 🔴 Timed runs are skipped
+- **What:** GitHub drops timed runs under load, with no alert.
+- **New evidence (4 Dec):** the step 1 check finds 51 of 66 hours with no price file (1 Dec 08:00 to 4 Dec 01:00 UTC). On 3 Dec only 4 of 24 hours have a file, and one of those was a run by hand. So GitHub's timer ran about once every 5 to 6 hours. That is worse than the 1 in 4 of 3 Dec.
+- **Still true:** all six GW14 and GW15 captures run only on the owner's computer. So do today's GW13 results check (09:30 UTC) and the first model team check (12:30 UTC). GW14's captures are Sat 5 Dec at 08:05, 10:00 and 10:45 UTC.
+- **Why still high:** the last-3-hours refresh depends on the captures. With the timer this sparse, GitHub alone may make no run in the last 3 hours. If the computer sleeps, GW14 keeps only an older safety copy. A missing file cannot be recovered.
 - **Action:**
-  1. Each deadline: three hand runs, about 23 hours, 2.5 hours and 45 minutes before it (plan item 2 for GW13). Owner: PM.
-  2. Count the timed runs per day for 7 days with four lines (to 7 Dec). Owner: Coder or chat.
-  3. If the timer stays this weak: make the hand runs a standing routine to GW38. Do not use an outside timer with a GitHub token: a token outside GitHub is a new secret to guard.
-- **Done when:** two deadlines in a row get a refresh in the last 3 hours from timed runs alone, or the PM makes the hand runs a standing routine.
+  1. Owner: keep the computer awake, online and with the Claude app open on Sat 5 Dec, 09:00 to 12:00 Oslo. As a fallback, start the collector by hand from GitHub's Actions page between 09:00 and 11:45 Oslo.
+  2. PM: after the GW14 deadline, check that a capture in the last 3 hours saved both files.
+  3. Coder: consider a trigger that needs neither the owner's computer nor GitHub's timer. Decide before GW16.
+- **Done when:** the routine refreshes the files in the last 3 hours at two deadlines in a row (GW13 done, GW14 next). Then lower to 🟡.
 
-### R14 🟠 FPL blocks or changes its API (new 30 Nov 2026)
-- **What:** every input comes from FPL's API: players, prices, flags, fixtures, results and FPL's own projection (our benchmark). The API has no key, no public documentation and no promise to stay the same.
-  FPL can change a field, an endpoint or the access rules at any time, or block requests from cloud servers. The jobs run on GitHub's servers.
-- **Impact: high.** Everything stops. The state at a deadline (prices, flags, news) cannot be fetched later: the API gives only the current state.
-  Results can be fetched later while the season runs (the collector fills in finished gameweeks). The past-season source also copies FPL, so it is no independent fallback.
-- **How it shows now:**
-  - A block or a server error: the collector tries 3 times, then stops, and the run is red. After 30 hours the dashboard banner shows (R12).
-  - A renamed or dropped field: silent. The daily file saves the field empty (`collector.py` uses `el.get`). Only `code` has a PROBLEM rule; the set-piece orders give INFO. The deadline copy keeps FPL's full raw answer.
-- **Likelihood:** low in a given week. Higher at the season start, when FPL rebuilds the game (step 1.4).
+### R14 🟠 FPL blocks or changes its API — ✅ closed 1 Dec 2026
+- **Evidence (#37):** the step 1 check gives PROBLEM when a field the model uses is empty in every row, or the player count falls by more than 10%.
+- **Left, accepted:** a block from GitHub's servers stops all data. The fallback is a run from another network.
+
+### R15 🟠 Job changes merged in the GW13 window — ✅ closed 2 Dec 2026
+- **Evidence:** real runs on main on 1 Dec pushed captures, and the save job followed each one.
+
+### R16 🟡 Price forecast data has holes and grows
+- **What:** step 1.9 saves FPL's price forecast once per hour, from GitHub's timer. The step 1 check finds 15 hour files in 66 hours.
+- **Why:** the 29 Dec decision (FPL's forecast or our own rule) may rest on few scored nights. Nights at midnight UTC are often caught (2, 3 and 4 Dec each have a file at 00:00 or 01:00 UTC), so the score may still be usable.
+- **Size:** not urgent. The repo notes say 100 MB. The scheduled 29 Dec check says 150 MB. The two limits still differ.
+- **Action:** PM: on 29 Dec, report how many nights were scored before deciding. Fix one size limit in writing.
+- **Done when:** at least 20 nights are scored, or the PM decides with the count stated.
+
+### R17 🟡 Changed save job has not saved for real yet
+- **What:** #47 (3 Dec) gave the save job one fixed model clock. #54 and #56 (3 Dec) added the model team: in the window, the save job now also runs the optimizer for three virtual teams and saves their decisions. No window has opened since #47. The first real save with all of this is in the GW14 window, from Fri 4 Dec 11:00 UTC.
+- **What protects the save:** the projections are written first. The model team runs last, and a failure there gives a PROBLEM line, not a crash. The push step still runs after a red save step. A real run by hand after #54 was green (outside a window). The dry run in the tests saves, refreshes and freezes all files.
+- **New failure path (4 Dec):** the push step is skipped if the job is cancelled. A timeout cancels it. The job has 15 minutes. The dry run takes 63 to 68 seconds, so this is unlikely. But if the optimizer ever hangs, the projections written in that run are not pushed. That matters only in the last run before the deadline.
+- **How likely:** low. All 1,521 tests pass. Main's settings did not change.
 - **Action:**
-  1. A field check in step 1's check: PROBLEM when a field the model uses is empty in every row, or the player count falls by more than 10% from the day before. Build it with plan item 5b: one sanity rule for both. Owner: Coder.
-  2. If GitHub's servers are blocked: run the collector from another network (a Claude cloud session or a home computer) and push the files. The collector needs only Python and requests. Owner: PM.
-  3. Accept: no independent source for the state at a deadline.
-- **Done when:** the field check is merged, and a test with a renamed field gives PROBLEM.
+  1. PM: after the first save in the GW14 window, check that the GW14 meta has a model clock and the three model team files exist. Tasks at 12:30 UTC on 4 Dec and 11:20 UTC on 5 Dec check this.
+  2. PM: add the save job to the one-real-run rule. It now carries more code than the collector change rule assumed.
+- **Done when:** the GW14 file is saved before the deadline with a model clock, compare mode passes on it, and the three model team files were saved before the deadline.
 
 ## Model
 
 ### R4 🔴 The back-test is partly in-sample
-- **What:** main's settings were chosen on the back-test rows of past seasons and this season (`points/tune.py`).
-  The 15 bucket factors were fitted on past seasons and scored on the same seasons. The luck variance was fitted on the back-test.
-  About 20 design choices were made by looking at back-test results. Only the minutes formula uses leave-one-season-out.
-- **Why:** the headline (average error 0.99 against FPL's 1.13) is too good. Expect a higher live error and a smaller lead.
-  The live record from GW13 is the only clean test. GW1–GW12 of 2026/27 count as seen data.
-- **Action (PM):** done (#29). The bar for GW13–GW18 is in `config/bar.json` and `docs/steps/README.md`, dated 30 Nov 2026, before the GW13 results.
-- **Action (Coder):** label back-test numbers that chose a setting as "in-sample". Done in the check and the Scoreboard card (#28).
-  Open: the back-test view's key numbers have no label (plan item 9; #32 says so).
-- **Done when:** the bar is in `docs/steps/README.md`, dated before the GW13 results. Met (#29). Keep the item open until the last label is in.
+- **What:** main's settings were chosen on the same back-test rows that score it.
+- **Why:** the headline lead over FPL is too good. Back-test error 0.986 against FPL's 1.133. Expect a higher live error. The live record from GW13 is the only clean test.
+- **Checked 4 Dec:** main's settings are unchanged. The variants and accepted files did not change. The optimizer's new settings (6a.1, 6b) are dated 3 Dec, before any live result, and are marked as a guess.
+- **Open:** the back-test view's key numbers still need the in-sample label (plan item 9). The Scoreboard has it.
+- **Done when:** the last label is in.
 
-### R5 🔴 The top end is not the deciding metric
-- **What:** variants are judged on the typical error and pick quality (decided 30 Nov 2026). Good. But the typical error is still mostly the many players who score 0–2,
-  and pick quality is measured against FPL's top 5 only. FPL is decided by about 30 players and the captain.
-- **Evidence:** rotation forwards are projected 9% too low. A top-end challenger is on the roadmap.
-  Back-test (#28, in-sample): for 5+ points our average error equals FPL's (4.91). Our lead is in the low bands.
-- **Action:** done. Step 4.2 shows our top 20 and captain against FPL's and the best, per gameweek and in total (#28). The bar uses the top 20; the captain total is checked by hand (#29).
-- **Done when:** step 4 shows it per gameweek and in total, and R4's bar uses it. Met. Close proposed.
+### R5 🔴 The top end is not the deciding metric — ✅ closed 1 Dec 2026
+- **Evidence:** the bar file has a top-20 rule against FPL. The Scoreboard shows our top 20 and captain against FPL's and the best.
+- **Left:** the captain total is checked by hand after GW18.
 
 ### R6 🟠 Accepted check lines pile up
-- **What:** `config/accepted.json` took 2 failing lines in 2 days: minutes 80–90% (until GW15) and rotation forwards' range (until GW20). Both expire: good. The forwards line affects picks.
-- **Rule (decided 30 Nov 2026, #29):** max 3 open lines. Renew a line once at most. Never accept a fail that changes the top-20 ranking or the captain, unless a challenger that fixes it runs live.
-- **Action:** start the forwards challenger before GW20, so the renewal has live data.
+- **What:** 2 of the 3 allowed lines are used. The minutes line comes back after GW15's results. The rotation forwards' line runs to GW20.
+- **Checked 4 Dec:** no new line. No PROBLEM line in any step check.
+- **Action:** decide the minutes line after GW15. Start the forwards challenger before GW20.
 
 ### R7 🟠 All checks are self-graded
-- **What:** Claude sessions write the code, the tests and the checks, and review the merges. The risk review is the same model and has the same blind spots.
-  "All checks OK" means the system agrees with itself, not that it is right.
-- **Keep:** the external yardsticks (FPL's real points, FPL's projection, the season-average baseline).
-- **Action:** each gameweek, compare 3 players on the live dashboard with the FPL site: price, flag, next opponent, last gameweek's points (about 2 minutes). Write the result in the watch list.
-  The tool is built (#32): the spot check at the end of the Track record tab. The weekly check is a human action, so the item stays open.
+- **What:** the same model writes the code, the tests, the checks and this review. "All checks OK" means the code agrees with itself.
+- **Note (4 Dec):** 3 Dec added about 5,600 lines with 1,521 tests now passing. More tests written by the same model do not lower this risk. GW13 results should lock on Fri 4 Dec.
+- **Action:** owner: compare 3 players on the live dashboard with the FPL site (about 2 minutes). Use the spot check in the Track record tab. After GW14 is locked, also check one model team's points by hand.
 
-### R8 🟠 Scope grows before evidence
-- **What:** 79 commits and about 20 step files from 28 to 30 Nov 2026. The roadmap grew on 30 Nov (1.5, 1.6, 4.2–4.4, 7–12). Each setting chosen on the back-test makes R4 worse.
-- **Rules:** data that is lost if not saved (for example step 1.6): build any time; merge after the merge check. Analysis steps (4.3, 4.4): allowed, but they do not change main.
-  Main runs live from GW13 and cannot change (a project rule). Every model idea is a challenger (max 3). No change to main before GW18.
-- **Done when:** the PM confirms the rules in `docs/steps/README.md`. Met (#29). Close proposed.
+### R8 🟠 Optimizer settings not dated before use — ✅ closed 3 Dec 2026
+- **Evidence:** the optimizer's settings file holds its start values, dated 2 Dec 2026, and says they are a guess. GW14 is the first deadline the advice can be used for.
+- **Checked 4 Dec:** 6a.1 and 6b added new settings on 3 Dec, also written down as a guess and before GW14. That keeps the rule.
+
+### R18 🟠 Move advice is live before any test
+- **What:** the owner's advice card shows a best 11, a captain, this week's moves and now (6b) a plan with saved transfers and −4 hits. The margins are a guess. No season replay has tested them. No gameweek is scored.
+- **New (4 Dec):** version 1.5 asked the PM to start 6b only after 2 scored gameweeks, or to record why not, with the date. 6b was built and merged on 3 Dec. I found no recorded decision in the repo or the watch list. The plan file records the order of steps, not a reason to go before the evidence.
+- **Still open from 1.5:** the card does not say the settings are untested. It names the squad's deadline, but does not say moves made since are not counted. With 6b, a stale squad can now lead to a suggested hit.
+- **What lowers it:** the team ID is not set in the app yet, so the card does not show the owner's real team. The model team (6a.1) is a good step: it tests the advice on real results without risk. The 6b review made this week's moves pass the margin alone.
+- **How bad:** game points only, no money. This season is for building and testing.
+- **Action:**
+  1. PM: record the 6b decision with its date, now. Also decide if 6b.1 (chips) waits for 2 scored gameweeks.
+  2. Coder: label the advice card "settings not yet tested". Say that moves made since the deadline are not counted. Do this before the team ID goes into the app.
+- **Done when:** the card carries both lines, and the PM has recorded the 6b and 6b.1 decisions.
+
+### R19 🟡 Chip rules (step 6b.1) (new 4 Dec 2026)
+- **What:** step 6b.1 adds the four chips to the plan and the model team. Its plan is open (#59). The first chip set ends at the GW19 deadline (FPL's data: Fri 1 Jan 2027, 18:30 UTC; the press says Sat 2 Jan).
+- **Why:** chip rules are easy to get wrong. Examples: free transfers after a Wildcard or Free Hit, the Free Hit squad coming back, one chip per gameweek. A wrong rule makes the model team's record wrong. The model team saves in the save job, so 6b.1 is on the job path. It may land in or near a window.
+- **Action:**
+  1. Coder: quote FPL's own help text for each chip in the step file. Read the chip windows from FPL's data, not the press.
+  2. PM: check the model team's first chip by hand against FPL's rules.
+  3. PM: check the GW19 deadline again in the GW18 window.
+- **Done when:** 6b.1 is merged with the rules quoted, the save job's time stays under the step's limit, and the first chip the model team plays is checked by hand.
 
 ## Money
 
 ### R9 🟠 Free only while the repo is public
-- **What:** GitHub Actions on standard runners is free for public repos. A private repo on GitHub Free gets 2,000 minutes a month, and each job is rounded up to a whole minute.
-- **Load (updated 30 Nov 2026, #25):** the collector now has 4 tries per hour. If GitHub ran every try: 2,880 collector runs and 2,880 projection runs a month, so 5,760 minutes plus the tests.
-  That is nearly 3 times the free minutes. Each run takes 11 to 29 seconds and counts as 1 minute. Today GitHub drops most tries (R12), but the bill follows the runs.
-- **Waste:** most projection runs are outside the 24-hour windows and save nothing.
-- **Action:** do not make the repo private before the projection job runs only in deadline windows and the timer has fewer lines. Check Streamlit Community Cloud's rules for private repos first.
+- **What:** GitHub Actions on standard runners is free for public repos. A private repo on the free plan gets 2,000 minutes a month.
+- **Load:** if GitHub ran every try, the jobs would use about 5,800 minutes a month. The save job now runs about 10 seconds longer in a window (the optimizer).
+- **Checked 4 Dec:** the repo is public. The clone worked with no credentials. No paid runner. No new paid source. The next price check by web search is Monday 7 Dec.
+- **Action:** do not make the repo private before the save job runs only in deadline windows. Check Streamlit Community Cloud's rules for private repos first.
 
 ### R10 🟡 Paid data
-- **What:** predicted line-ups (step 12) and top-manager data (step 1.5) often need a paid subscription.
-- **Rule:** no spend until the live record (6+ gameweeks) passes R4's bar. Then test a paid source as a challenger (on a trial if possible). Keep it only if step 4 shows that it helps.
+- **Rule:** no spend until the live record (6+ gameweeks) passes the bar. Then test a paid source as a challenger.
+- **Checked 4 Dec:** no new data source with a cost.
 
-### R11 🟡 In-game money rules (step 6)
-- **What:** "Pts per extra £m" uses the current price. FPL sells an owned player at the purchase price plus half of any rise, rounded down to £0.1m. A fall counts in full. Each extra transfer costs 4 points.
-- **Action:** step 6 uses the selling price for owned players, and takes a −4 only when the gain over the horizon is more than 4 points plus the margin.
+### R11 🟡 In-game money rules (transfers and hits) — ✅ closed 4 Dec 2026
+- **What it was:** FPL sells an owned player at the purchase price plus half of any rise, rounded down. Each extra transfer costs 4 points.
+- **Evidence (#56, 3 Dec):** the plan uses FPL's free transfers (5 at most) and −4 hits. A plan with a hit must be better in 8 of 10 draws and gain 2.0 points after the hit. So a hit needs more than 6 points of gain before it. This week's moves must also pass on their own. The settings file and the plan tests hold this. Selling prices come from step 1.8.
+- **Left:** a stale squad can still lead to a hit (R18). Chips move to R19.
 
 ## Legal
 
 ### R13 🟡 Data terms of use
-- **What:** FPL data is saved and shown in a public repo and a public app. Understat, FotMob and Polymarket are listed for later steps.
-- **Why low:** a non-commercial project. The past-season source has published the same data for years.
-- **Action:** check the terms before you add a scraped source (step 12 says so too). Keep the project non-commercial.
+- **What:** FPL data is saved and shown in a public repo and a public app. No new outside source was added on 3 Dec. The model team uses FPL's own data already saved.
+- **Checked 4 Dec:** the team ID is not in the repo. Only a fake test ID is there. The app reads it from its secrets.
+- **Note:** the public app will show the owner's squad and plan to anyone with the link once the team ID is set. No ID, name or rank is shown. A mini-league rival could see the planned moves.
+- **Action:** check the terms before you add a scraped source. Keep the project non-commercial.
 
-## Review: rule 5 and step 3e (30 Nov 2026)
-**Result:** the rule is right in its core, but the plan leaves a choice open after the results and misses the likeliest failure. Four changes for the PM to decide.
-
-**Agreed:** a rebuilt file fills a gap only. It never replaces a saved file, and it uses no data or code from after the deadline.
-Same data and same code give the same file (largest gap 0.00000035 points). Every other run on an old deadline stays a back-test, marked in-sample.
-
-**Disagreed (the PM decides; step 3e is the place to build them):**
-1. **The choice to rebuild must not come after the results.** Rule 5 fixes the numbers, not the choice.
-   Today a gameweek with no file stays "open" in the bar for ever (`scoreboard.bar_total` counts it as "left"). It also drops out of the season totals and the captain total.
-   So a skipped rebuild of a bad gameweek keeps the bar open and lifts the totals. Proposal: rebuild every passed deadline with no saved file, by rule.
-   A gameweek that cannot be rebuilt counts as a fail in the bar, once its results are saved.
-2. **"The code that was live at the deadline" needs one meaning.** Step 3e takes it from the deadline copy's meta: the collector's commit at its last run.
-   That can be hours before the deadline, and the merge check allows a merge after it. Proposal: live code = the newest commit on `main` before the deadline, from git.
-   It also gives the code of older files, with no list by hand. In the meta, write the commit of the checkout (`git rev-parse HEAD`), not `GITHUB_SHA`:
-   the projection job checks out the newest `main`, and `GITHUB_SHA` is the newest commit when the event started.
-3. **A rebuild without a deadline copy also meets rule 5.** Step 3e stops when the deadline copy is missing. But that is the likeliest failure: the timer skips the whole window (R12), so neither file exists.
-   The daily files saved before the deadline meet the rule. FPL's number in the live record already comes from the newest list before the deadline, so the comparison stays fair.
-   Proposal: fill mode uses `as_of` = the deadline. The meta records the data age (deadline minus the newest input's save time). The Track record shows "rebuilt, data N h old". Old data can only make main look worse.
-4. **Run the old code on the repo as it was at that commit** (code and data together), with `as_of` = the deadline. Then old code never reads newer files, and the stop "old code cannot read today's data" goes away.
-
-**Smaller:** the rebuild job shares the group `collect-data`. A new timed run can cancel a pending rebuild (R2). It shows as "cancelled": start it again, or use `queue: max`.
-
-## Review log
-| PR | Change | Effect on the register |
-|---|---|---|
-| #23 | Step 1.6: set-piece takers in the daily file | Saves data that is lost if not saved. A dropped order field gives INFO only (R14). |
-| #24 | The register, the deadline freeze, the PR template's Risks section | Version 1.1. The freeze is replaced in this version. |
-| #25 | Collector timer: four lines per hour | R12: no clear gain yet. R9: load up to 4×. R2: more pending runs can be cancelled. |
-| #26 | Exact package versions | Closes R3. |
-| #27 | One plan for steps and risks; step file 4.2 | Plan line 5a lists R2: step 3e alone does not reduce it (see R2). |
-| #28 | Step 4.2: the live scoreboard | R5's measure built. R4's label on the scoreboard. Found: a missing gameweek stays "open" in the bar (review point 1). |
-| #29 | The bar for GW13–GW18, accepted-line and scope rules | R4, R5 and R8: "Done when" met. R6: rule set. |
-| #30 | Merge check replaces the deadline freeze | Standing rule replaced here. Two proposals: name the empty package files, add a dry-run command. |
-| #31 | Three spheres; step 3e planned | See "Review: rule 5 and step 3e". |
-| #32 | Data age, warning banner, spot check (merged after the request; reviewed too) | R12: the "silent" part done. R7: tool built. R4: one label open. |
+## Live record
+- **4 Dec:** no live result yet. GW13 is not finished in FPL's newest saved season file. The step 4 check has no scored live gameweek. The first live line is due after the GW13 results are saved.
 
 ## Sources
 - GitHub Actions billing: https://docs.github.com/en/billing/concepts/product-billing/github-actions
-- GitHub concurrency groups (one pending run, `queue`): https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency (read 30 Nov 2026)
-- GitHub timed runs can be dropped under high load, and `GITHUB_SHA` per event: https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows (read 30 Nov 2026)
-- Run counts: the Actions run list of `collect.yml` and `projections.yml` (GitHub API, 30 Nov 2026, 17:15 UTC).
-- Deadlines: `data/daily/2026-11-30-season.json.gz`
-- The rest: this repo at `e235b43` (`docs/steps/README.md`, `config/`, `.github/workflows/`, `src/fpl/collect/`, `src/fpl/model/points/save.py`, `src/fpl/record/scoreboard.py`).
+- GitHub concurrency groups and queues: https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency (read 30 Nov 2026)
+- GitHub timed runs can be dropped under load: https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows (read 30 Nov 2026)
+- Deadlines: FPL's season file in the repo, saved 3 Dec 2026.
+- The capture schedule: the project's scheduled tasks, listed 4 Dec 2026.
+- The real run by hand after #54: the project watch list, 3 Dec 2026.
+- The rest: the repo at 6e32b65 (git log, the step files, the config files, the data folders), the test run and the step checks on 4 Dec 2026.
+
+## Log
+- 28–30 Nov 2026 (versions 1.0 to 1.2): register created. Deadline freeze, later replaced by the merge check. R3 closed (#26). R12 raised to 🔴. R14 added. Rule 5 review: the PM accepted all four points (#35), built in #36.
+- 1 Dec 2026 (version 1.3): reviewed #33 to #43. Tests: 825 pass. Closed R5 and R14. R1 lowered to 🟠. New R15. R8 kept open.
+- 2 Dec 2026 (version 1.4): reviewed #44 and #45 and the GW13 deadline. Tests: 883 pass. Closed R1 and R15. R2 half done. R12: 1 of 2 deadlines proven. New R16.
+- 3 Dec 2026 (version 1.5): reviewed #47 to #52 (steps 3e.1, 1.8, 4.5, 6a). Tests: 1,104 pass. Step checks: no PROBLEM lines. No window merges. Closed R8. New R17 and R18. R12: the GW14 and GW15 captures need the owner's computer on. Correction: version 1.4 said "unsure" about this; it is so. The repo copy is still at version 1.2.
+- 4 Dec 2026 (version 1.6): reviewed #53 to #58 (steps 6a.1, 6b, 5.2). Tests: 1,521 pass. Step checks: no PROBLEM lines (the step 4.4 check does not exist yet; it is planned). No window merges. The workflow change in #54 had its real run. Closed R11 (hits need a clear win, #56). New R19 (chip rules). R18: 6b built with no recorded PM decision. R17: now also runs the optimizer; new timeout path. R12: the timer got worse (51 of 66 hours missing). Added the current job path to the register. The repo copy is still at version 1.2.
