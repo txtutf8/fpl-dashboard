@@ -14,11 +14,11 @@ Live risk register, updated daily by the Risk review. The repo copy (docs/risks.
 - **The job path (from the repo's CLAUDE.md, 3 Dec 2026):** the collector, the loader, the model, the past-season loader, the accepted-lines helper, the code-version helper, the sanity rule, the optimizer (new with step 6a.1), the variants, accepted and optimizer settings files, the requirements files, the workflows and the push script. A change to any of these touches the save.
 - **Window merges this run:** none. #53 to #58 merged between 3 Dec 14:26 and 21:54 UTC. The GW14 window opens 4 Dec 11:00 UTC. No requirements or variant file changed. One workflow file changed (#54, the save job's push now includes the model team folder). Its real run by hand was done and green (3 Dec, 14:27 UTC collector run).
 
-| GW | Window starts (UTC) | Deadline (UTC) | Window starts (Oslo) | Deadline (Oslo) |
-|---|---|---|---|---|
-| 14 | Fri 4 Dec 11:00 | Sat 5 Dec 11:00 | Fri 4 Dec 12:00 | Sat 5 Dec 12:00 |
-| 15 | Fri 11 Dec 13:30 | Sat 12 Dec 13:30 | Fri 11 Dec 14:30 | Sat 12 Dec 14:30 |
-| 16 | Fri 18 Dec 11:00 | Sat 19 Dec 11:00 | Fri 18 Dec 12:00 | Sat 19 Dec 12:00 |
+| GW | Window starts (UTC) | Deadline (UTC) |
+|---|---|---|
+| 14 | Fri 4 Dec 11:00 | Sat 5 Dec 11:00 |
+| 15 | Fri 11 Dec 13:30 | Sat 12 Dec 13:30 |
+| 16 | Fri 18 Dec 11:00 | Sat 19 Dec 11:00 |
 
 Source: FPL's season file saved 3 Dec 2026, 05:36 UTC. FPL can move a deadline. Check it before each window.
 
@@ -67,7 +67,7 @@ Source: FPL's season file saved 3 Dec 2026, 05:36 UTC. FPL can move a deadline. 
 - **Still true:** all six GW14 and GW15 captures run only on the owner's computer. So do today's GW13 results check (09:30 UTC) and the first model team check (12:30 UTC). GW14's captures are Sat 5 Dec at 08:05, 10:00 and 10:45 UTC.
 - **Why still high:** the last-3-hours refresh depends on the captures. With the timer this sparse, GitHub alone may make no run in the last 3 hours. If the computer sleeps, GW14 keeps only an older safety copy. A missing file cannot be recovered.
 - **Action:**
-  1. Owner: keep the computer awake, online and with the Claude app open on Sat 5 Dec, 09:00 to 12:00 Oslo. As a fallback, start the collector by hand from GitHub's Actions page between 09:00 and 11:45 Oslo.
+  1. Owner: keep the computer awake, online and with the Claude app open on Sat 5 Dec, 08:00 to 11:00 UTC. As a fallback, start the collector by hand from GitHub's Actions page between 08:00 and 10:45 UTC.
   2. PM: after the GW14 deadline, check that a capture in the last 3 hours saved both files.
   3. Coder: consider a trigger that needs neither the owner's computer nor GitHub's timer. Decide before GW16.
 - **Done when:** the routine refreshes the files in the last 3 hours at two deadlines in a row (GW13 done, GW14 next). Then lower to 🟡.
