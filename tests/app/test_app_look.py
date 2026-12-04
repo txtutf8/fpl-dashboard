@@ -1,7 +1,10 @@
-"""Step 5.2: the neon space look. Contrast, the heat steps, one place for colours, and the two small visuals.
+"""Step 11b: the Forecast look. The design's values, contrast, the heat steps, one place for colours, the header, the
+section bar's CSS, the one glow, and Record's error cards in Slate.
 
-Contrast (WCAG 2.2): text 4.5:1 or more on its own background, a mark that carries meaning 3:1 or more.
-Only the look is tested here: the words and numbers on the page have their own tests, and they did not change.
+Contrast (WCAG 2.2): text 4.5:1 or more on its own background; a mark 3:1 or more on Ink, Surface, Surface 2 and Track.
+Only the look is tested here: the words and numbers on the page have their own tests.
+Before (step 5.2, 3 Dec 2026): this file tested the neon space look (a star field, cyan and purple for the direction of
+a miss). Step 11b replaced it.
 """
 
 import re
@@ -25,6 +28,7 @@ from test_app_model_team import decision, plan_decision
 ROOT = Path(__file__).resolve().parents[2]
 APP = ROOT / "app"
 CONFIG = ROOT / ".streamlit" / "config.toml"
+DESIGN = ROOT / "docs" / "design.md"
 HEX = re.compile(r"#[0-9A-Fa-f]{6}(?:[0-9A-Fa-f]{2})?\b")
 
 
@@ -46,15 +50,92 @@ def theme() -> dict:
     return tomllib.loads(CONFIG.read_text())["theme"]
 
 
-# ---------- contrast ----------
+def palette() -> set[str]:
+    """Every colour value of style.py, upper case."""
+    found = {v.upper() for v in vars(S).values() if isinstance(v, str) and re.fullmatch(r"#[0-9A-Fa-f]{6}", v)}
+    return found | {c.upper() for c in S.HEAT}
 
-def test_contrast_of_the_hand_checked_values():
-    """The step file's numbers, so the formula here is the one it used."""
-    assert contrast("#4A3A62", "#07040D") == pytest.approx(2.0, abs=0.05)  # the sketch's faint mark: too faint
-    assert contrast("#76EE00", "#FD971F") == pytest.approx(1.45, abs=0.05)
-    assert contrast("#66D9EF", "#FD971F") == pytest.approx(1.32, abs=0.05)
-    assert contrast(S.LIME, S.PINK) == pytest.approx(2.4, abs=0.1)  # the good-against-bad pair differs in lightness
 
+# ---------- chunk 1: the design's values, in one place ----------
+
+# The look table's names (docs/design.md, "The look: Forecast") and their names in style.py, in the table's order.
+DESIGN_NAMES = {"Ink": ["INK"], "Surface": ["SURFACE"], "Surface 2": ["SURFACE_2"], "Track": ["TRACK"],
+                "Line": ["LINE"], "Row line": ["ROW_LINE"], "Text": ["TEXT"], "Muted": ["MUTED"],
+                "Faint mark": ["FAINT"], "Slate": ["SLATE"], "Deep slate": ["DEEP_SLATE"], "Lime": ["LIME"],
+                "Lime dim": ["LIME_DIM", "LIME_DIM_TEXT"], "Magenta": ["MAGENTA"], "Amber": ["AMBER", "AMBER_BOX"],
+                "Green dot": ["GREEN_DOT"]}
+
+
+def design_table() -> dict[str, list[str]]:
+    """The look table's rows: name -> the colour values in its Value cell, in order (the first value of a row; the
+    values after it are the text or the box)."""
+    text = DESIGN.read_text(encoding="utf-8")
+    part = text[text.index("## The look: Forecast"):text.index("## The visual grammar")]
+    rows = {}
+    for line in part.splitlines():
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if len(cells) >= 2 and HEX.search(cells[1]):
+            rows[cells[0]] = [h.upper() for h in HEX.findall(cells[1])]
+    return rows
+
+
+def test_style_py_holds_the_design_tables_values():
+    rows = design_table()
+    for name, names in DESIGN_NAMES.items():
+        assert [getattr(S, n).upper() for n in names] == rows[name][:len(names)], name
+    assert [c.upper() for c in S.HEAT] == rows["Heat 1–5"]
+    assert set(rows) == set(DESIGN_NAMES) | {"Heat 1–5"}  # no colour of the table is missing here
+
+
+def test_decision_11s_fixes_and_the_measured_numbers():
+    """The design's measured numbers (4 Dec 2026), so the formula here is the one it used."""
+    assert S.FAINT == "#62738B" and S.HEAT[2] == "#2B719C"
+    assert contrast("#56657A", S.SURFACE_2) == pytest.approx(2.76, abs=0.01)  # the old Faint mark: too faint
+    assert contrast("#56657A", S.TRACK) == pytest.approx(2.60, abs=0.01)
+    for bg, n in ((S.INK, 3.98), (S.SURFACE, 3.69), (S.SURFACE_2, 3.39), (S.TRACK, 3.20)):
+        assert contrast(S.FAINT, bg) == pytest.approx(n, abs=0.01), bg
+    assert contrast(S.TEXT, S.FAINT) == pytest.approx(4.26, abs=0.01)  # the white dot on a range bar
+    assert contrast(S.TEXT, "#2E78A6") == pytest.approx(4.25, abs=0.01)  # the old Heat 3: white text too faint
+    assert contrast(S.TEXT, S.HEAT[2]) == pytest.approx(4.69, abs=0.01)
+    assert contrast(S.DEEP_SLATE, S.SURFACE) == pytest.approx(1.97, abs=0.01)  # decoration only: not a mark
+
+
+def test_the_fonts_shapes_and_the_one_glow():
+    assert "family=Barlow+Condensed:ital,wght@0,600;0,700;1,700" in S.FONTS and "family=Inter:wght@400;500;600" in S.FONTS
+    assert S.DISPLAY.startswith("'Barlow Condensed'") and S.BODY.startswith("'Inter'")
+    assert (S.R_CARD, S.R_TILE, S.R_PILL, S.TAP) == ("18px", "14px", "999px", "44px")
+    assert f".card {{ background: {S.SURFACE}; border: 1px solid {S.LINE}; border-radius: {S.R_CARD};" in S.PAGE_CSS
+    assert ".title { font-family: 'Barlow Condensed'" in S.PAGE_CSS and "font-style: italic" in S.PAGE_CSS
+    assert S.GLOW == f"0 0 24px {S.LIME}38"  # lime, 24 px, 22% (0x38 = 56 = 22% of 255)
+    assert S.PAGE_CSS.count(S.GLOW) == 1  # one glow ...
+    assert f".card.k-call {{ background: {S.SURFACE}; border-color: {S.LIME}; box-shadow: {S.GLOW};" in S.PAGE_CSS
+    for rule in re.findall(r"([^{}]+)\{([^{}]*)\}", S.PAGE_CSS):  # ... and no other: every other shadow is inset or none
+        shadow = re.search(r"box-shadow:\s*([^;]+);", rule[1])
+        if shadow and "k-call" not in rule[0]:
+            assert shadow.group(1).strip() == "none" or "inset" in shadow.group(1), rule
+
+
+def test_no_font_files_in_the_repo():
+    """Google Fonts, SIL Open Font License: the page loads them; the repo holds no font file."""
+    found = [p for ext in ("*.ttf", "*.otf", "*.woff", "*.woff2")
+             for p in ROOT.rglob(ext) if ".git" not in p.parts and "node_modules" not in p.parts]
+    assert not found, found
+
+
+# ---------- chunk 2: the neon parts are out ----------
+
+def test_no_star_planet_bungee_cyan_or_purple_is_left():
+    words = re.compile(r"\bstars?\b|star field|star_field|planet|bungee|cyan|purple|space grotesk", re.I)
+    bad = []
+    for path in sorted(APP.rglob("*.py")) + [CONFIG]:
+        for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            if words.search(line):
+                bad.append(f"{path.relative_to(ROOT)}:{n}: {line.strip()}")
+    assert not bad, "\n".join(bad)
+    assert not hasattr(S, "CYAN") and not hasattr(S, "PURPLE") and not hasattr(S, "STARS")
+
+
+# ---------- chunk 3: contrast ----------
 
 @pytest.mark.parametrize("fg,bg", S.TEXT_ON)
 def test_every_text_colour_on_every_background(fg, bg):
@@ -66,12 +147,27 @@ def test_every_mark_on_every_background(mark, bg):
     assert contrast(mark, bg) >= 3.0, f"{mark} on {bg}: {contrast(mark, bg):.2f}"
 
 
-def test_the_pairs_cover_every_text_colour_and_every_card():
-    pairs = set(S.TEXT_ON)
+def test_the_pairs_cover_the_step_files_list():
+    """Text on its background; a mark on Ink, Surface, Surface 2 and Track; the white dot on Faint mark."""
+    text, marks = set(S.TEXT_ON), set(S.MARKS_ON)
+    for bg in (S.INK, S.SURFACE, S.SURFACE_2, S.AMBER_BOX):
+        for fg in (S.TEXT, S.MUTED, S.SLATE, S.LIME, S.MAGENTA, S.AMBER):
+            assert (fg, bg) in text, (fg, bg)
+    for bg in (S.INK, S.SURFACE, S.SURFACE_2, S.TRACK):
+        for mark in (S.TEXT, S.FAINT, S.SLATE, S.LIME, S.MAGENTA, S.AMBER, S.GREEN_DOT):
+            assert (mark, bg) in marks, (mark, bg)
+    assert (S.TEXT, S.FAINT) in marks
+    for fill in (S.LIME, S.MAGENTA, S.AMBER, S.TEXT):  # the selected section, C, IN, OUT, the chip tags
+        assert (S.DARK_TEXT, fill) in text
+    assert (S.LIME_DIM_TEXT, S.LIME_DIM) in text
     for _, bg, title in S.CARDS.values():
-        assert (title, bg) in pairs and (S.TEXT, bg) in pairs and (S.MUTED, bg) in pairs
-        assert (S.GOOD, bg) in pairs and (S.BAD, bg) in pairs and (S.FAINT, bg) in set(S.MARKS_ON)
-    assert (S.DARK_TEXT, S.LIME) in pairs and (S.DARK_TEXT, S.PINK) in pairs  # the tab, C, IN, OUT
+        assert (title, bg) in text and (S.TEXT, bg) in text
+
+
+def test_lime_and_magenta_differ_in_lightness():
+    """The gain-against-loss pair: colour-blind readers tell them apart by lightness; never red against green."""
+    assert contrast(S.LIME, S.MAGENTA) >= 2.0
+    assert (S.GOOD, S.BAD) == (S.LIME, S.MAGENTA)
 
 
 def test_the_theme_text_on_its_backgrounds():
@@ -82,7 +178,7 @@ def test_the_theme_text_on_its_backgrounds():
             assert contrast(fg, bg) >= 4.5, (fg, bg)
     for c in ("blue", "yellow", "orange", "red", "green"):
         assert contrast(t[f"{c}TextColor"], t[f"{c}BackgroundColor"]) >= 4.5, c
-    assert contrast(S.DARK_TEXT, t["primaryColor"]) >= 4.5  # a selected control: dark text on lime
+    assert contrast(S.DARK_TEXT, t["primaryColor"]) >= 4.5  # a selected control: Ink text on the Text fill
 
 
 # ---------- one place for the look ----------
@@ -91,24 +187,20 @@ def test_the_theme_uses_the_names_of_style_py():
     t = theme()
     assert t["base"] == "dark"
     assert (t["backgroundColor"], t["secondaryBackgroundColor"], t["textColor"], t["primaryColor"],
-            t["borderColor"], t["linkColor"]) == (S.PAGE, S.CARD, S.TEXT, S.LIME, S.LINE, S.CYAN)
-    palette = {v.upper() for v in vars(S).values() if isinstance(v, str) and re.fullmatch(r"#[0-9A-Fa-f]{6}", v)}
-    palette |= {bg.upper() for _, bg, _ in S.CARDS.values()}
+            t["borderColor"], t["linkColor"]) == (S.INK, S.SURFACE, S.TEXT, S.TEXT, S.LINE, S.TEXT)
     used = {v.upper() for v in t.values() if isinstance(v, str) and HEX.fullmatch(v)}
-    assert used <= palette, used - palette
-    assert t["font"].startswith("Space Grotesk:") and t["headingFont"].startswith("Bungee:")
+    assert used <= palette(), used - palette()
+    assert t["font"].startswith("Inter:") and t["headingFont"].startswith("Barlow Condensed:")
 
 
 def test_the_page_css_uses_only_the_palette():
-    """Every colour in the page's CSS is a name of style.py (an alpha suffix allowed: a glow or a star)."""
-    palette = {v.upper() for v in vars(S).values() if isinstance(v, str) and re.fullmatch(r"#[0-9A-Fa-f]{6}", v)}
-    palette |= {bg.upper() for _, bg, _ in S.CARDS.values()} | {c.upper() for c in S.HEAT}
+    """Every colour in the page's CSS is a name of style.py (an alpha suffix allowed: the one glow)."""
     found = {h[:7].upper() for h in HEX.findall(S.PAGE_CSS)}
-    assert found and found <= palette, found - palette
+    assert found and found <= palette(), found - palette()
 
 
 def test_no_colour_value_in_app_outside_style_py():
-    """Rule 6: every colour is a name in app/style.py (and the theme in .streamlit/config.toml)."""
+    """Every colour is a name in app/style.py (and the theme in .streamlit/config.toml)."""
     value = re.compile(r"(?<![&\w])#[0-9A-Fa-f]{3,8}\b|\b(?:rgba?|hsla?)\(", re.I)
     named = re.compile(r"\b(?:color|background(?:-color)?|border(?:-color)?)\s*:\s*([a-z]+)\b", re.I)
     allowed = {"transparent", "inherit", "none", "currentcolor", "initial", "unset"}
@@ -124,42 +216,70 @@ def test_no_colour_value_in_app_outside_style_py():
 
 # ---------- the heat cells ----------
 
-def test_the_four_heat_steps_rise_in_lightness():
+def test_the_five_heat_steps_rise_in_lightness():
     lum = [luminance(c) for c in S.HEAT]
-    assert lum == sorted(lum) and len(set(lum)) == 4
+    assert lum == sorted(lum) and len(set(lum)) == 5
     for bg, fg in zip(S.HEAT, S.HEAT_TEXT):
         assert contrast(fg, bg) >= 4.5
+    assert S.HEAT_TEXT == (S.TEXT, S.TEXT, S.TEXT, S.INK, S.INK)  # Ink text from step 4
 
 
-def test_cell_edges_stay_the_same():
-    """The edges of step 5 (below 3.5, 3.5-5, 5-7, 7 and more) with the new steps."""
-    assert S.CELL_EDGES == (3.5, 5.0, 7.0)
-    for points, step in ((0.0, 0), (3.49, 0), (3.5, 1), (4.99, 1), (5.0, 2), (6.99, 2), (7.0, 3), (12.0, 3)):
+def test_the_heat_edges_follow_the_design():
+    """Under 2, 2-3, 3-4, 4-5, 5 and more (docs/design.md, Heat 1-5)."""
+    assert S.CELL_EDGES == (2.0, 3.0, 4.0, 5.0)
+    for points, step in ((0.0, 0), (1.99, 0), (2.0, 1), (2.99, 1), (3.0, 2), (3.99, 2), (4.0, 3), (4.99, 3),
+                         (5.0, 4), (12.0, 4)):
         assert S.cell_colours(points) == (S.HEAT[step], S.HEAT_TEXT[step]), points
 
 
-# ---------- chunk 2: the header ----------
+# ---------- chunk 4: the header ----------
 
-def test_the_header_has_the_name_the_pill_and_a_hidden_planet():
-    now = pd.Timestamp("2026-08-12T08:00:00Z")
-    html = R.header(12, pd.Timestamp("2026-08-12T05:00:00Z"), now)
-    assert "aria-label='FPL·ORBIT'" in html and "<span class='dot'>·</span>" in html
-    assert "<span class='pill fresh'>Data saved <b>3 h ago</b></span>" in html
-    assert "class='planet' aria-hidden='true'" in html
-    assert "pill stale" in R.header(12, pd.Timestamp("2026-08-12T05:00:00Z"), now, stale=True)
-    assert "<span class='pill stale'>No data saved yet</span>" in R.header(12, None, now)
-    assert "pill" not in R.header(12)
+def test_the_header_has_the_name_a_dot_and_the_data_age():
+    now = pd.Timestamp("2026-08-12T21:00:00Z")
+    html = R.header(pd.Timestamp("2026-08-12T05:00:00Z"), now)
+    assert "aria-label='FPL·ORBIT'" in html and "FPL<span class='dot'>·</span>ORBIT" in html
+    assert ("<span class='age'><span class='ddot' aria-hidden='true'></span>Data 16 h old"
+            "<span class='sr'> The data check finds nothing.</span></span>") in html
+    stale = R.header(pd.Timestamp("2026-08-12T05:00:00Z"), now, stale=True)
+    assert "<span class='ddot warn' aria-hidden='true'></span>Data 16 h old" in stale
+    assert "The data check warns: see Check the data." in stale  # the dot's colour never stands alone
+    assert "planet" not in html and "subtitle" not in html and "pill" not in html  # dropped
+    assert f".age .ddot {{ display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: {S.GREEN_DOT}; }}" \
+        in S.PAGE_CSS
+    assert f".age .ddot.warn {{ background: {S.AMBER}; }}" in S.PAGE_CSS
 
 
-# ---------- chunk 3 and 5: cards and tones ----------
+def test_the_banner_is_amber():
+    html = R.warning_banner(["a"])
+    assert "class='warn' role='alert'" in html and "Check the data" in html
+    assert f".warn {{ background: {S.AMBER_BOX}; border: 1px solid {S.AMBER};" in S.PAGE_CSS
+    assert f"color: {S.AMBER}; font-size: 14px; letter-spacing: 1.5px;" in S.PAGE_CSS  # its title
+
+
+# ---------- chunk 5: the section bar's CSS ----------
+
+def test_the_section_bar_stays_at_the_top_with_one_rule():
+    css = S.PAGE_CSS
+    rule = f".st-key-{S.SECTION_KEY} {{ position: sticky; top: 0;"
+    assert css.count(rule) == 1 and css.count("position: sticky; top: 0") == 1
+    assert f'.st-key-{S.SECTION_KEY} button[role="radio"] {{ flex: 1 1 0; min-width: 0; min-height: {S.TAP};' in css
+    assert (f'.st-key-{S.SECTION_KEY} button[role="radio"][aria-checked="true"] {{ background: {S.TEXT}; '
+            f'border-color: {S.TEXT};\n  color: {S.DARK_TEXT}; }}') in css  # the selected one: Text fill, Ink text
+    for selector in re.findall(r"\[data-testid=\"(\w+)\"\]", css):  # stable selectors only
+        assert selector.startswith("st"), selector
+    assert "st-emotion-cache" not in css
+
+
+# ---------- cards and tones ----------
 
 def test_cards_carry_their_kind():
     assert R.card("x").startswith("<div class='card k-plain'>")
-    assert "k-why" in R.reasons_bar(pd.DataFrame(columns=["reason", "label", "share"]))
-    assert "k-bar" in R.scoreboard_card("", "")
-    assert "k-price" in R.price_card(None)
+    for html in (R.reasons_bar(pd.DataFrame(columns=["reason", "label", "share"])), R.scoreboard_card("", ""),
+                 R.price_card(None)):
+        assert "k-plain" in html  # step 11b: no edge colour per card kind
+    assert "k-live" in R.so_far_card(gameweek=14, message="x")  # provisional: an amber edge
     assert "class='warn flags'" in R.flag_alerts(["a"], "b")
-    assert "class='warn'" in R.warning_banner(["a"])  # "Check the data" stays orange (risk R12)
+    assert set(S.CARDS) == {"plain", "move", "hold", "live", "call"}
     for kind in S.CARDS:
         assert f".card.k-{kind} " in S.PAGE_CSS
 
@@ -176,7 +296,7 @@ def test_tone_ours_against_fpls():
     assert "<div class='tile'><div class='lbl'>a</div><div class='val'>1</div>" in R.tile("a", "1")
 
 
-# ---------- chunk 6: "better in N of 10" as dots ----------
+# ---------- "better in N of 10" as dots ----------
 
 def test_dots_show_the_lines_first_better_in():
     html = R.better_dots("This week: A → B. These moves, then hold, gain +2.0 points, better in 7 of 10. "
@@ -186,9 +306,10 @@ def test_dots_show_the_lines_first_better_in():
     assert R.better_dots("Hold: no move fits the bank.") == ""
     assert R.better_dots("better in 10 of 10").count("class='d on'") == 10
     assert R.better_dots("better in 0 of 10").count("class='d on'") == 0
+    assert f".dots .d.on {{ background: {S.LIME};" in S.PAGE_CSS  # lime: a run that comes out ahead
 
 
-def test_the_move_card_is_lime_for_a_move_and_cyan_for_hold():
+def test_the_move_card_is_lime_for_a_move_and_plain_for_hold():
     mine, data, advice, plan = world()
     assert AV.makes_move(plan)
     html = R.advice_card(13, "", AV.move_line(plan, data), "", "", [], "", moved=AV.makes_move(plan))
@@ -200,9 +321,10 @@ def test_the_move_card_is_lime_for_a_move_and_cyan_for_hold():
     assert MV.makes_move(plan_decision()) and not MV.makes_move(plan_decision(now=()))
     first = R.model_team_card("w", "", "First squad: picked fresh for £100m.", "c", "d", moved=False)
     assert "k-hold" in first and "class='dots'" not in first
+    assert S.CARDS["move"][0] == S.LIME and S.CARDS["hold"][0] == S.LINE  # holding is not a loss: no magenta
 
 
-# ---------- chunk 6: the bar's six gameweeks ----------
+# ---------- the bar's six gameweeks ----------
 
 BAR = {"season": "2026-27", "first_gameweek": 13, "last_gameweek": 18}
 
@@ -235,8 +357,6 @@ def test_bar_boxes():
     assert R.bar_boxes(None, {}) == ""
 
 
-# ---------- rules 4 and 5: nothing moves; glow never on table cells ----------
-
 def test_nothing_moves_and_no_glow_on_table_cells():
     css = S.PAGE_CSS
     assert "animation" not in css and "@keyframes" not in css and "transition" not in css
@@ -244,33 +364,33 @@ def test_nothing_moves_and_no_glow_on_table_cells():
         assert "box-shadow" not in rule[1] or "inset" in rule[1], rule  # a still edge on the tapped row only
 
 
-# ---------- step 5.2 fix (3 Dec 2026): a miss's direction is not good or bad; no star behind text ----------
+# ---------- chunk 8: Record's error cards in Slate (decision 9) ----------
 
-def test_the_bias_chart_and_the_misses_use_the_direction_colours():
-    """Too high and too low are both errors: cyan and purple, never lime or pink. The sign stays."""
-    assert (S.TOO_HIGH, S.TOO_LOW) == (S.CYAN, S.PURPLE)
-    assert not {S.TOO_HIGH, S.TOO_LOW} & {S.LIME, S.PINK, S.GOOD, S.BAD}
+def test_the_bias_chart_and_the_misses_are_slate_with_the_sign_the_side_and_a_word():
+    """A miss either way is an error: Slate marks, never lime or magenta. The sign, the side and a word say the way."""
     b = pd.DataFrame({"position": ["GK", "DEF", "MID", "FWD"], "bias": [0.4, -0.3, 0.1, None]})
     html = R.bias_chart(b, RV.bias_text)
-    assert f"background:{S.TOO_HIGH}" in html and f"background:{S.TOO_LOW}" in html
-    assert S.LIME not in html and S.PINK not in html
-    assert "Purple to the left = too low. Cyan to the right = too high." in html
+    assert html.count(f"background:{S.SLATE}") == 3
+    assert S.LIME not in html and S.MAGENTA not in html
+    assert "left:50.0%" in html and "left:12.5%" in html  # too high: right of the line; too low: left of it
+    assert "Too high by 0.40" in html and "Too low by 0.30" in html
+    assert "◀ Left of the line = too low. Right of the line = too high ▶." in html
     m = pd.DataFrame({"gameweek": [12, 13], "name": ["Over", "Under"], "projected": [7.0, 1.0], "actual": [1, 9],
                       "reason": ["minutes", "luck"], "error": [6.0, -8.0]})
     html = R.misses_list(m, "2026/27")
-    assert "<span class='toohigh'>+6.0</span>" in html and "<span class='toolow'>−8.0</span>" in html
+    assert "<span class='slate'>+6.0</span><span class='sub'>too high</span>" in html
+    assert "<span class='slate'>−8.0</span><span class='sub'>too low</span>" in html
     assert "class='good'" not in html and "class='bad'" not in html
-    assert "+ cyan = too high, − purple = too low." in html
-    for cls, colour in (("toohigh", S.TOO_HIGH), ("toolow", S.TOO_LOW)):
-        assert re.search(rf"table\.fpl \.{cls}, \.{cls} \{{ color: {colour};", S.TABLE_CSS), cls
+    assert "+ = too high, − = too low." in html
+    assert re.search(rf"table\.fpl \.slate, \.slate \{{ color: {S.SLATE};", S.TABLE_CSS)
 
 
-def test_no_star_behind_text():
-    """The star field is on the page only; the main column is solid over its content box, so stars show only in
-    its padding (the band above the header, the side margins). A star between two words reads like the "·"."""
-    css = S.PAGE_CSS
-    assert css.count(S.STAR_FIELD) == 1
-    assert re.search(rf"\.stApp \{{ background-color: {S.PAGE}; background-image: radial-gradient", css)
-    assert re.search(rf'\[data-testid="stMainBlockContainer"\] \{{ background-color: {S.PAGE}; '
-                     r"background-clip: content-box; \}", css)
-    assert all(r <= 1.2 for _, _, r, _ in S.STARS)  # small, still dots
+def test_calibration_and_why_we_missed_are_neutral():
+    """Neither is a gain or a loss: Slate (and Faint mark for the second bar), never lime or magenta."""
+    c = pd.DataFrame({"group": ["0–2", "2–4"], "rows": [10, 0], "projected": [1.0, None], "actual": [1.2, None],
+                      "difference": [-0.2, None]})
+    html = R.calibration_chart(c)
+    assert f"background:{S.SLATE}" in html and f"background:{S.FAINT}" in html and S.LIME not in html
+    r = pd.DataFrame({"reason": ["minutes"], "label": ["Minutes and rotation"], "share": [0.4]})
+    html = R.reasons_bar(r)
+    assert f"background:{S.SLATE}" in html and S.LIME not in html

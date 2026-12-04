@@ -1,34 +1,35 @@
-# Step 5.2: the neon space look (docs/design.md, "Look"). The same colours as app/style.py, for Streamlit's own controls
-# (segmented controls, the toggle, the search box, the season list, the spinner, info and warning boxes).
-# Streamlit reads this file from the folder it starts in (the repo root, also on Streamlit Community Cloud).
+# Step 11b: the Forecast look (docs/design.md, "The look: Forecast"). The same colours as app/style.py, for Streamlit's
+# own controls (the section bar, segmented controls, the toggle, the search box, the season list, the spinner, info and
+# warning boxes). Streamlit reads this file from the folder it starts in (the repo root, also on Streamlit Community
+# Cloud). Before (step 5.2): the neon space look.
 [theme]
 base = "dark"
-primaryColor = "#76EE00"
-backgroundColor = "#07040D"
-secondaryBackgroundColor = "#140A22"
-textColor = "#F0F0F0"
-borderColor = "#3A2A52"
-linkColor = "#66D9EF"
-baseRadius = "12px"
-font = "Space Grotesk:https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&display=swap"
-headingFont = "Bungee:https://fonts.googleapis.com/css2?family=Bungee&display=swap"
-# Info boxes: cyan (a neutral highlight). Warnings and errors: orange (a problem). Success: lime.
-blueColor = "#66D9EF"
-blueTextColor = "#66D9EF"
-blueBackgroundColor = "#0A1420"
-yellowColor = "#FD971F"
-yellowTextColor = "#FD971F"
-yellowBackgroundColor = "#1A1006"
-orangeColor = "#FD971F"
-orangeTextColor = "#FD971F"
-orangeBackgroundColor = "#1A1006"
-redColor = "#FD971F"
-redTextColor = "#FD971F"
-redBackgroundColor = "#1A1006"
-greenColor = "#76EE00"
-greenTextColor = "#76EE00"
-greenBackgroundColor = "#0F1A0A"
-violetColor = "#BB77FF"
+# The selected section and other selected controls: a Text fill with Ink text (docs/design.md, "Text").
+primaryColor = "#ECF1F7"
+backgroundColor = "#0B0F14"
+secondaryBackgroundColor = "#121820"
+textColor = "#ECF1F7"
+borderColor = "#243042"
+linkColor = "#ECF1F7"
+baseRadius = "14px"
+font = "Inter:https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap"
+headingFont = "Barlow Condensed:https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,600;0,700;1,700&display=swap"
+# Info boxes: Slate on Surface 2 (neutral). Warnings and errors: amber (look here). Success: lime on Lime dim.
+blueColor = "#8EA0B5"
+blueTextColor = "#ECF1F7"
+blueBackgroundColor = "#18202B"
+yellowColor = "#FFC83D"
+yellowTextColor = "#FFC83D"
+yellowBackgroundColor = "#1E1A0C"
+orangeColor = "#FFC83D"
+orangeTextColor = "#FFC83D"
+orangeBackgroundColor = "#1E1A0C"
+redColor = "#FFC83D"
+redTextColor = "#FFC83D"
+redBackgroundColor = "#1E1A0C"
+greenColor = "#B4F03C"
+greenTextColor = "#D3F98A"
+greenBackgroundColor = "#24331A"
 
 [client]
 toolbarMode = "minimal"

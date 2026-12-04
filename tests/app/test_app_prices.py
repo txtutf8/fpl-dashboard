@@ -64,7 +64,7 @@ def test_a_file_from_before_the_last_change_shows_no_marks(data):
     """The collector stopped: at 01:00 on 13 Aug the newest file still forecasts the night that has passed."""
     later = pd.Timestamp("2026-08-13T01:00Z")
     assert set(PV.table(data, now=later)["price_mark"]) == {""}
-    assert PV.price_line(data, later) == ("FPL's price forecast, 12 Aug 10:00 UTC: it is from before the last price "
+    assert PV.price_line(data, later) == ("FPL's price forecast, Wed 12 Aug, 10:00 UTC: it is from before the last price "
                                           "change (00:00 UK time), so the table shows no marks.")
 
 

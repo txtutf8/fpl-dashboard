@@ -4,7 +4,7 @@ Plain inputs in, HTML text out: a list of starters, a bench in order, a captain,
 It knows nothing about FPL, the model or the optimizer, so step 6a.1 can give it the model's own team.
 Step 6a.1: the model team's pitch shows the squad that plays, after its move: the new player is marked IN (incoming).
 - The 11 in rows: GK, DEF, MID, FWD. The bench in order below the pitch.
-- Each card: FPL's short name, next gameweek's points, a C or V badge, an orange edge when FPL flags him, and OUT when a
+- Each card: FPL's short name, next gameweek's points, a C or V badge, an amber edge when FPL flags him, and OUT when a
   move sells him.
 - Step 6b: this week's plan can make two moves, so `out` and `incoming` take one player ID or several. Both tabs show
   the 11 after this week's moves, with IN marks (review of 3 Dec 2026: one 11 and one captain per card); the move line

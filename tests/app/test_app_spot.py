@@ -73,7 +73,7 @@ def test_spot_check_card():
              "flag": "No flag", "news": "", "next": "No match", "points": None}]
     html = R.spot_check(rows, 13, 12, T("2026-11-30T04:30:00Z"))
     for text in ("Spot check", "Next match · GW13", "GW12 points", "£8.0m", "Doubtful, 75%", "ARS (H)",
-                 "Mid &lt;b&gt;One&lt;/b&gt;", "Knock &lt;i&gt;x&lt;/i&gt;", "The player list was saved 30 Nov 04:30 UTC",
+                 "Mid &lt;b&gt;One&lt;/b&gt;", "Knock &lt;i&gt;x&lt;/i&gt;", "The player list was saved Mon 30 Nov, 04:30 UTC",
                  "once a week (about 2 minutes)"):
         assert text in html, text
     assert "<b>One</b>" not in html

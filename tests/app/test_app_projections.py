@@ -71,12 +71,13 @@ def test_captain_line_only_for_midfielders_and_forwards(data):
 
 
 def test_cell_colours_follow_the_design():
-    """Step 5.2: the four heat steps (dark text on the two light steps); the edges stay."""
-    assert S.cell_colours(3.49) == (S.HEAT[0], S.TEXT)
-    assert S.cell_colours(3.5) == (S.HEAT[1], S.TEXT)
-    assert S.cell_colours(5.0) == (S.HEAT[2], S.DARK_TEXT)
-    assert S.cell_colours(6.99) == (S.HEAT[2], S.DARK_TEXT)
-    assert S.cell_colours(7.0) == (S.HEAT[3], S.DARK_TEXT)
+    """Step 11b: the Forecast's five heat steps: under 2, 2-3, 3-4, 4-5, 5 and more; Ink text from step 4."""
+    assert S.cell_colours(1.99) == (S.HEAT[0], S.TEXT)
+    assert S.cell_colours(2.0) == (S.HEAT[1], S.TEXT)
+    assert S.cell_colours(3.0) == (S.HEAT[2], S.TEXT)
+    assert S.cell_colours(4.0) == (S.HEAT[3], S.DARK_TEXT)
+    assert S.cell_colours(4.99) == (S.HEAT[3], S.DARK_TEXT)
+    assert S.cell_colours(5.0) == (S.HEAT[4], S.DARK_TEXT)
 
 
 def test_panel_buckets_and_parts_add_up_to_the_total(data):
@@ -146,7 +147,7 @@ def test_html_escapes_names_and_carries_player_ids(data):
 
 
 def test_header_and_value_note(data):
-    assert "Data updated after <b>GW11</b>" in R.header(11)
-    assert "Projected points for every player, every gameweek" in R.header(11)
+    assert "FPL<span class='dot'>·</span>ORBIT" in R.header()  # step 11b: the tagline is gone (docs/design.md)
+    assert "Projected points for every player" not in R.header() and "Data updated after" not in R.header()
     note = R.value_note(PV.replacements(data))
     assert "DEF: Back" in note and "MID: Cheap Mid" in note and "Below floor" in note

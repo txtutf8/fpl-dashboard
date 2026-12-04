@@ -4,8 +4,8 @@ This file describes what the dashboard must look like and show. Build the dashbo
 It comes from the design canvas "FPL·ORBIT layout options" in claude.ai, page "Rethink · Forecast" (decided 4 Dec 2026).
 Code sessions cannot open the canvas. Use this file instead.
 
-**Status (4 Dec 2026):** the Forecast design is decided. It is not built yet.
-The app today is the neon look (step 5.2) with four tabs. The appendix at the end describes it, as built to 4 Dec 2026.
+**Status (4 Dec 2026):** the Forecast design is decided. Steps 11a and 11b are built: the new data, the look, the header and the four sections.
+The sections still show today's tabs (decision 7). The appendix at the end describes them, as built to 4 Dec 2026.
 Each build step replaces part of the appendix: delete that part in the same pull request.
 The build is seven steps, 11a to 11g, after step 6b.1 (decided 4 Dec 2026). See "Decisions on the open points" and `docs/steps/README.md`.
 
@@ -383,49 +383,12 @@ Build these only after the Forecast screens work and the Track record shows good
 
 ## Appendix: today's app (Version 1, as built to 4 Dec 2026)
 This is the app as it runs today, before the Forecast build. Its messages and rules carry over where "Where today's app goes" says so.
-Code comments in `app/` name these sections ("Version 1", "Look", "Projected points table", "Pitch view"). Delete each part when its Forecast step replaces it, and update the comment.
+Code comments in `app/` name these sections ("Version 1", "Projected points table", "Pitch view"). Delete each part when its Forecast step replaces it, and update the comment.
 
-### Look (step 5.2, the neon space look, 3 Dec 2026)
-The sketch: `docs/img/step-5.2-sketch.png`. Every value is a name in `app/style.py`; the theme for Streamlit's own controls is in `.streamlit/config.toml`.
-No colour value is written anywhere else in `app/` (a test checks it).
-
-| Name | Value | Use |
-|---|---|---|
-| Page | `#07040D` | Page background, under a still star field (CSS only, a 390 × 200 px pattern). The stars show only in the band above the header and in the page margins: no star behind text (fix, 3 Dec 2026) |
-| Card | `#140A22`; pitch `#120826`; tinted per card kind, from `#0A1420` to `#1A1408` | Card backgrounds |
-| Text | `#F0F0F0` | Body text |
-| Muted | `#CBC3FF` | Notes, labels, second lines |
-| Line | `#3A2A52` | Borders of plain rows, cards and tabs (decoration only) |
-| Faint mark | `#7B6B95` | Empty dots, "not yet" boxes, the second bar of a pair (3:1 or more; never text) |
-| Lime | `#76EE00` | Good values, "better in" dots, ours when it beats FPL's, points on player cards, the selected tab, the IN tag |
-| Pink | `#FF00AA` | Bad values (−4, worse than FPL's, "Below floor"), the C badge, the OUT tag, the name |
-| Yellow | `#FFFF00` | Look here: FPL flags (card edge, the "Flagged by FPL" box), "▲ tonight" and "▼ tonight", provisional lines (a yellow edge), the chip tags in the strip (step 6b.1: dark text on yellow) |
-| Orange | `#FD971F` | Problem: the "Check the data" banner (R12), notes that warn, error and warning boxes |
-| Cyan | `#66D9EF` | Neutral highlight: player-card edges, the V badge, the move card when it holds, links, info boxes. Also "too high" (a direction, see below) |
-| Purple | `#BB77FF` | Frame: the pitch, section labels (Bench, Plan), plain card titles. Also "too low" (a direction, see below) |
-| Teal | `#33CC99` | The data-age pill when the data check finds nothing |
-| Fonts | Bungee (the name, card titles, big numbers, points on player cards); Space Grotesk 400/500/700 (everything else, tables with tabular numbers) | Both from Google Fonts, SIL Open Font License; no font files in the repo |
-| Shapes | Cards: radius 20 px, a 1.5 px edge, a still glow (20 px, 40%) on coloured kinds. Player cards: radius 14 px. Pills: radius 999 px, a 1 px edge, no fill | Glow on cards and the pitch only, never on table cells. Nothing moves |
-
-Card kinds (edge colour): pitch purple · Flagged by FPL yellow · the move card lime when it makes a move, cyan when it saves or holds · this gameweek so far cyan ·
-the Scoreboard (with the bar) pink · FPL's price forecast yellow · Why we missed teal · "Check the data" orange · other cards line.
-
-Lime against pink is the good-against-bad pair: green against magenta stays apart for colour-blind readers, and the two differ in lightness (2.4:1).
-The direction of a miss is not good or bad (fix, 3 Dec 2026): a miss either way is an error. The bias chart and Biggest misses use cyan for too high
-and purple for too low (`TOO_HIGH`, `TOO_LOW` in `app/style.py`). They differ in lightness (1.8:1); the side of the centre line and the sign (+, −) say the direction too.
-Colours that must differ also differ in lightness, and never red against green. Colour never carries meaning alone: a sign, an arrow or a word goes with it.
-Contrast: text 4.5:1 or more on its own background, a mark 3:1 or more (`tests/app/test_app_look.py`).
-Before (light look, step 5 to 3 Dec 2026): page `#F4F5F7`, white cards, Inter, a teal accent, a blue scale for good and orange for bad.
-
-### Version 1: four tabs (Your team from step 1.8, 2 Dec 2026; Model team from step 6a.1, 3 Dec 2026)
-
-#### Header (always visible)
-- Title: **FPL·ORBIT** (step 5.2, 3 Dec 2026; was "FPL Projections"): Bungee, pink, the dot lime. The browser tab says "FPL·ORBIT".
-- At its right, a pill: "Data saved **3 h** ago" (the age of the newest saved data; 30 Nov 2026, risk R12). Teal edge; orange when the data check warns.
-- Line below: "Projected points for every player, every gameweek · Data updated after GW**NN**". A still planet with a ring at its right (decor, hidden from screen readers).
-- Under it, only when a save is missing or late: an orange banner "Check the data", one line per problem (30 Nov 2026, risk R12).
-  A dark card with an orange edge and an orange title (step 5.2). The rules: `docs/how-it-works.md`, "Data age, warnings and spot check".
-- Tab bar: **Projections** | **Your team** (step 1.8, 2 Dec 2026) | **Model team** (step 6a.1) | **Track record**. Pills (step 5.2): the selected one lime with dark text; four fit one row at 390 px.
+### Version 1: today's four tabs, in the sections of step 11b (Your team from step 1.8, 2 Dec 2026; Model team from step 6a.1, 3 Dec 2026)
+Step 11b (4 Dec 2026): each tab moved, unchanged, into a section: Your team in Week, Projections in Players, Model team in Plan, Track record in Record.
+The header, the banner and the section bar are in "Navigation and header"; the look is in "The look: Forecast".
+Colour words below (pink, yellow, cyan, purple) are the neon look's. Step 11b replaced them: see "The look: Forecast" and `app/style.py`.
 
 #### Tab 1: Projections
 

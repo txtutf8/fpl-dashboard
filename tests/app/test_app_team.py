@@ -16,7 +16,7 @@ import fake_fpl  # noqa: E402
 from app import render as R  # noqa: E402
 from app import team_view as TV  # noqa: E402
 from src.fpl import team as T  # noqa: E402
-from test_app_page import APP, page, run, texts  # noqa: E402,F401  (page: the step 5 fixture)
+from test_app_page import APP, SECTION_LABELS, page, run, section_labels, tap, texts  # noqa: E402,F401  (page: the step 5 fixture)
 
 FETCHED = pd.Timestamp("2026-08-12T11:55Z")
 REAL_FETCH = T.fetch
@@ -156,12 +156,13 @@ def with_secret(value=fake_fpl.TEAM_ID) -> AppTest:
 
 
 def test_no_secret_says_how_to_add_it_and_the_page_works(team_page):
-    at = run(AppTest.from_file(APP, default_timeout=30))
+    at = run(AppTest.from_file(APP, default_timeout=30))  # step 11b: the page opens on Week (your team)
     page_text = texts(at)
-    assert [t.label for t in at.tabs] == ["Projections", "Your team", "Model team", "Track record"]
+    assert section_labels(at) == SECTION_LABELS
     for text in ("Your team is not set up", "the number after /entry/ in the address", "share.streamlit.io",
-                 "FPL_TEAM_ID = &quot;&lt;your ID&gt;&quot;", "How the number is built"):
+                 "FPL_TEAM_ID = &quot;&lt;your ID&gt;&quot;"):
         assert text in page_text, text
+    assert "How the number is built" in texts(tap(at, "players"))  # the page works: another section opens
     assert team_page["fpl"].calls == []
 
 
@@ -169,13 +170,15 @@ def test_a_fake_id_shows_the_team_and_never_the_id(team_page):
     at = run(with_secret())
     page_text = texts(at)
     for text in ("Your team at the GW12 deadline", "Starting 11", "Bench, in order", "Free transfers", "for GW13",
-                 "Striker</span> <b>(C)</b>", "Chips", "Used GW5", "How the number is built"):
+                 "Striker</span> <b>(C)</b>", "Chips", "Used GW5"):
         assert text in page_text, text
     assert team_page["fpl"].calls  # the hand-made FPL was asked
     dump = page_dump(at)
     assert "Striker" in dump  # the dump holds the page's HTML
     assert fake_fpl.TEAM_ID not in dump
     assert not at.warning and not at.exception
+    for section in ("players", "plan", "record"):  # step 11b: no other section shows the ID either
+        assert fake_fpl.TEAM_ID not in page_dump(tap(at, section)), section
 
 
 def test_the_environment_variable_works_for_a_local_run(team_page, monkeypatch):
@@ -189,8 +192,8 @@ def test_fpl_not_answering_shows_the_message_and_the_rest_works(team_page):
     team_page["fpl"] = fake_fpl.page_world(fail={fake_fpl.ENTRY + "history/"})
     at = run(with_secret())
     assert [w.value for w in at.warning] == ["FPL did not answer. Try again later."]
-    assert "How the number is built" in texts(at) and "Scoreboard" in texts(at)
     assert fake_fpl.TEAM_ID not in page_dump(at)
+    assert "How the number is built" in texts(tap(at, "players")) and "Scoreboard" in texts(tap(at, "record"))
 
 
 def test_an_unknown_id_and_a_bad_id_show_messages_without_the_value(team_page):
@@ -207,4 +210,4 @@ def test_an_unexpected_answer_shows_a_message_without_details(team_page):
     team_page["fpl"].answers[fake_fpl.ENTRY + "history/"] = {"current": "not a list"}
     at = run(with_secret())
     assert [w.value for w in at.warning] == ["Your team did not load: FPL's answer was not as expected. Try again later."]
-    assert "How the number is built" in texts(at)
+    assert "How the number is built" in texts(tap(at, "players"))

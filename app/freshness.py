@@ -25,6 +25,8 @@ from pathlib import Path
 
 import pandas as pd
 
+from . import times
+
 DAILY_MAX_AGE = pd.Timedelta(hours=30)  # the newest daily file must be younger than this (R12)
 WINDOW = pd.Timedelta(hours=24)  # the jobs save a safety copy in the last 24 hours before a deadline
 REFRESH = pd.Timedelta(hours=3)  # the jobs refresh both files on each run in the last 3 hours
@@ -158,7 +160,8 @@ def time_left_text(delta: pd.Timedelta) -> str:
 
 
 def stamp(ts: pd.Timestamp) -> str:
-    return f"{ts:%d %b %H:%M} UTC"
+    """"Wed 12 Aug, 05:00 CEST": a save time in the reader's zone (step 11b: app/times.py)."""
+    return times.day_clock(ts)
 
 
 def _gw_list(gws: list[int]) -> str:

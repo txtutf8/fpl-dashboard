@@ -55,7 +55,7 @@ def test_fresh_data_gives_no_warning(world):
 def test_daily_file_older_than_30_hours_warns(world):
     assert status(world, "2026-08-13T11:00:00Z").warnings == []  # exactly 30 h: still fine
     s = status(world, "2026-08-13T11:01:00Z")
-    assert "The newest daily player file is 30 h old (saved 12 Aug 05:00 UTC)" in joined(s)
+    assert "The newest daily player file is 30 h old (saved Wed 12 Aug, 05:00 UTC)" in joined(s)
     assert "less than 30 h old" in joined(s) and s.fix
     assert "3 days old" in joined(status(world, "2026-08-15T06:00:00Z"))
 
@@ -158,7 +158,7 @@ def test_file_not_refreshed_in_the_last_2_hours_warns(near):
     fake.projection_file(data, 3, GW3 - pd.Timedelta(minutes=150))  # refreshed 2 h 30 min before
     s = status(near, GW3 - pd.Timedelta(minutes=90))
     assert s.warnings == ["GW3: the deadline is in 1 h 30 min, and the deadline copy is 22 h old "
-                          "(saved 14 Aug 10:10 UTC). The jobs refresh it on each run in the last 3 hours."]
+                          "(saved Fri 14 Aug, 10:10 UTC). The jobs refresh it on each run in the last 3 hours."]
     assert s.fix
 
 
@@ -219,11 +219,13 @@ def test_age_and_time_left_in_words():
 
 
 def test_header_shows_the_data_age():
+    """Step 11b: "Data 3 h old" next to a dot (green; amber when the check warns). No tagline."""
     now = T("2026-08-12T08:10:00Z")
-    html = R.header(12, T("2026-08-12T05:00:00Z"), now)
-    assert "Data updated after <b>GW12</b>" in html and "Data saved <b>3 h ago</b>" in html
-    assert "No data saved yet" in R.header(12, None, now)
-    assert "Data saved" not in R.header(12)  # no time given: the old header
+    html = R.header(T("2026-08-12T05:00:00Z"), now)
+    assert "<span class='ddot' aria-hidden='true'></span>Data 3 h old" in html and "Data updated after" not in html
+    assert "ddot warn" in R.header(T("2026-08-12T05:00:00Z"), now, stale=True)
+    assert "<span class='ddot warn' aria-hidden='true'></span>No data saved yet" in R.header(None, now)
+    assert "class='age'" not in R.header()  # no time given (the check did not run): no dot, no age
 
 
 def test_banner_lists_the_warnings_and_escapes_them():

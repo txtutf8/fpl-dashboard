@@ -272,7 +272,7 @@ def test_the_key_changes_with_a_new_file(data, tmp_path):
 # ---------- the whole page (step 4.5's live page, tests/app/test_app_live.py) ----------
 
 from test_app_live import live_page  # noqa: E402,F401  (the fixture)
-from test_app_page import page, run, texts  # noqa: E402,F401
+from test_app_page import page, run, tap, texts  # noqa: E402,F401
 from test_app_team import page_dump, team_page, with_secret  # noqa: E402,F401
 
 # The page world (tests/team/fake_fpl.py, captain 31) during GW12 (test_app_live.py): 11, 12 and 21 finished (1201),
@@ -314,6 +314,8 @@ def test_a_file_that_does_not_load_says_so_and_the_rest_works(projection_page):
     page_text = texts(at)
     assert "9 of 11 players&#x27; matches finished. The saved projection did not load. Bench: " in page_text
     assert "broken file" not in page_text and "<span class='sub'>proj –</span>" in page_text
-    for text in ("GW12 so far (provisional)", "Starting 11", "Scoreboard"):
-        assert text in page_text, text
+    assert "Starting 11" in page_text
+    record = texts(tap(at, "record"))  # step 11b: the Track record is on Record
+    for text in ("GW12 so far (provisional)", "Scoreboard"):
+        assert text in record, text
     assert not at.exception

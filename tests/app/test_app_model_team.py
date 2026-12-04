@@ -16,7 +16,7 @@ from app import render as R
 from app import selectable, sources
 from src.fpl.optimizer import team as T
 from src.fpl.record import model_team as RM
-from test_app_page import APP, page, run, texts  # noqa: F401  (page: the step 5 fixture)
+from test_app_page import APP, SECTION_LABELS, at_section, page, run, section_labels, texts  # noqa: F401  (page: the step 5 fixture)
 
 POSITION = {1: "GK", 2: "GK", **{p: "DEF" for p in range(3, 8)}, **{p: "MID" for p in range(8, 13)},
             **{p: "FWD" for p in range(13, 16)}}
@@ -99,7 +99,7 @@ def test_cards_and_the_new_player_marked_in():
 def test_the_lines():
     d = decision()
     before, after = pd.Timestamp("2026-08-15T09:00Z"), pd.Timestamp("2026-08-15T10:00Z")
-    assert MV.when_line(d, before) == "Plan for GW3, fixed at the deadline (Sat 15 Aug 10:00 UTC)."
+    assert MV.when_line(d, before) == "Plan for GW3, fixed at the deadline (Sat 15 Aug, 10:00 UTC)."
     assert MV.when_line(d, after) == "Played in GW3."
     assert MV.move_line(d) == "Move: Old Forward → Player 13, +2.4 points over 6 gameweeks, better in 8 of 10."
     assert MV.captain_line(d) == "Captain Player 13, vice Player <8>."
@@ -210,13 +210,14 @@ def write(data_dir, d) -> None:
 
 
 def model_tab(at: AppTest) -> str:
-    tab = next(t for t in at.tabs if t.label == "Model team")
-    return "\n".join(str(e.proto.body) for e in tab.get("html"))
+    """Step 11b: the Plan section holds today's Model team tab (only the open section is on the page)."""
+    assert at.button_group(key="section").value == "plan"
+    return "\n".join(str(e.proto.body) for e in at.get("html"))
 
 
 def test_the_tab_without_a_decision(page):
-    at = run(AppTest.from_file(APP, default_timeout=30))
-    assert [t.label for t in at.tabs] == ["Projections", "Your team", "Model team", "Track record"]
+    at = run(at_section("plan"))
+    assert section_labels(at) == SECTION_LABELS
     assert MV.NO_FILE in model_tab(at)
 
 
@@ -227,10 +228,10 @@ def test_the_tab_shows_the_plan_and_the_points(page):
     write(data, decision(2, team=T.HOLD, status=T.NO_TRANSFERS, move=False, deadline="2026-08-08T10:00:00Z",
                          saved_at="2026-08-08T08:00:00Z", start=2))
     write(data, decision(3, move=False, status=T.HOLD_STATUS))
-    at = run(AppTest.from_file(APP, default_timeout=30))
+    at = run(at_section("plan"))
     time.sleep(0.2)
     html = model_tab(run(at))
-    for text in ("Plan for GW3, fixed at the deadline (Sat 15 Aug 10:00 UTC).", "class='pitch'",
+    for text in ("Plan for GW3, fixed at the deadline (Sat 15 Aug, 10:00 UTC).", "class='pitch'",
                  "Captain Player 13, vice Player &lt;8&gt;.", "Model team: points", "GW2",
                  "No transfers", "Model team +0 since GW2", "Old Forward → Player 13"):
         assert text in html, text
@@ -243,7 +244,7 @@ def test_the_tab_shows_a_saved_plan(page):
     d = plan_decision(now=((16, 13), (7, 9)), hit=4)
     d["squad"].append({**d["squad"][0], "player_id": 16, "name": "Old Forward"})
     write(sources.DATA_DIR, d)
-    at = run(AppTest.from_file(APP, default_timeout=30))
+    at = run(at_section("plan"))
     time.sleep(0.2)
     html = model_tab(run(at))
     for text in ("Moves: Out 16 → Player 13, Out 7 → Player 9 (−4)", "aria-label='Plan'", "planned, can change",

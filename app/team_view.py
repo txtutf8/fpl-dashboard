@@ -21,7 +21,7 @@ import pandas as pd
 from src.fpl import live as L
 
 from . import projections_view as PV
-from . import selectable, sources
+from . import selectable, sources, times
 from .spot_check import flag
 
 SETUP = [  # how to add your team ID (the step file, "How you add your team ID")
@@ -109,7 +109,7 @@ def line(team) -> str:
         text = (f"GW{team.free_hit} was your Free Hit. This is your squad from the GW{team.squad_gameweek} deadline: "
                 f"it comes back for GW{team.free_hit + 1}. Moves you made since show after the next deadline.")
     if team.fetched_at is not None:
-        text += f" Read from FPL at {team.fetched_at:%H:%M} UTC."
+        text += f" Read from FPL at {times.clock(team.fetched_at)}."
     return text
 
 
@@ -135,7 +135,7 @@ def live_line(s: L.TeamSoFar, free_hit: bool = False, p: Projected | None = None
     else:
         text += (f" Bench: {_points(s.bench_points)}, not added: FPL makes automatic substitutions only at the end.")
     if s.fetched_at is not None:
-        text += f" Read from FPL at {s.fetched_at:%H:%M} UTC."
+        text += f" Read from FPL at {times.clock(s.fetched_at)}."
     return text
 
 

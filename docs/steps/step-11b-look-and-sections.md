@@ -2,7 +2,7 @@
 
 **Result:** the app gets the Forecast look, the new header and the section bar Week · Players · Plan · Record. Today's content moves into the sections, with no other change.
 
-**Status:** Planned (4 Dec 2026). After step 11a. Dashboard only (`app/`, `.streamlit/config.toml`): not on the hourly jobs' path.
+**Status:** Built (4 Dec 2026). After step 11a. Dashboard only (`app/`, `.streamlit/config.toml`): not on the hourly jobs' path. Done after the look on Streamlit Cloud (watch list).
 
 **Depends on:** step 5 (the page), 5.2 (`app/style.py` and its look test), plan item 9 (data age and the "Check the data" banner). Only their Outputs.
 
@@ -34,15 +34,29 @@
 - The privacy rule stays: no manager name, team name, rank or ID on any screen (R13).
 
 ## Done when
-- [ ] `app/style.py` holds the Forecast values of `docs/design.md`, with decision 11's fixes. The look test checks the new pairs and passes.
-- [ ] No star, planet, Bungee, cyan or purple is left in `app/`.
-- [ ] The header shows the dot and the data age; the banner shows only when a save is missing or late (today's tests, in the new look).
-- [ ] The section bar has four sections. A test proves that the code of a closed section does not run.
-- [ ] The page address holds the section. A test opens each section from the address. An unknown section opens Week.
-- [ ] Every time on the page goes through the time helper. Tests: a reader in Europe/Oslo sees "CET"; no time zone gives "UTC".
-- [ ] Today's content tests pass in their new sections. The pull request lists every test it changed, and why.
-- [ ] No section scrolls sideways at 390 px. Screenshots of the four sections at 390 px in `docs/img/step-11b-*.png`.
-- [ ] The appendix's "Look (step 5.2)" part and the header and tab bar lines are deleted from `docs/design.md`. `docs/how-it-works.md` and the status table are updated.
+- [x] `app/style.py` holds the Forecast values of `docs/design.md`, with decision 11's fixes. The look test checks the new pairs and passes.
+- [x] No star, planet, Bungee, cyan or purple is left in `app/`.
+- [x] The header shows the dot and the data age; the banner shows only when a save is missing or late (today's tests, in the new look).
+- [x] The section bar has four sections. A test proves that the code of a closed section does not run.
+- [x] The page address holds the section. A test opens each section from the address. An unknown section opens Week.
+- [x] Every time on the page goes through the time helper. Tests: a reader in Europe/Oslo sees "CET"; no time zone gives "UTC".
+- [x] Today's content tests pass in their new sections. The pull request lists every test it changed, and why.
+- [x] No section scrolls sideways at 390 px. Screenshots of the four sections at 390 px in `docs/img/step-11b-*.png`.
+- [x] The appendix's "Look (step 5.2)" part and the header and tab bar lines are deleted from `docs/design.md`. `docs/how-it-works.md` and the status table are updated.
+- [ ] On Streamlit Cloud after the merge: the four sections, the header, the time with its zone, on a phone and a laptop (watch list).
+
+## Changes to accept (built 4 Dec 2026)
+| # | Change | Why |
+|---|---|---|
+| 1 | The way to switch: a segmented control kept in step with `?section=` (`st.query_params`), not `st.navigation`. | `st.navigation(position="top")` puts the links in Streamlit's own top bar, and an unknown address shows "Page not found", not Week. `bind="query-params"` writes "Plan" and leaves Week out of the address. Details: `docs/how-it-works.md`, "Step 11b". |
+| 2 | Back and Forward in the browser switch sections: when the address changed outside the bar, the address wins. | Not in the plan. Without it, Back changed the address and the page wrote the old section back. One session value (`section_address`). |
+| 3 | The page opens on Week (Your team), not on Projections. | The design: Week is the default section. |
+| 4 | Plan and Record do not make the projections. Before, every page load waited about 15 s for them. | Only the open section runs. Plan reads saved files only; Record has its own tables. |
+| 5 | The spot check's data starts when Record opens, not at every page load. Its live gameweek in Plan and Record comes from the saved results (`sources.newest_gameweek`), not from the projections. | A closed section starts nothing. The two give the same gameweek: the newest finished one. |
+| 6 | The calibration chart and "Why we missed" use Slate too, not only the bias chart and Biggest misses. | Neither is a gain or a loss (decision 9's reason). |
+| 7 | Streamlit's own controls take Text as their main colour (`primaryColor`): the selected Position and Sort get a Text edge, the switch a Text fill. Info boxes: Slate on Surface 2. Warning and error boxes: amber. | Text means "selected", as in the section bar. Lime stays for "better"; amber means "look here". |
+| 8 | FPL's price night stays a calendar day with no zone ("Mon 30 Nov"). | It is FPL's UK night, not a moment: every reader must see the same day. |
+| 9 | The filters on Players (position, search, sort) go back to their defaults after a section switch. | Only the open section runs, so Streamlit forgets the closed section's controls. Step 11e decides if they stay. |
 
 ## How to check
 - `python -m pytest -q tests/app`.

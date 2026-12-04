@@ -68,7 +68,8 @@ def projection_key(data_dir: Path = DATA_DIR, now: pd.Timestamp | None = None) -
     """Changes with new data, and every hour (a deadline that passes changes the next gameweek)."""
     now = pd.Timestamp.now(tz="UTC") if now is None else now
     folders = [data_dir / d for d in ("daily", "deadlines", "gameweeks", "projections", "prices")]
-    return f"{fingerprint(folders + [VARIANTS_FILE])}-{now:%Y%m%d%H}"
+    hour = int(now.timestamp() // 3600)  # the UTC hour as a number: no time words outside app/times.py (step 11b)
+    return f"{fingerprint(folders + [VARIANTS_FILE])}-{hour}"
 
 
 def record_key(kind: str, data_dir: Path = DATA_DIR) -> str:
@@ -225,7 +226,7 @@ def record_data(kind: str, data_dir: Path = DATA_DIR, variants_file: Path = VARI
 
 
 def newest_gameweek(data_dir: Path = DATA_DIR) -> int | None:
-    """The header's "Data updated after GWNN", without waiting for the projections."""
+    """The newest gameweek with saved results, without waiting for the projections (Plan and Record, step 11b)."""
     return updated_after(load.player_gameweeks(data_dir=data_dir))
 
 

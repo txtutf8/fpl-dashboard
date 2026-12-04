@@ -12,6 +12,7 @@ import pandas as pd
 from src.fpl.team import CHIP_NAMES, chip_name
 
 from . import style as S
+from . import times
 from .freshness import age_text, stamp
 from .projections_view import BUCKET_NOTE, PRICE_MARKS
 from .record_view import REASONS, source_text
@@ -41,7 +42,7 @@ def pct(x, d: int = 0) -> str:
 
 
 def card(body: str, title: str | None = None, note: str | None = None, kind: str = "plain") -> str:
-    """A card. kind (step 5.2): its edge colour, one per card kind (style.CARDS)."""
+    """A card. kind: its edge colour, one per card kind (style.CARDS: plain, move, hold, live, call)."""
     head = f"<h3>{escape(title)}</h3>" if title else ""
     foot = f"<p class='note'>{note}</p>" if note else ""
     return f"<div class='card k-{kind}'>{head}{body}{foot}</div>"
@@ -50,28 +51,27 @@ def card(body: str, title: str | None = None, note: str | None = None, kind: str
 # ---------- header ----------
 
 NAME = "FPL·ORBIT"  # step 5.2: the page's name (was "FPL Projections")
+CHECK_WORDS = {False: "The data check finds nothing.", True: "The data check warns: see Check the data."}
 
 
-def header(updated_after: int | None, saved_at: pd.Timestamp | None = None, now: pd.Timestamp | None = None,
-           stale: bool = False) -> str:
-    """The name, the line under it and, with now, the age of the newest saved data in a pill ("Data saved 3 h ago",
-    risk R12). The pill's edge is teal when the data check finds nothing, orange when it warns (stale)."""
-    gw = f"GW{updated_after}" if updated_after else "–"
+def header(saved_at: pd.Timestamp | None = None, now: pd.Timestamp | None = None, stale: bool = False) -> str:
+    """Step 11b: the name and, at its right, a dot and the age of the newest saved data ("Data 16 h old", risk R12).
+    Green dot: the data check finds nothing. Amber dot (stale): it warns, and the banner under the header says what
+    (the dot's colour never stands alone; screen readers hear the words). No age when the check did not run (now is
+    None): the banner says so. The tagline and the decor of step 5.2 are gone (docs/design.md)."""
     if now is None:
-        saved = ""
-    elif saved_at is None:
-        saved = "<span class='pill stale'>No data saved yet</span>"
+        age = ""
     else:
-        saved = (f"<span class='pill {'stale' if stale else 'fresh'}'>Data saved <b>{age_text(now - saved_at)} ago</b>"
-                 "</span>")
+        text = "No data saved yet" if saved_at is None else f"Data {age_text(now - saved_at)} old"
+        warn = stale or saved_at is None
+        age = (f"<span class='age'><span class='ddot{' warn' if warn else ''}' aria-hidden='true'></span>{text}"
+               f"<span class='sr'> {CHECK_WORDS[warn]}</span></span>")
     name = NAME.replace("·", "<span class='dot'>·</span>")
-    return (f"<div class='hdr'><p class='title' aria-label='{NAME}'>{name}</p>{saved}"
-            f"<p class='subtitle'>Projected points for every player, every gameweek · Data updated after "
-            f"<b>{gw}</b></p><div class='planet' aria-hidden='true'></div></div>")
+    return f"<div class='hdr'><p class='title' aria-label='{NAME}'>{name}</p>{age}</div>"
 
 
 def warning_banner(warnings: list[str], fix: str | None = None) -> str:
-    """The orange banner under the header (risk R12). Empty text when nothing is wrong."""
+    """The amber banner under the header (risk R12). Empty text when nothing is wrong."""
     if not warnings:
         return ""
     items = "".join(f"<li>{escape(w)}</li>" for w in warnings)
@@ -100,8 +100,8 @@ def gw_cell(pts, fixtures: str, off: bool = False) -> str:
 
 
 def price_mark(mark) -> str:
-    """Step 1.9: the mark under the price: "▲ tonight" (a rise), "▼ tonight" (a fall), "locked" (grey). Step 5.2: both
-    arrows in yellow ("look here"); the arrow and the word say which way. Empty for no mark."""
+    """Step 1.9: the mark under the price: "▲ tonight" (a rise), "▼ tonight" (a fall), "locked" (grey). Both arrows in
+    amber ("look here", step 11b); the arrow and the word say which way. Empty for no mark."""
     if mark not in PRICE_MARKS:
         return ""
     cls = {"rise": "sub good", "fall": "sub bad"}.get(mark, "sub")
@@ -159,7 +159,7 @@ def value_note(replacements: list[dict]) -> str:
 
 
 def tile(label: str, value: str, sub: str = "", tone: str = "") -> str:
-    """A tile. tone (step 5.2): "good" (lime) when ours beats FPL's, "bad" (pink) when it does not, "" otherwise."""
+    """A tile. tone (step 5.2): "good" (lime) when ours beats FPL's, "bad" (magenta) when it does not, "" otherwise."""
     s = f"<div class='sub'>{sub}</div>" if sub else ""
     t = f" {tone}" if tone else ""
     return f"<div class='tile{t}'><div class='lbl'>{label}</div><div class='val{t}'>{value}</div>{s}</div>"
@@ -202,7 +202,7 @@ def panel(p: dict | None) -> str:
              + tile("Fixture factor", factor(p["fixture_factor"]), "against his average match")
              + tile("Form factor", factor(p["form_factor"]), form_sub) + "</div>")
     rows = "".join(
-        f"<tr><td>{b['bucket']}</td><td style='width:38%'>{bar(b['chance'], S.CYAN)}"
+        f"<tr><td>{b['bucket']}</td><td style='width:38%'>{bar(b['chance'], S.SLATE)}"
         f"<span class='sub'>{pct(b['chance'])}</span></td><td class='num'>{num(b['points'], 2)}</td>"
         f"<td class='num'>{num(b['weighted'], 2)}</td></tr>" for b in p["buckets"])
     buckets = ("<h4 class='hd' style='margin:12px 0 4px 0;font-size:15px'>Step 1 · Minute buckets</h4>"
@@ -213,7 +213,7 @@ def panel(p: dict | None) -> str:
     parts = "".join(
         "<div class='diverge' style='grid-template-columns:150px 1fr 48px'>"
         f"<span>{escape(x['part'])}</span>"
-        f"{bar(abs(x['points']) / biggest, S.BAD if x['points'] < 0 else S.CYAN)}"
+        f"{bar(abs(x['points']) / biggest, S.BAD if x['points'] < 0 else S.SLATE)}"
         f"<span class='num' style='text-align:right'>{signed(x['points'], 2) if x['points'] < 0 else num(x['points'], 2)}"
         "</span></div>" for x in p["parts"])
     parts = ("<h4 class='hd' style='margin:12px 0 4px 0;font-size:15px'>Step 2 · Where the points come from</h4>"
@@ -261,10 +261,10 @@ def calibration_chart(c: pd.DataFrame) -> str:
         hp, ha = 100 * r.projected / top, 100 * r.actual / top
         groups.append(
             f"<div class='grp'><div class='diff'>{signed(r.difference)}</div><div class='pair'>"
-            f"<div class='b' title='projected {r.projected:.2f}' style='height:{max(hp, 1):.0f}%;background:{S.LIME}'></div>"
+            f"<div class='b' title='projected {r.projected:.2f}' style='height:{max(hp, 1):.0f}%;background:{S.SLATE}'></div>"
             f"<div class='b' title='actual {r.actual:.2f}' style='height:{max(ha, 1):.0f}%;background:{S.FAINT}'></div>"
             f"</div><div class='lbl'>{r.group}<br><span style='font-size:10px'>{int(r.rows):,}</span></div></div>")
-    legend = (f"<div class='legend' style='margin-top:6px'><span class='sw' style='background:{S.LIME}'></span>"
+    legend = (f"<div class='legend' style='margin-top:6px'><span class='sw' style='background:{S.SLATE}'></span>"
               f"Average projected <span class='sw' style='background:{S.FAINT};margin-left:8px'></span>"
               "Average actual</div>")
     return card(f"<div class='cal'>{''.join(groups)}</div>{legend}", "Calibration",
@@ -281,28 +281,28 @@ def bias_chart(b: pd.DataFrame, text) -> str:
         else:
             w = 50 * abs(r.bias) / big
             left = 50 if r.bias >= 0 else 50 - w
-            colour = S.TOO_HIGH if r.bias >= 0 else S.TOO_LOW  # a direction, not good or bad
+            # Decision 9: a miss either way is an error, so one colour (Slate); the side and the words give the way.
             fill = (f"<div style='position:absolute;top:0;height:14px;left:{left:.1f}%;width:{w:.1f}%;"
-                    f"background:{colour};border-radius:3px'></div>")
+                    f"background:{S.SLATE};border-radius:3px'></div>")
         rows.append(f"<div class='diverge'><b>{r.position}</b><div class='axis'>{fill}<div class='mid'></div></div>"
                     f"<span class='muted' style='font-size:12px'>{escape(text(r.bias))}</span></div>")
     return card("".join(rows), "Bias by position",
-                "Purple to the left = too low. Cyan to the right = too high.")
+                "◀ Left of the line = too low. Right of the line = too high ▶. The words say it too.")
 
 
 def reasons_bar(r: pd.DataFrame) -> str:
-    """Why we missed (step 4.1): one bar per reason, largest share first. One colour: the label names each bar.
-    Nine reasons are too many for one stacked bar (thin slices, nine colours)."""
+    """Why we missed (step 4.1): one bar per reason, largest share first. One colour (Slate, step 11b): the label
+    names each bar. Nine reasons are too many for one stacked bar (thin slices, nine colours)."""
     top = max([float(x) for x in r["share"]] + [1e-9])
     rows = "".join(f"<div class='reason'><span>{escape(x.label)}</span><div class='bar-track'><div class='bar-fill' "
-                   f"style='width:{100 * x.share / top:.1f}%;background:{S.LIME}'></div></div>"
+                   f"style='width:{100 * x.share / top:.1f}%;background:{S.SLATE}'></div></div>"
                    f"<b>{pct(x.share)}</b></div>" for x in r.itertuples(index=False))
     body = rows or "<p class='muted'>No scored gameweeks yet.</p>"
     return card(body, "Why we missed",
                 "Share of the total error per reason. Injury after the deadline: a 75%+ chance to play, then 0 minutes. "
                 "Minutes and rotation: 0 minutes, or the appearance points differ most. Else the part of the "
                 "points that differs most in the direction of the miss: goals, assists, clean sheets, goals conceded "
-                "and cards, defensive contributions, bonus or saves.", kind="why")
+                "and cards, defensive contributions, bonus or saves.")
 
 
 def _luck_cell(gap, score) -> str:
@@ -354,16 +354,17 @@ def misses_list(m: pd.DataFrame, season: str = "") -> str:
     labels = dict(REASONS)
     rows = []
     for r in m.itertuples(index=False):
-        cls = "toohigh" if r.error > 0 else "toolow"  # a direction, not good or bad
+        way = "too high" if r.error > 0 else "too low"  # decision 9: Slate, with the sign and the word
         rows.append(f"<tr><td class='plain'>GW{int(r.gameweek)}</td><td class='plain'><span class='name'>"
                     f"{escape(str(r.name))}</span><span class='sub'>projected {r.projected:.1f}, scored "
                     f"{int(r.actual)}</span></td><td class='plain'>{escape(labels.get(r.reason, str(r.reason)))}</td>"
-                    f"<td class='num plain'><span class='{cls}'>{signed(r.error, 1)}</span></td></tr>")
+                    f"<td class='num plain'><span class='slate'>{signed(r.error, 1)}</span>"
+                    f"<span class='sub'>{way}</span></td></tr>")
     head = "<tr><th>GW</th><th>Player</th><th>Reason</th><th class='num'>Miss</th></tr>"
     return card(f"<div class='scroll'><table class='fpl'><thead>{head}</thead><tbody>{''.join(rows)}</tbody>"
                 "</table></div>", title,
                 "The 5 largest errors of the last 3 scored gameweeks. Miss = projected − scored: "
-                "+ cyan = too high, − purple = too low.")
+                "+ = too high, − = too low.")
 
 
 def comparison_card(c: pd.DataFrame | None) -> str:
@@ -436,7 +437,7 @@ BAR_WORDS = {"pass": "pass", "fail": "fail", "no data": "no data"}  # step 4.2's
 
 
 def bar_boxes(bar: dict | None, results: dict[int, str]) -> str:
-    """Step 5.2: the bar's gameweeks (GW13 to GW18) as boxes: lime edge for a pass, pink for a fail, a dashed faint edge
+    """Step 5.2: the bar's gameweeks (GW13 to GW18) as boxes: lime edge for a pass, magenta for a fail, a dashed faint edge
     for no data or a gameweek not scored yet. Each box holds its gameweek and the word (nothing before the results).
     results: gameweek -> step 4.2's result ("pass", "fail" or "no data"). Empty text without a bar."""
     if not bar:
@@ -499,12 +500,12 @@ def scoreboard_part(title: str, totals: dict | None, empty: str, *, note: str = 
 
 
 def scoreboard_card(live: str, backtest: str) -> str:
-    """Step 5.2: a pink edge (the card of the bar)."""
+    """The Scoreboard card (step 4.2). Step 11b: a plain card; the bar's boxes carry pass and fail."""
     return card(live + backtest, "Scoreboard",
                 "Top 20: the average real points per player of the 20 players with the highest projection, against "
                 "FPL's top 20, the season-average top 20 and the real best 20. Captain: real points × 2 of the number 1 "
                 "(0 if he did not play). Typical error: on the same players as FPL's number. Range: the share of real "
-                "points between p10 and p90; points are whole numbers, so about 93% is expected, not 80%.", kind="bar")
+                "points between p10 and p90; points are whole numbers, so about 93% is expected, not 80%.")
 
 
 # ---------- step 4.5: this gameweek so far (provisional) ----------
@@ -532,7 +533,7 @@ def so_far_card(s=None, gameweek: int | None = None, message: str | None = None)
     title = f"GW{gw} so far (provisional)"
     if s is None:
         return card(f"<p class='muted' style='margin:0'>{escape(message or '')}</p>", title, SO_FAR_NOTE, "live")
-    read = f" Read from FPL at {s.fetched_at:%H:%M} UTC." if s.fetched_at is not None else ""
+    read = f" Read from FPL at {times.clock(s.fetched_at)}." if s.fetched_at is not None else ""
     if not s.has_file:
         return card(f"<p class='muted' style='margin:0'>No saved projection for GW{gw}, so there is nothing to score. "
                     f"{escape(so_far_progress(s.progress))}{read}</p>", title, SO_FAR_NOTE, "live")
@@ -578,7 +579,7 @@ def price_card(score) -> str:
     score: src.fpl.record.prices.Score, or None while it loads."""
     title = "FPL's price forecast"
     if score is None:
-        return card("<p class='muted' style='margin:0'>Loading…</p>", title, kind="price")
+        return card("<p class='muted' style='margin:0'>Loading…</p>", title)
     from src.fpl.record import prices
     text = prices.summary(score)
     lead = f"<p class='note' style='margin:0 0 6px 0'>{escape(text[:1].upper() + text[1:])}</p>"
@@ -587,13 +588,12 @@ def price_card(score) -> str:
             "came true. <b>Foreseen</b>: real changes that FPL forecast. Locked players have no forecast change.")
     n = score.nights
     if n.empty:
-        return card(lead, title, note, "price")
+        return card(lead, title, note)
     head = ("<tr><th class='sticky'>Night</th><th class='num'>Forecast</th><th class='num'>Happened</th>"
             "<th class='num'>Real</th><th class='num'>Foreseen</th></tr>")
     body = []
     for r in n.tail(PRICE_NIGHTS).iloc[::-1].itertuples(index=False):
-        night = pd.Timestamp(r.night)
-        label = f"<b>{night:%a %d %b}</b>"
+        label = f"<b>{times.calendar_day(r.night)}</b>"  # FPL's UK night: a calendar day, not a time
         if r.status != "scored":
             body.append(f"<tr><td class='sticky'>{label}</td><td class='plain muted' colspan='4' "
                         f"style='white-space:normal'>{escape(str(r.status))}</td></tr>")
@@ -619,7 +619,7 @@ def price_card(score) -> str:
                  "<div class='scroll'><table class='fpl'><thead><tr><th class='sticky'>Likelihood</th>"
                  "<th class='num'>Players</th><th class='num'>Happened</th><th class='num'>Foreseen</th></tr></thead>"
                  f"<tbody>{rows}</tbody></table></div>")
-    return card(lead + nights + by_lk, title, note, "price")
+    return card(lead + nights + by_lk, title, note)
 
 
 # ---------- the spot check (risk R7) ----------
@@ -864,7 +864,7 @@ def better_dots(move: str) -> str:
 
 
 def _move_box(move: str, moved: bool, body: str) -> str:
-    """Step 5.2: the move card: lime when it makes or suggests a move, cyan when it saves or holds."""
+    """The move card: a lime edge when it makes or suggests a move, a plain edge when it saves or holds (step 11b)."""
     return (f"<div class='card movebox k-{'move' if moved else 'hold'}'><p class='pnote mv'><b>{escape(move)}</b></p>"
             f"{better_dots(move)}{body}</div>")
 

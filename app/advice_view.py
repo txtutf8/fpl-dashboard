@@ -27,7 +27,7 @@ from src.fpl.optimizer import team as T
 
 from . import chips_view as CV
 from . import projections_view as PV
-from . import selectable
+from . import selectable, times
 from .pitch import Card
 from .spot_check import flag
 
@@ -216,7 +216,7 @@ def move_line(plan: PL.Plan, data) -> str:
 
 
 def makes_move(plan: PL.Plan) -> bool:
-    """Step 5.2: this week's plan makes a move (the move card is lime), else it saves or holds (cyan).
+    """Step 5.2: this week's plan makes a move (the move card's edge is lime), else it saves or holds (a plain edge).
     Step 6b.1: a chip this week is a move too (lime)."""
     return chip_plays(plan) or (plan.status == PL.MOVE and bool(plan.moves))
 
@@ -326,7 +326,7 @@ def notes(plan: PL.Plan, data, warnings: list[str] | None) -> list[str]:
 
 def settings_line(advice: O.Advice, data, seconds: float | None = None, plan: PL.Plan | None = None) -> str:
     """"For your squad at the GW12 deadline. Settings: horizon 6, 7 of 10, 1.0 point; with a hit 8 of 10, 2.0 points;
-    up to 2 moves a week, 20 plans kept. Projections made 14:05 UTC." """
+    up to 2 moves a week, 20 plans kept. Projections made 14:05 UTC." (the time in the reader's zone, step 11b)"""
     s = advice.settings
     where = f"the GW{advice.squad_gameweek} deadline" if advice.squad_gameweek else "the last deadline"
     text = (f"For your squad at {where}. Settings: horizon {s['horizon']}, {s['min_share'] * 10:g} of 10, "
@@ -342,7 +342,7 @@ def settings_line(advice: O.Advice, data, seconds: float | None = None, plan: PL
     text += "."
     made = getattr(data, "made_at", None)
     if made is not None:
-        text += f" Projections made {made:%H:%M} UTC."
+        text += f" Projections made {times.clock(made)}."
     if seconds is not None:
         text += f" Built in {seconds:.0f} s."
     return text
