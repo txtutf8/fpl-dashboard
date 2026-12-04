@@ -31,7 +31,9 @@ Build every block of the dashboard sketch that real data can feed now. Then run 
 | 7 | 9 | Other competitions in a simple form: cup and European matches from ClubElo (free) | Data, Model | Players |
 | 8 | Tuning: 4.4, 4.3, challengers, markets (8) | After the finished version has run for a while | Tracking, Model | Record |
 Plan (4 Dec 2026): the Forecast design as steps 11a to 11g, after 6b.1 and before 6c. The decisions on its eleven points are in `docs/design.md`.
-One Code session at a time: every step changes `app/streamlit_app.py`. The team ID goes into the app after 11d (decided 4 Dec 2026, risk R18): the advice card then shows R18's two lines from the first real use. 6b.1 first: it has a deadline (the GW19 deadline, 1 Jan 2027) and changes the same tabs. 6c after 11g: its controls go on the new screens.
+One Code session at a time: every step changes `app/streamlit_app.py`. The team ID goes into the app after 11d (decided 4 Dec 2026, risk R18): the advice card then shows R18's two lines from the first real use.
+6b.1 does not wait for 2 scored gameweeks (decided 4 Dec 2026, risk R18). Reasons: a finished version first (30 Nov 2026); the model team tests the chips at no risk; the team ID waits for 11d, so chip advice reaches the real team only after 11d.
+Cost: the real team's set-1 chips get advice only if 11d is merged before the GW19 deadline (1 Jan 2027); else they are chosen by hand. 6b.1 first: it has a deadline (the GW19 deadline, 1 Jan 2027) and changes the same tabs. 6c after 11g: its controls go on the new screens.
 Plans (3 Dec 2026): 6b.1, the chips (`docs/steps/step-6b.1-chips.md`), and 4.5.1, the projection under the points. 4.5.1 is dashboard only and can be built next to 6b.1.
 Order change (3 Dec 2026): 5.2, the neon space look, after 6b and before 6b.1. Dashboard only; the sketch was approved the same day.
 Split (3 Dec 2026): 6b is the transfer plan, 6b.1 the chips, so each session stays small. Both before the GW19 deadline (1 Jan 2027), when the first chip set ends.
