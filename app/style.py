@@ -502,6 +502,211 @@ details.wl-pfold[open] > summary .chev {{ transform: rotate(90deg); }}
 .cr-small {{ font-size: 12px; color: {MUTED}; margin: 6px 0 0 0; line-height: 1.45; }}
 """
 
+# ---------- step 11.1e: Player (lean) and its three Advanced screens (app/player_lean_render.py) ----------
+# Pictures 04, 15, 16 and 17 (docs/design/lean-electric/). Phone first: nothing scrolls sideways at 390 px, except the
+# chips' own row. The page wraps its body in .pp.wl.pl, so step 11c's fonts and Week lean's rows and words apply.
+
+PLOT_H = 96  # px: POINTS VS PREDICTION's plot (player_lean_render.PLOT)
+PLAYER_SEARCH_KEY = "player_search"  # the search field's widget key: Streamlit gives its box the class st-key-player_search
+PLAYER_LEAN_CSS = f"""
+.pl .k {{ display: inline-block; flex: none; box-sizing: border-box; }}
+.pl-lh {{ display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }}
+.pl-lr {{ font-family: {DISPLAY}; font-weight: 700; font-size: 18px; color: {TEXT}; }}
+.pl-lr.sm {{ font-family: {BODY}; font-weight: 400; font-size: 12px; color: {MUTED}; }}
+.pl-sec {{ margin: 16px 0 0 0; }}
+.pl-small {{ font-size: 12px; color: {MUTED}; margin: 6px 0 0 0; line-height: 1.45; }}
+.pl-sent {{ font-size: 13px; line-height: 1.45; margin: 8px 0 0 0; }}
+.pl-src {{ font-size: 11.5px; color: {MUTED}; margin: 6px 0 0 0; line-height: 1.45; padding-left: 8px;
+  border-left: 2px solid {SLATE}; }}
+.pl-news {{ font-size: 13.5px; color: {AMBER}; margin: 12px 0 0 0; line-height: 1.4; }}
+.pl .muted {{ color: {MUTED}; }}
+.pl .good {{ color: {GOOD}; }}
+.pl .bad {{ color: {BAD}; }}
+/* 1. Search results and chips (in a nav box: each is a link that sets the address). */
+.pl-hits {{ display: flex; flex-direction: column; margin: 0 0 6px 0; border-radius: {R_ROW}; background: {SURFACE};
+  border: 1px solid {LINE}; overflow: hidden; }}
+a.pl-hit {{ display: flex; flex-direction: column; justify-content: center; min-height: {TAP}; padding: 4px 14px;
+  border-bottom: 1px solid {ROW_LINE}; color: {TEXT}; box-sizing: border-box; }}
+a.pl-hit:last-child {{ border-bottom: 0; }}
+.pl-hn {{ font-size: 14px; font-weight: 600; }}
+.pl-hl {{ font-size: 11.5px; color: {MUTED}; }}
+.pl-none {{ font-size: 12.5px; color: {MUTED}; margin: 0 0 6px 2px; line-height: 1.4; }}
+.pl-chips {{ display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: none; }}
+a.pl-chip {{ flex: none; display: flex; align-items: center; min-height: {TAP}; color: {TEXT}; }}
+a.pl-chip span {{ display: flex; align-items: center; height: 36px; padding: 0 12px; border-radius: {R_PILL};
+  border: 1px solid {LINE}; font-size: 13px; font-weight: 600; white-space: nowrap; box-sizing: border-box; }}
+a.pl-chip.on span {{ background: {VIOLET_FILL}; border-color: {VIOLET_FILL}; color: {TEXT}; }}
+/* 2. The player card (Surface hero). */
+.pl-card {{ margin: 6px 0 0 0; }}
+.pl-who {{ display: flex; align-items: center; gap: 12px; min-width: 0; }}
+.pl-ini {{ flex: none; width: 52px; height: 52px; border-radius: 50%; background: {SURFACE_2};
+  border: 1.5px solid {VIOLET_FILL}; display: flex; align-items: center; justify-content: center; font-size: 18px;
+  font-weight: 700; color: {TEXT}; box-sizing: border-box; }}
+.pl-nm {{ min-width: 0; }}
+.pl .pl-name {{ font-family: {DISPLAY} !important; font-weight: 700 !important; font-size: 28px; line-height: 1;
+  margin: 0; padding: 0; color: {TEXT}; overflow-wrap: anywhere; }}
+.pl-line {{ font-size: 12px; color: {MUTED}; margin: 3px 0 0 0; line-height: 1.35; }}
+.pl-tags {{ display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 0 0; }}
+.pl-flag {{ font-size: 12px; font-weight: 700; padding: 2px 9px; border-radius: {R_PILL}; background: {AMBER_BOX};
+  border: 1px solid {AMBER}; color: {AMBER}; }}
+.pl-xp {{ display: flex; align-items: baseline; gap: 8px; margin: 14px 0 0 0; flex-wrap: wrap; }}
+.pl-xp b {{ font-family: {DISPLAY}; font-weight: 700; font-size: 52px; line-height: 0.9; }}
+.pl-xp span {{ font-size: 13px; color: {MUTED}; }}
+.pl-conf {{ margin: 10px 0 0 0; padding: 6px 10px; border-left: 3px solid {SLATE}; font-size: 12.5px; line-height: 1.4;
+  color: {TEXT}; }}
+/* The range bars: a Track line, the range (Faint), the white dot at expected. */
+.pl-range, .pl-fmc {{ position: relative; height: 30px; margin: 10px 0 0 0; }}
+.pl-range.short {{ height: 14px; }}
+.pl-track {{ position: absolute; left: 0; right: 0; top: 5px; height: 2px; background: {TRACK}; }}
+.pl-rng {{ position: absolute; top: 2px; height: 8px; border-radius: {R_PILL}; background: {FAINT}; }}
+.pl-xd {{ position: absolute; top: 1px; width: 10px; height: 10px; margin-left: -5px; border-radius: 50%;
+  background: {TEXT}; }}
+.pl-rl {{ position: absolute; top: 16px; transform: translateX(-50%); font-size: 11px; color: {MUTED}; white-space: nowrap; }}
+.pl-rline {{ font-size: 11px; color: {MUTED}; margin: 2px 0 0 0; }}
+/* 3. NEXT 6: six heat cells. */
+.pl-heat {{ display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 5px; margin: 6px 0 0 0; }}
+.pl-h {{ display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 0; }}
+.pl-hg, .pl-ho {{ font-size: 10px; color: {MUTED}; white-space: nowrap; }}
+.pl-ho {{ display: flex; flex-direction: column; align-items: center; line-height: 1.25; }}
+.pl-hc {{ position: relative; width: 100%; height: 34px; border-radius: 8px; display: flex; align-items: center;
+  justify-content: center; font-family: {DISPLAY}; font-weight: 700; font-size: 17px; }}
+.pl-hc i {{ position: absolute; top: 1px; right: 4px; font-style: normal; font-family: {BODY}; font-size: 9px;
+  font-weight: 600; }}
+.pl-hc.blank {{ background: transparent; border: 1.5px dashed {FAINT}; color: {MUTED}; box-sizing: border-box; }}
+/* 4. POINTS VS PREDICTION: one column per gameweek on one 0-15 scale. */
+.pl-key {{ display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 11px; color: {MUTED}; margin: 6px 0; }}
+.pl-key span {{ display: inline-flex; align-items: center; gap: 5px; }}
+.pl-key .k.pd {{ width: 9px; height: 9px; border-radius: 50%; background: {TEXT}; }}
+.pl-key .k.sd {{ width: 7px; height: 7px; transform: rotate(45deg); background: {TEXT}; }}
+.pl-key .k.up, .pl-key .k.dn {{ width: 14px; height: 2px; }}
+.pl-key .k.up {{ background: {GOOD}; }}
+.pl-key .k.dn {{ background: {BAD}; }}
+.pl-cols {{ display: grid; gap: 2px; }}
+.pl-col {{ display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 0; }}
+.pl-plot {{ position: relative; width: 100%; height: {PLOT_H}px; border-bottom: 1px solid {LINE}; }}
+.pl-plot i {{ position: absolute; left: 50%; display: block; }}
+.pl-ln {{ width: 2px; margin-left: -1px; }}
+.pl-ln.up {{ background: {GOOD}; }}
+.pl-ln.dn {{ background: {BAD}; }}
+.pl-pd {{ width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; border-radius: 50%; background: {TEXT}; z-index: 2; }}
+.pl-sd {{ width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; transform: rotate(45deg); background: {TEXT}; z-index: 3; }}
+.pl-sd.h {{ background: {GOOD}; }}  /* no glow: the one glow is the main card's (step 5.2's rule) */
+.pl-x2 {{ position: absolute; top: -2px; left: 0; right: 0; text-align: center; font-size: 9px; color: {MUTED};
+  font-weight: 600; }}
+.pl-sc {{ font-family: {DISPLAY}; font-weight: 700; font-size: 15px; line-height: 1.1; }}
+.pl-gw {{ font-size: 9px; color: {MUTED}; white-space: nowrap; line-height: 1.2; min-height: 11px; }}
+.pl-cols.dense {{ gap: 1px; }}
+.pl-cols.dense .pl-pd, .pl-cols.dense .pl-sd {{ width: 7px; height: 7px; margin: -3.5px 0 0 -3.5px; }}
+.pl-tot {{ display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin: 8px 0 0 0;
+  font-size: 13px; }}
+.pl-tot b {{ font-family: {DISPLAY}; font-weight: 700; font-size: 22px; }}
+/* The Advanced screens' cards: "Haaland GW14 at BRE" at the left, a number at the right. */
+.pl-ch {{ display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }}
+.pl-cn {{ font-size: 15px; font-weight: 600; min-width: 0; overflow-wrap: anywhere; }}
+.pl-cn .muted {{ font-weight: 400; }}
+.pl-cx {{ font-family: {DISPLAY}; font-weight: 700; font-size: 22px; white-space: nowrap; }}
+.pl-cx span {{ font-family: {BODY}; font-weight: 400; font-size: 11px; color: {MUTED}; }}
+.pl-cbig {{ font-family: {DISPLAY}; font-weight: 700; font-size: 30px; line-height: 1; }}
+.pl .card.pl-card {{ margin-bottom: 0; border-radius: {R_GROUP}; }}
+/* 20 matches like this one (picture 15): 20 tiles, the counts, floor, middle and ceiling, this season's tiles. */
+.pl-tiles {{ display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 7px; margin: 14px 0 0 0; }}
+.pl-t {{ display: block; width: 100%; aspect-ratio: 1; border-radius: 8px; box-sizing: border-box; }}
+.pl-t.no, .pl .k.no {{ border: 1.5px dashed {FAINT}; }}
+.pl-t.gr, .pl .k.gr {{ background: {FAINT}; }}
+.pl-t.hl, .pl .k.hl {{ background: {GOOD}; }}
+.pl-cnt {{ display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 14px 0 0 0; }}
+.pl-cnt b {{ display: block; font-family: {DISPLAY}; font-weight: 700; font-size: 26px; line-height: 1; }}
+.pl-cnt span {{ display: flex; align-items: center; gap: 5px; font-size: 11px; color: {MUTED}; margin-top: 3px; }}
+.pl-cnt .k, .pl-keys .k, .pl-ml .k {{ width: 9px; height: 9px; border-radius: 3px; }}
+.pl-fmc {{ height: 64px; margin-top: 12px; }}
+.pl-fmc.short {{ height: 34px; }}
+.pl-fmc .pl-track {{ top: 20px; }}
+.pl-fmc .pl-rng {{ top: 16px; height: 10px; }}
+.pl-fmc .pl-xd {{ top: 15px; width: 12px; height: 12px; margin-left: -6px; }}
+.pl-tick {{ position: absolute; top: 12px; width: 2px; height: 18px; margin-left: -1px; background: {MUTED}; }}
+.pl-xv {{ position: absolute; top: -4px; transform: translateX(-50%); font-size: 11px; font-weight: 600;
+  white-space: nowrap; }}
+.pl-fl {{ position: absolute; top: 36px; transform: translateX(-50%); text-align: center; font-size: 11px; color: {MUTED};
+  line-height: 1.2; }}
+.pl-fl strong, .pl-fmc3 strong {{ color: {TEXT}; }}
+.pl-fmc3 {{ display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); font-size: 11px; color: {MUTED};
+  line-height: 1.2; text-align: center; }}
+.pl-stiles {{ display: grid; grid-template-columns: repeat(auto-fill, minmax(20px, 1fr)); gap: 4px; margin: 10px 0 0 0; }}
+.pl-stiles > div {{ display: flex; flex-direction: column; align-items: center; gap: 3px; }}
+/* How the points build up (picture 16): the waterfall with the season column, IN ONE LINE. */
+.pl-wf {{ margin: 14px 0 6px 0; }}
+.pl-wr {{ display: grid; grid-template-columns: 96px minmax(0, 1fr) 58px; gap: 8px; align-items: center; height: 34px;
+  border-bottom: 1px solid {ROW_LINE}; }}
+.pl-wr.pl-wh {{ height: auto; border: 0; padding-bottom: 4px; font-size: 10px; color: {MUTED}; }}
+.pl-wt {{ position: relative; height: 12px; display: block; }}
+.pl-wt span {{ position: absolute; transform: translateX(-50%); }}
+.pl-wt span:first-child {{ transform: none; }}
+.pl-wt span:last-child {{ transform: translateX(-100%); }}
+.pl-wl {{ font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }}
+.pl-wa {{ position: relative; height: 16px; display: block; }}
+.pl-g {{ position: absolute; top: 0; bottom: 0; border-left: 1px dashed {TRACK}; }}
+.pl-wb {{ position: absolute; top: 2px; height: 12px; border-radius: 4px; }}
+.pl-wb.playing, .pl-seg.playing, .pl .k.playing {{ background: {FAINT}; }}
+.pl-wb.attack, .pl-seg.attack, .pl .k.attack {{ background: {GOOD}; }}
+.pl-wb.defence, .pl-seg.defence, .pl .k.defence {{ background: {VIOLET}; }}
+.pl-wb.bonus, .pl-seg.bonus, .pl .k.bonus {{ background: {TEXT}; }}
+.pl-wb.lost {{ background: {BAD}; }}
+.pl-wb.t {{ top: 1px; height: 14px; background: {TEXT}; }}
+.pl-wv {{ position: absolute; top: 0; line-height: 16px; font-size: 12px; font-weight: 600; white-space: nowrap; }}
+.pl-bs {{ text-align: right; font-size: 13px; font-weight: 600; white-space: nowrap; }}
+.pl-bs.tot {{ font-size: 14px; font-weight: 700; }}
+.pl-ar {{ font-size: 9px; }}
+.pl-wr.tot {{ height: 40px; border-bottom: 0; }}
+.pl-wr.tot .pl-wl {{ font-size: 14px; font-weight: 700; }}
+.pl-wtv {{ position: absolute; top: -3px; line-height: 22px; font-family: {DISPLAY}; font-weight: 700; font-size: 20px;
+  white-space: nowrap; }}
+.pl-wtv.in {{ color: {DARK_TEXT}; }}
+.pl-ol {{ display: flex; justify-content: space-between; align-items: baseline; gap: 10px; font-size: 13px;
+  margin: 12px 0 0 0; }}
+.pl-ol b {{ font-family: {DISPLAY}; font-weight: 700; font-size: 18px; }}
+.pl-gl {{ font-size: 11px; color: {MUTED}; }}
+.pl-split {{ display: flex; height: 14px; margin: 5px 0 0 0; border-radius: 6px; overflow: hidden; background: {TRACK}; }}
+.pl-seg {{ display: block; height: 100%; }}
+.pl-keys {{ display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin: 12px 0 0 0; }}
+.pl-kk {{ display: flex; align-items: center; gap: 5px; margin-bottom: 3px; font-size: 11px; color: {MUTED}; }}
+.pl-kv {{ font-size: 13px; color: {TEXT}; white-space: nowrap; }}
+/* Minutes (picture 17): the chance of 60+ large, four bucket rows, this season's bars. */
+.pl-mc {{ display: flex; flex-direction: column; align-items: flex-end; text-align: right; gap: 2px; }}
+.pl-mc b {{ font-family: {DISPLAY}; font-weight: 700; font-size: 30px; line-height: 1; }}
+.pl-mc > span:not(.wl-word) {{ font-size: 11px; color: {MUTED}; }}
+.pl-mt {{ margin: 12px 0 0 0; }}
+.pl-mr {{ display: grid; grid-template-columns: 92px minmax(0, 1fr) 64px; gap: 8px; align-items: center; height: 38px;
+  border-bottom: 1px solid {ROW_LINE}; }}
+.pl-mr.pl-mh {{ height: auto; border: 0; padding-bottom: 4px; font-size: 10px; color: {MUTED}; }}
+.pl-mr.pl-mh span:last-child, .pl-mp {{ text-align: right; }}
+.pl-ml {{ display: flex; align-items: center; gap: 7px; font-size: 13px; white-space: nowrap; }}
+.pl-ml .k {{ width: 10px; height: 10px; }}
+.pl-mb {{ position: relative; height: 16px; display: block; }}
+.pl-mbar {{ position: absolute; top: 2px; left: 0; height: 12px; border-radius: 4px; box-sizing: border-box; }}
+.pl-mbar.f90, .pl-mn.f90, .pl .k.f90 {{ background: {GOOD}; }}
+.pl-mbar.f60, .pl-mn.f60, .pl .k.f60 {{ background: {VIOLET}; }}
+.pl-mbar.u60, .pl-mn.u60, .pl .k.u60 {{ background: {FAINT}; }}
+.pl-mbar.no, .pl-mn.no, .pl .k.no {{ border: 1.5px dashed {FAINT}; }}
+.pl-mv {{ position: absolute; top: 0; line-height: 16px; font-size: 12px; font-weight: 600; white-space: nowrap; }}
+.pl-mp {{ font-size: 13px; font-weight: 600; }}
+.pl-msum {{ display: flex; justify-content: space-between; align-items: baseline; margin: 10px 0 0 0; }}
+.pl-msum span {{ font-size: 13px; color: {MUTED}; }}
+.pl-msum b {{ font-family: {DISPLAY}; font-weight: 700; font-size: 20px; }}
+.pl-mins {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(14px, 1fr)); gap: 4px; margin: 10px 0 0 0;
+  align-items: end; }}
+.pl-mins > div {{ display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 0; }}
+.pl-mbox {{ position: relative; width: 100%; height: 64px; }}
+.pl-mn {{ position: absolute; left: 0; right: 0; bottom: 0; border-radius: 4px; box-sizing: border-box; }}
+.pl-mn.no {{ height: 6px; }}
+.pl-mcount {{ display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin: 10px 0 0 0; font-size: 11px;
+  color: {MUTED}; }}
+.pl-mcount b {{ display: block; font-family: {DISPLAY}; font-weight: 700; font-size: 20px; color: {TEXT}; }}
+"""
+PLAYER_SEARCH_CSS = f"""
+.st-key-{PLAYER_SEARCH_KEY} [data-baseweb="input"] {{ border-radius: {R_ROW}; background: {SURFACE}; border-color: {LINE}; }}
+.st-key-{PLAYER_SEARCH_KEY} input {{ min-height: {TAP}; font-size: 14px; }}
+"""
+
 # ---------- step 11f: Plan (app/plan_render.py). Phone first: each lane column is 37 px or more at 390 px ----------
 
 LANE_MIN = 37  # px: the narrowest a gameweek column may be at 390 px (the step file)
@@ -947,6 +1152,7 @@ STREAMLIT_CSS = f"""
 {LINEUP_CSS}
 {POSITION_CSS}
 {PLAN_SWITCH_CSS}
+{PLAYER_SEARCH_CSS}
 """
 
 PAGE_CSS = f"""
@@ -993,6 +1199,7 @@ h1, h2, h3, h4, .hd {{ font-family: {DISPLAY} !important; font-weight: 700 !impo
 {PLAYER_CSS}
 {WEEK_CSS}
 {WEEK_LEAN_CSS}
+{PLAYER_LEAN_CSS}
 {PLAN_CSS}
 {RECORD_CSS}
 """

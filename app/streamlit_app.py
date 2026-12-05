@@ -63,6 +63,12 @@ the pill (last week's points; a tap opens step 11d's card), the call as a ring (
 chip, WHAT'S BEHIND IT (Transfers, Captain, Flags; lean decision 7's words), YOUR TEAM in three views, the Advanced
 row with R18's two lines, the fold-outs and the small print. Advanced: The call: 10 runs (the runs, WHY IT PASSED
 from config/optimizer.json, where the gain comes from, the captain's tiles). week_view.py keeps the numbers' source.
+Step 11.1e: Player lean (player_lean.py: the numbers and words; player_lean_render.py: the HTML) replaces step 11c's
+cards: a search in any position and the chips (the players opened this session, at most 8, the newest first; a tap
+swaps the player in place), the player card with his next match and its range, NEXT 6, POINTS VS PREDICTION with R4's
+line, two status rows (Minutes, Form; lean decision 7's words) and the Advanced row. Three Advanced screens: 20 matches
+like this one, How the points build up (with step 11.1a's season points by part, read in the background) and Minutes.
+player_view.py keeps the numbers' source.
 """
 
 from __future__ import annotations
@@ -91,7 +97,8 @@ from app import model_team_view as MV  # noqa: E402
 from app import nav  # noqa: E402
 from app import plan_render as PNR  # noqa: E402
 from app import plan_view as PNV  # noqa: E402
-from app import player_render as PR  # noqa: E402
+from app import player_lean as PLE  # noqa: E402
+from app import player_lean_render as PLER  # noqa: E402
 from app import player_view as PLV  # noqa: E402
 from app import players_render as PLR  # noqa: E402
 from app import players_view as PSV  # noqa: E402
@@ -847,27 +854,121 @@ def incoming(bg: sources.Background, proj: sources.Result | None) -> set[int]:
         return set()
 
 
+CHIPS_KEY = "players_opened"  # session state: the players opened this session, the newest first (step 11.1e).
+# Not "player_chips": that is the chips box's own key, and Streamlit drops a box's state when the box is not shown.
+SEARCH_FOR = "player_search_for"  # session state: the player the search field was typed for
+
+
+def remember(pid: int) -> None:
+    """Step 11.1e: an opened player becomes the first chip (at most 8; an earlier chip of his goes)."""
+    st.session_state[CHIPS_KEY] = PLE.remember(st.session_state.get(CHIPS_KEY, []), pid)
+
+
+def player_tools(data: sources.ProjectionData, pid: int | None, link) -> None:
+    """Step 11.1e: the search field ("Search any player"), its results and the chips (picture 04). Each result and
+    chip is a link that sets the address (link(pid)): a tap swaps the player in place. A new player empties the
+    search."""
+    if st.session_state.get(SEARCH_FOR) != pid:
+        st.session_state[S.PLAYER_SEARCH_KEY] = ""
+        st.session_state[SEARCH_FOR] = pid
+    text = st.text_input(PLE.SEARCH, key=S.PLAYER_SEARCH_KEY, placeholder=PLE.SEARCH, label_visibility="collapsed")
+    found = PLE.search(data, text)
+    if found["text"]:
+        show_nav("player_found", PLER.found(found, link))
+    chips = PLE.chips(data, st.session_state.get(CHIPS_KEY, []), pid)
+    if chips:
+        show_nav("player_chips", PLER.chips(chips, link))
+
+
 def player_page(bg: sources.Background, status: freshness.Status, value, back: str):
-    """Step 11c: one player's past and future (docs/design.md, "Screen: Player"). Step 11.1b: the header's back link
-    returns to the section he was opened from (back); the tab bar shows that section. The forecast parts show at once;
-    the so-far parts wait for step 11a's tables."""
+    """Player lean (docs/design.md, "Screen: Player (lean)"; step 11.1e): the search and the chips, the player card,
+    NEXT 6, POINTS VS PREDICTION, the two status rows and the Advanced metrics row. The header's back link returns to
+    the section he was opened from (back). The forecast parts show at once; the so-far parts wait for step 11a."""
     proj, data = projections(bg)
     if data is None:
         show_error("The projections", proj.error if proj else "no result")
         return
     pid = PLV.player_id(value)
-    key = sources.season_so_far_key()
-    res, _ = bg.get("season_so_far", key, sources.season_so_far)
-    so = res.value if res is not None and not res.error else None
-    page = PLV.page(data, pid, so, incoming(bg, proj), freshness.utc_now()) if pid is not None else None
+    so, res, key = season_so_far(bg)
+    page = PLE.page(data, pid, so, incoming(bg, proj), freshness.utc_now()) if pid is not None else None
+    if page is not None:
+        remember(pid)
+    player_tools(data, pid if page is not None else None, lambda p: nav.href(back, None, p))
     if page is None:  # edge case F44: an old link, a typo, a player FPL removed
-        show(PR.unknown(back))
+        show(PLER.unknown(back))
         return
-    show(PR.page(page, back))
+    show(PLER.page(page))
+    show_nav("player_adv", ADV.row("player", player=pid))
     if res is not None and res.error:
         show_error("Expected so far", res.error)
     elif res is None:
         wait_for_season(bg, key)
+
+
+# ---------- the three Advanced player screens (step 11.1e) ----------
+
+@st.fragment(run_every=3)
+def wait_for_parts(bg: sources.Background, key: str):
+    """Reruns the page when step 11.1a's season points by part are ready (about 1 second)."""
+    res, _ = bg.get("season_parts", key, sources.season_parts)
+    if res is not None and res.key == key:
+        st.rerun()
+
+
+def season_parts(bg: sources.Background) -> tuple[dict | None, sources.Result | None, str]:
+    """Step 11.1a's season points by part and step 2's minutes, from the background: (the tables or None, the result,
+    its key)."""
+    key = sources.season_parts_key()
+    res, _ = bg.get("season_parts", key, sources.season_parts)
+    return (res.value if res is not None and not res.error and res.key == key else None), res, key
+
+
+def player_screen(bg: sources.Background, screen, player, body, needs: str):
+    """One Advanced player screen under its frame: the search and the chips, then body(data, pid, tables) for the
+    player in the address, else the newest chip; with neither: a line to pick one. needs: "so" (step 11a's tables)
+    or "parts" (step 11.1a's); each loads in the background, and its part says so until then."""
+    proj, data = projections(bg)
+    if data is None:
+        show_error("The projections", proj.error if proj else "no result")
+        return
+    chips = st.session_state.get(CHIPS_KEY, [])
+    pid = player if player is not None else (chips[0] if chips else None)
+    known = pid is not None and PLV.info(data, pid) is not None
+    if known:
+        remember(pid)
+    player_tools(data, pid if known else None, lambda p: nav.href(ADV.SECTION, screen.name, p))
+    if pid is None:
+        show(PLER.pick())
+        return
+    if not known:  # edge case F44
+        show(PLER.unknown("players"))
+        return
+    if needs == "so":
+        tables, res, key = season_so_far(bg)
+    else:
+        tables, res, key = season_parts(bg)
+    show(body(data, pid, tables, res))
+    if res is not None and res.error:
+        show_error("Expected so far" if needs == "so" else "The season's points by part", res.error)
+    elif tables is None:
+        (wait_for_season if needs == "so" else wait_for_parts)(bg, key)
+
+
+def twenty_screen(bg: sources.Background, status: freshness.Status, screen, player):
+    """Advanced · 20 matches like this one (picture 15): 20 tiles per match, floor, middle and ceiling, this season."""
+    player_screen(bg, screen, player, lambda d, pid, so, res: PLER.twenty(PLE.twenty(d, pid, so)), "so")
+
+
+def build_screen(bg: sources.Background, status: freshness.Status, screen, player):
+    """Advanced · How the points build up (picture 16): the waterfall with step 11.1a's season figure per part."""
+    player_screen(bg, screen, player, lambda d, pid, parts, res: PLER.build_page(
+        PLE.build_screen(d, pid, parts, parts_loading=res is None or not res.error)), "parts")
+
+
+def minutes_screen(bg: sources.Background, status: freshness.Status, screen, player):
+    """Advanced · Minutes (picture 17): the four buckets per match, then this season's minutes (step 2's)."""
+    player_screen(bg, screen, player, lambda d, pid, parts, res: PLER.minutes(PLE.minutes_screen(d, pid, parts)),
+                  "parts")
 
 
 # ---------- the sections (step 11b) ----------
@@ -930,8 +1031,10 @@ SECTION_VIEWS = {"week": week, "players": players, "plan": plan, "record": recor
 
 # The views of the built Advanced screens: name -> view(bg, status, screen, player). Steps 11.1c to 11.1g add theirs
 # and set built=True in advanced.SCREENS (a test checks that the two agree).
-ADVANCED_VIEWS: dict = {"call-runs": call_screen, "spot-check": spot_screen, "back-test": backtest_screen}
-ADVANCED_LINES = {"spot-check": (RL.SPOT_LINE,), "back-test": (RL.R4_BACKTEST_TOP,)}  # under each screen's title
+ADVANCED_VIEWS: dict = {"call-runs": call_screen, "twenty-matches": twenty_screen, "build-up": build_screen,
+                        "minutes": minutes_screen, "spot-check": spot_screen, "back-test": backtest_screen}
+ADVANCED_LINES = {"spot-check": (RL.SPOT_LINE,), "back-test": (RL.R4_BACKTEST_TOP,),  # under each screen's title
+                  **{name: (line,) for name, line in PLE.FRAME_LINES.items()}}
 OWN_FRAME = {"call-runs"}  # these views draw their frame: its line comes from the data (the plan's gameweeks)
 
 

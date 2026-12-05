@@ -397,6 +397,23 @@ def season_so_far(data_dir: Path | None = None, variants_file: Path | None = Non
                          VARIANTS_FILE if variants_file is None else Path(variants_file))
 
 
+# ---------- step 11.1a: season points by part (step 11.1e's build-up and Minutes screens) ----------
+
+def season_parts_key(data_dir: Path | None = None) -> str:
+    """Changes with new results, deadline copies or player lists (step 2's results table reads them)."""
+    data_dir = DATA_DIR if data_dir is None else Path(data_dir)
+    return f"parts-{fingerprint([data_dir / d for d in ('daily', 'deadlines', 'gameweeks')])}"
+
+
+def season_parts(data_dir: Path | None = None) -> dict:
+    """Step 11.1a's tables, read once: "table" (one row per player per gameweek: the parts, fixtures and FPL's
+    total), "season" (parts.season: the sums and the weeks) and "minutes" (step 2's minutes per player per gameweek).
+    About 0.5 seconds; nothing is saved."""
+    from src.fpl.record import parts
+    p = parts.read(data_dir=DATA_DIR if data_dir is None else Path(data_dir))
+    return {"table": p.table, "season": parts.season(given=p), "minutes": p.minutes}
+
+
 # ---------- step 1.9: the score of FPL's price forecast ----------
 
 def price_score_key(data_dir: Path | None = None) -> str:

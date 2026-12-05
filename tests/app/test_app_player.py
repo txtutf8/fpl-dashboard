@@ -484,8 +484,7 @@ def test_the_address_opens_his_page_with_a_back_link_in_the_header(player_page):
     shows Players selected. A tap on it opens Players, with no player in the address."""
     at = open_page("31")
     words = words_of(at)
-    assert "Striker" in words and "His season" in words and "Week by week" in words
-    assert "Top forwards" in words and "+9 is far beyond that" in words
+    assert "Striker" in words and "POINTS VS PREDICTION" in words and "NEXT 6" in words  # step 11.1e: Player lean
     header = nav_html(at, "hdr")
     assert BACK.findall(header) == [("?section=players", "Players")]
     assert "class='title'" not in header  # the back link in place of the name
@@ -516,8 +515,8 @@ def test_a_hidden_player_s_page_opens(player_page, monkeypatch):
                         lambda *a, **k: with_ranges(fake.projection_data(hidden={12: "Has joined Getafe on loan"})))
     at = open_page("12")
     words = words_of(at)
-    assert "Hidden by FPL: Has joined Getafe on loan" in words and "His season" in words
-    assert "matches like this one" not in words
+    assert "Hidden by FPL: Has joined Getafe on loan" in words and "POINTS VS PREDICTION" in words  # step 11.1e
+    assert "matches like this one" not in words and "NEXT 6" not in words
 
 
 def test_a_failed_expected_so_far_shows_a_message_and_the_forecast(player_page, monkeypatch):
@@ -527,7 +526,7 @@ def test_a_failed_expected_so_far_shows_a_message_and_the_forecast(player_page, 
     at = open_page("31")
     words = words_of(at)
     assert "Expected so far did not load. The page shows the rest. Details: OSError: disk gone" in words
-    assert "disk gone" in words and "How the" in words and "Minutes · GW13" in words
+    assert "disk gone" in words and "NEXT 6" in words and "60+ minutes in GW13" in words  # step 11.1e: Player lean
 
 
 def test_the_list_and_the_map_open_the_page_with_a_tap():
