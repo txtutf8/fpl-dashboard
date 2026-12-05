@@ -78,7 +78,7 @@
       "used_in": null
     }
   ],
-  "code_version": "52d28c16baeab6328c1c26d1e94516cef9f9c5a7",
+  "code_version": "697843dd670e970850cf65f693605294aaa5ef4e",
   "deadline_time": "2026-12-05T11:00:00Z",
   "expected": 90.2,
   "first_squad_swaps": 15,
@@ -94,7 +94,7 @@
     14
   ],
   "missed": [],
-  "model_clock": "2026-12-05T09:37:50Z",
+  "model_clock": "2026-12-05T10:07:50Z",
   "moves": [],
   "numbers": "ep_next",
   "plan": {
@@ -141,11 +141,11 @@
       }
     ]
   },
-  "players_saved_at": "2026-12-05T09:37:17Z",
+  "players_saved_at": "2026-12-05T10:07:19Z",
   "players_source": "deadline",
   "problem": "",
   "returns_to": null,
-  "saved_at": "2026-12-05T09:38:03Z",
+  "saved_at": "2026-12-05T10:08:08Z",
   "settings": {
     "beam": 20,
     "fpl_min_gain": 1.0,
