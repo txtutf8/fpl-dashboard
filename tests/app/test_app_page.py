@@ -54,7 +54,8 @@ def texts(at: AppTest) -> str:
     """All text on the page: Markdown, captions, info boxes and HTML blocks."""
     parts = [e.value for e in at.markdown] + [e.value for e in at.caption] + [e.value for e in at.info]
     parts += [getattr(e, "proto", None) and e.proto.body or "" for e in at.get("html")]
-    parts += [nav_html(at, key) for key in ("hdr", "advanced", "tabs")]  # step 11.1b: the nav boxes
+    parts += [nav_html(at, key) for key in ("hdr", "advanced", "tabs", "week_adv")]  # step 11.1b: the nav boxes;
+    #                                                                     step 11.1d: Week's Advanced row and R18
     parts += [component_html(at, key) for key in ("record", "backtest", "spot")]  # step 11.1c: Record's boxes
     return "\n".join(str(p) for p in parts)
 

@@ -45,9 +45,9 @@ GROUPS = {
     "record": ("RECORD", "Is our data right? How did past seasons go?"),
 }
 
-# The 10 screens (the step file's table). Step 11.1c built the two of RECORD.
+# The 10 screens (the step file's table). Step 11.1c built the two of RECORD; step 11.1d The call: 10 runs.
 SCREENS = (
-    Screen("call-runs", "The call: 10 runs", "the call: 10 runs", "week", "11.1d"),
+    Screen("call-runs", "The call: 10 runs", "the call: 10 runs", "week", "11.1d", built=True),
     Screen("twenty-matches", "20 matches like this one", "20 matches", "player", "11.1e", player=True),
     Screen("build-up", "How the points build up", "build-up", "player", "11.1e", player=True),
     Screen("minutes", "Minutes", "minutes", "player", "11.1e", player=True),

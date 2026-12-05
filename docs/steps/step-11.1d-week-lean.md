@@ -2,7 +2,8 @@
 
 **Result:** Week answers "what do I do this week?": the call as a ring, one card per move, three status rows and your team. The runs, the swaps and the captain tiles move to an Advanced screen.
 
-**Status:** Planned (5 Dec 2026). After step 11.1c. Dashboard only (`app/`): not on the hourly jobs' path.
+**Status:** Built (5 Dec 2026). Done after Week with your team on a phone (watch list in `docs/steps/README.md`). Dashboard only (`app/`): not on the hourly jobs' path.
+What was built, the differences from the pictures and the changes to accept: `docs/how-it-works.md`, "Step 11.1d".
 
 **Depends on:** step 11d (Week's views: the call, last week, flags, lineup, fold-outs), 6a, 6b and 6b.1 (the advice, the plan, chips), 11a (the runs), 4.5 and 4.5.1 (this week so far), 1.8 (your team), 11.1b (look, tab bar, Advanced). Only their Outputs.
 

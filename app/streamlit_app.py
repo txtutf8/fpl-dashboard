@@ -58,6 +58,11 @@ scoreboard, the key numbers, calibration, bias, reasons, luck, misses, the model
 gameweek so far (step 4.5) and the model team's points (step 6a.1; the card left Plan). Running hot reads step 11a.
 Two Advanced screens: Spot check (3 players, a circle per line; nothing stored, lean decision 6) and Back-test by
 season (R4's line on top). The older notes above name cards and tabs that are gone; they say what each step built.
+Step 11.1d: Week lean (week_lean.py: the numbers and words; week_lean_render.py: the HTML) replaces step 11d's cards:
+the pill (last week's points; a tap opens step 11d's card), the call as a ring (N of 10, the gain), a card per move or
+chip, WHAT'S BEHIND IT (Transfers, Captain, Flags; lean decision 7's words), YOUR TEAM in three views, the Advanced
+row with R18's two lines, the fold-outs and the small print. Advanced: The call: 10 runs (the runs, WHY IT PASSED
+from config/optimizer.json, where the gain comes from, the captain's tiles). week_view.py keeps the numbers' source.
 """
 
 from __future__ import annotations
@@ -101,6 +106,8 @@ from app import spot_check as SC  # noqa: E402
 from app import style as S  # noqa: E402
 from app import team_view as TV  # noqa: E402
 from app import times  # noqa: E402
+from app import week_lean as WL  # noqa: E402
+from app import week_lean_render as WLR  # noqa: E402
 from app import week_render as WR  # noqa: E402
 from app import week_view as WV  # noqa: E402
 from src.fpl import live as L  # noqa: E402
@@ -376,9 +383,9 @@ def secret_team_id() -> str | None:
     return T.read_id(secret)
 
 
-# ---------- Week (step 11d) ----------
+# ---------- Week (step 11d; lean since step 11.1d) ----------
 
-LINEUP_KEY = S.LINEUP_KEY  # the switch of "Your lineup": forecast, result, season so far
+LINEUP_KEY = S.LINEUP_KEY  # the switch of "Your team": the next gameweek, the last result, the season
 
 
 def last_result(team_id: str, answers: T.Answers, mine: T.Team, data: sources.ProjectionData, live_gw: int | None):
@@ -434,14 +441,15 @@ def advice(bg: sources.Background, proj_key: str, mine: T.Team, data: sources.Pr
     return plan, res, ""
 
 
-def lineup_section(plan: PL.Plan, data: sources.ProjectionData, inputs: dict | None, live: bool, so: dict | None):
-    """Your lineup: the 11 after this week's moves, in three views (decision 2: the formation in the title)."""
+def team_section(plan: PL.Plan, data: sources.ProjectionData, inputs: dict | None, live: bool, so: dict | None):
+    """Your team (step 11.1d): the 11 after this week's moves in three views, one segment control (GW14 · GW13 result ·
+    Season), the key, one row per starter and the view's line. The numbers are step 11d's views (week_view)."""
     last = inputs["gameweek"] if inputs is not None else None
-    labels = WV.view_labels(data.made_for, last, live)
+    labels = WL.view_labels(data.made_for, last, live)
     views = [v for v in WV.VIEWS if v != "result" or inputs is not None]
     if st.session_state.get(LINEUP_KEY) not in views:
         st.session_state[LINEUP_KEY] = "forecast"
-    view = st.segmented_control("Your lineup", views, format_func=labels.get, key=LINEUP_KEY, required=True,
+    view = st.segmented_control("Your team", views, format_func=labels.get, key=LINEUP_KEY, required=True,
                                 label_visibility="collapsed", width="stretch")
     if view == "result":
         v = WV.result_view(plan, data, inputs, live)
@@ -449,61 +457,69 @@ def lineup_section(plan: PL.Plan, data: sources.ProjectionData, inputs: dict | N
         v = WV.season_view(plan, data, so)
     else:
         v = WV.forecast_view(plan, data)
-    show(WR.lineup(v, view, WV.formation(plan), labels[view]))
+    show(WLR.team(v, view, WL.team_line(v, view), WL.team_notes(v, view, plan, so)))
 
 
-def week(bg: sources.Background, status: freshness.Status):
-    """Week (docs/design.md, "Screen: Week"; step 11d): the deadline, your last gameweek, the call, the flags, your
-    lineup, after this week, three fold-outs and the small print. Every failure shows a plain card and the rest of the
-    page works. Never the ID, your name, team name or rank. Without a team ID: the deadline and the setup card only."""
-    try:
-        show(WR.deadline(WV.deadline(sources.deadline_times(), status.now or freshness.utc_now())))
-    except Exception:  # the deadline is extra: the rest of Week works without it
-        pass
+def read_team(bg: sources.Background) -> dict:
+    """Step 1.8's team for Week and The call: 10 runs. {"problem": the HTML to show instead} or the team: its ID (never
+    shown), FPL's answers, the team, its rows and the projections. No team ID: step 11d's two steps to add it."""
     try:
         team_id = secret_team_id()
     except T.TeamError as exc:
-        show(WR.message(exc.message, title="Your team"))
-        return
+        return {"problem": WLR.message(exc.message)}
     if team_id is None:
-        show(WR.setup(TV.SETUP))
-        return
+        return {"problem": WR.setup(TV.SETUP)}
     proj, data = projections(bg)
     if data is None:
-        show(WR.message(TV.NO_PROJECTIONS, title="Your team"))
-        return
+        return {"problem": WLR.message(TV.NO_PROJECTIONS)}
     try:
         with st.spinner("Reading your team from FPL…"):
             answers = fpl_team(team_id)
         mine = T.build(answers, TV.prices_now(data))
         rows = TV.rows(mine, data, freshness.utc_now())
     except T.TeamError as exc:
-        show(WR.message(exc.message, title="Your team"))
-        return
+        return {"problem": WLR.message(exc.message)}
     except Exception:  # no details: they could hold FPL's raw answer
-        show(WR.message(TEAM_UNREADABLE, title="Your team"))
-        return
-    s = TV.summary(mine)
+        return {"problem": WLR.message(TEAM_UNREADABLE)}
     if rows.empty:  # no gameweek yet: no squad, so no call and no R18 lines
-        show(WR.message(s["line"], title="Your team"))
+        return {"problem": WLR.message(TV.summary(mine)["line"])}
+    return {"problem": "", "team_id": team_id, "answers": answers, "mine": mine, "rows": rows, "proj": proj,
+            "data": data}
+
+
+def season_so_far(bg: sources.Background) -> tuple[dict | None, sources.Result | None, str]:
+    """Step 11a's tables (expected so far), from the background: (the tables or None, the result, its key)."""
+    key = sources.season_so_far_key()
+    res, _ = bg.get("season_so_far", key, sources.season_so_far)
+    return (res.value if res is not None and not res.error else None), res, key
+
+
+def week(bg: sources.Background, status: freshness.Status):
+    """Week lean (docs/design.md, "Screen: Week (lean)"; step 11.1d): the last week pill, the call as a ring, one card
+    per move, three status rows, your team, the Advanced metrics row with R18's two lines, step 11d's three fold-outs
+    and the small print. Every failure shows a plain card and the rest of the page works. Never the ID, your name,
+    team name or rank. Without a team ID: step 11d's two steps to add it, and nothing else."""
+    t = read_team(bg)
+    if t["problem"]:
+        show(t["problem"])
         return
+    team_id, answers, mine, rows, proj, data = (t[k] for k in ("team_id", "answers", "mine", "rows", "proj", "data"))
     live_gw = live_gameweek(status, data)
     result, inputs, problem = last_result(team_id, answers, mine, data, live_gw)
     live = result is not None and result["live"]
-    show(WR.result(result, problem))
-    so_key = sources.season_so_far_key()
-    so_res, _ = bg.get("season_so_far", so_key, sources.season_so_far)
-    so = so_res.value if so_res is not None and not so_res.error else None
+    pill = WLR.pill(WL.pill(result, problem), WR.result(result) if result is not None else "")
+    so, so_res, so_key = season_so_far(bg)
     plan, res, message = advice(bg, proj.key if proj is not None else "", mine, data)
     r18 = WV.r18_lines(mine)
+    seconds = res.seconds if res is not None else None
     if plan is None:
-        show(WR.message(message, r18))
-        show(WR.flags(AV.alerts(mine, None, data), AV.CHANCE_NOTE))
+        show(WLR.message(message, r18, pill))
     else:
-        show(WR.call(WV.call(plan, data, mine, so, status.warnings), plan.advice.gameweek))
-        show(WR.flags(AV.alerts(mine, plan, data), AV.CHANCE_NOTE))
-        lineup_section(plan, data, inputs, live, so)
-        show(WR.after(WV.after(plan, data)))
+        show(WLR.top(pill, WLR.call(WL.ring(plan, data)), WLR.notes(AV.notes(plan, data, status.warnings)),
+                     WLR.cards(WL.cards(plan, data)), WLR.status(WL.status_rows(mine, plan, data)),
+                     WLR.team_head(WL.team_head(plan))))
+        team_section(plan, data, inputs, live, so)
+        show_nav("week_adv", WLR.advanced(ADV.row("week"), r18))
         made = () if AV.squad_chip(plan) else plan.moves
         show(WR.fold("Best single moves", R.moves_table(AV.move_rows(plan.advice, data, made))))
     live_line, table = "", rows
@@ -511,18 +527,46 @@ def week(bg: sources.Background, status: freshness.Status):
         live_line, table = TV.live_line(result["s"], False, result["p"]), TV.with_live(rows, result["s"], result["p"])
     elif live:
         live_line = TV.live_line(result["s"], True, result["p"])
+    s = TV.summary(mine)
     squad = R.team_squad(table, data.made_for, s["line"], R.team_tiles(s), R.team_differs(s["differs"]), live_line,
                          live_gw if live else None)
     show(WR.fold("Squad, bank and chips", squad + R.chips_card(mine.chips, mine.free_transfers.for_gameweek)))
     if plan is not None:
-        how = (WR.para(AV.move_line(plan, data)) + WR.para(WV.HOW_RUNS)
+        # Step 11.1d: "No chip this week." moved here; a chip that plays has its own card on Week.
+        chip = "" if AV.chip_plays(plan) else WR.para(AV.chip_line(plan, data), "pnote muted")
+        how = (WR.para(AV.move_line(plan, data)) + WR.para(WV.HOW_RUNS) + WR.para(WL.bench_line(plan, data))
+               + WR.para(AV.CHANCE_NOTE, "pnote muted") + chip
                + R.plan_strip(AV.plan_rows(plan, data), lines=AV.chip_lines(plan, data))
-               + WR.para(AV.settings_line(plan.advice, data, res.seconds if res is not None else None, plan),
-                         "pnote muted"))
+               + WR.para(AV.settings_line(plan.advice, data, seconds, plan), "pnote muted"))
         show(WR.fold("How this was worked out", how))
-    show(WR.small_print(WV.small_print(data, plan, res.seconds if res is not None else None, live)))
+    d = next_deadline(status)
+    show(WLR.small_print([WL.deadline_line(d) if d is not False else "",
+                          WV.small_print(data, plan, seconds, live)]))
     if so is None and (so_res is None or not so_res.error):
         wait_for_season(bg, so_key)
+
+
+def call_screen(bg: sources.Background, status: freshness.Status, screen, player):
+    """Advanced · The call: 10 runs (picture 14; step 11.1d): the frame with what the runs are, the runs card, WHY IT
+    PASSED (one row per margin rule of config/optimizer.json) with R18's two lines, WHERE THE GAIN COMES FROM and the
+    captain's ten tiles. The same plan as Week (made once per squad and kept). Without a team ID: the two steps."""
+    t = read_team(bg)
+    if t["problem"]:
+        show(ADV.frame(screen))
+        show(t["problem"])
+        return
+    mine, proj, data = t["mine"], t["proj"], t["data"]
+    plan, _, message = advice(bg, proj.key if proj is not None else "", mine, data)
+    if plan is None:
+        show(ADV.frame(screen))
+        show(WLR.message(message, WV.r18_lines(mine)))
+        return
+    so, so_res, so_key = season_so_far(bg)
+    d = WL.call_screen(plan, data, mine, so)
+    show(ADV.frame(screen, (d["lead"],)))
+    show(WLR.call_screen(d))
+    if so is None and (so_res is None or not so_res.error):
+        wait_for_season(bg, so_key)  # the running-hot sentence fills in by itself
 
 
 # ---------- Plan (step 11f) ----------
@@ -886,8 +930,9 @@ SECTION_VIEWS = {"week": week, "players": players, "plan": plan, "record": recor
 
 # The views of the built Advanced screens: name -> view(bg, status, screen, player). Steps 11.1c to 11.1g add theirs
 # and set built=True in advanced.SCREENS (a test checks that the two agree).
-ADVANCED_VIEWS: dict = {"spot-check": spot_screen, "back-test": backtest_screen}
+ADVANCED_VIEWS: dict = {"call-runs": call_screen, "spot-check": spot_screen, "back-test": backtest_screen}
 ADVANCED_LINES = {"spot-check": (RL.SPOT_LINE,), "back-test": (RL.R4_BACKTEST_TOP,)}  # under each screen's title
+OWN_FRAME = {"call-runs"}  # these views draw their frame: its line comes from the data (the plan's gameweeks)
 
 
 def advanced(bg: sources.Background, status: freshness.Status, screen: ADV.Screen | None, note: str, player):
@@ -895,7 +940,8 @@ def advanced(bg: sources.Background, status: freshness.Status, screen: ADV.Scree
     if screen is None:
         show_nav("advanced", ADV.index(ADV.SCREENS, note))
         return
-    show(ADV.frame(screen, ADVANCED_LINES.get(screen.name, ())))
+    if screen.name not in OWN_FRAME:
+        show(ADV.frame(screen, ADVANCED_LINES.get(screen.name, ())))
     view = ADVANCED_VIEWS.get(screen.name)
     if view is not None:
         view(bg, status, screen, PLV.player_id(player) if player is not None else None)

@@ -1,9 +1,10 @@
 """Step 11d: Week (docs/steps/step-11d-week.md, docs/design.md "Screen: Week").
 Hand-made squads only: step 6a's pitch world (fake_pitch.py: tests/optimizer/fake_optimizer.py's engine world), the
 GW14 live world (tests/live/fake_live.py) and a team ID FPL does not have (tests/team/fake_fpl.py). No real team ID and
-no real manager's data."""
+no real manager's data.
+Step 11.1d: Week lean draws these numbers (week_lean.py); its own tests are in test_app_week_lean.py. The tests here
+keep step 11d's numbers (week_view.py) and check them on the lean parts."""
 
-import re
 import sys
 from dataclasses import replace
 from html import escape
@@ -12,7 +13,6 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import pytest
-from streamlit.testing.v1 import AppTest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "live"))
 
@@ -22,6 +22,8 @@ from app import advice_view as AV  # noqa: E402
 from app import sources  # noqa: E402
 from app import style as S  # noqa: E402
 from app import team_view as TV  # noqa: E402
+from app import week_lean as WL  # noqa: E402
+from app import week_lean_render as WLR  # noqa: E402
 from app import week_render as WR  # noqa: E402
 from app import week_view as WV  # noqa: E402
 from src.fpl import live as L  # noqa: E402
@@ -53,8 +55,8 @@ def held(moved):
     return mine, data, AV.build(mine, data, HOLD)
 
 
-def lime_runs(html: str) -> int:
-    return html.count("class='rb up'")
+def lime_bars(html: str) -> int:
+    return html.count("class='cr-bar up'")
 
 
 # ---------- 1. the deadline ----------
@@ -65,8 +67,7 @@ def test_time_left_and_the_share_gone():
     assert (d["gameweek"], d["left"]) == (13, "1d 3h") and d["gone"] == pytest.approx(141 / 168)
     assert WV.deadline(DEADLINES, pd.Timestamp("2026-12-13T12:00Z")) is None  # no deadline left
     assert WV.deadline({13: DEADLINES[13]}, NOW)["gone"] is None  # before the first deadline
-    html = WR.deadline(d)
-    assert "GW13 deadline" in html and "<b class='left'>1d 3h</b>" in html and "Sun 13 Dec, 11:00 UTC" in html
+    assert WL.deadline_line(d) == "GW13 deadline: Sun 13 Dec, 11:00 UTC."  # step 11.1d: the small print's first line
 
 
 # ---------- 2. last week: step 4.5.1's numbers (decision 6) ----------
@@ -87,6 +88,7 @@ def test_this_week_so_far_shows_step_4_5_1s_numbers():
     assert f"This week so far · GW{s.gameweek}" in html and "k-live" in html and "class='bad'" in html
     assert "Provisional: bonus points can still change" in html
     assert f"forecast {DONE_PROJECTION:.1f} · you {DONE_POINTS}" in html
+    assert "FPL's average" not in html and "class='av'" not in html  # step 11.1d: no tick, so no key for it
 
 
 def test_last_week_when_every_match_has_finished():
@@ -102,6 +104,7 @@ def test_last_week_when_every_match_has_finished():
     assert r["average"] == 48 and not r["average_final"]
     html = WR.result(r)
     assert "Last week · GW14" in html and "avg 48 (provisional)" in html and "FPL had not checked" in html
+    assert "<i class='k avk'></i>FPL's average" in html and "class='av'" in html  # the tick and its key
     assert WV.scorer_words(r["top"]).startswith("Most points: Captain ")  # the captain, ×2
     assert "(captain, ×2:" in WV.scorer_words(r["top"])
 
@@ -131,30 +134,30 @@ def test_the_card_names_the_chip_and_the_bench():
 def test_the_runs_of_a_move_are_these_moves_then_hold(moved):
     mine, data, _, plan = moved
     assert plan.status == PL.MOVE
-    c = WV.call(plan, data, mine, None, None)
-    r, decided = c["runs"], plan.chosen.this_week
-    assert r["values"] == list(decided.runs)
-    assert r["n"] == r["ahead"] == decided.better_in == WV.counts(r["values"]) == RU.above(decided.runs)
-    assert r["title"] == "10 ways GW13–18 could go after these moves" and not r["below"]
-    assert r["low"] <= min(r["values"]) and r["high"] >= max(r["values"]) and r["low"] < 0 < r["high"]
-    html = WR.call(c, 13)
-    assert lime_runs(html) == r["n"] and html.count("class='rr'") == 10
-    assert f"{r['n']} of 10 runs come out ahead" in html and f"{WV.signed(decided.gain)} pts avg" in html
-    assert c["headline"] == "Make 2 transfers. Captain Star Mid."
-    assert "k-call" in html and S.CARDS["call"][1] == S.SURFACE_HERO  # step 11.1b: the main card's look
+    cand, kind = WV.decision(plan)
+    decided = plan.chosen.this_week
+    assert (cand, kind) == (decided, "move")
+    d = WL.deciding(plan)
+    assert d["n"] == decided.better_in == RU.above(decided.runs) and d["gain"] == pytest.approx(decided.gain)
+    r = WL.call_screen(plan, data, mine, None)["runs"]
+    assert r["values"] == sorted(float(x) for x in decided.runs) and r["n"] == r["ahead"] == decided.better_in
+    html = WLR.runs_card(r)
+    assert lime_bars(html) == r["n"] and html.count("class='cr-bar ") == 10
+    assert WV.headline(plan, data) == "Make 2 transfers. Captain Star Mid."
+    assert "hero wl-call" in WLR.call(WL.ring(plan, data)) and S.CARDS["call"][1] == S.SURFACE_HERO
 
 
 def test_the_runs_of_a_hold_are_the_best_plans(held):
     mine, data, plan = held
     assert plan.status == PL.HOLD
-    c = WV.call(plan, data, mine, None, None)
-    r = c["runs"]
-    assert r["values"] == list(plan.best.runs) and r["n"] == plan.best.better_in == WV.counts(r["values"])
-    assert r["title"] == "10 ways GW13–18 could go with the best plan" and r["below"]
-    assert c["headline"].startswith("Hold: no plan passes the margin. Captain ")
-    html = WR.call(c, 13)
-    assert "Below the margin, so hold. The margin: better in 7 of 10 and 1000.0 points or more" in html
-    assert lime_runs(html) == r["n"] and c["swaps"] is None and c["why"] == ""
+    assert WV.decision(plan) == (plan.best, "hold")
+    r = WL.call_screen(plan, data, mine, None)["runs"]
+    assert r["values"] == sorted(float(x) for x in plan.best.runs) and r["n"] == plan.best.better_in
+    assert lime_bars(WLR.runs_card(r)) == r["n"]
+    assert WV.headline(plan, data).startswith("Hold: no plan passes the margin. Captain ")
+    ring = WL.ring(plan, data)
+    assert ring["below"] == "Below the margin, so hold." and not ring["passes"]
+    assert WV.swaps(plan, data) is None and WL.cards(plan, data)["moves"] == []
 
 
 def test_the_runs_of_a_saved_transfer_are_the_whole_plan(moved):
@@ -165,10 +168,10 @@ def test_the_runs_of_a_saved_transfer_are_the_whole_plan(moved):
                           runs=RU.runs(gains))
     week = replace(plan.weeks[0], moves=())
     saving = replace(plan, status=PL.SAVE, chosen=chosen, weeks=[week] + plan.weeks[1:], chips=None)
-    c = WV.call(saving, data, mine, None, None)
-    assert c["headline"] == "Save your 5 free transfers. Captain Star Mid."
-    assert c["runs"]["title"] == "10 ways GW13–18 could go with this plan"
-    assert c["runs"]["n"] == chosen.better_in == 7 == lime_runs(WR.runs(c["runs"]))
+    assert WV.headline(saving, data) == "Save your 5 free transfers. Captain Star Mid."
+    assert WV.decision(saving) == (chosen, "save")
+    r = WL.call_screen(saving, data, mine, None)["runs"]
+    assert r["n"] == chosen.better_in == 7 == lime_bars(WLR.runs_card(r))
     one = replace(saving, weeks=[replace(week, free=1)] + plan.weeks[1:])
     assert WV.headline(one, data).startswith("Save the transfer.")
 
@@ -180,12 +183,12 @@ def test_the_captain_tiles_are_step_6as_count(moved, share, n, coin):
     assert cap["n"] == n == replace(plan, captain_share=share).captain_better_in
     assert cap["words"].startswith("A coin flip: ") == coin
     assert "Star Mid scores at least as much as Striker A in" in cap["words"]
-    html = WR.captain(cap)
-    assert html.count("class='ct on'") == n and html.count("class='ct'") == 10 - n
+    html = WLR.captain(WL.captain_block(replace(plan, captain_share=share), data))
+    assert html.count("class='cr-t on'") == n and html.count("class='cr-t'") == 10 - n
     assert cap["captain_xpts"] == pytest.approx(plan.xpts[201])
 
 
-def test_the_swaps_and_why(moved):
+def test_the_swaps(moved):
     mine, data, _, plan = moved
     sw = WV.swaps(plan, data)
     gws = list(range(13, 19))
@@ -193,11 +196,10 @@ def test_the_swaps_and_why(moved):
     for r in sw["rows"]:
         assert r["out_pts"] == pytest.approx(WV.projected_sum(data, r["out_id"], gws))
         assert r["gain"] == pytest.approx(r["in_pts"] - r["out_pts"])
-    html = WR.swaps(sw)
-    assert html.count("class='o'") == 2 and html.count("class='n'") == 2
+    html = WLR.cards(WL.cards(plan, data))
+    assert html.count("class='wl-buy'>BUY") == 2
     assert "href='?section=week&player=201'" in html  # names link to the Player page (11c)
-    words = WV.why(plan, data, None)
-    assert words.startswith("The swaps gain +") and "running hot" not in words
+    assert WV.hot_out(sw, None) == []  # step 11a's tables not loaded: nobody runs hot
 
 
 def so_far(vs_model: dict[int, float], gap: float = 3.0) -> dict:
@@ -215,70 +217,52 @@ def so_far(vs_model: dict[int, float], gap: float = 3.0) -> dict:
     return {"weeks": weeks, "players": players, "summary": summary}
 
 
-def test_running_hot_needs_ten_points_above_the_starters(moved):
-    mine, data, _, plan = moved
-    hot = WV.why(plan, data, so_far({104: 13.0}))  # 13 − 3 = 10: running hot
-    assert hot.startswith("Running hot: Back B is 13 points above what the model expected so far. Regular starters "
-                          "sit +3 on average.")
-    assert "running hot" not in WV.why(plan, data, so_far({104: 12.9})).lower()  # 9.9 above: not
-    both = WV.why(plan, data, so_far({104: 20.0, 111: 15.0}))
-    assert both.startswith("Both players out are running hot: Back B is 20 points above") and ", Mid D 15." in both
-    assert WV.HOT == 10.0
-
-
 def test_r18s_lines_show_in_every_case_with_a_squad(moved, held):
     mine, data, _, plan = moved
     lines = ["Settings not yet tested.", "Moves made since the GW12 deadline are not counted."]
     assert WV.r18_lines(mine) == lines
-    assert WV.call(plan, data, mine, None, None)["r18"] == lines
-    assert WV.call(held[2], data, mine, None, None)["r18"] == lines
+    assert WL.call_screen(plan, data, mine, None)["r18"] == lines
+    assert WL.call_screen(held[2], data, mine, None)["r18"] == lines
     broke = T.Team(mine.last_gameweek, mine.squad_gameweek, None, mine.squad.assign(selling_price=3.0), 0.0, None,
                    mine.free_transfers, mine.chips)
     none = AV.build(broke, data, SETTINGS)
-    c = WV.call(none, data, broke, None, None)
-    assert c["headline"].startswith("Hold: no move fits the bank.") and c["runs"] is None and c["r18"] == lines
-    for html in (WR.call(c, 13), WR.message("The advice did not load.", lines)):
+    c = WL.call_screen(none, data, broke, None)
+    assert WV.headline(none, data).startswith("Hold: no move fits the bank.") and c["runs"] is None
+    assert c["r18"] == lines
+    for html in (WLR.margin("WHY IT HOLDS", WL.margin_rows(none), c["r18"]),
+                 WLR.message("The advice did not load.", lines), WR.message("The advice did not load.", lines)):
         assert all(escape(x) in html for x in lines)
 
 
 def test_a_chip_this_week_leads_the_call_and_shows_its_runs(moved):
-    """Two chips that end at this deadline: one plays (no margin). Its runs against waiting show in the call."""
+    """Two chips that end at this deadline: one plays (no margin). Its runs against waiting show on the call screen."""
     mine, data, _, _ = moved
     ending = pd.DataFrame([{"set": 1, "name": n, "start": 1, "stop": 13, "status": "left", "used_in": None}
                            for n in ("bboost", "3xc")])
     plan = AV.build(replace(mine, chips=ending), data, SETTINGS)
-    c = WV.call(plan, data, mine, None, None)
     name = AV.C.name(plan.chips.chip.name)
-    assert f"Play {name}." in c["headline"] and c["chip_plays"] and c["chip"].startswith(f"Play {name}")
+    assert f"Play {name}." in WV.headline(plan, data) and AV.chip_line(plan, data).startswith(f"Play {name}")
     o = plan.chips.chosen
     if o.runs is not None:
-        assert c["chip_runs"]["n"] == o.better_in == WV.counts(c["chip_runs"]["values"])
-    html = WR.call(c, 13)
-    assert f"<p class='pnote'>{escape(c['chip'])}</p>" in html  # a chip that plays: not muted
+        assert WL.call_screen(plan, data, mine, None)["chip_runs"]["n"] == o.better_in == RU.above(o.runs)
+    html = WLR.cards(WL.cards(plan, data))
+    assert escape(AV.chip_line(plan, data)) in html  # a chip that plays: its own card on Week
     assert WV.forecast_view(plan, data)["times"] == ("three times" if plan.chips.chip.name == AV.C.TRIPLE_CAPTAIN
                                                      else "twice")
 
 
-def test_no_chip_is_a_muted_line_and_after_this_week_shows_the_planned_chips(moved):
+def test_no_chip_this_week_and_the_planned_chips(moved):
+    """No chip this week: no chip card; the line sits in the fold "How this was worked out". Plan shows the planned
+    chips week by week (step 11f's lanes)."""
     mine, data, _, plan = moved
-    c = WV.call(plan, data, mine, None, None)
-    assert c["chip"].startswith("No chip this week.") and not c["chip_plays"]
-    assert f"<p class='pnote muted'>{escape(c['chip'])}</p>" in WR.call(c, 13)
-    a = WV.after(plan, data)
-    assert [t["gameweek"] for t in a["tiles"]] == [14, 15, 16, 17, 18]
-    tags = {t["gameweek"]: t["chip"] for t in a["tiles"] if t["chip"]}
-    assert tags == {w.gameweek: AV.CV.tag(w.chip) for w in plan.weeks[1:] if w.chip}
-    f = plan.followed
-    assert a["whole"]["words"] == f"Whole plan {WV.signed(f.gain)} pts, ahead in {f.better_in} of 10 runs. Only this " \
-                                  "week is fixed."
-    assert a["lines"] == AV.chip_lines(plan, data)
-    html = WR.after(a)
-    assert "After this week · GW13–18" in html and "href='?section=plan'" in html
-    for t, chip in tags.items():
-        assert f"<b>GW{t}</b><span><span class='chip'>{chip}</span>" in html
+    line = AV.chip_line(plan, data)
+    assert line.startswith("No chip this week.") and WL.cards(plan, data)["chip"] is None
+    assert escape(line) not in WLR.cards(WL.cards(plan, data))
+    rows = AV.plan_rows(plan, data)
+    assert [r["chip"] for r in rows[1:]] == [AV.CV.tag(w.chip) if w.chip else "" for w in plan.weeks[1:]]
 
 
-# ---------- 5. your lineup: three views ----------
+# ---------- 4. your team: three views ----------
 
 def test_the_forecast_view_lists_this_weeks_11_with_tags(moved):
     mine, data, _, plan = moved
@@ -292,9 +276,9 @@ def test_the_forecast_view_lists_this_weeks_11_with_tags(moved):
     assert expected[201] == pytest.approx(plan.xpts[201])
     assert v["total"] == pytest.approx(sum(expected.values()) + expected[201])  # the captain twice
     assert WV.formation(plan) == "-".join(map(str, plan.lineup.formation))
-    html = WR.lineup(v, "forecast", WV.formation(plan), "GW13 forecast")
-    assert f"Your lineup · {WV.formation(plan)} · GW13 forecast" in html and html.count("class='lr'") == 11
-    assert "href='?section=week&player=201'" in html and "<span class='lt c'>C</span>" in html
+    html = WLR.team(v, "forecast", WL.team_line(v, "forecast"), [])
+    assert html.count("class='wl-tr'") == 11 and WL.team_head(plan) == f"{WV.formation(plan)} · after the moves"
+    assert "href='?section=week&player=201'" in html and "<span class='wl-tag c'>C</span>" in html
 
 
 def test_a_double_and_a_blank_gameweek(moved):
@@ -344,39 +328,25 @@ def test_the_result_view_uses_the_saved_range_and_step_4_5_1s_projection(moved):
     done = [r for r in v["rows"] if r["low"] is not None]
     inside = sum(r["low"] <= r["scored"] <= r["high"] for r in done)
     assert f"Inside the range the model gave before the match: {inside} of {len(done)}." in v["lines"]
-    html = WR.lineup(v, "result", "4-4-2", "GW12 result")
-    assert html.count("class='lr'") == 11 and "class='ln up'" in html  # Mid B (12) beat his 3.0
+    html = WLR.team(v, "result", WL.team_line(v, "result"), [])
+    assert html.count("class='wl-tr'") == 11 and "class='ln up'" in html  # Mid B (12) beat his 3.0
 
 
-def test_the_result_view_during_a_live_gameweek_draws_only_finished_players(moved):
-    mine, data, _, plan = moved
-    v = WV.result_view(plan, data, WV.result_inputs(gw12_live(finished=False), gw12_projection(), data), live=True)
-    states = {r["player_id"]: r["state"] for r in v["rows"]}
-    assert states[201] == L.NOT_STARTED and states[109] == L.FINISHED  # club 8 not started; club 3 locked
-    html = WR.result_rows(v)
-    star = html.split("player=201'")[1].split("class='lr'")[0]
-    assert "class='sd" not in star and "<b>–</b>" in star  # not started: no diamond, no number
-
-
-def test_the_season_view_and_its_back_test_label(moved):
+def test_the_season_view_and_r4s_line(moved):
     mine, data, _, plan = moved
     assert WV.season_view(plan, data, None)["loading"]
-    v = WV.season_view(plan, data, so_far({201: 12.0, 113: -6.0}))
+    so = so_far({201: 12.0, 113: -6.0})
+    v = WV.season_view(plan, data, so)
     rows = {r["player_id"]: r for r in v["rows"]}
     assert rows[201]["gap"] == pytest.approx(12.0) and rows[113]["gap"] == pytest.approx(-6.0)
-    assert v["label"] == ("Expected so far: the back-test (in-sample) for GW1–11 plus the forecast saved for GW12.")
     assert v["lines"][-1] == ("Regular starters average +3 vs model, partly because the model allows for being "
                               "dropped. Star Mid leads this XI with +12.")
-    html = WR.lineup(v, "season", "4-4-2", "Season so far")
-    assert "back-test (in-sample)" in html and "<span class='good'>+12</span>" in html
+    notes = WL.team_notes(v, "season", plan, so)
+    assert notes == ["Expected: back-test to GW11 (in-sample), saved forecasts after."]  # risk R4's line
+    html = WLR.team(v, "season", WL.team_line(v, "season"), notes)
+    assert "back-test to GW11 (in-sample)" in html and "<span class='good'>+12</span>" in html
     assert "<span class='bad'>−6</span>" in html
-    assert WV.PV.LOADING in WR.lineup(WV.season_view(plan, data, None), "season", "4-4-2", "Season so far")
-
-
-def test_the_switch_labels():
-    assert WV.view_labels(13, 12, False) == {"forecast": "GW13 forecast", "result": "GW12 result",
-                                             "season": "Season so far"}
-    assert WV.view_labels(13, 12, True)["result"] == "GW12 so far"
+    assert WV.PV.LOADING in WLR.team(WV.season_view(plan, data, None), "season", {}, [])
 
 
 # ---------- the whole page (Streamlit's test runner) ----------
@@ -394,44 +364,7 @@ def week_page(pitch_page, monkeypatch):
     return pitch_page
 
 
-def test_without_a_team_id_week_shows_the_deadline_and_the_setup_card(week_page, monkeypatch):
-    monkeypatch.setattr(sources, "projection_data", lambda *a, **k: pytest.fail("Week waited for the projections"))
-    at = run(AppTest.from_file(APP, default_timeout=30))
-    page_text = texts(at)
-    assert re.search(r"<h3>GW1[23] deadline</h3>", page_text)
-    assert "Your team is not set up" in page_text
-    for text in ("<h3>The call", "<h3>Your lineup", "Settings not yet tested.", "<h3>Last week"):
-        assert text not in page_text, text
-
-
-def test_week_with_a_fake_team(week_page):
-    at = run(run(with_secret()))  # the second run: step 11a's tables are ready (they load in the background)
-    page_text = texts(at)
-    for text in ("deadline</h3>", "Last week · GW12", "avg 48 · forecast", "The call · GW13",
-                 "Make 2 transfers. Captain Star Mid.", "10 ways GW13–18 could go after these moves",
-                 "Settings not yet tested.", "Moves made since the GW12 deadline are not counted.",
-                 "Running hot: Back B is 20 points above", "Flagged by FPL", "Your lineup · ",
-                 "After this week · GW13–18", "Best single moves", "Squad, bank and chips", "How this was worked out",
-                 "Your team at the GW12 deadline", "2,000 runs per decision", "Call built in"):
-        assert text in page_text, text
-    order = [page_text.index(t) for t in ("deadline</h3>", "Last week · GW12", "The call · GW13", "Flagged by FPL",
-                                          "Your lineup · ", "After this week", "Best single moves")]
-    assert order == sorted(order)
-    assert list(at.button_group(key=S.LINEUP_KEY).options) == ["GW13 forecast", "GW12 result", "Season so far"]
-    dump = page_dump(at)
-    assert fake_pitch.fake_fpl.TEAM_ID not in dump and "Striker A" in dump
-    assert not at.warning and not at.error and not at.exception
-
-
-def test_the_lineup_switch_shows_each_view(week_page):
-    at = run(with_secret())
-    assert "· GW13 forecast" in texts(at)
-    at.button_group(key=S.LINEUP_KEY).set_value("result")
-    page_text = texts(run(at))
-    assert "· GW12 result" in page_text and "Inside the range the model gave before the match" in page_text
-    at.button_group(key=S.LINEUP_KEY).set_value("season")
-    page_text = texts(run(at))
-    assert "· Season so far" in page_text and "back-test (in-sample)" in page_text
+# Step 11.1d: the page tests of Week lean (with a fake team, each view, no team ID) are in test_app_week_lean.py.
 
 
 def test_a_live_gameweek_shows_this_week_so_far_with_step_4_5_1s_line(week_page, monkeypatch):
@@ -473,7 +406,8 @@ def test_without_the_models_rows_the_message_card_keeps_r18s_lines(week_page):
 def test_a_squad_with_no_flag_shows_no_flag_box(week_page):
     week_page["data"] = fake_pitch.projection_data(flags={})
     at = run(with_secret())
-    assert "Flagged by FPL" not in texts(at) and "Your lineup · " in texts(at) and not at.exception
+    assert "Flagged by FPL" not in texts(at) and "YOUR TEAM" in texts(at) and not at.exception
+    assert "Nobody in your 15 is flagged" in texts(at)  # step 11.1d: the Flags row says None
 
 
 def test_the_advice_is_made_once_per_state(week_page, monkeypatch):

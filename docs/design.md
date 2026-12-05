@@ -8,6 +8,7 @@ Code sessions cannot open the canvas. Use this file instead.
 It wins where it differs from the Forecast sections. Steps 11a to 11f are built in the Forecast look; step 11g (Record) is never built.
 The PM decided its 10 open points and split it into seven steps, 11.1a to 11.1g (5 Dec 2026): see "Lean electric: decisions on the open points", below, and `docs/steps/README.md`.
 Step 11.1c (5 Dec 2026) built Record lean, Spot check and Back-test by season. The appendix's parts "Tab 2: Track record" and the card "Model team: points" are deleted: Record's rows hold their numbers.
+Step 11.1d (5 Dec 2026) built Week lean and The call: 10 runs. "As built in step 11d" now names the parts that are gone; what is built is under "Screen: Week (lean)" and in `docs/how-it-works.md`, "Step 11.1d".
 
 **Status (4 Dec 2026):** the Forecast design is decided. Steps 11a to 11f are built: the new data, the look, the header and the four sections, the Player page, Week, Players and Plan.
 Record still showed today's tab, and Plan kept the model team's points card until Record was rebuilt (decision 7; step 11.1c did it, 5 Dec 2026). The appendix at the end describes what is left of today's app.
@@ -122,6 +123,10 @@ flowchart LR
 - Not drawn, keep: step 11d's three fold-outs ("How this was worked out" and the others), closed, under R18's lines (lean decision 2). The bench line moves into the first fold-out.
   The deadline's day and time in the reader's zone (step 11b), as the first line of the small print. With no team ID: step 11d's two steps to add it. On the Season view: "Expected: back-test to GW12 (in-sample), saved forecasts after." (R4).
 - Moves to Advanced: the 10 runs, the swap bars and the captain tiles ("The call: 10 runs"). Leaves Week: "After this week" (Plan shows the same weeks, lean decision 2).
+- **As built in step 11.1d (5 Dec 2026)** (`app/week_lean.py`, `app/week_lean_render.py`; `docs/img/step-11.1d-*-390.png`): the order above, then the three fold-outs and the small print.
+  The pill is an HTML `details`: a tap opens step 11d's last week card under it. The ring is an SVG image. The words follow lean decision 7 (`WORDS` in `app/week_lean.py`).
+  The line under the call is step 11d's ("Make 2 transfers. Captain X."). "No chip this week." moved into the fold-out "How this was worked out"; a chip that plays has its own card.
+  Every difference from pictures 01 to 03, with its reason: `docs/how-it-works.md`, "Step 11.1d".
 
 ### Screen: Player (lean)
 <img src="design/lean-electric/04-player.png" width="300" alt="Player: search, chips, player card with 4.8 expected, next 6 heat cells, points vs prediction GW1 to 13, two status rows">
@@ -223,6 +228,8 @@ Each Advanced screen opens with "‹ Advanced", a label ("ADVANCED · PLAYER"), 
 3. **WHERE THE +22 COMES FROM:** one split bar: each swap's gain (good) and "the armband, and the rest" (the gain minus the swaps, `VIOLET`), then a row each ("Gabriel for Ajer +9.6").
    One sentence from step 11d: "Both players going out are running hot: Evanilson 32 and Ajer 25 points above the model so far."
 4. **CAPTAIN:** "Haaland 4.9 or Silva 4.8" and the status word ("Coin flip" at 4 to 6 of 10); the ten tiles (H filled white, S outlined); "Haaland outscores Silva in 5 of 10 runs. Either is fine."
+- **As built in step 11.1d (5 Dec 2026):** the screen opens from Week's Advanced row and from the Advanced tab (`?section=advanced&screen=call-runs`). The same plan as Week (made once per squad).
+  A hold says WHY IT HOLDS; a hit adds its rows; a chip that plays adds its own runs and row. Without a team ID: step 11d's two steps. Differences from picture 14: `docs/how-it-works.md`, "Step 11.1d".
 
 ### Advanced: 20 matches like this one
 <img src="design/lean-electric/15-advanced-20-matches.png" width="300" alt="20 matches like this one: 20 tiles, floor middle ceiling, this season so far">
@@ -561,6 +568,8 @@ The weekly decision. In this order:
 - **Privacy (risk R13):** the app shows the squad and the plan to anyone with the link. It never shows the manager's name, team name, rank or ID.
 
 **As built in step 11d (4 Dec 2026)** (`app/week_view.py`, `app/week_render.py`; `docs/img/step-11d-move-390.png`, `-hold-390.png`, `-live-390.png`):
+Step 11.1d (5 Dec 2026) replaced the deadline card, the call, the flag strip, your lineup and "After this week" with Week lean ("Screen: Week (lean)"). They are kept below as the record of step 11d.
+Still built as described: the last week card (a tap on the pill opens it), the fold-outs, the small print and the messages. `app/week_view.py` still gives the numbers.
 - **Order:** deadline, last week, the call, the flag strip, your lineup, after this week, three fold-outs, small print. The deadline shows before the projections load; last week shows before the advice.
 - **Deadline:** "GW13 DEADLINE", the time left large in lime ("1d 3h"), then "left · Sun 13 Dec, 11:00 GMT", and the bar of the time gone. No deadline left: "No deadline is left this season."
 - **Last week · GW12:** your points large: lime when the whole points beat the forecast, magenta when they fell short, white when equal. "points, 4 more than the forecast".
@@ -715,10 +724,10 @@ What happens to your squad.
 | Your team: flagged box | Week: flag strip |
 | Your team: pitch, bench, IN/OUT tags | Week: "Your lineup" rows (three views), the formation in the card's title. The pitch is dropped (decision 2) |
 | Move line, "better in" dots, captain line | Week: "The call" (runs, swaps, captain tiles) |
-| Plan strip | Week: "After this week"; Plan: squad lanes. Built in step 11f (4 Dec 2026); the strip stays in Week's fold-out "How this was worked out" |
+| Plan strip | Week: "After this week"; Plan: squad lanes. Built in step 11f (4 Dec 2026); the strip stays in Week's fold-out "How this was worked out". Step 11.1d (5 Dec 2026): "After this week" left Week (lean decision 2) |
 | Best single moves, settings line, notes | Week: fold-outs and amber notes |
 | Your team: tiles and tables (bank, value, free transfers, chips, selling prices) | Week: fold-out "Squad, bank and chips"; Plan: the Free row |
-| This gameweek so far (step 4.5) and the projection under the points (step 4.5.1, built 4 Dec 2026) | Week: "This week so far" card and the lineup's result view. Step 4.5.1's words and rules carry over |
+| This gameweek so far (step 4.5) and the projection under the points (step 4.5.1, built 4 Dec 2026) | Week: "This week so far" card and the lineup's result view. Step 4.5.1's words and rules carry over. Since step 11.1d (5 Dec 2026): the pill (a tap opens the card) and YOUR TEAM's result view |
 | Model team tab | Record: the card "The model team" (points). Plan: the switch "Your team · Model team" (squad and plan). The tab goes (decision 1). Built in step 11f (4 Dec 2026): the pitch, the card and its move card are gone; the points card stayed at the bottom of Plan until step 11.1c (5 Dec 2026) moved it to Record's row "Model team" |
 | Track record: Scoreboard, GW so far, key numbers, calibration, bias, why we missed, luck, biggest misses, price forecast, spot check, model comparison | Record, in the order above. Built lean in step 11.1c (5 Dec 2026): the test ring and one row per part; Spot check and Back-test by season on Advanced; the tab is gone |
 

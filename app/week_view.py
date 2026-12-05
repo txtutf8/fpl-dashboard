@@ -1,16 +1,18 @@
 """Step 11d: the numbers and words of Week. Plain tables in, plain dicts and words out (no Streamlit, no HTML here).
 
 The design is docs/design.md, "Screen: Week", with the visual grammar and decisions 2, 3, 6, 8, 9 and 10. The step
-file is docs/steps/step-11d-week.md. In this order:
-1. Deadline: the next deadline, the time left, the share of the time gone since the last deadline.
+file is docs/steps/step-11d-week.md. Since step 11.1d, Week lean (week_lean.py) draws these numbers; this module keeps
+their source:
+1. Deadline: the next deadline and the time left (the header's pill; the small print's first line).
 2. Last week · GWnn (a finished gameweek) or This week so far · GWnn (a live one): your points against the forecast
    for the same players, by step 4.5.1's own functions (team_view.projected): decision 6.
-3. The call: one line, the 10 runs of the number that decides (decision 10), each swap, one sentence on why, the
-   captain against the vice in ten tiles, the chip (step 6b.1), risk R18's two lines, rule 8's notes.
-4. The flag strip (advice_view.alerts).
-5. Your lineup: the 11 after this week's moves, three views on one scale each: next gameweek's forecast, the last
+3. The call: one line, the candidate whose runs decide (decision 10), each swap, the captain against the vice, risk
+   R18's two lines, the running-hot rule (HOT).
+4. Your lineup: the 11 after this week's moves, three views on one scale each: next gameweek's forecast, the last
    gameweek's result (or this gameweek so far), the season so far (step 11a).
-6. After this week: the plan's later weeks as tiles, the whole plan's gain and runs.
+Plan reuses runs_view (the 10 runs, decision 10).
+Step 11.1d deleted the old call's dict, the "why" sentence (its running-hot part is hot_out), "After this week", the
+switch's old labels and the season label (week_lean.r4_line gives R4's line).
 Every sentence states numbers. A judgement word comes only from a rule here: "running hot" (HOT), "a coin flip" (COIN).
 """
 
@@ -18,14 +20,12 @@ from __future__ import annotations
 
 import math
 
-import numpy as np
 import pandas as pd
 
 from src.fpl import live as L
 from src.fpl.optimizer import chips as C
 from src.fpl.optimizer import plan as PL
 from src.fpl.optimizer import runs as RU
-from src.fpl.record.so_far import BACKTEST, REBUILT, SAVED
 
 from . import advice_view as AV
 from . import player_view as PV
@@ -38,7 +38,6 @@ COIN = (4, 5, 6)  # "a coin flip": the captain scores at least as much as the vi
 RUNS_STEP = 5  # the runs' axis: steps of 5 points, at least −5 to +5, 0 always on it
 LINEUP_SCALE = PV.WEEK_SCALE  # one gameweek: 0–15, raised in steps of 5 (docs/design.md, the visual grammar)
 SEASON_SCALE, SEASON_STEP = 90, 30  # a season so far: 0–90, raised in steps of 30
-SWAP_STEP = 10  # the swaps' bars: one scale, raised in steps of 10 points
 TOP_SCORERS = 2  # "Most points": the two players who counted with the most points
 VIEWS = ("forecast", "result", "season")
 POSITIONS = ("GK", "DEF", "MID", "FWD")
@@ -258,40 +257,6 @@ def decision(plan: PL.Plan) -> tuple[PL.Candidate | None, str]:
     return None, ""
 
 
-def call_runs(plan: PL.Plan) -> dict | None:
-    """The runs under the call's line. None: a Wildcard or Free Hit this week (the chip's runs decide), or no plan
-    was judged (no move fits the bank, no free transfer)."""
-    if AV.squad_chip(plan) is not None:
-        return None
-    c, kind = decision(plan)
-    if c is None:
-        return None
-    gws = horizon_span(plan)
-    title = {"move": f"10 ways {gws} could go after {'this move' if len(plan.moves) == 1 else 'these moves'}",
-             "save": f"10 ways {gws} could go with this plan",
-             "hold": f"10 ways {gws} could go with the best plan"}[kind]
-    return runs_view(c.runs, c.better_in, c.gain, title, below=kind == "hold")
-
-
-def chip_runs(plan: PL.Plan) -> dict | None:
-    """The chip's runs against waiting, when a chip plays this week (step 6b.1)."""
-    if not AV.chip_plays(plan) or plan.chips.chosen is None:
-        return None
-    o = plan.chips.chosen
-    return runs_view(o.runs, o.better_in, o.gain, f"10 ways it could go with {C.name(o.chip.name)} now, against "
-                                                  "waiting")
-
-
-def margin_words(plan: PL.Plan) -> str:
-    s = plan.settings
-    if "min_share" not in s:
-        return ""
-    text = f"The margin: better in {s['min_share'] * 10:g} of 10 and {s['min_gain']:.1f} points or more"
-    if "hit_min_share" in s:
-        text += f"; with a hit {s['hit_min_share'] * 10:g} of 10 and {s['hit_min_gain']:.1f} points"
-    return text + "."
-
-
 def projected_sum(data, pid: int, gameweeks: list[int]) -> float:
     p = data.projections
     rows = p[(p["player_id"].astype("int64") == pid) & p["target_gameweek"].isin(gameweeks)]
@@ -310,9 +275,7 @@ def swaps(plan: PL.Plan, data) -> dict | None:
         a, b = projected_sum(data, o, gws), projected_sum(data, i, gws)
         rows.append({"out_id": int(o), "out": n.get(o, f"Player {o}"), "out_pts": a,
                      "in_id": int(i), "in": n.get(i, f"Player {i}"), "in_pts": b, "gain": b - a})
-    return {"rows": rows, "span": horizon_span(plan), "top": scale_top([x for r in rows for x in (r["out_pts"],
-                                                                                              r["in_pts"])], 10,
-                                                                     SWAP_STEP)}
+    return {"rows": rows, "span": horizon_span(plan)}
 
 
 def starters_gap(so: dict | None) -> float | None:
@@ -324,35 +287,16 @@ def starters_gap(so: dict | None) -> float | None:
     return float(s["starters_gap"].iloc[0])
 
 
-def why(plan: PL.Plan, data, so: dict | None) -> str:
-    """One sentence on why, from the data. A player out is "running hot" only when his vs model is HOT points or
-    more above the regular starters' average (step 11a's starters_gap). Then the swaps' gains. Then, when the
-    decision's gain differs from the swaps' sum by half a point or more, why: the 11, the captain and the hit."""
-    sw = swaps(plan, data)
-    if sw is None:
-        return ""
-    out = []
+def hot_out(sw: dict | None, so: dict | None) -> list[tuple[str, float]]:
+    """The players out who are "running hot": (name, vs model), in the swaps' order. A player out is running hot only
+    when his vs model is HOT points or more above the regular starters' average (step 11a's starters_gap). Step 11d's
+    rule; The call: 10 runs uses it (step 11.1d), and Player's "Hot" is to use it too (lean decision 7)."""
     gap = starters_gap(so)
-    if gap is not None:
-        players = so["players"].set_index("player_id")
-        hot = [(r["out"], float(players.at[r["out_id"], "vs_model"])) for r in sw["rows"]
-               if r["out_id"] in players.index and float(players.at[r["out_id"], "vs_model"]) - gap >= HOT - 1e-9]
-        if hot:
-            first = f"{hot[0][0]} is {pts(hot[0][1], 0)} points above what the model expected so far"
-            rest = "".join(f", {name} {pts(v, 0)}" for name, v in hot[1:])
-            lead = "Both players out are running hot: " if len(hot) == 2 == len(sw["rows"]) else (
-                "The player out is running hot: " if len(sw["rows"]) == 1 else "Running hot: ")
-            out.append(f"{lead}{first}{rest}. Regular starters sit {signed(gap, 0)} on average.")
-    gains = [r["gain"] for r in sw["rows"]]
-    words = " and ".join(signed(g) for g in gains)
-    out.append(f"The swap{'s gain' if len(gains) > 1 else ' gains'} {words} projected points over {sw['span']}.")
-    c, _ = decision(plan)
-    if c is not None and abs(c.gain - sum(gains)) >= 0.5:
-        how = "larger" if c.gain > sum(gains) else "smaller"
-        hit = ", and the hit" if c.hits else ""
-        out.append(f"The decision's gain, {signed(c.gain)}, is {how} than the swaps' sum: it counts only the 11 who "
-                   f"play each week and the captain twice{hit}.")
-    return " ".join(out)
+    if sw is None or gap is None:
+        return []
+    players = so["players"].set_index("player_id")
+    return [(r["out"], float(players.at[r["out_id"], "vs_model"])) for r in sw["rows"]
+            if r["out_id"] in players.index and float(players.at[r["out_id"], "vs_model"]) - gap >= HOT - 1e-9]
 
 
 def initials(a: str, b: str) -> tuple[str, str]:
@@ -383,17 +327,6 @@ def r18_lines(team) -> list[str]:
     gw = getattr(team, "last_gameweek", None)
     when = f"the GW{gw} deadline" if gw else "the last deadline"
     return [R18, f"Moves made since {when} are not counted."]
-
-
-def call(plan: PL.Plan, data, team, so: dict | None, warnings: list[str] | None) -> dict:
-    """Everything "The call" card shows (docs/design.md, "Screen: Week", item 3)."""
-    chip_line = AV.chip_line(plan, data)
-    return {"headline": headline(plan, data), "runs": call_runs(plan), "chip_runs": chip_runs(plan),
-            "below": margin_words(plan) if plan.status == PL.HOLD else "",
-            "swaps": swaps(plan, data), "why": why(plan, data, so), "captain": captain(plan, data),
-            "chip": chip_line, "chip_plays": AV.chip_plays(plan),
-            "squad_line": AV.move_line(plan, data) if AV.squad_chip(plan) is not None else "",
-            "r18": r18_lines(team), "notes": AV.notes(plan, data, warnings), "moved": AV.makes_move(plan)}
 
 
 # ---------- 5. your lineup ----------
@@ -574,28 +507,6 @@ def result_view(plan: PL.Plan, data, res: dict | None, live: bool) -> dict:
             "bottom": PV.scale_bottom([r["scored"] for r in rows], PV.SCALE_STEP)}
 
 
-def season_label(so: dict, ids) -> str:
-    """The back-test label (risk R4) for the counted gameweeks of these players: "Expected so far: the back-test
-    (in-sample) for GW1–12 plus the forecasts saved for GW13."."""
-    w = so["weeks"]
-    w = w[w["player_id"].isin([int(i) for i in ids])]
-    by = {k: sorted({int(g) for g in w.loc[w["source"] == k, "gameweek"]}) for k in (BACKTEST, SAVED, REBUILT)}
-    parts = []
-    if by[BACKTEST]:
-        parts.append(f"the back-test (in-sample) for {PV.span(by[BACKTEST])}")
-    if by[SAVED]:
-        parts.append(f"the forecast{'s' if len(by[SAVED]) > 1 else ''} saved for {PV.span(by[SAVED])}")
-    if by[REBUILT]:
-        parts.append(f"the forecast{'s' if len(by[REBUILT]) > 1 else ''} made again after the deadline for "
-                     f"{PV.span(by[REBUILT])}")
-    text = ("Expected so far: " + " plus ".join(parts) + ".") if parts else "Expected so far: no counted gameweek."
-    left = so["summary"]["left_out"].iloc[0] if len(so["summary"]) else []
-    if left:
-        left = [int(g) for g in left]
-        text += f" {PV.span(left)} {'is' if len(left) == 1 else 'are'} not counted, on either side."
-    return text
-
-
 def season_view(plan: PL.Plan, data, so: dict | None) -> dict:
     """The season so far for the 11 (step 11a): scored and expected so far, vs model (lime +, magenta −), on one
     scale; the XI's totals, the bench's gaps, and the regular starters' average gap. None while 11a loads."""
@@ -629,45 +540,9 @@ def season_view(plan: PL.Plan, data, so: dict | None) -> dict:
             text += f" {lead['name']} leads this XI with {signed(lead['gap'], 0)}."
         lines.append(text)
     values = [v for r in rows for v in (r["scored"], r["expected"])]
-    return {"rows": rows, "bench": bench, "lines": lines, "label": season_label(so, list(lu.starters) + list(lu.bench)),
+    return {"rows": rows, "bench": bench, "lines": lines,
             "loading": False, "top": scale_top(values, SEASON_SCALE, SEASON_STEP),
             "bottom": PV.scale_bottom(values, SEASON_STEP)}
-
-
-VIEW_NAMES = {"forecast": "GW{next} forecast", "result": "GW{last} result", "live": "GW{last} so far",
-              "season": "Season so far"}
-
-
-def view_labels(next_gw: int | None, last_gw: int | None, live: bool) -> dict[str, str]:
-    """The switch's three labels: "GW14 forecast · GW13 result · Season so far" (live: "GW14 so far")."""
-    out = {"forecast": f"GW{next_gw} forecast" if next_gw else "Forecast"}
-    if last_gw:
-        out["result"] = f"GW{last_gw} so far" if live else f"GW{last_gw} result"
-    else:
-        out["result"] = "Last result"
-    out["season"] = "Season so far"
-    return out
-
-
-# ---------- 6. after this week ----------
-
-def after(plan: PL.Plan, data) -> dict | None:
-    """The plan's later weeks as tiles (moves, free transfers, chip, hit), the whole plan's gain and runs, and step
-    6b.1's chip lines. None: a plan of one week."""
-    if len(plan.weeks) <= 1:
-        return None
-    tiles = [{"gameweek": w.gameweek, "moves": len(w.moves), "free": w.free, "hit": w.hit,
-              "chip": AV.CV.tag(getattr(w, "chip", None))} for w in plan.weeks[1:6]]
-    f = plan.followed
-    whole = None
-    if f is not None:
-        n = f.better_in
-        if f.gain == 0 and not any(f.weeks):
-            words = "Whole plan: hold every week."
-        else:
-            words = f"Whole plan {signed(f.gain)} pts" + (f", ahead in {n} of 10 runs" if n is not None else "") + "."
-        whole = {"words": words + " Only this week is fixed.", "runs": runs_view(f.runs, n, f.gain, "")}
-    return {"tiles": tiles, "whole": whole, "lines": AV.chip_lines(plan, data), "span": horizon_span(plan)}
 
 
 # ---------- 8. small print ----------
@@ -690,8 +565,3 @@ def small_print(data, plan: PL.Plan | None, seconds: float | None, live: bool) -
     if seconds is not None:
         parts.append(f"Call built in {seconds:.1f} s" if seconds < 10 else f"Call built in {seconds:.0f} s")
     return " · ".join(parts)
-
-
-def counts(values) -> int:
-    """How many numbers in a list are above 0 (for the tests: the lime runs)."""
-    return int(np.sum(np.asarray(values, dtype=float) > 0))

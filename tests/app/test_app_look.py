@@ -354,8 +354,9 @@ def test_the_banner_is_amber():
 def test_a_selected_segment_is_violet_fill_with_white_text():
     """Every segmented control (the filters, the switches, the sorts): the selected one in Violet fill, white text."""
     css = S.PAGE_CSS
-    assert (f'[data-testid="stButtonGroup"] button[role="radio"][aria-checked="true"] {{ background: {S.VIOLET_FILL};\n'
-            f'  border-color: {S.VIOLET_FILL}; color: {S.TEXT}; }}') in css
+    selected = '[data-testid="stButtonGroup"] button[role="radio"][aria-checked="true"]'
+    assert (f'{selected},\n{selected}:hover,\n{selected}:focus {{ background: {S.VIOLET_FILL};\n'
+            f'  border-color: {S.VIOLET_FILL}; color: {S.TEXT}; }}') in css  # step 11.1d: also under the pointer
     assert f'[data-testid="stButtonGroup"] button[role="radio"] {{ min-height: {S.TAP}; }}' in css
     for selector in re.findall(r"\[data-testid=\"(\w+)\"\]", css):  # stable selectors only
         assert selector.startswith("st"), selector

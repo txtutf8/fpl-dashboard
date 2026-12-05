@@ -200,7 +200,9 @@ def spies(page, monkeypatch):
             return real(*a, **k)
         monkeypatch.setattr(module, attr, counted)
 
-    spy("week", WR, "deadline")  # the deadline card: Week only (the header's pill reads the deadline on every screen)
+    # Week's setup card (no team ID in these tests): Week only. Step 11.1d deleted step 11d's deadline card (the
+    # header's pill reads the deadline on every screen); Plan opens on Model team without a team ID.
+    spy("week", WR, "setup")
     spy("players", PV, "table")  # the players' table: Players only
     # Plan's HTML: Plan only. Step 11.1c: the model team's files (sources.model_team_key) are read by Plan and by
     # Record's Model team row, so the spy sits on Plan's own module. With no team ID and no model team file, Plan
@@ -242,7 +244,7 @@ def test_players_makes_the_projections(spies):
 
 
 def test_week_without_a_team_id_does_not_wait_for_the_projections(spies):
-    """Step 11d: with no team ID, Week shows the deadline and the setup card only (its step file: "Nothing else").
+    """Step 11d: with no team ID, Week shows the setup card only (step 11.1d: "Nothing else"; the deadline card is gone).
     With a team, Week makes the projections: tests/app/test_app_week.py."""
     run(at_section("week"))
     assert spies["week"] >= 1 and spies["projections"] == 0
