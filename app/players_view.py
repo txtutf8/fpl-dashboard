@@ -37,7 +37,7 @@ SENTENCE_TOP = 10  # the sentence under the list looks at the 10 best values in 
 PAD = 5.0  # % of the plot at each edge, so a dot on the scale's end is drawn whole
 LABEL_SIDE = 60.0  # %: a name goes left of its dot from here on, else right
 # The plot's size for the names' overlap rule only (the image stretches to its box; 390 px phone, card padding).
-PLOT_W, PLOT_H, LABEL_H, CHAR_W = 290.0, 240.0, 14.0, 6.0
+PLOT_W, PLOT_H, LABEL_H, CHAR_W = 290.0, 200.0, 14.0, 6.0  # step 11.1f: the plot is 200 px (style.LEAN_MAP_H)
 RANKING = "The ranking uses only the forecast from now, not the points already scored."
 LOADING = "loading"
 
@@ -159,6 +159,29 @@ def replacement(data, position: str) -> dict | None:
     return next((r for r in PV.replacements(data) if r["position"] == position), None)
 
 
+# ---------- lean decision 5: which players the value ranking counts (step 11.1f) ----------
+
+GAP_TENTHS = 5  # £0.5m in tenths: a player counts when his price is this much or more above the replacement's
+
+
+def counted(price, replacement_price) -> bool:
+    """Lean decision 5: True when his price is £0.5m or more above the replacement's. Compared in tenths of £m, so
+    £5.4m against £4.9m counts (a float difference of 0.4999… must not drop him). No price: False."""
+    if price is None or replacement_price is None or pd.isna(price) or pd.isna(replacement_price):
+        return False
+    return int(round(float(price) * 10)) - int(round(float(replacement_price) * 10)) >= GAP_TENTHS
+
+
+def best_values(t: pd.DataFrame, repl: dict | None, n: int = BEST) -> pd.DataFrame:
+    """The n best values of one position's rows (lean decision 5): only players who count (£0.5m or more above the
+    replacement) and score more than him (a value above 0), by points per extra £m, then points to GW38, then ID.
+    The value map's lime lines and Players' four cards are these players. Step 3d's number does not change."""
+    if repl is None or t.empty:
+        return t.iloc[0:0]
+    ok = t["value"].notna() & (t["value"] > 0) & t["price"].map(lambda p: counted(p, repl["price"]))
+    return t[ok].sort_values(["value", "to_gw38", "player_id"], ascending=[False, False, True]).head(n)
+
+
 # ---------- 2. the value map ----------
 
 def nice_step(span: float, steps=(0.5, 1.0, 2.0, 5.0, 10.0, 20.0, 25.0, 50.0, 100.0, 200.0), most: int = 6) -> float:
@@ -217,26 +240,27 @@ def label_boxes(marks: list[dict]) -> None:
 
 def value_map(data, position: str) -> dict | None:
     """The value map of one position (None for All: the map needs one position, decision 4).
-    Dots: every player you can pick with MAP_MIN or more points to GW38 (x: price, y: points to GW38). The ring: the
-    replacement. Lines from the ring to the BEST players with the most points per extra £m (kind "best": lime) and to
+    Dots: every player you can pick with MAP_MIN or more points to GW38 (x: price, y: points to GW38), and each of
+    the BEST players (step 11.1f: lean decision 5, from the whole position). The ring: the replacement. Lines from the ring to the BEST players with the most points per extra £m (kind "best": lime) and to
     the TOP players with the most points (kind "top": dashed Slate). A player in both: a lime dot, both lines.
     Every place is a % of the plot (x from the left, y from the top). Names only on the marked players."""
     if position not in PV.POSITIONS:
         return None
     word = PLV.POSITION_WORDS[position]
     t = PV.table(data, position, "", False, "To GW38")
-    dots = t[t["to_gw38"] >= MAP_MIN]
     repl = replacement(data, position)
+    rid = repl["player_id"] if repl is not None else None
+    # Step 11.1f: the best values come from the whole position (decision 5), and each one is a dot, so the map's lime
+    # lines, Players' cards, the sort and Advanced's list name the same players.
+    best = best_values(t[t["player_id"] != rid] if rid is not None else t, repl)
+    dots = t[(t["to_gw38"] >= MAP_MIN) | t["player_id"].isin(best["player_id"])]
     out = {"position": position, "word": word[1], "singular": word[0], "first": data.made_for, "count": len(dots),
            "min": MAP_MIN, "dots": [], "lines": [], "ring": None, "x_ticks": [], "y_ticks": [], "best": [], "top": [],
            "alt": "", "caption": ""}
     if dots.empty:
         out["caption"] = f"No {word[0]} you can pick has {MAP_MIN:.0f} or more points to GW38."
         return out
-    rid = repl["player_id"] if repl is not None else None
     others = dots[dots["player_id"] != rid] if rid is not None else dots
-    best = others[others["value"].notna()].sort_values(["value", "to_gw38", "player_id"],
-                                                       ascending=[False, False, True]).head(BEST)
     top = others.sort_values(["to_gw38", "player_id"], ascending=[False, True]).head(TOP)
     out["best"], out["top"] = [int(p) for p in best["player_id"]], [int(p) for p in top["player_id"]]
     prices = list(dots["price"]) + ([repl["price"]] if repl is not None else [])

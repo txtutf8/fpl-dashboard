@@ -132,15 +132,17 @@ def test_the_value_map_by_hand(mids):
     m = PSV.value_map(mids, "MID")
     assert m["count"] == 9  # 101-108 and 111: 20 points or more, not hidden (the ring is a dot too)
     assert m["ring"]["player_id"] == 101 and m["ring"]["label"] == "Starter · £4.5m bench option"
-    assert m["best"] == [102, 103, 104, 105]  # the 4 best values: 50, 30, 26.7, 20 (Fifth, 18.6, is not)
+    # Step 11.1f, lean decision 5: Spark (50 per £m) is £0.1m above Starter, so he is not ranked. The 4 best values:
+    # Engine 30, Runner 26.7, Passer 20, Fifth 18.6.
+    assert m["best"] == [103, 104, 105, 106]
     assert m["top"] == [107, 108]  # the 2 most points of the players you can pick (Gone, 130, is hidden)
     kinds = {d["player_id"]: d["kind"] for d in m["dots"]}
-    assert kinds == {102: "best", 103: "best", 104: "best", 105: "best", 106: "back", 107: "top", 108: "top",
+    assert kinds == {102: "back", 103: "best", 104: "best", 105: "best", 106: "best", 107: "top", 108: "top",
                      111: "back"}
     assert [d["kind"] for d in m["dots"]] == ["back", "back", "top", "top", "best", "best", "best", "best"]
     # Lines start at the ring: dashed first (drawn under), then lime
     assert [(ln["kind"], ln["player_id"]) for ln in m["lines"]] == [
-        ("top", 107), ("top", 108), ("best", 102), ("best", 103), ("best", 104), ("best", 105)]
+        ("top", 107), ("top", 108), ("best", 103), ("best", 104), ("best", 105), ("best", 106)]
     # The scales: prices £4.5m-£12.0m in steps of £2m (4 to 12); points 25-140 in steps of 20 (20 to 140)
     assert [t for t, _ in m["x_ticks"]] == ["4", "6", "8", "10", "12"]
     assert [t for t, _ in m["y_ticks"]] == ["20", "40", "60", "80", "100", "120", "140"]
@@ -158,8 +160,9 @@ def test_the_value_map_by_hand(mids):
 def test_the_map_s_words_for_a_screen_reader(mids):
     m = PSV.value_map(mids, "MID")
     assert m["alt"] == ("Value map of midfielders: 9 players, price against points to GW38. Lines start at the "
-                        "replacement, Starter: £4.5m, 30.0 points. Most points per extra £m: Spark 50.0, "
-                        "Engine & <b>Co</b> 30.0, Runner 26.7, Passer 20.0. Most points: Star 140.0, Second 120.0.")
+                        "replacement, Starter: £4.5m, 30.0 points. Most points per extra £m: "
+                        "Engine & <b>Co</b> 30.0, Runner 26.7, Passer 20.0, Fifth 18.6. Most points: Star 140.0, "
+                        "Second 120.0.")  # step 11.1f: lean decision 5
 
 
 def test_the_map_s_html_dots_links_and_image(mids):
@@ -170,12 +173,12 @@ def test_the_map_s_html_dots_links_and_image(mids):
     assert svg.count(f"stroke='{S.LIME}'") == 4 and svg.count("stroke-dasharray") == 2
     assert svg.count(f"stroke='{S.TRACK}'") == 7 + 5  # the grid: one line per tick
     # The marked players: plain links with their names (decision 8)
-    assert "<a class='vd best' data-pid='102' href='?section=players&amp;player=102'" in html
+    assert "<a class='vd best' data-pid='103' href='?section=players&amp;player=103'" in html
     assert "<a class='vd top' data-pid='107' href='?section=players&amp;player=107'" in html
     assert "<a class='vd ring' data-pid='101' href='?section=players&amp;player=101'" in html
     assert "Engine &amp; &lt;b&gt;Co&lt;/b&gt;</span></a>" in html and "<b>Co</b>" not in html
     # Background dots: Deep slate, decoration, hidden from screen readers (decision 11); every player is in the list
-    assert re.search(r"<span class='vd back' data-pid='106' aria-hidden='true' style='[^']*'></span>", html)
+    assert re.search(r"<span class='vd back' data-pid='102' aria-hidden='true' style='[^']*'></span>", html)
     assert re.search(r"<span class='vd back' data-pid='111' aria-hidden='true'", html)
     assert "data-pid='109'" not in html and "data-pid='110'" not in html  # under 20 points; hidden by FPL
     assert "Tap a dot to open his page." in html
@@ -195,7 +198,9 @@ def test_the_map_of_every_position_in_the_fake_world(data):
 
 
 def test_a_position_with_no_dot_says_so(mids):
-    mids.projections = mids.projections.assign(xpts=mids.projections["xpts"] / 10)  # every player under 20 points
+    # Every player under 20 points, and none above the replacement: no best value either (step 11.1f: a best value
+    # is always a dot).
+    mids.projections = mids.projections.assign(xpts=1.0)
     mids.value = sources.selectable_value(mids.projections, mids.players)
     m = PSV.value_map(mids, "MID")
     assert m["count"] == 0 and m["dots"] == [] and m["lines"] == []

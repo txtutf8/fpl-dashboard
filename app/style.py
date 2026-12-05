@@ -936,6 +936,187 @@ PLAYERS_CSS = f"""
 .lkey .c.ls {{ margin-right: 4px; }}
 """
 
+# ---------- step 11.1f: Players (lean) and its three Advanced screens (app/players_lean_render.py) ----------
+# Sizes from pictures 05, 18, 19 and 20 in docs/design/lean-electric/. Every part sits in a nav box (plain HTML in the
+# page), so these are page classes; every link sets the address in the app.
+LEAN_MAP_H = 200  # px: the value map's plot (players_view.PLOT_H: the names' overlap rule assumes it)
+PLAYERS_LEAN_CSS = f"""
+.pv {{ font-family: {BODY}; color: {TEXT}; font-variant-numeric: tabular-nums; }}
+.pv a {{ color: inherit; text-decoration: none; }}
+.pv-title {{ font-family: {DISPLAY}; font-weight: 700; font-size: 28px; line-height: 1.1; margin: 0; color: {TEXT}; }}
+.pv-lh {{ display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }}
+.pv-lbl {{ font-family: {DISPLAY}; font-weight: 600; font-size: 13px; letter-spacing: 1.8px; color: {MUTED}; margin: 0; }}
+.pv-lr {{ font-size: 11px; color: {MUTED}; }}
+.pv-small {{ font-size: 11.5px; color: {MUTED}; margin: 8px 0 0 0; line-height: 1.45; }}
+.pv-sent {{ font-size: 12px; color: {MUTED}; margin: 8px 0 0 0; line-height: 1.45; }}
+.pv-text {{ font-size: 13px; line-height: 1.5; margin: 6px 0 0 0; }}
+.pv-amber {{ margin: 10px 0 0 0; padding: 6px 10px; border-left: 3px solid {AMBER}; font-size: 12.5px; line-height: 1.4;
+  color: {TEXT}; }}
+.pv-sec {{ margin: 16px 0 0 0; }}
+.pv .good {{ color: {GOOD}; }}
+.pv .bad {{ color: {BAD}; }}
+.pv .muted {{ color: {MUTED}; }}
+/* 2. The value map (picture 05): an SVG image (grid and lines) under HTML dots, each a link to his page. */
+.pv-map {{ margin: 0; padding: 12px 10px; border-radius: {R_CARD}; background: {SURFACE}; border: 1px solid {LINE}; }}
+.pv-map > .pv-lh {{ padding: 0 4px 6px 4px; }}
+.pv-vmap {{ display: grid; grid-template-columns: 26px minmax(0, 1fr); }}
+.pv-vy {{ position: relative; font-size: 10px; color: {MUTED}; }}
+.pv-vy span {{ position: absolute; right: 5px; transform: translateY(-50%); line-height: 1; }}
+.pv-vplot {{ position: relative; height: {LEAN_MAP_H}px; }}
+.pv-vplot img {{ position: absolute; inset: 0; display: block; width: 100%; height: 100%; }}
+a.pv-d {{ position: absolute; width: 14px; height: 14px; transform: translate(-50%, -50%); display: block; }}
+a.pv-d::after {{ content: ""; position: absolute; left: 50%; top: 50%; width: 5px; height: 5px; border-radius: 50%;
+  transform: translate(-50%, -50%); background: {DEEP_SLATE}; }}
+a.pv-d.top, a.pv-d.best, .pv-d.ring {{ width: 16px; height: 16px; z-index: 2; }}
+a.pv-d.top::after {{ width: 9px; height: 9px; background: {TEXT}; }}
+a.pv-d.best::after {{ width: 9px; height: 9px; background: {LIME}; }}
+.pv-d.ring {{ position: absolute; transform: translate(-50%, -50%); display: block; }}
+.pv-d.ring::after {{ content: ""; position: absolute; left: 50%; top: 50%; width: 11px; height: 11px; border-radius: 50%;
+  transform: translate(-50%, -50%); background: {INK}; border: 2px solid {TEXT}; box-sizing: border-box; }}
+/* The name next to a marked dot: the larger tap target (its link is the dot's). */
+.pv-vl {{ position: absolute; top: 50%; transform: translateY(-50%); white-space: nowrap; font-size: 10.5px;
+  font-weight: 600; line-height: 14px; color: {TEXT}; padding: 0 2px; }}
+.pv-vl.right {{ left: 15px; }}
+.pv-vl.left {{ right: 15px; }}
+.pv-d.ring .pv-vl {{ font-weight: 600; text-align: center; left: 50%; right: auto; top: 14px; transform: translateX(-50%);
+  line-height: 12px; }}
+.pv-d.ring .pv-vl small {{ display: block; font-size: 9.5px; font-weight: 400; color: {MUTED}; }}
+.pv-vx {{ position: relative; height: 16px; margin: 2px 0 0 26px; font-size: 10px; color: {MUTED}; }}
+.pv-vx span {{ position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; }}
+.pv-steep {{ font-size: 12px; font-weight: 600; color: {TEXT}; padding: 6px 4px 0 4px; margin: 0; line-height: 1.45; }}
+.pv-mnote {{ font-size: 12px; color: {MUTED}; padding: 4px 4px 0 4px; margin: 0; line-height: 1.45; }}
+/* 3. BEST VALUE: four cards, 2 by 2, each a link to his page. */
+.pv-cards {{ display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 0; }}
+a.pv-card {{ padding: 12px; border-radius: {R_GROUP}; background: {SURFACE}; border: 1px solid {LINE}; display: flex;
+  flex-direction: column; gap: 6px; min-width: 0; min-height: {TAP}; color: {TEXT}; box-sizing: border-box; }}
+.pv-ctop {{ display: flex; justify-content: space-between; align-items: flex-start; gap: 6px; }}
+.pv-ini {{ flex: none; width: 34px; height: 34px; border-radius: 50%; background: {SURFACE_2};
+  border: 1.5px solid {VIOLET_FILL}; display: flex; align-items: center; justify-content: center; font-size: 12px;
+  font-weight: 700; color: {TEXT}; box-sizing: border-box; }}
+.pv-ini.sm {{ width: 26px; height: 26px; font-size: 9px; }}
+.pv-chip {{ font-size: 11px; font-weight: 600; border-radius: 5px; padding: 1px 6px; border: 1px solid currentColor;
+  white-space: nowrap; }}
+.pv-chip.flag {{ color: {AMBER}; }}
+.pv-chip.yours {{ color: {MUTED}; }}
+.pv-cname {{ display: block; font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }}
+.pv-cline {{ display: block; font-size: 11px; color: {MUTED}; }}
+.pv-big {{ display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }}
+.pv-big b {{ font-family: {DISPLAY}; font-weight: 700; font-size: 30px; line-height: 1; }}
+.pv-big b.muted {{ color: {MUTED}; }}
+.pv-big b.good {{ color: {GOOD}; }}
+.pv-big b.bad {{ color: {BAD}; }}
+.pv-big b.floor {{ font-size: 20px; color: {BAD}; }}
+.pv-big span {{ font-size: 11px; color: {MUTED}; }}
+.pv-why {{ font-size: 11px; color: {MUTED}; line-height: 1.35; }}
+.pv-cnote {{ font-size: 12px; color: {MUTED}; margin: 8px 0 0 0; line-height: 1.45; }}
+/* 5. The lighter list: one line per player, each a link (44 px or more). */
+.pv-list {{ margin: 0; }}
+a.pv-row {{ display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: center; min-height: 52px;
+  padding: 6px 0; border-bottom: 1px solid {ROW_LINE}; color: {TEXT}; box-sizing: border-box; }}
+.pv-rn {{ display: block; font-size: 14px; font-weight: 600; line-height: 18px; overflow-wrap: anywhere; }}
+.pv-rl {{ display: block; font-size: 11.5px; line-height: 15px; color: {MUTED}; overflow-wrap: anywhere; }}
+a.pv-row.off .pv-rn {{ color: {MUTED}; font-weight: 500; }}
+.pv-tg {{ display: inline-block; margin-left: 5px; font-size: 10px; font-weight: 700; line-height: 13px; padding: 0 5px;
+  border-radius: 5px; border: 1px solid currentColor; vertical-align: 1px; white-space: nowrap; }}
+.pv-tg.flag, .pv-tg.price {{ color: {AMBER}; }}
+.pv-tg.yours, .pv-tg.locked {{ color: {MUTED}; }}
+.pv-rv {{ text-align: right; white-space: nowrap; }}
+.pv-rv b {{ display: block; font-family: {DISPLAY}; font-weight: 700; font-size: 20px; line-height: 1.1; }}
+.pv-rv b.muted {{ color: {MUTED}; }}
+.pv-rv b.good {{ color: {GOOD}; }}
+.pv-rv b.bad {{ color: {BAD}; }}
+.pv-rv b.floor {{ font-family: {BODY}; font-size: 12px; color: {BAD}; }}
+.pv-rv span {{ display: block; font-size: 10.5px; color: {MUTED}; }}
+.pv-rwhy {{ display: block; font-size: 10.5px; color: {MUTED}; }}
+/* The Advanced screens: the main card (.hero) with tighter padding (pictures 18 to 20). */
+.pv-hero {{ margin: 10px 0 0 0; padding: 6px 16px 10px 16px; }}
+.pv-hero.tight {{ padding: 10px 14px 8px 14px; }}
+.pv-hero > .pv-lh {{ padding: 8px 0 2px 0; }}
+.pv-key {{ display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 11px; color: {MUTED}; margin: 8px 0 2px 0; }}
+.pv-key span {{ display: flex; align-items: center; gap: 5px; }}
+.pv-key i {{ display: inline-block; width: 14px; height: 8px; border-radius: 2px; flex: none; }}
+.pv-key i.good {{ background: {GOOD}; }}
+.pv-key i.bad {{ background: {BAD}; }}
+.pv-key i.dim {{ background: {GOOD}; opacity: 0.3; }}
+.pv-key i.dash {{ width: 0; height: 12px; border-radius: 0; border-left: 1.5px dashed {MUTED}; }}
+/* 7. Points per extra £m (picture 18): a bar on one scale, the number at the right. */
+.pv-vrow {{ display: grid; grid-template-columns: minmax(0, 1fr) 52px; gap: 10px; align-items: center; padding: 9px 0;
+  border-bottom: 1px solid {ROW_LINE}; }}
+.pv-vwho {{ display: flex; align-items: center; gap: 8px; min-width: 0; flex-wrap: wrap; }}
+.pv-vn {{ font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }}
+.pv-vc {{ font-size: 11px; color: {MUTED}; }}
+.pv-bar {{ position: relative; height: 10px; margin-top: 7px; border-radius: {R_PILL}; background: {TRACK}; }}
+.pv-bar i {{ position: absolute; left: 0; top: 0; bottom: 0; border-radius: {R_PILL}; background: {LIME}; }}
+.pv-bar i.faint {{ background: {FAINT}; }}
+.pv-gain {{ font-size: 11px; color: {MUTED}; margin-top: 4px; }}
+.pv-num {{ text-align: right; font-family: {DISPLAY}; font-weight: 700; font-size: 22px; }}
+.pv-num.floor {{ font-family: {BODY}; font-size: 11px; color: {BAD}; }}
+.pv-num.muted {{ color: {MUTED}; }}
+.pv-sum {{ margin: 8px 0 0 0; padding: 12px 14px; border-radius: {R_TILE}; background: {SURFACE}; border: 1px solid {LINE};
+  font-size: 13px; line-height: 1.6; }}
+.pv-sum > div {{ display: flex; justify-content: space-between; gap: 10px; }}
+.pv-sum .m {{ color: {MUTED}; }}
+.pv-sum .t {{ border-top: 1px solid {LINE}; margin-top: 4px; padding-top: 4px; }}
+.pv-sum .r {{ font-weight: 700; }}
+.pv-sum .r span:last-child {{ color: {GOOD}; }}
+/* 8. Hot and cold (picture 19) and 9. Price tonight (picture 20): name, bar or gauge, the number. */
+.pv-scale, .pv-grow {{ display: grid; grid-template-columns: 118px minmax(0, 1fr) 38px; gap: 8px; }}
+.pv-scale.p, .pv-prow {{ grid-template-columns: 120px minmax(0, 1fr) 46px; }}
+.pv-scale {{ font-size: 10px; color: {MUTED}; padding-bottom: 2px; }}
+.pv-ticks {{ position: relative; height: 12px; display: block; }}
+.pv-ticks span {{ position: absolute; transform: translateX(-50%); white-space: nowrap; }}
+.pv-scale .r {{ text-align: right; }}
+.pv-grow, .pv-prow {{ align-items: center; min-height: 42px; border-bottom: 1px solid {ROW_LINE}; }}
+.pv-prow {{ min-height: 44px; }}
+.pv-gn {{ display: flex; align-items: center; gap: 5px; font-size: 13px; font-weight: 600; white-space: nowrap;
+  overflow: hidden; }}
+.pv-gn .nm {{ overflow: hidden; text-overflow: ellipsis; }}
+.pv-gs {{ font-size: 10px; color: {MUTED}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }}
+.pv-gs.good, .pv-gs.bad {{ font-weight: 600; }}
+.pv-tag {{ flex: none; font-size: 10px; font-weight: 700; border: 1px solid currentColor; border-radius: 5px; padding: 0 5px;
+  text-transform: uppercase; letter-spacing: 0.5px; }}
+.pv-tag.sell {{ color: {BAD}; }}
+.pv-tag.buy {{ color: {GOOD}; }}
+.pv-tag.yours {{ color: {MUTED}; }}
+.pv-gbar, .pv-gauge {{ position: relative; height: 14px; }}
+.pv-gbar .z, .pv-gauge .z {{ position: absolute; top: 0; bottom: 0; border-left: 1px solid {FAINT}; }}
+.pv-gbar .avg {{ position: absolute; top: -4px; bottom: -4px; border-left: 1.5px dashed {MUTED}; opacity: 0.5; }}
+.pv-gbar .b {{ position: absolute; top: 2px; height: 10px; border-radius: 3px; }}
+.pv-gbar .b.good, .pv-gauge .b.good {{ background: {GOOD}; }}
+.pv-gbar .b.bad, .pv-gauge .b.bad {{ background: {BAD}; }}
+.pv-gbar .b.muted, .pv-gauge .b.plain {{ background: {SLATE}; }}
+.pv-gv {{ text-align: right; font-family: {DISPLAY}; font-weight: 700; font-size: 17px; }}
+.pv-gauge .tr {{ position: absolute; left: 0; right: 0; top: 6px; height: 2px; background: {TRACK}; }}
+.pv-gauge .z {{ top: -3px; bottom: -3px; }}
+.pv-gauge .up, .pv-gauge .dn {{ position: absolute; top: -3px; bottom: -3px; opacity: 0.6; }}
+.pv-gauge .up {{ border-left: 1.5px dashed {GOOD}; }}
+.pv-gauge .dn {{ border-left: 1.5px dashed {BAD}; }}
+.pv-gauge .b {{ position: absolute; top: 3px; height: 8px; border-radius: 3px; }}
+.pv-gauge .b.dim {{ opacity: 0.3; }}
+.pv-pv {{ text-align: right; font-size: 13px; font-weight: 600; }}
+.pv-sub {{ font-size: 11px; font-weight: 600; margin: 4px 0 0 0; }}
+.pv-lrow {{ display: flex; justify-content: space-between; align-items: baseline; gap: 10px; min-height: 30px;
+  border-bottom: 1px solid {ROW_LINE}; font-size: 13px; padding: 5px 0 0 0; box-sizing: border-box; }}
+.pv-lrow .s {{ color: {MUTED}; font-size: 11px; }}
+.pv-lrow .f {{ font-weight: 600; white-space: nowrap; }}
+.pv-tiles {{ display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 8px 0 0 0; }}
+.pv-tile {{ padding: 10px 12px; border-radius: {R_TILE}; background: {SURFACE}; border: 1px solid {LINE}; }}
+.pv-tile b {{ display: block; font-family: {DISPLAY}; font-weight: 700; font-size: 26px; line-height: 1; }}
+.pv-tile span {{ display: block; font-size: 11px; color: {MUTED}; margin-top: 4px; }}
+details.pv-fold {{ margin: 10px 0 0 0; border-radius: {R_ROW}; background: {SURFACE}; border: 1px solid {LINE}; }}
+details.pv-fold > summary {{ list-style: none; display: flex; align-items: center; justify-content: space-between;
+  min-height: {TAP}; padding: 0 14px; font-size: 14px; font-weight: 600; cursor: pointer; }}
+details.pv-fold > summary::-webkit-details-marker {{ display: none; }}
+details.pv-fold[open] > summary .chev {{ transform: rotate(90deg); }}
+.pv-fbody {{ padding: 0 14px 12px 14px; }}
+.pv-nights {{ list-style: none; margin: 0; padding: 0; }}
+.pv-nights li {{ padding: 6px 0; border-bottom: 1px solid {ROW_LINE}; font-size: 12.5px; line-height: 1.4; }}
+.pv-nights li span {{ display: block; color: {MUTED}; font-size: 11.5px; }}
+.pv-lk {{ display: grid; grid-template-columns: 0.8fr 0.8fr 1.2fr 1.2fr; gap: 6px; font-size: 12px; padding: 5px 0;
+  border-bottom: 1px solid {ROW_LINE}; }}
+.pv-lk.h {{ color: {MUTED}; font-size: 11px; }}
+"""
+
 # ---------- step 11.1b: the header, the tab bar and the Advanced parts (app/nav.py, app/advanced.py) ----------
 # They sit in the nav component's box (app/streamlit_app.py: plain HTML in the page, no style scope of its own), so
 # these classes are page classes. Sizes from the pictures in docs/design/lean-electric/ (01, 07, 13, 14).
@@ -1102,6 +1283,7 @@ h1, h2, h3, h4, .hd {{ font-family: {DISPLAY} !important; font-weight: 700 !impo
 {WEEK_CSS}
 {WEEK_LEAN_CSS}
 {PLAYER_LEAN_CSS}
+{PLAYERS_LEAN_CSS}
 {PLAN_CSS}
 {RECORD_CSS}
 """
