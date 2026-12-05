@@ -70,13 +70,13 @@ An unknown screen name opens the Advanced index with one line: "No Advanced scre
 - Every time in the reader's zone with its name (step 11b, `app/times.py`).
 
 ## Done when
-- [ ] `app/style.py` holds every value of "The look: electric"; the look test reads that table and passes, with the bad-text rule.
-- [ ] The header and the tab bar match pictures 01 and 07 (top and bottom), on Week, Players, Plan and Record (old content, new colours). Screenshots next to the pictures.
-- [ ] The Advanced index matches picture 13 with a hand-made registry where all 10 screens are built (a screenshot), and shows the empty line with the real registry.
-- [ ] Tests: the five tab links and the selected tab; `?section=advanced`; `&screen=<name>` for a built and an unbuilt screen; an unknown screen; Back to the last tab; the pill for a hand-made deadline (1d 3h, 5h, under 1h, none left); the back link on the Player page.
-- [ ] The section bar of step 11b and its tests are gone; no feature is lost (its links are the tab bar's).
-- [ ] No text under the tab bar at 390 px (a script checks the last row's bottom against the bar's top, as #76 did).
-- [ ] `docs/how-it-works.md` (with a Mermaid flowchart of the navigation), `docs/edge-cases.md` (F50) and the status table are updated. A watch-list row: the tab bar on a phone after the merge.
+- [x] `app/style.py` holds every value of "The look: electric"; the look test reads that table and passes, with the bad-text rule (`test_style_py_holds_the_electric_tables_values`, `test_no_bad_text_on_surface_2_track_or_the_boxes`).
+- [x] The header and the tab bar match pictures 01 and 07 (top and bottom), on Week, Players, Plan and Record (old content, new colours). Screenshots next to the pictures (`docs/how-it-works.md`, "Step 11.1b", with every difference and its reason).
+- [x] The Advanced index matches picture 13 with a hand-made registry where all 10 screens are built (a screenshot), and shows the empty line with the real registry (`test_the_advanced_tab_shows_the_index`).
+- [x] Tests: the five tab links and the selected tab; `?section=advanced`; `&screen=<name>` for a built and an unbuilt screen; an unknown screen; Back to the last tab; the pill for a hand-made deadline (1d 3h, 5h, under 1h, none left); the back link on the Player page (`tests/app/test_app_sections.py`, `tests/app/test_app_nav.py`, `tests/app/test_app_player.py`).
+- [x] The section bar of step 11b and its tests are gone; no feature is lost (its links are the tab bar's).
+- [x] No text under the tab bar at 390 px (a script checks the last row's bottom against the bar's top, as #76 did): Week, Players, Plan, Record, Advanced and a Player page, 67 to 86 px of room.
+- [x] `docs/how-it-works.md` (with a Mermaid flowchart of the navigation), `docs/edge-cases.md` (F50) and the status table are updated. A watch-list row: the tab bar on a phone after the merge.
 
 ## How to check
 - `python -m pytest -q tests/app`

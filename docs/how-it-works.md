@@ -4081,7 +4081,21 @@ The step file is `docs/steps/step-11.1b-electric-look.md`. The rules come from `
 Dashboard only (`app/`, `.streamlit/config.toml`): not on the hourly jobs' path. Risk: R12 (the data age and the banner stay in the header). Closes nothing.
 Today's screens (steps 11b to 11f) change colour only. The lean screens come in steps 11.1c to 11.1g.
 
-SHOTS_TABLE
+| Design | Built |
+|---|---|
+| ![Picture 01: Week, lean](design/lean-electric/01-week.png) | ![Week at 390 px: today's Week in the electric colours](img/step-11.1b-01-week-390.png) |
+| ![Picture 07: Record, lean](design/lean-electric/07-record.png) | ![Record at 390 px: today's Track record in the electric colours](img/step-11.1b-07-record-390.png) |
+| ![Picture 13: Advanced](design/lean-electric/13-advanced.png) | ![Advanced at 390 px, with a hand-made registry where all 10 screens are built](img/step-11.1b-13-advanced-390.png) |
+
+Today's other screens in the new colours, with the same header and tab bar:
+
+| Players | Plan | Player (the back link) |
+|---|---|---|
+| ![Players at 390 px](img/step-11.1b-05-players-390.png) | ![Plan at 390 px](img/step-11.1b-06-plan-390.png) | ![A Player page at 390 px with "‹ Players"](img/step-11.1b-04-player-390.png) |
+
+The images: Chromium at 390 px, 2×, with the app's fonts from Google Fonts (Barlow Condensed, Inter), 5 Dec 2026 at 11:02 UTC, just after the GW14 deadline.
+The real (public) data of the repo. The team: the fake team ID of `tests/team/fake_fpl.py` with hand-made answers that hold FPL's numbers team's GW14 squad (`data/model_team/fpl/gw14.json`, public). No manager's team.
+Only Advanced uses a hand-made registry (all 10 screens built). With the real registry the index shows "The Advanced screens come with steps 11.1c to 11.1g." (a test checks it).
 
 ### Navigation
 ```mermaid
@@ -4134,7 +4148,20 @@ flowchart TD
 | Advanced tab (`app/advanced.py`, `app/sections.py`) | The registry of 10 screens, the index, the unknown and not-built lines; the "Advanced metrics" row and the frame. | One place that later steps fill. |
 | Section bar out | Deletes step 11b's segmented control, its CSS and its tests. The Player page's back button is now the header's back link. | One way to move between screens. |
 
-DIFFERENCES
+### Differences from the pictures
+The pictures 01 and 07 are the lean screens. Here only their top (the header) and bottom (the tab bar) are compared: the screens under the header are today's, in the new colours, until steps 11.1c to 11.1g.
+| Difference | Picture | Built | Why |
+|---|---|---|---|
+| The header's height on the page | The name's middle 30 px from the top | 64 px from the top | Streamlit keeps a band at the top for its own menu (on Streamlit Cloud: the app's menu). In that band, the pill would sit under the menu. |
+| The pill's edge | `#5A3FC0` | `FAINT` (`#6E5AC4`) | That value is not a name in "The look: electric". The rule: names from `app/style.py` only. |
+| The tab bar's top line, the main card's edge | `#3B2C80` | `LINE` (`#2C2452`) | The same rule. The main card keeps its 2 px `VIOLET` top line and its glow. |
+| Room under the last row | The last card ends at the bar | 67 to 86 px between the last text and the bar, at the end of each screen | The rule: no text under the bar. The page leaves 68 px and Streamlit's margin. |
+| The RECORD card on Advanced | "Is our data right?", 1 screen (Spot check) | "Is our data right? How did past seasons go?", 2 screens (Spot check, Back-test by season) | The design's table and lean decision 10: Back-test by season is a screen, not drawn. The rule wins for words. |
+| The Advanced page's height | 1,070 px | 1,254 px | The header's band (34 px), the extra row (52 px) and the room under the last row. |
+| The words in the header | "Data 16 h", "GW14 · 1d 3h" | "Data 54 min", "GW15 · 7d 2h" | The real data at 11:02 UTC, after the GW14 deadline. |
+| Under the header on Week, Players, Plan, Record | The lean screens | Today's screens of steps 11b to 11f, in the new colours | Their lean steps (11.1c to 11.1g) rebuild them. |
+| The call card on Week | (the lean call: a ring) | Step 11d's call, now in the main card's look: Surface hero, the Violet top line, the glow | One main card per screen (the design's `SURFACE_HERO` row). |
+| A selected segment (filters, sorts, the Plan switch) | Violet fill, white text | The same | — (listed because it changed from step 11b: Text fill, Ink text) |
 
 ### Changes to accept
 | Change | Why |
@@ -4144,7 +4171,7 @@ DIFFERENCES
 | On the first load, the tab bar appears when the open screen is ready. After that, the old bar stays until the new one replaces it. | Streamlit draws the page from top to bottom. The bar must be last to sit at the bottom when its fixed rule breaks. |
 | The header says "Data 16 h". Screen readers hear "Data 16 h old" and the check's words. | The picture's words; the meaning stays the same for screen readers. |
 | The pill's border is `FAINT`, the tab bar's top line and the hero edge are `LINE`. | The pictures use `#5A3FC0` and `#3B2C80`, which are no names in the table. The rule: names from `app/style.py` only. |
-| The call card on Week takes the main card's look (Surface hero, the Violet top line, the glow). Its lime glow of step 11b is gone. | One glow, on the main card (the design: "The call (Week)"). |
+| The call card on Week takes the main card's look (Surface hero, the Violet top line, the glow). Its lime edge and lime glow (steps 11b and 11d) are gone. | One glow, on the main card (the design: "The call (Week)"). |
 | Four bad texts on Surface 2 boxes are white now: a "bad" tile value and its floor, the hit in Plan's fixed week, the hit in a plan tile. The tiles keep their bad edge. | Lean decision 9: bad is 4.5:1 or more only on Ink, Surface and Surface hero. |
 | A Players row under the pointer turns Ink. | Its old hover colour is gone; Ink is the darkest name and keeps every text readable. |
 | Every segmented control: the selected one in Violet fill with white text (it was Text fill with Ink text). | The design: "A selected segment or chip" (`VIOLET_FILL`). |
@@ -4152,6 +4179,8 @@ DIFFERENCES
 | Today's cards keep their radius (18 px). The new `hero`, group and row boxes use 20, 16 and 12 px. | Only the values change for today's screens; the lean screens use the pictures' sizes. |
 | The RECORD card's line is "Is our data right? How did past seasons go?" (the design's table). Picture 13 shows "Is our data right?". | The rule wins for words (lean decision 10); Back-test by season is in the table, not in the picture. |
 | An Advanced screen with no view yet shows only its frame. | Steps 11.1c to 11.1g add the views. No screen is built in this step. |
+
+Found, not changed: when you leave a screen and come back, its filter starts again (for example Players' position: All). Streamlit forgets a control that a run does not show, and only the open screen runs (step 11b's rule). Not checked on step 11b's build.
 
 ### The tests
 Hand-made data only: step 5's fake world, hand-made deadlines and registries. No real team ID, no call to FPL.
@@ -4164,7 +4193,8 @@ Hand-made data only: step 5's fake world, hand-made deadlines and registries. No
   the page: `?section=advanced`, a built screen (a hand-made registry) with "‹ Advanced", an unbuilt screen ("Minutes comes with step 11.1e."), an unknown screen, Back to the last tab, a failed deadline read.
 - **Player page** (`tests/app/test_app_player.py`): the header's back link "‹ Players" and "‹ Record" return to the right tab.
 - **Changed tests:** step 11b's section bar tests became tab bar tests; five files read the selected tab or the new header (`test_app_page.py`, `test_app_freshness.py`, `test_app_players_screen.py`, `test_app_model_team.py`, `test_app_advice.py`).
-- **In Chromium at 390 px, 2×:** UNDERBAR
+- **In Chromium at 390 px, 2×:** a script scrolled each screen to its end at 390 × 844 and looked at every visible text: Week, Players, Plan, Record, Advanced and a Player page.
+  No text sits under the bar. The lowest text ends 67 to 86 px above it (the bar's top: 775 px). The page is 390 px wide (no sideways scroll). A tap on a tab changes the address with no reload; Back opens the tab before.
 
 ### What can go wrong
 | Problem | How you see it | What to do |
