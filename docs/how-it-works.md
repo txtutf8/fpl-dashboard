@@ -89,7 +89,7 @@ The work is split into standalone steps. See `docs/steps/README.md`. This page e
 - Step 5c runs both hourly jobs on a copy of the real data in every test run, inside the next deadline's window. A change merges when the tests pass.
 - Step 1.7 keeps every capture before a deadline in its own folder. Only a capture that passes the data check replaces the deadline copy. The collector never waits for the model.
 - Step 5.1 hides the players FPL hides, and shows how many managers own each player.
-- Step 1.9 saves FPL's own price forecast every hour. The table marks who rises or falls tonight. The Track record scores the forecast against the real changes.
+- Step 1.9 saves FPL's own price forecast every hour. The table marks who rises or falls tonight. The Track record scores the forecast against the real changes (since step 11.1f: Advanced › Price tonight).
 - Step 1.8 shows your FPL team in its own tab, read live from FPL: the squad, selling prices, bank, free transfers and chips. Nothing about your team is saved.
 - Step 4.5 shows the gameweek being played, read live from FPL: how the saved projections do as each match ends, and your points so far. It is provisional, and nothing is saved.
 - Step 4.5.1 puts each player's saved projection under his points so far in "Your team" (since step 11d: Week). The line compares the points and the projection of the same finished players.
@@ -101,6 +101,7 @@ The work is split into standalone steps. See `docs/steps/README.md`. This page e
 - Step 11d rebuilds Week: the deadline, last week, the call with its 10 runs, flags, your lineup in three views and the plan's next weeks. It replaces the Your team tab's content.
 - Step 11.1a splits every player's FPL points per gameweek into eight parts, from FPL's own breakdown. Step 11.1e's build-up and Minutes screens draw them.
 - Step 11.1e makes Player one answer: a player card, his next 6 and his points against the prediction. The detail moves to three Advanced screens.
+- Step 11.1f makes Players one answer: the value map, the 4 best values as cards and a lighter list. Value, form and tonight's prices move to three Advanced screens.
 
 ## Step 1: data collector (version 1.3)
 
@@ -2355,6 +2356,8 @@ flowchart TD
 
 **Result:** the collector saves FPL's own price forecast every hour. The table marks who rises or falls tonight. A score compares the forecast with the real changes.
 
+Since step 11.1f (5 Dec 2026) the marks are on Players lean's list and cards, and the score is on Advanced › Price tonight ("HOW GOOD IS FPL'S FORECAST"). Record's row is gone.
+
 Why: FPL changes prices once a night, at 00:00 UK time. When you sell, you keep half of a rise and lose all of a fall.
 New in 2026/27, FPL gives its own forecast for every player. FPL gives only the forecast for now, so an hour we do not save is lost.
 Decision (1 Dec 2026): use FPL's forecast first, and score it. Build our own rule only if the score shows that FPL's forecast often misses.
@@ -3792,6 +3795,8 @@ Hand-made data only: step 6a's squad world (`tests/app/fake_pitch.py`), step 4.5
 
 **Result:** Players shows who is worth the money: a value map for one position and a list with "so far", the next 6 gameweeks and points per extra £m.
 
+Since step 11.1f (5 Dec 2026) Players is the lean screen ("Step 11.1f" below). The value map stays, in the lean look. The "All" filter, the list's "so far" line, its 6 cells and its sentence are gone. This section is the record of step 11e.
+
 The step file is `docs/steps/step-11e-players.md`. The rules come from `docs/design.md`: "Screen: Players", decisions 4, 8, 9 and 11.
 Dashboard only (`app/`): no model, job or saved file changed. Not on the hourly jobs' path. Risks: R4, R7, R13.
 
@@ -4310,7 +4315,7 @@ flowchart TD
 | Why we missed | The top three reasons and their share; open: one Slate bar per reason | Step 4.1 |
 | Biggest misses | The 5 largest misses of the last 3 scored gameweeks: expected → scored, the gap with a sign | Step 4's table |
 | Running hot, running cold | 3 players ahead and 3 behind the model this season; a club with 2+ players in the top 5 names the value line | Step 11a's "expected so far" |
-| Luck, Model team, Model comparison, Price forecast | The old cards in the row shape. Model team: "Model team 49 · FPL's numbers 50 · No transfers 47", three running totals, step 6a.1's table. Comparison: only with 2+ variants | Steps 4, 6a.1, 4.2, 1.9 (not drawn, keep) |
+| Luck, Model team, Model comparison, Price forecast (since step 11.1f: on Price tonight) | The old cards in the row shape. Model team: "Model team 49 · FPL's numbers 50 · No transfers 47", three running totals, step 6a.1's table. Comparison: only with 2+ variants | Steps 4, 6a.1, 4.2, 1.9 (not drawn, keep) |
 | Advanced metrics row | "spot check, back-test by season", then R4's line | Step 11.1b's row (`app/advanced.py`) |
 | Spot check (Advanced) | 3 players, 5 lines each, a 44 px circle per line, the count, "All match", "Something's different", "Pick 3 other players" | Step 5's spot check (R7); nothing stored (decision 6) |
 | Back-test by season (Advanced) | The R4 line on top, the season choice, the back-test rows of that season | Step 4's back-test record |
@@ -4353,7 +4358,7 @@ The rule wins for data and words; the picture wins for look and spacing (`docs/d
 | How far off, open | Three bars | Three bars, the average error, top 20 and captain, the error by real points, one line per gameweek, the back-test line | "Not drawn, keep" and R5. |
 | Too high or too low, open | The back-test dots | The back-test dots and a live block, each labelled | The old card showed both; the same numbers. |
 | "No data" ring parts | (not drawn) | `FAINT` | The bar's own result; not a pass, not a fail. |
-| Extra rows | Six rows | The live gameweek's row first; Luck, Model team, Comparison, Price forecast after Running hot | "Not drawn, keep": no feature disappears. |
+| Extra rows | Six rows | The live gameweek's row first; Luck, Model team, Comparison, Price forecast after Running hot (step 11.1f moved Price forecast to Price tonight) | "Not drawn, keep": no feature disappears. |
 | A tap on the open row | (not drawn) | It closes the row | The reader can close all rows. |
 | The Advanced metrics row | One screen named, one line | Two screens named, wraps to two lines | Decision 10: Back-test by season is a screen. Each tap target is 44 px. |
 | Spot check: flag line | "none" | "No flag" | The line reads alone. |
@@ -4675,4 +4680,153 @@ Hand-made data only. No real team ID, no call to FPL.
 | A number differs from step 11c's | The same-numbers tests fail before the merge. | Do not merge. Fix the part. |
 | The waterfall does not add up | A test fails before the merge. | Do not merge. Fix the parts. |
 | FPL adds a scoring item | An "Other" row on the build-up; step 11.1a's check prints PROBLEM. | Add the item to step 11.1a's map. |
+| A screen fails | The tab bar still shows (step 11.1b); a message names the part that failed. | Report the error to the chat. |
+
+## Step 11.1f: Players lean, with Points per extra £m, Hot and cold and Price tonight (5 Dec 2026)
+
+**Result:** Players answers "who is worth the money?": the value map, the position's 4 best values as cards, and a lighter list. Three Advanced screens give the value sum, form and tonight's prices.
+
+The step file is `docs/steps/step-11.1f-players-lean.md`. The rules come from `docs/design.md`: "Screen: Players (lean)", "Advanced: Points per extra £m", "Advanced: Hot and cold", "Advanced: Price tonight", lean decisions 3, 5 and 10.
+Dashboard only (`app/`): not on the hourly jobs' path. Risks: R16, R4, R13. Closes nothing.
+Step 11e's "All" filter, the list's "so far" line, its 6 cells per player and its sentence are gone. Record's row "Price forecast" moved into Price tonight (lean decision 10). Every number they showed is on Players lean, on the Player page or on an Advanced screen, from the same functions.
+
+| Design | Built |
+|---|---|
+| ![Picture 05: Players](design/lean-electric/05-players.png) | ![Players at 390 px: MID, the value map, four cards sorted by next 6, the list](img/step-11.1f-05-players-390.png) |
+| ![Picture 18: Advanced, Points per extra £m](design/lean-electric/18-advanced-points-per-extra-m.png) | ![Points per extra £m at 390 px: BEST VALUE, PREMIUMS, HOW IT IS WORKED OUT](img/step-11.1f-18-advanced-points-per-extra-m-390.png) |
+| ![Picture 19: Advanced, Hot and cold](design/lean-electric/19-advanced-hot-and-cold.png) | ![Hot and cold at 390 px with the fake team ID: your 15, buys and sells, the whole league](img/step-11.1f-19-advanced-hot-and-cold-390.png) |
+| ![Picture 20: Advanced, Price tonight](design/lean-electric/20-advanced-price-tonight.png) | ![Price tonight at 390 px with the fake team ID: this week's moves, your squad, the whole league, FPL's score](img/step-11.1f-20-advanced-price-tonight-390.png) |
+| (no picture) the sort "Pts per extra £m" | ![Players at 390 px sorted by points per extra £m: Spark muted, "less than £0.5m above Starter", ranked after the counted players](img/step-11.1f-players-value-sort-390.png) |
+| (no picture) Hot and cold with no team ID | ![Hot and cold at 390 px with no team ID: the best values only and one line](img/step-11.1f-hot-and-cold-no-id-390.png) |
+| ![Picture 13: the Advanced index](design/lean-electric/13-advanced.png) | ![The Advanced index at 390 px: the PLAYERS card with three rows](img/step-11.1f-13-advanced-index-390.png) |
+
+The images: Chromium at 390 px, 2×, with the app's fonts from Google Fonts (Barlow Condensed, Inter), 5 Dec 2026. The page is 390 px wide in every image (no sideways scroll).
+Hand-made data only. Players and Points per extra £m: 13 hand-made midfielders in step 5's fake world (`mid_world` in `tests/app/test_app_players_screen.py`). Hot and cold and Price tonight: the pitch world (`tests/app/fake_pitch.py`), hand-made price files and the fake team ID from `tests/team/fake_fpl.py`.
+No real team ID, no call to FPL. So the names, the numbers and the dates differ from the pictures'. The pill reads the fake deadline file (GW1); the map reads the fake projections (GW14–38).
+
+### Flow
+```mermaid
+flowchart TD
+    A[Players tab] --> B[Filter GK · DEF · MID · FWD<br/>opens on MID, no All]
+    B --> C[Value map: step 11e's map<br/>lime lines to decision 5's 4 best values]
+    C --> D[Search any player, every position]
+    D --> E[BEST VALUE: the 4 best values as cards<br/>in the sort's order, with its number]
+    E --> F[Sort: Next 6, Pts per extra £m, To GW38, Owned, Price change]
+    F --> G[The lighter list: one line per player<br/>20 rows, then Show 20 more; the switch for hidden players]
+    E -- a tap --> P[The Player page]
+    G -- a tap --> P
+    G --> H[Advanced metrics: value per £m, hot and cold, price tonight]
+    H --> I[Points per extra £m: the top 6 by decision 5<br/>the 3 premiums, one worked-out sum]
+    H --> J{Hot and cold: a team ID?}
+    J -- No --> K[The best values of the position, and one line]
+    J -- Yes --> L[Your 15, this week's buys and sells, the best values]
+    K --> M[WHOLE LEAGUE: 600+ minutes, 5 ahead, 5 behind<br/>Record's club sentence]
+    L --> M
+    H --> N{Price tonight: the newest price file older than 3 hours?}
+    N -- Yes --> O[An amber note with its time, R16]
+    N -- No --> Q[THIS WEEK'S MOVES, YOUR SQUAD, WHOLE LEAGUE TONIGHT]
+    O --> Q
+    Q --> R[HOW GOOD IS FPL'S FORECAST: step 1.9's score<br/>moved from Record]
+```
+
+### The parts, in order
+| Part | What it shows | Where it comes from |
+|---|---|---|
+| Filter | GK · DEF · MID · FWD, 44 px; opens on MID. The position stays when you go to Points per extra £m and back | Lean decision 3 |
+| Value map | Step 11e's map in the lean look: "points GW14–38", the ring for the replacement, lime lines to the 4 best values, dashed lines to the 2 highest totals, the line under it | `app/players_view.py` (step 11e); decision 5 for the lime lines |
+| Search | "Search any player": every position, hidden players last | Step 11e's search |
+| BEST VALUE | The position's 4 best values (decision 5), 2 by 2, in the sort's order: initials, a flag chip or "yours", name, "ARS · £5.5m", the sort's number and unit. Fewer than 4: one line says how many | `players_view.best_values` on step 5's table |
+| Sort | "Sort: next 6": Next 6 (the default), Pts per extra £m, To GW38, Owned, Price change. It orders the cards and the list and names their number | Step 5's sorts; Next 6 = the sum of the 6 heat cells |
+| The list | One line per player: name and tags (flag, yours, "▲ tonight", "▼ tonight", locked), club · price, the sort's number. 20 rows, then "Show 20 more". "Below floor" in bad; under £0.5m above the replacement: muted, last, with the reason. Step 5.1's switch; the forecast's gameweeks and the team news' time; the price file's hour | Step 5's projections table; step 1.9's marks |
+| Advanced metrics row | "Advanced metrics · value per £m, hot and cold, price tonight": each name opens its screen | Step 11.1b's row (`app/advanced.py`) |
+| Points per extra £m (Advanced) | The filter; BEST VALUE, the top 6 by decision 5 with a bar on one scale and "+30.0 points for +£1.0m"; PREMIUMS, the 3 highest-priced, `FAINT` bars, one sentence; HOW IT IS WORKED OUT for the first row; one small line that names the players left out | Step 3d's value, points to GW38 and replacement; step 3d's captain share for "with captain" |
+| Hot and cold (Advanced) | The key; PLAYERS YOU'RE LOOKING AT (your 15, YOURS; this week's buys, BUY, and sells, SELL; the position's best values), the call's sentence; WHOLE LEAGUE, 600+ minutes, the 5 furthest ahead and behind, the club sentence; WHAT IT MEANS with R4's small line | Step 11a's expected so far and the starters' average gap; Week's advice; your team (team ID); Record's club rule |
+| Price tonight (Advanced) | The line with the night's time in the reader's zone; R16's amber note; THIS WEEK'S MOVES with a sentence per buy; YOUR SQUAD (a change due in 3 nights) and the line of the rest; WHOLE LEAGUE TONIGHT (every rise, the 5 surest falls); HOW GOOD IS FPL'S FORECAST: two tiles, one sentence, the fold-out "Each night", one small line | FPL's newest hour file (`projected_percent_0/1/2`, locked, calibrating); `load.next_price_change`; step 1.9's score |
+
+### The rules
+- **Every number keeps its source.** The lean screens read step 5's table (`app/projections_view.py`), step 11e's map (`app/players_view.py`), step 11a's tables and step 1.9's score. None of these changed.
+- **Decision 5:** a player counts in the value ranking only when his price is £0.5m or more above the replacement's. Prices are compared in tenths of £m, so £5.4m against £4.9m counts.
+  Under the gap his number shows in `MUTED`, he ranks after every counted player, and the row says "less than £0.5m above Starter". The map's lime lines, the cards, the sort and Points per extra £m name the same players.
+  Step 3d's number does not change: a test compares it with the value table.
+- **Next 6** is the sum of his 6 heat cells (step 11e's numbers). A blank gameweek counts 0; a double counts both matches.
+- **Hot and cold:** the gap is scored minus expected so far (step 11a). The dashed line is the regular starters' average gap. "Running hot" and "running cold" only at 10 points or more from it (lean decision 7, `HOT`).
+  The whole league counts players with 600+ minutes. R4's small line says where expected so far comes from. A player with no row in step 11a's table says "no matches yet" and has no bar (F53).
+- **Players you're looking at** needs this week's call (Week's advice, cached) and your team (team ID). With no team ID: the best values only, and "Add your team ID to see your players and this week's call."
+- **Price tonight:** the figures are FPL's. The second line: "▲ tonight" at +100% or more tonight; "▲ Sun night" for the first later night at +100% or more; "▼" the same for −100%; "no change in 3 nights"; "locked"; "no forecast yet" (FPL is calibrating; "–" at the right).
+  The gauge runs from −160% to +160%, dashed at ±100%. A file older than 3 hours gets an amber note with its time (R16). A file from before the last price change hides the rows and says so.
+- **The score moved, unchanged.** HOW GOOD IS FPL'S FORECAST shows step 1.9's totals, its newest 7 nights and its table per likelihood, as Record's row did. A test gives both the same score and checks the same numbers.
+- **Tap targets** are 44 px or more: the filter, the search, the sort, each card and row, each name in the Advanced row. Cards and rows are plain links to the Player page.
+- **One glow per screen.** Colours are names from `app/style.py` only. The map is an SVG image under HTML dots (step 11e).
+
+### Chunks
+| Chunk | What it does | Why it is necessary |
+|---|---|---|
+| Decision 5 (`app/players_view.py`) | `counted` compares prices in tenths; `best_values` gives the position's 4 best values. The map takes its lime lines from them. A replacement with no player is "the replacement" (F54). | One rule for the map, the cards, the sort and the Advanced list. |
+| Players' numbers (`app/players_lean.py`) | Turns step 5's table, step 11a's tables, Week's advice, your team and FPL's price files into the cards, the list and the three Advanced screens. No Streamlit here. | One place for the rules; tests read it without a page. |
+| Players' HTML (`app/players_lean_render.py`) | Draws the map, the cards, the list, the bars, the gauges and the tiles. | The look follows the pictures; the numbers stay in one place. |
+| The page (`app/streamlit_app.py`, `app/advanced.py`) | Players shows the lean screen; the filter and the sort live in the session; Advanced marks the three PLAYERS screens as built. Each name in the Advanced row keeps its comma on its line. | Lean decision 3; pictures 05, 13 and 18 to 20. |
+| CSS (`app/style.py`) | `PLAYERS_LEAN_CSS`, the plain sort (`SORT_CSS`, 44 px, 220 px wide) and the 44 px search. Step 11e's list rules are deleted. | Names only; no colour value outside `app/style.py`. |
+| Same-numbers tests | Commit 1 gave step 11e's list, Record's price row and the lean screens the same hand-made tables and recorded the numbers. The tests keep the recorded numbers after the old code went. | No number may be lost when the old cards go. |
+| Old content out | Deletes `app/players_render.py`, the "All" filter, the list's "so far" line, the 6 cells, the sentence, Record's "Price forecast" row and the tests that tested only them. | The screen stays one answer; no feature shows twice. |
+
+### Differences from the pictures
+The rule wins for data and words; the picture wins for look and spacing (`docs/design.md`, "Pictures, 1:1").
+| Difference | Picture | Built | Why |
+|---|---|---|---|
+| The numbers, names and dates | GW14, real names, Schlager | GW1 pill, Engine, Starter, Club 1 Def; prices in August | Hand-made data only (the step file). |
+| The filter | A pill inside a track | Streamlit's segmented control: lines between the options, the picked one filled | The app's position control since step 11e; 44 px. |
+| The search | Not drawn | "Search any player" between the map and BEST VALUE | Not drawn, keep (step 11e). |
+| The sort | "Sort: next 6 ▾" as text | A plain box 220 px wide with a chevron | Streamlit's select box with the box's lines hidden; the width fits "Sort: pts per extra £m". |
+| The list | Not drawn | The lighter list, "Show 20 more", the switch and the price file's hour | Not drawn, keep (lean decision 3). |
+| The source lines | Not drawn | "Forecast for GW14 to GW38 · team news saved Fri 4 Dec, 03:10 GMT." and "FPL's price forecast, 11:00 BST." under the list | Not drawn, keep: step 11e's and step 1.9's lines say how old the numbers are, in the reader's zone (step 11b). |
+| The map's dots | Many background dots | 12 dots | The hand-made world has 13 midfielders. |
+| The ring's name | Under the ring | Right of the ring when it sits in the plot's lowest quarter | Under the ring, the name covered the price axis (change 8). |
+| The Advanced row | Wraps with a text line's height | Two lines of 44 px | Each name is a 44 px tap target (steps 11.1b and 11.1e). |
+| The card chips | A "75%" flag chip on one card | No chip in the image | No best value in the hand-made world has a flag; a test checks the chip. |
+| Points per extra £m, tags | "back 13 Dec", "75%", "yours" | No tag in the image | The same: the hand-made midfielders have none; tests check the tags. |
+| PREMIUMS | Three players who are not best values | Star, Second and Fifth, also in BEST VALUE | The hand-made world has 6 counted midfielders. |
+| HOW IT IS WORKED OUT | Groß, the 4th row | Engine, the first row | A fixed rule: the first row is the answer (change 3). |
+| "with captain" | None | "· with captain: 33.3" on Star's row | Step 3d's captain share, as on step 11e's list (change 7). |
+| The small line on Points per extra £m | "Best value: the app's list, 4 Dec." | "made with the newest data", and the players left out by decision 5 | The projections are made now (step 5); decision 5 says who is not ranked. |
+| Hot and cold, the list | 10 players | 19 players: your 15, the buys and sells, the best values | Your 15 all show (change 1). |
+| The call's sentence | "sells Evanilson, the hottest of these (+32)" | Every buy and sell with its gap; "running hot" or "running cold" only by lean decision 7's rule | One rule, one word. |
+| The club sentence | "Whole defences move together: Brighton's is running hot" | "Clubs that move together: FUL's attack hot, LIV cold." | Record's own rule and words (change 2). |
+| The average | +6 | +4 | The hand-made world's starters. |
+| The night's time | "01:00 Oslo time" | "00:00 BST" | The reader's zone (step 11b); the images use London. |
+| THIS WEEK'S MOVES | One sentence, for one buy | One sentence per buy | The rule gives each buy its sentence. |
+| YOUR SQUAD | Rises only | Rises and falls (▼ tonight in bad) | The rule: any change due in 3 nights. |
+| HOW GOOD IS FPL'S FORECAST | A sentence about the first night | "3 nights scored, Sun 9 Aug to Tue 11 Aug. FPL tipped 8 changes; 5 changes happened." and the fold-out "Each night" | Step 1.9's score in a fixed sentence; the nights are in the fold-out (change 4). |
+
+### Changes to accept
+| Change | Why |
+|---|---|
+| 1. Hot and cold lists all of your 15 (YOURS), with the buys, the sells and the best values. | The design says "your players". To leave some out needs a rule that nobody decided. |
+| 2. The club sentence is Record's own ("Clubs that move together: FUL's attack hot, LIV cold."). | Lean decision 7: one rule, one sentence. Record's rule names a club's attack or defence. |
+| 3. HOW IT IS WORKED OUT shows the first row of BEST VALUE. | A fixed rule. The picture's 4th row has no rule. |
+| 4. HOW GOOD IS FPL'S FORECAST keeps Record's fold-out "Each night": the newest 7 nights and the table per likelihood. | Lean decision 10 moves the score; no number may be lost. |
+| 5. A player with no row in step 11a's table says "no matches yet", has no bar and sorts last (F53). | A buy or a new signing can have no matches yet; a gap of 0 would be wrong. |
+| 6. A replacement that names no player is "the replacement" in every sentence (F54). | A sentence must never read "above –". His points and price still count. |
+| 7. A midfielder or forward who may captain adds "· with captain: 33.3" on Points per extra £m. | Step 3d's captain share, as step 11e's list showed it. |
+| 8. The map's ring puts its name right of it in the plot's lowest quarter. | Under the ring, the name covered the price axis at 390 px. |
+
+### The tests
+Hand-made data only. No real team ID, no call to FPL.
+- **Same numbers** (`tests/app/test_app_players_lean.py`, 59 tests): the value, points to GW38, the heat cells, owned, the price marks, so far and vs model, and the price score.
+  Commit 1 gave step 11e's list, Record's price row and the lean screens the same tables and recorded the numbers. After the old code went, the tests check the lean screens against the recorded numbers.
+- **Decision 5:** players £0.1m, £0.4m, £0.5m and £0.8m above the replacement, and £5.4m against £4.9m. The map's lime lines, the cards, the sort and Points per extra £m name the same players. Step 3d's number equals the value table's.
+- **Hot and cold:** the gap, the average line, the club sentence by lean decision 7's rule, the tags with and without the fake team ID, R4's small line, a player with no row (F53).
+- **Price tonight:** every second-line case (tonight, a later night, a fall, no change, locked, no forecast yet), the amber note for an old file, a file from before the last change, the score on Price tonight and not on Record.
+- **The page:** the filter opens on MID with no "All"; the search finds a player in each position; a card and a row open the Player page; the sort and the position stay; the three screens with and without the fake team ID; the PLAYERS card on the Advanced index with three rows; the sort and the search are 44 px.
+- **Changed tests:** `test_app_players_screen.py` keeps the value map's tests and reads the lean list; `test_app_page.py`, `test_app_prices.py`, `test_app_record_lean.py`, `test_app_nav.py` and five more follow the new page.
+- **In Chromium at 390 px, 2×:** Players sorted by next 6 and by points per extra £m; the three Advanced screens; Hot and cold with no team ID; the Advanced index. Every page is 390 px wide.
+
+### What can go wrong
+| Problem | How you see it | What to do |
+|---|---|---|
+| A position has fewer than 4 counted players | Fewer cards, and one line says how many. | Nothing: the rule. |
+| A cheap player has a huge value | He is muted, last, with "less than £0.5m above". | Nothing: decision 5. |
+| The price file is old | An amber note with its time on Price tonight; the figures stay FPL's last ones. | Check the collector's runs (Actions › Collect FPL data). |
+| Step 11a's tables load late after a restart | Hot and cold says "Expected so far is loading" for up to a minute. | Wait. The screen fills in by itself. |
+| The advice is not ready | "This week's call is being worked out: its buys and sells come next." Your players show first. | Wait. |
+| A number differs from step 11e's or Record's | The same-numbers tests fail before the merge. | Do not merge. Fix the part. |
 | A screen fails | The tab bar still shows (step 11.1b); a message names the part that failed. | Report the error to the chat. |

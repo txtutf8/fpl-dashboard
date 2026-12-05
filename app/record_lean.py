@@ -30,13 +30,14 @@ from . import record_view as RV
 
 # ---------- the rows (order: the pictures' six, then the rows the pictures do not draw) ----------
 
-SO_FAR, HOW_FAR, FLOOR, BIAS, WHY, MISSES, HOT, LUCK, MODEL, COMPARE, PRICE = (
+# Step 11.1f moved the row "Price forecast" (step 1.9's score) to Advanced › Price tonight (lean decision 10).
+SO_FAR, HOW_FAR, FLOOR, BIAS, WHY, MISSES, HOT, LUCK, MODEL, COMPARE = (
     "so-far", "how-far-off", "floor-to-ceiling", "too-high-or-low", "why-we-missed", "biggest-misses",
-    "running-hot", "luck", "model-team", "model-comparison", "price-forecast")
+    "running-hot", "luck", "model-team", "model-comparison")
 TITLES = {SO_FAR: "This gameweek so far", HOW_FAR: "How far off", FLOOR: "Floor to ceiling",
           BIAS: "Too high or too low", WHY: "Why we missed", MISSES: "Biggest misses",
           HOT: "Running hot, running cold", LUCK: "Luck: goals against xG", MODEL: "Model team",
-          COMPARE: "Model comparison", PRICE: "Price forecast"}
+          COMPARE: "Model comparison"}
 FIRST_OPEN = HOW_FAR  # "How far off" is open at first (the step file)
 
 # ---------- the status words (lean decision 7): word -> its tone. One word, one meaning ----------
@@ -564,18 +565,6 @@ def comparison(t: dict, variants: list[dict], season: str | None = None) -> Row 
              for r in others.itertuples() if pd.notna(r.gameweeks) and r.gameweeks]
     value = "; ".join(parts) or f"{len(others)} challenger{'s' if len(others) != 1 else ''}, no shared gameweek yet"
     return Row(COMPARE, TITLES[COMPARE], value, INFO, {"table": c})
-
-
-def price_forecast(score) -> Row:
-    """FPL's price forecast (step 1.9's score), "Info", until step 11.1f moves it into Price tonight."""
-    if score is None:
-        return Row(PRICE, TITLES[PRICE], "Loading", INFO, {"score": None})
-    tot = score.total
-    if not tot.get("nights"):
-        return Row(PRICE, TITLES[PRICE], "No night scored yet", INFO, {"score": score})
-    happened = pct(tot["happened_share"]) if tot.get("forecasts") else "–"
-    value = f"{tot['nights']} night{'s' if tot['nights'] != 1 else ''} scored · {happened} of forecast changes happened"
-    return Row(PRICE, TITLES[PRICE], value, INFO, {"score": score})
 
 
 def so_far(so=None, gameweek: int | None = None, message: str | None = None) -> Row:

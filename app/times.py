@@ -121,3 +121,12 @@ def calendar_day(value) -> str:
         return "–"
     t = pd.Timestamp(value)
     return "–" if pd.isna(t) else f"{t:%a} {t.day} {t:%b}"
+
+
+def weekday(value) -> str:
+    """"Sun": the weekday of a calendar day that is not a time, such as FPL's UK price night ("2026-12-06"). No zone,
+    so every reader sees the same day (step 11.1f: "▲ Sun night"). "–" for no day."""
+    if value is None or (not isinstance(value, str) and pd.isna(value)):
+        return "–"
+    t = pd.Timestamp(value)
+    return "–" if pd.isna(t) else f"{t:%a}"

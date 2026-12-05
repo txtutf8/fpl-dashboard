@@ -348,7 +348,7 @@ def test_the_address_opens_his_page_with_a_back_link_in_the_header(player_page):
     assert selected_tab(at) == "players"
     follow(at, BACK.findall(header)[0][0])
     assert "player" not in at.query_params and at.query_params["section"] == "players"
-    assert selected_tab(at) == "players" and "Tap a player to open his page" in texts(at)
+    assert selected_tab(at) == "players" and "The steeper the line, the more points each extra £m buys." in texts(at)
     assert "class='title'" in nav_html(at, "hdr")  # the name is back
 
 
@@ -387,12 +387,14 @@ def test_a_failed_expected_so_far_shows_a_message_and_the_forecast(player_page, 
 
 
 def test_the_list_and_the_map_open_the_page_with_a_tap():
-    """Step 11e: the Players list's and the value map's script sends the tapped row's or dot's player id (decision 8);
-    each name is also a plain link. The script runs only in a browser, so this test reads it (taps on a row, a lime
-    name, a top dot and a background dot were checked by hand in Chromium at 390 px)."""
+    """Step 11e's tap script is gone (step 11.1f): every dot, card and row of Players is a plain link to the Player page,
+    drawn in a nav box (show_nav), whose handler turns a plain tap into a change of address with no reload. The handler
+    runs only in a browser, so this test reads the source (taps checked in Chromium at 390 px)."""
+    from app import players_lean_render as PYLR
     source = Path(APP).read_text(encoding="utf-8")
-    assert "event.target.closest('[data-pid]')" in source
-    assert "setTriggerValue('open', Number(mark.dataset.pid))" in source
+    assert "event.target.closest('[data-pid]')" not in source and 'tapped("players_list"' not in source
+    for key in ("players_map", "players_cards", "players_list"):
+        assert f'show_nav("{key}"' in source
+    assert "event.target.closest('a[href^=\"?\"]')" in source
     assert "event.metaKey || event.ctrlKey || event.shiftKey || event.altKey" in source  # a new tab stays a link
-    assert 'on_open_change=lambda: None' in source and 'open_player(int(pid), "players")' in source
-    assert 'tapped("players_map"' in source and 'tapped("players_list"' in source
+    assert PYLR.link(7) == "?section=players&amp;player=7"

@@ -9,7 +9,9 @@ Modules:
 - projections_view.py: the numbers of the Projections tab (table, value). Step 11c moved its panel "How the number is
   built" to the Player page. Step 11e: its numbers feed the Players screen; its table's HTML is gone.
 - player_view.py, player_render.py: step 11c, the Player page (its numbers, then its HTML).
-- players_view.py, players_render.py: step 11e, the Players screen (value map and list: numbers, then HTML).
+- players_view.py: step 11e's value map and lean decision 5 (step 11.1f: which players the value ranking counts).
+- players_lean.py, players_lean_render.py: step 11.1f, Players lean and its Advanced screens Points per extra £m,
+  Hot and cold and Price tonight (numbers and words, then HTML). Step 11e's list and its HTML are gone.
 - record_view.py: the numbers from step 4's tables (key numbers, charts, luck, misses, model comparison). Step 11.1c:
   record_lean.py turns them into the Record screen's rows and the Advanced screens Spot check and Back-test by season;
   record_render.py draws them (the Track record tab's HTML is gone).

@@ -121,7 +121,7 @@ def test_the_fonts_shapes_and_the_one_glow():
     assert ".title { font-family: 'Barlow Condensed'" in S.PAGE_CSS and "font-style: italic" in S.PAGE_CSS
     assert S.GLOW == f"0 0 28px {S.VIOLET_FILL}38"  # Violet fill, 28 px, 22% (0x38 = 56 = 22% of 255)
     assert S.HERO_SHADOW == f"inset 0 2px 0 {S.VIOLET}, {S.GLOW}"  # the 2 px Violet top line, then the glow
-    css = S.PAGE_CSS + S.PLAYERS_CSS
+    css = S.PAGE_CSS + S.SORT_CSS
     glowing = []
     for selector, body in re.findall(r"([^{}]+)\{([^{}]*)\}", css):  # one glow: the main card's, and no other
         shadow = re.search(r"box-shadow:\s*([^;]+);", body)
@@ -260,9 +260,9 @@ def test_no_bad_text_on_surface_2_track_or_the_boxes():
     """Every CSS rule of the page and of the tap components: no bad-coloured text on Surface 2, Track, an amber box or
     Lime dim. Step 11.1b turned four such texts white (the tiles' "bad" values and floors, the hit in Plan's fixed week,
     the hit in a plan tile); the minus sign or the word still says it is a loss, and the tile keeps its bad edge."""
-    found = bad_text_on_low_boxes(S.PAGE_CSS + S.PLAYERS_CSS)
+    found = bad_text_on_low_boxes(S.PAGE_CSS + S.SORT_CSS)
     assert not found, found
-    assert not any(S.FAINT.upper() == (prop(b, "color") or "").upper() for _, b in css_rules(S.PAGE_CSS + S.PLAYERS_CSS))
+    assert not any(S.FAINT.upper() == (prop(b, "color") or "").upper() for _, b in css_rules(S.PAGE_CSS + S.SORT_CSS))
     assert f".plan .wk.fixed .hit {{ color: {S.TEXT}; }}" in S.PAGE_CSS
     assert f".tile .bad, .tile .floor {{ color: {S.TEXT}; }}" in S.PAGE_CSS
 
@@ -304,7 +304,7 @@ def test_the_theme_uses_the_names_of_style_py():
 
 def test_the_page_css_uses_only_the_palette():
     """Every colour in the page's CSS is a name of style.py (an alpha suffix allowed: the glows)."""
-    found = {h[:7].upper() for h in HEX.findall(S.PAGE_CSS + S.PLAYERS_CSS)}
+    found = {h[:7].upper() for h in HEX.findall(S.PAGE_CSS + S.SORT_CSS)}
     assert found and found <= palette(), found - palette()
 
 

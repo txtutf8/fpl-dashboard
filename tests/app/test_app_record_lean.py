@@ -31,7 +31,6 @@ from src.fpl.record import model_team as RM
 from test_app_live import so_far as hand_so_far
 from test_app_model_team import decision, write
 from test_app_page import at_section, component_html, page, run, texts  # noqa: F401  (page: the step 5 fixture)
-from test_app_prices import nights
 
 num, pct, signed = R.num, R.pct, R.signed
 BAR = {"decided_on": "2026-08-01", "season": "2026-27", "first_gameweek": 1, "last_gameweek": 6,
@@ -237,15 +236,6 @@ def test_same_numbers_this_gameweek_so_far():
     assert failed.title == "GW14 so far" and "FPL did not answer. Try again later." in body(failed)
 
 
-def test_same_numbers_price_forecast(tmp_path):
-    score = nights(tmp_path)
-    new = body(L.price_forecast(score))
-    check([escape("1 night scored (2026-08-12). 1 of FPL's 2 forecast changes happened (50%)."), "Wed 12 Aug",
-           "1 of 2 (50%)", "+5", "Per likelihood", "Locked players have no forecast change"], new)
-    assert L.price_forecast(score).value == "1 night scored · 50% of forecast changes happened"
-    assert L.price_forecast(None).value == "Loading"
-
-
 def test_same_numbers_spot_check():
     rows = [{"player_id": 1, "name": "Mid <b>One</b>", "position": "MID", "club": "CHE", "club_name": "Chelsea",
              "price": 8.0, "flag": "Doubtful, 75%", "news": "Knock <i>x</i>", "next": "ARS (H)", "points": 6},
@@ -354,10 +344,11 @@ def test_why_we_missed_value_line_uses_short_words(world):
     assert all(escape(x) in body(row) for x in r["label"])  # the bars keep step 4's labels
 
 
-def test_misses_hot_luck_comparison_price_and_so_far_say_info(world):
+def test_misses_hot_luck_comparison_and_so_far_say_info(world):
+    """Step 11.1f: the price forecast's row left Record (Advanced › Price tonight, lean decision 10)."""
     rows = [L.biggest_misses(world.t, "main"), L.luck(world.t, "main"), L.comparison(world.t, world.variants),
-            L.price_forecast(None), L.so_far(hand_so_far()), L.running_hot(None, None, None)]
-    assert {r.key: r.word for r in rows} == {L.MISSES: "Info", L.LUCK: "Info", L.COMPARE: "Info", L.PRICE: "Info",
+            L.so_far(hand_so_far()), L.running_hot(None, None, None)]
+    assert {r.key: r.word for r in rows} == {L.MISSES: "Info", L.LUCK: "Info", L.COMPARE: "Info",
                                             L.SO_FAR: "Info", L.HOT: "Info"}
 
 
@@ -640,8 +631,9 @@ def test_record_opens_on_the_test_and_how_far_off_and_the_open_row_survives_a_re
     for text in ("THE TEST", "off per player", "WHAT&#x27;S BEHIND IT", "Tap a row. One opens at a time.",
                  "How far off", "Floor to ceiling", "Too high or too low", "Why we missed", "Biggest misses",
                  "Running hot, running cold", "Luck: goals against xG", "Model team", "Model comparison",
-                 "Price forecast", "Advanced metrics", escape(L.R4_UNDER_ROW)):
+                 "Advanced metrics", escape(L.R4_UNDER_ROW)):
         assert text in html, text
+    assert "Price forecast" not in html  # step 11.1f: Advanced › Price tonight (lean decision 10)
     assert html.count("aria-expanded='true'") == 1 and "data-tap='open:how-far-off' aria-expanded='true'" in html
     at.session_state["record_open"] = L.MISSES  # what a tap on Biggest misses sets (record_lean.apply_tap)
     run(at)

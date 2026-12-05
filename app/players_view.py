@@ -1,165 +1,78 @@
-"""Step 11e: the numbers of the Players screen. Plain tables in, plain dicts and words out (no Streamlit, no HTML here).
+"""The value map and lean decision 5: the numbers of Players' value map (step 11e; step 11.1f drew it in the lean look)
+and the rule of which players the value ranking counts. Plain tables in, plain dicts out (no Streamlit, no HTML here).
 
-The design is docs/design.md, "Screen: Players", with decisions 4, 8, 9 and 11. The step file is
-docs/steps/step-11e-players.md. In this order:
-1. Filter and search: All · GK · DEF · MID · FWD (the page opens on All). The search looks in every position, also
-   when a position is picked (decision 4); the value map keeps the position.
-2. The value map (one position): every player you can pick with MAP_MIN or more points to GW38, price against points;
-   the replacement (step 3d's rule) as a ring; lines from the ring to the BEST best values and the TOP highest totals.
-3. The list: today's table's numbers (projections_view.table: the value, To GW38, owned, the price marks, the value
-   rule and the sorts), with "so far" and "vs model" (step 11a's players row), last gameweek's points (step 2's saved
-   results) and the forecast of the next 6 gameweeks.
-4. The sentence under the list: a fixed rule (SENTENCE_TOP), and "the ranking uses only the forecast from now".
+1. The replacement: step 3d's rule (projections_view.replacements, players you can pick, step 5.1).
+2. Lean decision 5 (step 11.1f): a player counts in the value ranking only when his price is £0.5m or more above the
+   replacement's (counted, best_values). The value map's lime lines, Players' cards, the sort and Points per extra £m
+   use these players.
+3. The value map (one position): every player you can pick with MAP_MIN or more points to GW38, and every best value,
+   price against points; the replacement as a ring; lines from the ring to the BEST best values and the TOP highest
+   totals.
 
 The value rule does not change (step 3d): (his points − the replacement's points) ÷ (his price − the replacement's
-price), the replacement from the players you can pick (step 5.1). This module only reads projections_view's numbers.
+price). This module only reads projections_view's numbers. Players' list: players_lean.py (step 11.1f).
 """
 
 from __future__ import annotations
 
 import math
 
-import numpy as np
 import pandas as pd
 
 from . import player_view as PLV
 from . import projections_view as PV
-from .week_view import flag_tag  # step 11d's amber tag: "75%", or the flag's word. One rule for Week and Players
 
-FILTERS = PV.FILTERS  # All · GK · DEF · MID · FWD
-SORTS = PV.SORTS  # Pts per extra £m (default) · To GW38 · Owned · Price change
-DEFAULT_SORT = PV.DEFAULT_SORT  # a position opens on it: the value map's measure
-ALL_SORT = "To GW38"  # All opens on it (4 Dec 2026): by value, All opened on £4.5m keepers (Leno 281 per £m)
 MAP_MIN = 20.0  # points to GW38: a dot on the value map (docs/design.md)
 BEST = 4  # lime lines: the players with the most points per extra £m
 TOP = 2  # dashed Slate lines: the players with the most points to GW38
-SENTENCE_TOP = 10  # the sentence under the list looks at the 10 best values in the list
 PAD = 5.0  # % of the plot at each edge, so a dot on the scale's end is drawn whole
 LABEL_SIDE = 60.0  # %: a name goes left of its dot from here on, else right
 # The plot's size for the names' overlap rule only (the image stretches to its box; 390 px phone, card padding).
-PLOT_W, PLOT_H, LABEL_H, CHAR_W = 290.0, 240.0, 14.0, 6.0
-RANKING = "The ranking uses only the forecast from now, not the points already scored."
-LOADING = "loading"
+PLOT_W, PLOT_H, LABEL_H, CHAR_W = 290.0, 200.0, 14.0, 6.0  # step 11.1f: the plot is 200 px (style.LEAN_MAP_H)
 
 
-# ---------- 3. the list ----------
-
-def default_sort(position: str) -> str:
-    """The sort a filter opens on: To GW38 with All, else points per extra £m (decided 4 Dec 2026, review of #72).
-    Reason: a player who costs a little more than the replacement gets a huge value (Leno, £0.1m above it: 281 per
-    £m), so All opened on cheap keepers. One position still opens on value: that is the value map's measure."""
-    return ALL_SORT if position == "All" else DEFAULT_SORT
-
-
-def season_columns(so: dict | None) -> tuple[pd.DataFrame | None, int | None]:
-    """(step 11a's players table by player_id: scored, vs_model, gameweeks ; the season's counted gameweeks). None
-    while it loads."""
-    if so is None:
-        return None, None
-    players = so["players"].astype({"player_id": "int64"}).set_index("player_id")
-    return players[["scored", "vs_model", "gameweeks"]], len(PLV.counted_gameweeks(so["summary"].iloc[0]))
-
-
-def list_position(position: str, search: str) -> str:
-    """The list's position: a search looks in every position (decision 4: a name must find him in any position).
-    The value map keeps the filter's position."""
-    return "All" if search.strip() else position
-
-
-def rows(data, position: str = "All", search: str = "", show_hidden: bool = False, sort: str = DEFAULT_SORT,
-         now=None, so: dict | None = None) -> pd.DataFrame:
-    """The list: projections_view.table's rows and numbers, in its order (a search looks in every position), with
-    - flag: the amber tag (step 11d's rule; none for a player FPL hides: he has his own line);
-    - last: FPL's points in the last gameweek with saved results (NaN: his club had no match, or no row);
-      last_match: False when his club had no match;
-    - so_far, vs_model, so_gameweeks, so_of: step 11a's players row (no row: 0, as the Player page); NaN while
-      step 11a's tables load (loading True)."""
-    t = PV.table(data, list_position(position, search), search, show_hidden, sort, now)
-    info = data.players.dropna(subset=["player_id"]).drop_duplicates("player_id", keep="last")
-    info = info.assign(player_id=info["player_id"].astype("int64")).set_index("player_id")
-    t["flag"] = ["" if hidden or pid not in info.index else flag_tag(info.loc[pid])
-                 for pid, hidden in zip(t["player_id"], t["hidden"])]
-    last = getattr(data, "last_points", None) or {}
-    t["last"] = [last.get(int(pid)) for pid in t["player_id"]]
-    t["last"] = t["last"].astype("float64")
-    t["last_match"] = [not (int(pid) in last and last[int(pid)] is None) for pid in t["player_id"]]
-    season, of = season_columns(so)
-    t["loading"] = season is None
-    if season is None:
-        for col in ("so_far", "vs_model", "so_gameweeks"):
-            t[col] = np.nan
-        t["so_of"] = np.nan
-    else:
-        t["so_far"] = t["player_id"].map(season["scored"]).fillna(0.0).astype("float64")
-        t["vs_model"] = t["player_id"].map(season["vs_model"]).fillna(0.0).astype("float64")
-        t["so_gameweeks"] = t["player_id"].map(season["gameweeks"]).fillna(0).astype("int64")
-        t["so_of"] = of
-    return t
-
-
-def header(data) -> str:
-    """The list's header: "GW13 scored · GW14 → GW19" (the outlined cell, then the forecast cells)."""
-    gws = PV.shown_gameweeks(data)
-    parts = []
-    if data.updated_after is not None:
-        parts.append(f"GW{data.updated_after} scored")
-    if gws:
-        parts.append(f"GW{gws[0]} → GW{gws[-1]}" if len(gws) > 1 else f"GW{gws[0]}")
-    return " · ".join(parts)
-
+# ---------- 1. the replacement and the gap in words ----------
 
 def gap_text(x) -> str:
     """+25, −7, or 0 (whole points, half rounds up: the Player page's rule)."""
     return PLV.signed(PLV.whole(x), 0) if x is not None and pd.notna(x) else "–"
 
 
-def sentence(t: pd.DataFrame) -> str:
-    """The sentence under the list. Among the SENTENCE_TOP players with the most points per extra £m in the list (its
-    position and search; players FPL hides have no value), the one furthest ahead of the model and the one furthest
-    behind, by "vs model" in whole points. Then: the ranking uses only the forecast from now. While step 11a's tables
-    load: the second sentence only."""
-    v = t[(~t["hidden"].astype(bool)) & t["value"].notna()]
-    if v.empty or bool(t["loading"].any()):
-        return RANKING
-    v = v.sort_values(["value", "to_gw38", "player_id"], ascending=[False, False, True]).head(SENTENCE_TOP)
-    gaps = v["vs_model"].map(PLV.whole)
-    ahead = v[gaps > 0].sort_values(["vs_model", "player_id"], ascending=[False, True])
-    behind = v[gaps < 0].sort_values(["vs_model", "player_id"], ascending=[True, True])
-    if len(v) == 1:
-        r = v.iloc[0]
-        return f"The one player with a value in this list, {r['name']}, is {gap_text(r['vs_model'])} vs model so far. {RANKING}"
-    lead = f"Among the {len(v)} best values in this list"
-    if len(ahead) and len(behind):
-        a, b = ahead.iloc[0], behind.iloc[0]
-        first = (f"{lead}, {a['name']} is furthest ahead of the model ({gap_text(a['vs_model'])} so far) and "
-                 f"{b['name']} furthest behind ({gap_text(b['vs_model'])}).")
-    elif len(ahead):
-        a = ahead.iloc[0]
-        first = f"{lead}, {a['name']} is furthest ahead of the model ({gap_text(a['vs_model'])} so far); none is behind it."
-    elif len(behind):
-        b = behind.iloc[0]
-        first = f"{lead}, none is ahead of the model; {b['name']} is furthest behind ({gap_text(b['vs_model'])} so far)."
-    else:
-        first = f"{lead}, every player is within half a point of the model so far."
-    return f"{first} {RANKING}"
-
-
-def source_line(so: dict | None) -> str:
-    """The back-test label for the list's "so far" (risk R4), from step 11c's rule for the whole season."""
-    if so is None:
-        return ""
-    summary = so["summary"].iloc[0]
-    left = [int(g) for g in (summary["left_out"] or [])]
-    weeks = so["weeks"].drop_duplicates(["gameweek", "source"])  # one row per gameweek and source, for the words
-    return PLV.source_label({"weeks": weeks, "left_out_gameweeks": left, "left_out": 0})
+NO_NAME = "the replacement"  # a replacement that names no player (F54): the words for him in a sentence
 
 
 def replacement(data, position: str) -> dict | None:
-    """Step 3d's replacement at one position (projections_view.replacements): player_id, name, points, price."""
-    return next((r for r in PV.replacements(data) if r["position"] == position), None)
+    """Step 3d's replacement at one position (projections_view.replacements): player_id, name, points, price.
+    F54: when no player you can pick has his points and price, player_id is None; his name is then NO_NAME, so a
+    sentence never reads "above –". His points and price still count (decision 5 compares the price)."""
+    r = next((r for r in PV.replacements(data) if r["position"] == position), None)
+    return r if r is None or r["player_id"] is not None else {**r, "name": NO_NAME}
 
 
-# ---------- 2. the value map ----------
+# ---------- 2. lean decision 5: which players the value ranking counts (step 11.1f) ----------
+
+GAP_TENTHS = 5  # £0.5m in tenths: a player counts when his price is this much or more above the replacement's
+
+
+def counted(price, replacement_price) -> bool:
+    """Lean decision 5: True when his price is £0.5m or more above the replacement's. Compared in tenths of £m, so
+    £5.4m against £4.9m counts (a float difference of 0.4999… must not drop him). No price: False."""
+    if price is None or replacement_price is None or pd.isna(price) or pd.isna(replacement_price):
+        return False
+    return int(round(float(price) * 10)) - int(round(float(replacement_price) * 10)) >= GAP_TENTHS
+
+
+def best_values(t: pd.DataFrame, repl: dict | None, n: int = BEST) -> pd.DataFrame:
+    """The n best values of one position's rows (lean decision 5): only players who count (£0.5m or more above the
+    replacement) and score more than him (a value above 0), by points per extra £m, then points to GW38, then ID.
+    The value map's lime lines and Players' four cards are these players. Step 3d's number does not change."""
+    if repl is None or t.empty:
+        return t.iloc[0:0]
+    ok = t["value"].notna() & (t["value"] > 0) & t["price"].map(lambda p: counted(p, repl["price"]))
+    return t[ok].sort_values(["value", "to_gw38", "player_id"], ascending=[False, False, True]).head(n)
+
+
+# ---------- 3. the value map ----------
 
 def nice_step(span: float, steps=(0.5, 1.0, 2.0, 5.0, 10.0, 20.0, 25.0, 50.0, 100.0, 200.0), most: int = 6) -> float:
     """The smallest step from the list that gives `most` gaps or fewer over the span."""
@@ -216,27 +129,29 @@ def label_boxes(marks: list[dict]) -> None:
 
 
 def value_map(data, position: str) -> dict | None:
-    """The value map of one position (None for All: the map needs one position, decision 4).
-    Dots: every player you can pick with MAP_MIN or more points to GW38 (x: price, y: points to GW38). The ring: the
-    replacement. Lines from the ring to the BEST players with the most points per extra £m (kind "best": lime) and to
-    the TOP players with the most points (kind "top": dashed Slate). A player in both: a lime dot, both lines.
+    """The value map of one position (None for a word that is not a position).
+    Dots: every player you can pick with MAP_MIN or more points to GW38 (x: price, y: points to GW38), and each of
+    the BEST players (step 11.1f: lean decision 5, from the whole position). The ring: the replacement. Lines from
+    the ring to the BEST players with the most points per extra £m (kind "best": lime) and to the TOP players with
+    the most points (kind "top": dashed Slate). A player in both: a lime dot, both lines.
     Every place is a % of the plot (x from the left, y from the top). Names only on the marked players."""
     if position not in PV.POSITIONS:
         return None
     word = PLV.POSITION_WORDS[position]
     t = PV.table(data, position, "", False, "To GW38")
-    dots = t[t["to_gw38"] >= MAP_MIN]
     repl = replacement(data, position)
+    rid = repl["player_id"] if repl is not None else None
+    # Step 11.1f: the best values come from the whole position (decision 5), and each one is a dot, so the map's lime
+    # lines, Players' cards, the sort and Advanced's list name the same players.
+    best = best_values(t[t["player_id"] != rid] if rid is not None else t, repl)
+    dots = t[(t["to_gw38"] >= MAP_MIN) | t["player_id"].isin(best["player_id"])]
     out = {"position": position, "word": word[1], "singular": word[0], "first": data.made_for, "count": len(dots),
            "min": MAP_MIN, "dots": [], "lines": [], "ring": None, "x_ticks": [], "y_ticks": [], "best": [], "top": [],
            "alt": "", "caption": ""}
     if dots.empty:
         out["caption"] = f"No {word[0]} you can pick has {MAP_MIN:.0f} or more points to GW38."
         return out
-    rid = repl["player_id"] if repl is not None else None
     others = dots[dots["player_id"] != rid] if rid is not None else dots
-    best = others[others["value"].notna()].sort_values(["value", "to_gw38", "player_id"],
-                                                       ascending=[False, False, True]).head(BEST)
     top = others.sort_values(["to_gw38", "player_id"], ascending=[False, True]).head(TOP)
     out["best"], out["top"] = [int(p) for p in best["player_id"]], [int(p) for p in top["player_id"]]
     prices = list(dots["price"]) + ([repl["price"]] if repl is not None else [])
@@ -283,8 +198,8 @@ def map_words(m: dict, best: pd.DataFrame, top: pd.DataFrame) -> str:
            "points to GW38."]
     r = m["ring"]
     if r is not None:
-        out.append(f"Lines start at the replacement, {r['name']}: {price_text(r['price'])}, "
-                   f"{PLV.points(r['points'])} points.")
+        who = f", {r['name']}" if r["player_id"] is not None else ""  # F54: a replacement with no player
+        out.append(f"Lines start at the replacement{who}: {price_text(r['price'])}, {PLV.points(r['points'])} points.")
     if len(best):
         out.append("Most points per extra £m: " + ", ".join(
             f"{n} {PLV.points(v)}" for n, v in zip(best["name"], best["value"])) + ".")

@@ -22,7 +22,7 @@ from test_app_page import (APP, SECTION_LABELS, at_section, nav_html, page, run,
 
 # One sign of each section: a text that only that section's code writes.
 SIGN = {"week": "Your team is not set up",  # no team ID in the tests: Week shows how to add one
-        "players": "Tap a player to open his page",
+        "players": "The steeper the line, the more points each extra £m buys.",  # step 11.1f: the value map
         "plan": "The model team has no saved decision yet",  # the fake world saves no model team file
         "record": "How far off",  # step 11.1c: the first row of Record lean
         "advanced": "Is our data right? How did past seasons go?"}  # step 11.1c: the RECORD card (two screens built)

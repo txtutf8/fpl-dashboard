@@ -529,53 +529,6 @@ def body_compare(r: L.Row) -> str:
     return f"<ul class='rc-list'>{''.join(items)}</ul>" + _line(escape(note))
 
 
-def _count_share(hits, whole, share) -> str:
-    if whole is None or pd.isna(whole):
-        return "–"
-    return f"{int(hits)} of {int(whole)}" + (f" ({pct(share)})" if whole else "")
-
-
-PRICE_NIGHTS = 7  # the newest nights in the row (step 1.9's card)
-PRICE_NOTE = ("Each night: FPL's last hour file before 00:00 UK time forecast a rise (100% or more) or a fall (−100% or "
-              "less). The real change: the price 3 hours or more after midnight. Happened: forecast changes that came "
-              "true. Foreseen: real changes that FPL forecast. Locked players have no forecast change.")
-
-
-def body_price(r: L.Row) -> str:
-    score = r.body["score"]
-    if score is None:
-        return _line("Loading…")
-    from src.fpl.record import prices
-    text = prices.summary(score)
-    out = [_line(escape(text[:1].upper() + text[1:]), "rc-note rc-plain")]
-    n = score.nights
-    if len(n):
-        items = []
-        for x in n.tail(PRICE_NIGHTS).iloc[::-1].itertuples(index=False):
-            day = escape(times.calendar_day(x.night))
-            if x.status != "scored":
-                items.append(f"<li><b>{day}</b> <span class='muted'>{escape(str(x.status))}</span></li>")
-                continue
-            fc, rc = int(x.forecast_rises) + int(x.forecast_falls), int(x.real_rises) + int(x.real_falls)
-            items.append(f"<li><b>{day}</b><span class='rc-subl'>forecast {fc} (▲{int(x.forecast_rises)} "
-                         f"▼{int(x.forecast_falls)}) · happened {_count_share(x.hits, fc, x.happened_share)} · real "
-                         f"{rc} (▲{int(x.real_rises)} ▼{int(x.real_falls)}) · foreseen "
-                         f"{_count_share(x.hits, rc, x.forecast_share)}</span></li>")
-        out.append(_sub("The newest nights") + f"<ul class='rc-list'>{''.join(items)}</ul>")
-        lk = score.likelihood
-        lk = lk[(lk["forecasts"] > 0) | (lk["real_changes"] > 0)] if len(lk) else lk
-        if len(lk):
-            head = ("<div class='rc-grid rc-g4 rc-ghead'><span>Likelihood</span><span>Players</span><span>Happened"
-                    "</span><span>Foreseen</span></div>")
-            rows = "".join(f"<div class='rc-grid rc-g4'><span>{int(x.likelihood):+d}</span><span>{int(x.players):,}"
-                           f"</span><span>{_count_share(x.hits, x.forecasts, x.happened_share)}</span>"
-                           f"<span>{_count_share(x.hits, x.real_changes, x.forecast_share)}</span></div>"
-                           for x in lk.itertuples(index=False))
-            out.append(_sub("Per likelihood (FPL's own, −5 to +5)") + f"<div class='rc-table'>{head}{rows}</div>")
-    out.append(_line(escape(PRICE_NOTE)))
-    return "".join(out)
-
-
 SO_FAR_NOTE = ("Provisional. Bonus points can still change. The official score comes when FPL locks the gameweek. "
                "Only players whose every match has finished count; a match not started or still on is left out, "
                "never counted as 0. Not part of the bar until FPL locks it.")
@@ -620,8 +573,7 @@ def body_so_far(r: L.Row) -> str:
 
 
 BODIES = {L.SO_FAR: body_so_far, L.HOW_FAR: body_how_far, L.FLOOR: body_floor, L.BIAS: body_bias, L.WHY: body_why,
-          L.MISSES: body_misses, L.HOT: body_hot, L.LUCK: body_luck, L.MODEL: body_model, L.COMPARE: body_compare,
-          L.PRICE: body_price}
+          L.MISSES: body_misses, L.HOT: body_hot, L.LUCK: body_luck, L.MODEL: body_model, L.COMPARE: body_compare}
 
 
 # ---------- the screens ----------

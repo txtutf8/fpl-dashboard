@@ -52,9 +52,9 @@ SCREENS = (
     Screen("twenty-matches", "20 matches like this one", "20 matches", "player", "11.1e", built=True, player=True),
     Screen("build-up", "How the points build up", "build-up", "player", "11.1e", built=True, player=True),
     Screen("minutes", "Minutes", "minutes", "player", "11.1e", built=True, player=True),
-    Screen("value", "Points per extra £m", "value per £m", "players", "11.1f"),
-    Screen("hot-cold", "Hot and cold", "hot and cold", "players", "11.1f"),
-    Screen("price-tonight", "Price tonight", "price tonight", "players", "11.1f"),
+    Screen("value", "Points per extra £m", "value per £m", "players", "11.1f", built=True),
+    Screen("hot-cold", "Hot and cold", "hot and cold", "players", "11.1f", built=True),
+    Screen("price-tonight", "Price tonight", "price tonight", "players", "11.1f", built=True),
     Screen("squad-lanes", "Squad lanes", "squad lanes", "plan", "11.1g"),
     Screen("spot-check", "Spot check", "spot check", "record", "11.1c", built=True),
     Screen("back-test", "Back-test by season", "back-test by season", "record", "11.1c", built=True),
@@ -112,7 +112,9 @@ def row(group: str, screens=SCREENS, player: int | None = None) -> str:
         s = rows[0]
         return (f"<a class='adv-row' href='{link(s, player)}'><span>{TITLE} <span class='anames'>· {escape(s.short)}"
                 f"</span></span>{chev}</a>")
-    names = ", ".join(f"<a href='{link(s, player)}'>{escape(s.short)}</a>" for s in rows)
+    # Each name keeps its comma on its line (step 11.1f: the 44 px links wrapped before a comma at 390 px).
+    names = " ".join(f"<span class='an'><a href='{link(s, player)}'>{escape(s.short)}</a>{',' if i < len(rows) - 1 else ''}"
+                     "</span>" for i, s in enumerate(rows))
     return (f"<div class='adv-row' role='group' aria-label='{TITLE}'><span><a class='aidx' href='{href(SECTION)}'>"
             f"{TITLE}</a> <span class='anames'>· {names}</span></span>{chev}</div>")
 

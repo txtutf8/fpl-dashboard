@@ -69,6 +69,11 @@ swaps the player in place), the player card with his next match and its range, N
 line, two status rows (Minutes, Form; lean decision 7's words) and the Advanced row. Three Advanced screens: 20 matches
 like this one, How the points build up (with step 11.1a's season points by part, read in the background) and Minutes.
 player_view.py keeps the numbers' source.
+Step 11.1f: Players lean (players_lean.py: the numbers and words; players_lean_render.py: the HTML) replaces step
+11e's screen: the position filter (GK · DEF · MID · FWD, opens on MID), the value map, the search, BEST VALUE (four
+cards by lean decision 5, in the sort's order), the lighter list and the Advanced row. Three Advanced screens: Points
+per extra £m, Hot and cold (step 11a's tables) and Price tonight (FPL's forecast; step 1.9's score moved here from
+Record). Every card, row and dot is a link in a nav box. Step 11e's tap component and list are gone.
 """
 
 from __future__ import annotations
@@ -100,7 +105,8 @@ from app import plan_view as PNV  # noqa: E402
 from app import player_lean as PLE  # noqa: E402
 from app import player_lean_render as PLER  # noqa: E402
 from app import player_view as PLV  # noqa: E402
-from app import players_render as PLR  # noqa: E402
+from app import players_lean as PYL  # noqa: E402
+from app import players_lean_render as PYLR  # noqa: E402
 from app import players_view as PSV  # noqa: E402
 from app import projections_view as PV  # noqa: E402
 from app import record_lean as RL  # noqa: E402
@@ -123,28 +129,6 @@ from src.fpl.optimizer import plan as PL  # noqa: E402
 from src.fpl import team as T  # noqa: E402
 from src.fpl.optimizer import team as MT  # noqa: E402
 from src.fpl.record import model_team as RM  # noqa: E402
-
-PAGE_ROWS = 20  # rows of the list at first; "Show more" adds this many
-
-TAP_JS = """
-export default function (component) {
-  const { parentElement, data, setTriggerValue } = component;
-  const root = parentElement.querySelector('.fpl-root');
-  if (!root) return;
-  root.innerHTML = data.html;
-  // Step 11e: a tap on a dot of the value map or a row of the list opens the player's page in the app (decision 8).
-  // One handler for the whole box (onclick replaces the last one, so a new draw adds none). Each name is also a
-  // plain link: it works without this script, and a click with a modifier key opens it in a new tab.
-  root.onclick = (event) => {
-    const mark = event.target.closest('[data-pid]');
-    if (!mark || !root.contains(mark)) return;
-    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
-    event.preventDefault();
-    setTriggerValue('open', Number(mark.dataset.pid));
-  };
-}
-"""
-
 
 NAV_JS = """
 export default function (component) {
@@ -195,14 +179,6 @@ export default function (component) {
 @st.cache_resource
 def background() -> sources.Background:
     return sources.Background()
-
-
-@st.cache_resource
-def tap_component():
-    """Step 11e: the value map and the list. Plain HTML; a tap on a dot or a row sends the player's ID back to the
-    page (a one-shot trigger, step 11c), which opens his page. Two instances: the map and the list."""
-    return st.components.v2.component("fpl_players", html="<div class='fpl-root'></div>", css=S.PLAYERS_CSS,
-                                      js=TAP_JS)
 
 
 @st.cache_resource
@@ -272,7 +248,6 @@ def fpl_free_hit_picks(team_id: str, gameweek: int):
 
 if CODE_CHANGED:  # the slow tables in memory were made with the old code
     background.clear()
-    tap_component.clear()  # the component keeps its CSS until it is made again (step 5.1 changed the CSS)
     nav_component.clear()  # step 11.1b: the same, for its script
     record_component.clear()  # step 11.1c: the same
     fpl_team.clear()  # step 1.8: the answers were cleaned by the old code
@@ -315,63 +290,171 @@ def show_error(what: str, error: str):
     st.error(f"{what} did not load. The page shows the rest. Details: {error}")
 
 
-# ---------- Players (step 11e) ----------
+# ---------- Players (step 11.1f: Players lean) ----------
 
-def tapped(key: str, html: str) -> None:
-    """Shows HTML in the tap component; a tap on a dot or a row opens that player's page."""
-    result = tap_component()(key=key, data={"html": html}, on_open_change=lambda: None)
-    pid = getattr(result, "open", None)
-    if pid is not None:
-        open_player(int(pid), "players")
+POSITION_FOR = "players_position"  # session state: the position picked on Players or Points per extra £m (it stays
+#                                    while another screen is open: Streamlit drops a widget's own state when it is not
+#                                    drawn); Hot and cold reads it
+SORT_FOR = "players_sort"  # session state: the sort picked on Players
+SHOWN = "shown"  # session state: the list's rows shown ("Show 20 more")
+
+
+def position_filter() -> str:
+    """GK · DEF · MID · FWD (lean decision 3: no "All"), 44 px, the selected one in Violet fill. It opens on MID, then
+    keeps the reader's position for this visit (Players and Points per extra £m share it)."""
+    if st.session_state.get(S.POSITION_KEY) not in PYL.POSITIONS:
+        st.session_state[S.POSITION_KEY] = st.session_state.get(POSITION_FOR, PYL.DEFAULT_POSITION)
+    picked = st.segmented_control("Position", list(PYL.POSITIONS), key=S.POSITION_KEY, required=True,
+                                  label_visibility="collapsed", width="stretch") or PYL.DEFAULT_POSITION
+    if picked != st.session_state.get(POSITION_FOR):
+        st.session_state[SHOWN] = PYL.PAGE_ROWS  # a new position starts with 20 rows
+    st.session_state[POSITION_FOR] = picked
+    return picked
+
+
+def my_ids(bg: sources.Background) -> tuple[int, ...]:
+    """Your 15 for the "yours" chips (step 1.8, read live; never shown as an ID). No team ID, or a failure: none."""
+    try:
+        if secret_team_id() is None:
+            return ()
+    except T.TeamError:
+        return ()
+    t = read_team(bg)
+    return () if t["problem"] else tuple(int(i) for i in t["mine"].squad["player_id"])
 
 
 def players_screen(bg: sources.Background, data: sources.ProjectionData):
-    """Players (docs/design.md, "Screen: Players"; step 11e): the position filter and the search, the value map for one
-    position (with All: a note), the list with its sorts, and under it the switch for the players FPL hides, the price
-    forecast's source line and the replacement per position. "So far" waits for step 11a's tables; the rest shows."""
-    when = times.day_clock(data.list_saved_at) if data.list_saved_at is not None else "–"
-    first = f"GW{data.made_for} to GW38" if data.made_for is not None else "–"
-    st.caption(f"Forecast for {first} · team news saved {when} · Tap a player to open his page.")
-    position = st.segmented_control("Position", PSV.FILTERS, default="All", key=S.POSITION_KEY, required=True,
-                                    label_visibility="collapsed", width="stretch") or "All"
-    search = st.text_input("Find a player", key="search", placeholder="Find a player in any position",
-                           label_visibility="collapsed")
-    m = PSV.value_map(data, position)
-    if m is None:
-        show(PLR.value_map(None))
-    else:
-        tapped("players_map", PLR.value_map(m))
-    want = PSV.default_sort(position)  # All opens on To GW38, a position on value (4 Dec 2026)
-    if st.session_state.get("sort") in (None, st.session_state.get("sort_default")):
-        st.session_state["sort"] = want  # the sort follows the filter until the reader picks another one
-    st.session_state["sort_default"] = want
-    sort = st.segmented_control("Sort, highest first", list(PSV.SORTS), key="sort", required=True) or want
-    show_hidden = bool(st.session_state.get("show_hidden", False))  # the switch under the list (step 5.1)
+    """Players lean (docs/design.md, "Screen: Players (lean)"; picture 05): the title, the position filter, the value
+    map, the search (any position), BEST VALUE with the sort, the four cards, the lighter list ("Show 20 more"), step
+    5.1's switch, the price forecast's line and the Advanced metrics row. Every card, row and dot opens the player's
+    page (a link the nav box turns into an address)."""
+    show(PYLR.title())
+    position = position_filter()
+    show_nav("players_map", PYLR.value_map(PSV.value_map(data, position), PYL.map_label(data)))
+    text = st.text_input("Find a player", key=S.PLAYERS_SEARCH_KEY, placeholder="Search any player", label_visibility="collapsed")
+    found = PLE.search(data, text)
+    if found["text"]:
+        show_nav("players_found", PLER.found(found, lambda p: nav.href("players", None, p)))
+    if st.session_state.get(S.SORT_KEY) not in PYL.SORTS:
+        st.session_state[S.SORT_KEY] = st.session_state.get(SORT_FOR, PYL.DEFAULT_SORT)
+    with st.container(horizontal=True, vertical_alignment="center", key=S.BEST_KEY):
+        show(PYLR.best_label())
+        sort = st.selectbox("Sort", list(PYL.SORTS), key=S.SORT_KEY, label_visibility="collapsed", width=S.SORT_W,
+                            format_func=lambda x: f"Sort: {PYL.SORT_WORDS[x]}") or PYL.DEFAULT_SORT
+    st.session_state[SORT_FOR] = sort
+    mine = my_ids(bg)
     now = freshness.utc_now()  # step 1.9: no price marks from a file before the last price change
-    so_key = sources.season_so_far_key()
-    so_res, _ = bg.get("season_so_far", so_key, sources.season_so_far)
-    so = so_res.value if so_res is not None and not so_res.error else None
-    rows = PSV.rows(data, position, search, show_hidden, sort, now, so)
-    shown = st.session_state.setdefault("shown", PAGE_ROWS)
-    gws = PV.shown_gameweeks(data)
-    if rows.empty:
-        st.caption(R.no_match(0 if show_hidden else PV.hidden_count(data, PSV.list_position(position, search), search)))
+    show_nav("players_cards", PYLR.cards(PYL.cards(data, position, sort, now, mine)))
+    show_hidden = bool(st.session_state.get("show_hidden", False))  # the switch under the list (step 5.1)
+    t = PYL.table(data, position, show_hidden, sort, now, mine)
+    shown = st.session_state.setdefault(SHOWN, PYL.PAGE_ROWS)
+    if t.empty:
+        st.caption(R.no_match(0 if show_hidden else PV.hidden_count(data, position, "")))
     else:
-        tapped("players_list", PLR.players_list(rows.head(shown), gws, data.updated_after, PSV.header(data), sort,
-                                                PSV.sentence(rows), PSV.source_line(so)))
-    if len(rows) > shown:
-        if st.button(f"Show {min(PAGE_ROWS, len(rows) - shown)} more ({len(rows) - shown} left)"):
-            st.session_state["shown"] = shown + PAGE_ROWS
+        show_nav("players_list", PYLR.players_list(PYL.rows(t, sort, shown)))
+    if len(t) > shown:
+        if st.button(f"Show {min(PYL.PAGE_ROWS, len(t) - shown)} more ({len(t) - shown} left)"):
+            st.session_state[SHOWN] = shown + PYL.PAGE_ROWS
             st.rerun()
-    st.caption(PV.price_line(data, now))  # step 1.9: the source and the hour of the price marks
     st.toggle(f"Show players FPL hides ({PV.hidden_count(data)})", key="show_hidden",
               help="FPL hides players who left the club, on loan or for good. You cannot pick them. "
                    "They show greyed, with FPL's news.")
-    show(R.card(f"<p class='note' style='margin:0'>{PLR.value_note(PV.replacements(data))}</p>"))
-    if so_res is not None and so_res.error:
-        show_error("Expected so far", so_res.error)
-    elif so_res is None:
-        wait_for_season(bg, so_key)  # "so far" fills in by itself (about 30 seconds after new data)
+    # Step 11e's source line (not drawn, keep): which gameweeks the numbers cover and when the team news was saved,
+    # in the reader's zone (step 11b). Then step 1.9's line: the source and the hour of the price marks.
+    when = times.day_clock(data.list_saved_at) if data.list_saved_at is not None else "–"
+    first = f"GW{data.made_for} to GW38" if data.made_for is not None else "–"
+    st.caption(f"Forecast for {first} · team news saved {when}.")
+    st.caption(PV.price_line(data, now))
+    show_nav("players_adv", ADV.row("players"))
+
+
+# ---------- the three Advanced players screens (step 11.1f) ----------
+
+def looking_at(bg: sources.Background, data: sources.ProjectionData) -> dict:
+    """Hot and cold and Price tonight: your 15 and this week's call (Week's advice: made once per squad and kept;
+    it starts in the background here and the screen fills in when it is ready). Never the ID, your name or rank."""
+    try:
+        team_id = secret_team_id()
+    except T.TeamError as exc:
+        return PYL.looking_at(True, state="error", problem=exc.message)
+    if team_id is None:
+        return PYL.looking_at(False)
+    t = read_team(bg)
+    if t["problem"]:
+        return PYL.looking_at(True, state="error", problem="Your team did not load: this screen shows the rest.")
+    mine, proj = t["mine"], t["proj"]
+    ids = [int(i) for i in mine.squad["player_id"]]
+    try:
+        settings = O.load_settings(sources.OPTIMIZER_FILE)
+    except Exception:
+        return PYL.looking_at(True, ids, state="error")
+    key = advice_key(proj.key if proj is not None else "", mine, settings)
+    res, _ = bg.get("advice", key, lambda: AV.build(mine, t["data"], settings, freshness.utc_now()))
+    if res is None or res.key != key:
+        wait_for_advice(bg, key)
+        return PYL.looking_at(True, ids, state="loading")
+    plan = res.value
+    if res.error or plan is None or plan.advice is None or plan.lineup is None:
+        return PYL.looking_at(True, ids, state="error")
+    return PYL.looking_at(True, ids, plan, "ready")
+
+
+@st.fragment(run_every=3)
+def wait_for_advice(bg: sources.Background, key: str):
+    """Reruns the page when this week's call is ready (about 7 seconds on real data)."""
+    res = bg.peek("advice")
+    if res is not None and res.key == key:
+        st.rerun()
+
+
+def value_screen(bg: sources.Background, status: freshness.Status, screen, player):
+    """Advanced · Points per extra £m (picture 18): the position filter (Players' one), BEST VALUE (the top 6 by lean
+    decision 5), PREMIUMS, the sentence, HOW IT IS WORKED OUT and the small line."""
+    proj, data = projections(bg)
+    if data is None:
+        show_error("The projections", proj.error if proj else "no result")
+        return
+    top = st.empty()  # the frame's line names the position's replacement, so it is drawn after the filter is read
+    position = position_filter()
+    v = PYL.value_screen(data, position, my_ids(bg))
+    show_in(top, ADV.frame(screen, (v["line"],)))
+    show(PYLR.value_screen(v))
+
+
+def hot_cold_screen(bg: sources.Background, status: freshness.Status, screen, player):
+    """Advanced · Hot and cold (picture 19): the players you are looking at, the whole league, what it means (R4's
+    line). Step 11a's tables load in the background; the screen says so until then."""
+    proj, data = projections(bg)
+    if data is None:
+        show(ADV.frame(screen))
+        show_error("The projections", proj.error if proj else "no result")
+        return
+    so, res, key = season_so_far(bg)
+    position = st.session_state.get(POSITION_FOR, PYL.DEFAULT_POSITION)
+    h = PYL.hot_screen(data, so, position, looking_at(bg, data))
+    show(ADV.frame(screen, (h["line"],)))
+    show(PYLR.hot_screen(h))
+    if res is not None and res.error:
+        show_error("Expected so far", res.error)
+    elif so is None:
+        wait_for_season(bg, key)
+
+
+def price_tonight_screen(bg: sources.Background, status: freshness.Status, screen, player):
+    """Advanced · Price tonight (picture 20): FPL's own forecast for your moves, your squad and the league, and how
+    good it has been (step 1.9's score, moved here from Record: lean decision 10). R16's amber note for an old file."""
+    proj, data = projections(bg)
+    if data is None:
+        show(ADV.frame(screen))
+        show_error("The projections", proj.error if proj else "no result")
+        return
+    price, _ = bg.get("price_score", sources.price_score_key(), sources.price_score, wait=True)
+    p = PYL.price_screen(data, freshness.utc_now(), looking_at(bg, data),
+                         price.value if price is not None and not price.error else None)
+    show(ADV.frame(screen, (p["line"],)))
+    show(PYLR.price_screen(p))
+    if price is not None and price.error:
+        show_error("FPL's price forecast", price.error)
 
 
 # ---------- Your team tab (step 1.8) ----------
@@ -424,6 +507,13 @@ def last_result(team_id: str, answers: T.Answers, mine: T.Team, data: sources.Pr
         return None, None, f"GW{gw} {LIVE_UNREADABLE}"
 
 
+def advice_key(proj_key: str, mine: T.Team, settings) -> str:
+    """The advice's key: one per projection state, squad and settings (incoming() and step 11.1f read it by this)."""
+    squad = AV.squad(mine)
+    return "|".join([proj_key, str(mine.fetched_at), str(squad.player_ids), str(squad.bank),
+                     str(squad.free_transfers), str(settings.to_dict())])
+
+
 def advice(bg: sources.Background, proj_key: str, mine: T.Team, data: sources.ProjectionData):
     """Step 6a, 6b and 6b.1's plan for your squad (about 7 seconds on real data), made once per projection state, squad
     and settings, and kept. (the plan, its Result, a message): a failure gives a message and no plan."""
@@ -432,9 +522,7 @@ def advice(bg: sources.Background, proj_key: str, mine: T.Team, data: sources.Pr
     except Exception as exc:  # the file holds no personal data: the details help
         return None, None, f"The optimizer's settings did not load (config/optimizer.json). Details: {exc}"
     now = freshness.utc_now()
-    squad = AV.squad(mine)
-    key = "|".join([proj_key, str(mine.fetched_at), str(squad.player_ids), str(squad.bank),
-                    str(squad.free_transfers), str(settings.to_dict())])  # incoming() reads the advice by this key
+    key = advice_key(proj_key, mine, settings)
     with st.spinner("Working out the call, the transfer plan and the chips…"):
         res, _ = bg.get("advice", key, lambda: AV.build(mine, data, settings, now), fresh=True)
     if res is None or res.key != key or res.error:
@@ -766,13 +854,9 @@ def record(bg: sources.Background, status: freshness.Status):
              RL.luck(t, variant)]
     model = record_model_team(bg, live_gw)
     rows += [x for x in (model, RL.comparison(t, rec.variants)) if x is not None]
-    price, _ = bg.get("price_score", sources.price_score_key(), sources.price_score, wait=True)
-    rows.append(RL.price_forecast(price.value if price is not None and not price.error else None))
     loading = "Updating the back-test with new data…" if bt_stale and bg.busy("backtest") else ""
     ring = RL.ring(t, variant, rec.bar, rec.bar_problems, so)
     show_record("record", RR.record(ring, rows, RL.open_row(st.session_state), ADV.row("record"), loading))
-    if price is not None and price.error:
-        show_error("FPL's price forecast", price.error)
     if bt is None:
         wait_for_backtest(bg, bt_key)
     if season is None:
@@ -1002,7 +1086,7 @@ def live_gameweek(status: freshness.Status, data: sources.ProjectionData | None 
 
 
 def players(bg: sources.Background, status: freshness.Status):
-    """Players (step 11e): the value map and the list."""
+    """Players (step 11.1f: Players lean): the value map, the four best values and the lighter list."""
     proj, data = projections(bg)
     if data is None:
         show_error("The projections", proj.error if proj else "no result")
@@ -1032,10 +1116,12 @@ SECTION_VIEWS = {"week": week, "players": players, "plan": plan, "record": recor
 # The views of the built Advanced screens: name -> view(bg, status, screen, player). Steps 11.1c to 11.1g add theirs
 # and set built=True in advanced.SCREENS (a test checks that the two agree).
 ADVANCED_VIEWS: dict = {"call-runs": call_screen, "twenty-matches": twenty_screen, "build-up": build_screen,
-                        "minutes": minutes_screen, "spot-check": spot_screen, "back-test": backtest_screen}
+                        "minutes": minutes_screen, "spot-check": spot_screen, "back-test": backtest_screen,
+                        "value": value_screen, "hot-cold": hot_cold_screen, "price-tonight": price_tonight_screen}
 ADVANCED_LINES = {"spot-check": (RL.SPOT_LINE,), "back-test": (RL.R4_BACKTEST_TOP,),  # under each screen's title
                   **{name: (line,) for name, line in PLE.FRAME_LINES.items()}}
-OWN_FRAME = {"call-runs"}  # these views draw their frame: its line comes from the data (the plan's gameweeks)
+OWN_FRAME = {"call-runs", "value", "hot-cold", "price-tonight"}  # these views draw their frame: its line comes
+#                                                                    from the data (the plan's gameweeks, the position)
 
 
 def advanced(bg: sources.Background, status: freshness.Status, screen: ADV.Screen | None, note: str, player):
