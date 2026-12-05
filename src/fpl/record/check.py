@@ -26,6 +26,9 @@ The step's rules (docs/steps/step-4-record.md, "Done when"):
   whether we need our own price rule.
 - Step 11a (expected so far): the count line prints as INFO. Scored so far must equal FPL's total_points (the next
   gameweek's deadline copy) for every player with no gameweek left out (a second source, risk R7).
+- Step 11.1a (season points by part): in every row the eight parts plus "other" equal FPL's points; each player's
+  season total equals FPL's total_points in the next gameweek's deadline copy (risk R7); an item of FPL's breakdown
+  that the map does not know is a PROBLEM, with its name (edge case F47).
 """
 
 from __future__ import annotations
@@ -37,7 +40,7 @@ import pandas as pd
 
 from src.fpl import accepted, load
 
-from . import Record, backtest_record, examples, live_record, luck, metrics, prices, scoreboard, shares, so_far
+from . import Record, backtest_record, examples, live_record, luck, metrics, parts, prices, scoreboard, shares, so_far
 from .metrics import REASONS, TABLES
 
 LIVE_GAP = 0.10  # live and back-test: a gap in average error above 0.10 points per player-gameweek is a PROBLEM
@@ -487,6 +490,57 @@ def check_so_far(t: dict, data_dir: Path = load.DATA_DIR) -> list[tuple[str, str
                               f"{len(diff)} players with no gameweek left out: {shown}{more}.")]
 
 
+def _rows(n: int) -> str:
+    return f"{n:,} row" if n == 1 else f"{n:,} rows"
+
+
+def _gameweek_span(gws: list[int]) -> str:
+    """"GW1 to GW13", and the gameweeks with no row in between ("none for GW5")."""
+    first, last = gws[0], gws[-1]
+    gaps = [g for g in range(first, last + 1) if g not in set(gws)]
+    span = f"GW{first}" if first == last else f"GW{first} to GW{last}"
+    return span + (f" (none for {', '.join(f'GW{g}' for g in gaps)})" if gaps else "")
+
+
+def check_parts(p: parts.Parts, data_dir: Path = load.DATA_DIR) -> list[tuple[str, str]]:
+    """Step 11.1a: season points by part. One count line: OK when every row adds up to FPL's points and every player
+    FPL lists has his season total (a second source, risk R7: the next gameweek's deadline copy); INFO when the
+    season cannot be compared yet. One PROBLEM line for rows that differ, for players whose season differs, and for
+    each item the map does not know (F47)."""
+    t, name = p.table, "Season points by part"
+    if t.empty:
+        return [("INFO", f"{name}: no gameweek with results yet.")]
+    gws = sorted(set(t["gameweek"].astype(int)))
+    head = f"{name}: {_rows(len(t))}, {_gameweek_span(gws)}"
+    good, problems = [], []
+    bad = parts.not_adding_up(t)
+    if bad.empty:
+        good.append("the parts equal FPL's points in every row")
+    else:
+        shown = "; ".join(f"player {r.player_id} GW{r.gameweek}: {r.parts} against "
+                          f"{'none' if pd.isna(r.total) else r.total}" for r in bad.head(5).itertuples())
+        more = f" and {len(bad) - 5:,} more" if len(bad) > 5 else ""
+        problems.append(f"{name}: the parts differ from FPL's points in {_rows(len(bad))}: {shown}{more}.")
+    totals, where = so_far.fpl_totals(data_dir, gws[-1])
+    if totals is None:
+        good.append(f"the season is not checked against FPL's total_points: {where}")
+    else:
+        diff = parts.season_differences(parts.season(given=p), totals)
+        if diff.empty:
+            good.append(f"the season equals FPL's total for {len(totals):,} of {len(totals):,} players ({where})")
+        else:
+            shown = "; ".join(f"player {r.player_id}: {'none' if pd.isna(r.season) else f'{r.season:g}'} against "
+                              f"{r.total_points:g}" for r in diff.head(5).itertuples())
+            more = f" and {len(diff) - 5:,} more" if len(diff) > 5 else ""
+            problems.append(f"{name}: the season differs from FPL's total ({where}) for {len(diff):,} of "
+                            f"{_players(len(totals))}: {shown}{more}.")
+    problems += [f"{name}: FPL's breakdown has an item the map does not know: \"{r.item}\" ({_rows(r.rows)}, "
+                 f"{r.points:+,} points, kept in \"other\"). Add it to ITEMS in src/fpl/record/parts.py."
+                 for r in p.unknown.itertuples()]
+    status = "OK" if not problems and totals is not None else "INFO"
+    return [(status, "; ".join([head, *good]) + ".")] + [("PROBLEM", x) for x in problems]
+
+
 def run_checks(data_dir: Path = load.DATA_DIR, variants_file: Path | None = None, bt_rows: pd.DataFrame | None = None,
                bar_file: Path | None = None) -> dict:
     """All the checks. Returns the records and the rule lines ("results")."""
@@ -530,6 +584,11 @@ def run_checks(data_dir: Path = load.DATA_DIR, variants_file: Path | None = None
         res += check_so_far(sf, data_dir)
     except Exception as err:  # noqa: BLE001 - one line, the other checks still run
         res.append(("PROBLEM", f"Expected so far (step 11a): it does not run: {type(err).__name__}: {err}"))
+    try:  # step 11.1a: from the results files (0.5 seconds)
+        report["parts"] = pp = parts.read(data_dir=data_dir)
+        res += check_parts(pp, data_dir)
+    except Exception as err:  # noqa: BLE001 - one line, the other checks still run
+        res.append(("PROBLEM", f"Season points by part (step 11.1a): it does not run: {type(err).__name__}: {err}"))
     report["prices"] = sc = prices.score(data_dir)
     res += check_prices(sc)
     return report
