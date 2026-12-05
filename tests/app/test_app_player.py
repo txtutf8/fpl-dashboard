@@ -25,7 +25,7 @@ from app import sources
 from app import style as S
 from src.fpl.model.points import confidence as conf
 from src.fpl.record import so_far
-from test_app_page import APP, page, run, texts  # noqa: F401  (page: the fixture of the whole page)
+from test_app_page import APP, follow, nav_html, page, run, selected_tab, texts  # noqa: F401  (page: the fixture)
 
 PLAYED = [g for g in range(1, 13) if g != 5]  # GW5: left out
 # player_id: (expected per gameweek, scored in a gameweek (a function of the gameweek), minutes per gameweek)
@@ -476,25 +476,32 @@ def open_page(player, section: str | None = "players") -> AppTest:
     return run(at)
 
 
-def test_the_address_opens_his_page_with_a_back_link_and_no_section_bar(player_page):
+BACK = re.compile(r"<a class='back' href='(\?section=\w+)'><span class='chev' aria-hidden='true'>‹</span>(\w+)</a>")
+
+
+def test_the_address_opens_his_page_with_a_back_link_in_the_header(player_page):
+    """Step 11.1b: the back link "‹ Players" takes the name's place in the header (pictures 04 and 14); the tab bar
+    shows Players selected. A tap on it opens Players, with no player in the address."""
     at = open_page("31")
     words = words_of(at)
     assert "Striker" in words and "His season" in words and "Week by week" in words
     assert "Top forwards" in words and "+9 is far beyond that" in words
-    assert not [b for b in at.button_group if b.key == "section"]  # no section bar on the Player page
-    assert at.button(key=S.BACK_KEY).label == "‹ Players"
-    at.button(key=S.BACK_KEY).click()
-    run(at)
-    assert "player" not in at.query_params and at.button_group(key="section").value == "players"
-    assert "Tap a player to open his page" in texts(at)
+    header = nav_html(at, "hdr")
+    assert BACK.findall(header) == [("?section=players", "Players")]
+    assert "class='title'" not in header  # the back link in place of the name
+    assert selected_tab(at) == "players"
+    follow(at, BACK.findall(header)[0][0])
+    assert "player" not in at.query_params and at.query_params["section"] == "players"
+    assert selected_tab(at) == "players" and "Tap a player to open his page" in texts(at)
+    assert "class='title'" in nav_html(at, "hdr")  # the name is back
 
 
 def test_the_back_link_returns_to_record(player_page):
     at = open_page("41", "record")
-    assert at.button(key=S.BACK_KEY).label == "‹ Record"
-    at.button(key=S.BACK_KEY).click()
-    run(at)
-    assert at.button_group(key="section").value == "record"
+    assert BACK.findall(nav_html(at, "hdr")) == [("?section=record", "Record")]
+    assert selected_tab(at) == "record"
+    follow(at, "?section=record")
+    assert selected_tab(at) == "record" and "Scoreboard" in texts(at)
 
 
 def test_an_unknown_link_shows_a_message(player_page):

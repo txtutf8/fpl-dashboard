@@ -1,6 +1,8 @@
 """Step 5: the whole page runs (Streamlit's test runner), with the fake world in place of the real data.
 Step 11b: the four tabs became four sections (Week, Players, Plan, Record). Only the open section runs, so each test
-opens the section it checks: from the page address (at_section) or with a tap on the section bar (tap)."""
+opens the section it checks: from the page address (at_section) or with a tap on a tab (tap).
+Step 11.1b: the tab bar at the bottom (five links, Advanced is new) replaces the section bar. A tap on a tab sets the
+page address (?section=plan) and the page runs again: tap() does the same."""
 
 import time
 from pathlib import Path
@@ -52,6 +54,7 @@ def texts(at: AppTest) -> str:
     """All text on the page: Markdown, captions, info boxes and HTML blocks."""
     parts = [e.value for e in at.markdown] + [e.value for e in at.caption] + [e.value for e in at.info]
     parts += [getattr(e, "proto", None) and e.proto.body or "" for e in at.get("html")]
+    parts += [nav_html(at, key) for key in ("hdr", "advanced", "tabs")]  # step 11.1b: the nav boxes
     return "\n".join(str(p) for p in parts)
 
 
@@ -61,7 +64,7 @@ def run(at: AppTest) -> AppTest:
     return at
 
 
-SECTION_LABELS = ["Week", "Players", "Plan", "Record"]
+SECTION_LABELS = ["Week", "Players", "Plan", "Record", "Advanced"]
 
 
 def at_section(section: str | None = None) -> AppTest:
@@ -72,10 +75,22 @@ def at_section(section: str | None = None) -> AppTest:
     return at
 
 
-def tap(at: AppTest, section: str) -> AppTest:
-    """Step 11b: a tap on a section of the bar ("week", "players", "plan" or "record"), and the page that follows."""
-    at.button_group(key="section").set_value(section)
+def follow(at: AppTest, link: str) -> AppTest:
+    """Step 11.1b: a tap on a link of the header, the tab bar or the Advanced tab. The link (or its tap handler, in a
+    browser) makes the page address the link's address; then the page runs."""
+    from app import nav
+    for name in list(at.query_params):
+        del at.query_params[name]
+    for name, value in nav.address(link).items():
+        at.query_params[name] = value
     return run(at)
+
+
+def tap(at: AppTest, section: str) -> AppTest:
+    """Step 11.1b: a tap on a tab ("week", "players", "plan", "record" or "advanced"), and the page that follows."""
+    import re
+    links = dict((s, h) for h, s in re.findall(r"<a href='(\?section=(\w+))'", nav_html(at, "tabs")))
+    return follow(at, links[section])
 
 
 def component_html(at: AppTest, key: str) -> str:
@@ -92,9 +107,23 @@ def table_rows(at: AppTest) -> list[int]:
                                        component_html(at, "players_list"))]
 
 
+def nav_html(at: AppTest, key: str) -> str:
+    """Step 11.1b: the HTML of a nav box ("hdr": the header, "tabs": the tab bar, "advanced": the Advanced index).
+    "": not shown."""
+    return component_html(at, key)
+
+
 def section_labels(at: AppTest) -> list[str]:
-    """The labels of the section bar, in order (the bar is a segmented control: Week · Players · Plan · Record)."""
-    return list(at.button_group(key="section").options)
+    """The words of the tab bar, in order (Week · Players · Plan · Record · Advanced)."""
+    import re
+    return re.findall(r"aria-hidden='true'>(\w+)</a>", nav_html(at, "tabs"))
+
+
+def selected_tab(at: AppTest) -> str | None:
+    """The tab the bar shows as selected (aria-current), as its address word."""
+    import re
+    found = re.findall(r"<a href='\?section=(\w+)' aria-current='page'>", nav_html(at, "tabs"))
+    return found[0] if found else None
 
 
 def test_expected_so_far_starts_in_the_background_and_no_screen_shows_it(page, monkeypatch):
@@ -167,10 +196,11 @@ def test_filter_and_back_test_switch(page):
 
 
 def test_fresh_data_shows_its_age_and_no_warning(page):
-    """Step 11b: the header's dot is green ("ddot" without "warn") and the age reads "Data 7 h old"."""
+    """Step 11b: the header's dot is green ("ddot" without "warn"). Step 11.1b: the age reads "Data 7 h" (picture 01;
+    screen readers hear "Data 7 h old")."""
     at = run(AppTest.from_file(APP, default_timeout=30))
     page_text = texts(at)
-    assert "<span class='ddot' aria-hidden='true'></span>Data 7 h old" in page_text
+    assert "<span class='ddot' aria-hidden='true'></span>Data 7 h<span class='sr'> old." in page_text
     assert "Check the data" not in page_text and "ddot warn" not in page_text
 
 
@@ -179,7 +209,7 @@ def test_old_data_shows_the_warning_banner(page, monkeypatch):
     (sources.DATA_DIR / "projections" / "main" / "gw02.csv.gz").unlink()
     at = run(AppTest.from_file(APP, default_timeout=30))
     page_text = texts(at)
-    assert "<span class='ddot warn' aria-hidden='true'></span>Data 2 days old" in page_text  # step 11b: the amber dot
+    assert "<span class='ddot warn' aria-hidden='true'></span>Data 2 days<span class='sr'> old." in page_text  # amber
     for text in ("Check the data", "The newest daily player file is 2 days old",
                  "GW2: the deadline passed with no saved or rebuilt projection file",
                  "run Actions › Rebuild projections",

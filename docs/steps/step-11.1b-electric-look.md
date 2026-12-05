@@ -2,7 +2,8 @@
 
 **Result:** the app gets the electric colours, a header with the time to the deadline, a tab bar at the bottom with five tabs, and an Advanced tab that later steps fill.
 
-**Status:** Planned (5 Dec 2026). After step 11.1a. Dashboard only (`app/`, `.streamlit/config.toml`): not on the hourly jobs' path.
+**Status:** Built (5 Dec 2026). Dashboard only (`app/`, `.streamlit/config.toml`): not on the hourly jobs' path. Done after the tab bar on a phone (watch list).
+What was built, the screenshots, every difference from the pictures and the changes to accept: `docs/how-it-works.md`, "Step 11.1b".
 
 **Depends on:** step 11b (the look's names in `app/style.py`, the sections and `?section=`, the header, `app/times.py`), step 5 (data age, the banner). Only their Outputs.
 

@@ -11,6 +11,7 @@ import pytest
 
 import fake_app as fake
 from app import freshness as F
+from app import nav
 from app import render as R
 from app import sources
 from src.fpl import load
@@ -219,13 +220,15 @@ def test_age_and_time_left_in_words():
 
 
 def test_header_shows_the_data_age():
-    """Step 11b: "Data 3 h old" next to a dot (green; amber when the check warns). No tagline."""
+    """Step 11b: the data age next to a dot (green; amber when the check warns). No tagline.
+    Step 11.1b (app/nav.py): "Data 3 h" on the screen; screen readers also hear "old" and the check's words."""
     now = T("2026-08-12T08:10:00Z")
-    html = R.header(T("2026-08-12T05:00:00Z"), now)
-    assert "<span class='ddot' aria-hidden='true'></span>Data 3 h old" in html and "Data updated after" not in html
-    assert "ddot warn" in R.header(T("2026-08-12T05:00:00Z"), now, stale=True)
-    assert "<span class='ddot warn' aria-hidden='true'></span>No data saved yet" in R.header(None, now)
-    assert "class='age'" not in R.header()  # no time given (the check did not run): no dot, no age
+    html = nav.header(T("2026-08-12T05:00:00Z"), now)
+    assert "<span class='ddot' aria-hidden='true'></span>Data 3 h<span class='sr'> old." in html
+    assert "Data updated after" not in html
+    assert "ddot warn" in nav.header(T("2026-08-12T05:00:00Z"), now, stale=True)
+    assert "<span class='ddot warn' aria-hidden='true'></span>No data saved yet" in nav.header(None, now)
+    assert "class='age'" not in nav.header()  # no time given (the check did not run): no dot, no age
 
 
 def test_banner_lists_the_warnings_and_escapes_them():

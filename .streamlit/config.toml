@@ -1,35 +1,36 @@
-# Step 11b: the Forecast look (docs/design.md, "The look: Forecast"). The same colours as app/style.py, for Streamlit's
-# own controls (the section bar, segmented controls, the toggle, the search box, the season list, the spinner, info and
+# Step 11.1b: the electric look (docs/design.md, "The look: electric"). The same colours as app/style.py, for
+# Streamlit's own controls (segmented controls, the toggle, the search box, the season list, the spinner, info and
 # warning boxes). Streamlit reads this file from the folder it starts in (the repo root, also on Streamlit Community
-# Cloud). Before (step 5.2): the neon space look.
+# Cloud). Before (step 11b): the Forecast look.
 [theme]
 base = "dark"
-# The selected section and other selected controls: a Text fill with Ink text (docs/design.md, "Text").
-primaryColor = "#ECF1F7"
-backgroundColor = "#0B0F14"
-secondaryBackgroundColor = "#121820"
-textColor = "#ECF1F7"
-borderColor = "#243042"
-linkColor = "#ECF1F7"
+# Streamlit's accent (focus rings, the toggle, the spinner): Violet. A selected segment is Violet fill with white text
+# (app/style.py, SEGMENT_CSS).
+primaryColor = "#9F7AFF"
+backgroundColor = "#06050B"
+secondaryBackgroundColor = "#100C1E"
+textColor = "#FFFFFF"
+borderColor = "#2C2452"
+linkColor = "#FFFFFF"
 baseRadius = "14px"
 font = "Inter:https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap"
-headingFont = "Barlow Condensed:https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,600;0,700;1,700&display=swap"
-# Info boxes: Slate on Surface 2 (neutral). Warnings and errors: amber (look here). Success: lime on Lime dim.
-blueColor = "#8EA0B5"
-blueTextColor = "#ECF1F7"
-blueBackgroundColor = "#18202B"
-yellowColor = "#FFC83D"
-yellowTextColor = "#FFC83D"
-yellowBackgroundColor = "#1E1A0C"
-orangeColor = "#FFC83D"
-orangeTextColor = "#FFC83D"
-orangeBackgroundColor = "#1E1A0C"
-redColor = "#FFC83D"
-redTextColor = "#FFC83D"
-redBackgroundColor = "#1E1A0C"
-greenColor = "#B4F03C"
-greenTextColor = "#D3F98A"
-greenBackgroundColor = "#24331A"
+headingFont = "Barlow Condensed:https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,500;0,600;0,700;1,700&display=swap"
+# Info boxes: Slate on Surface 2 (neutral). Warnings and errors: amber (look here). Success: good on Lime dim.
+blueColor = "#9B7BFF"
+blueTextColor = "#FFFFFF"
+blueBackgroundColor = "#181233"
+yellowColor = "#FCDC0A"
+yellowTextColor = "#FCDC0A"
+yellowBackgroundColor = "#1E1A06"
+orangeColor = "#FCDC0A"
+orangeTextColor = "#FCDC0A"
+orangeBackgroundColor = "#1E1A06"
+redColor = "#FCDC0A"
+redTextColor = "#FCDC0A"
+redBackgroundColor = "#1E1A06"
+greenColor = "#32FC0A"
+greenTextColor = "#9DFF7E"
+greenBackgroundColor = "#0E3A0A"
 
 [client]
 toolbarMode = "minimal"

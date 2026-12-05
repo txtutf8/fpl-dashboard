@@ -1,56 +1,61 @@
-"""Step 11b: the Forecast look. Every colour, font and radius of the page is a name here (docs/design.md, "The look:
-Forecast", with decision 11's colour fixes).
+"""Step 11.1b: the electric look. Every colour, font and radius of the page is a name here (docs/design.md, "The look:
+electric"). The names stay from step 11b's Forecast look; only their values changed, and three names are new
+(SURFACE_HERO, VIOLET, VIOLET_FILL). So the screens of steps 11b to 11f change colour with no other change.
 
 Streamlit's own controls (segmented controls, the toggle, the search box, info boxes) take their colours from the theme
 in .streamlit/config.toml. No colour value is written anywhere else in app/ (tests/app/test_app_look.py checks it).
 Rules: colour never carries meaning alone (a sign, a word or a shape goes with it); text 4.5:1 or more on its own
-background, a mark 3:1 or more on Ink, Surface, Surface 2 and Track (the same test checks every pair below); nothing
-moves; one glow, only on "The call" card (step 11d).
-Before (step 5.2, 3 Dec to 4 Dec 2026): the neon space look. Step 11b deleted it, with its decor, its fonts and its
-glow per card kind (docs/steps/step-11b-look-and-sections.md).
+background, a mark 3:1 or more (the same test checks every pair below). Bad is text only on Ink, Surface and the main
+card (lean decision 9): on Surface 2 and Track it is a mark only. Faint is a mark only, never text. Nothing moves.
+One glow: on the main card (SURFACE_HERO). Step 11b's lime glow on "The call" became that glow.
+Before (step 11b, 4 Dec to 5 Dec 2026): the Forecast values, in the design's table "The look: Forecast".
 """
 
 from __future__ import annotations
 
 from itertools import product
 
-# ---------- colours (docs/design.md, the look table) ----------
+# ---------- colours (docs/design.md, the table "The look: electric") ----------
 
-INK = "#0B0F14"  # the page background
-SURFACE = "#121820"  # cards
-SURFACE_2 = "#18202B"  # tiles and boxes inside a card; plain cells in the Plan lanes (step 11f)
-TRACK = "#1C2531"  # the empty track of a bar; grid lines
-LINE = "#243042"  # card edges, dividers, empty dashed boxes: decoration only
-ROW_LINE = "#182029"  # lines between rows: decoration only
-TEXT = "#ECF1F7"  # body text; the "expected" dot; the selected section (as a fill, with Ink text)
-MUTED = "#9AA8B8"  # labels, second lines, axis labels
-FAINT = "#62738B"  # Faint mark: range bars, grey dots, the "out" player's bar. Marks only, never text (decision 11)
-SLATE = "#8EA0B5"  # neutral bars (build-up steps, miss bars, value bars); the marks of Record's error cards
-DEEP_SLATE = "#3A4A5C"  # background dots on the value map only (step 11e): decoration, hidden from screen readers
-LIME = "#B4F03C"  # gain, a haul (6+), beat the forecast, a run ahead, an arrival in the Plan. Ink text on lime
-LIME_DIM = "#24331A"  # Plan cells after an arrival (step 11f)
-LIME_DIM_TEXT = "#D3F98A"  # text on Lime dim
-MAGENTA = "#FF5AAE"  # loss, fell short of the forecast, a run that loses, cards and goals conceded
-AMBER = "#FFC83D"  # look here: an FPL flag, provisional, the "Check the data" banner, the header dot when it warns
-AMBER_BOX = "#1E1A0C"  # the amber boxes: the banner, FPL's flags
-GREEN_DOT = "#3DD68C"  # the header dot when the data check finds nothing
+INK = "#06050B"  # the page background
+INK_GLOW = "#2B0D70"  # the dim violet glow at the top of each screen (the Ink row: a radial gradient to transparent)
+SURFACE = "#100C1E"  # cards
+SURFACE_HERO = "#0C0918"  # the one main card of a screen: a 2 px Violet line on its top edge and the one glow
+SURFACE_2 = "#181233"  # tiles and chips inside a card; plain lane cells
+TRACK = "#1F1939"  # the empty track of a bar; grid lines
+LINE = "#2C2452"  # card edges, dividers: decoration only
+ROW_LINE = "#1B1631"  # lines between rows: decoration only
+TEXT = "#FFFFFF"  # body text; the "expected" dot
+MUTED = "#BDB4DC"  # labels, second lines, axis labels
+FAINT = "#6E5AC4"  # range bars, "scores 1 to 5" tiles, playing points. Marks only, never text
+SLATE = "#9B7BFF"  # neutral bars: build-up steps, miss bars, value bars; the marks of Record's error cards
+DEEP_SLATE = "#3F3572"  # background dots on the value map only (step 11e): decoration, hidden from screen readers
+LIME = "#32FC0A"  # good: a gain, a haul (6+), beat the forecast, a run ahead, an arrival. Ink text on lime
+LIME_DIM = "#0E3A0A"  # a planned move in the Plan lanes (step 11f)
+LIME_DIM_TEXT = "#9DFF7E"  # text on Lime dim
+MAGENTA = "#FC0A32"  # bad: a loss, fell short, a run behind, points lost. Text only on Ink, Surface, Surface hero
+AMBER = "#FCDC0A"  # look here: an FPL flag, provisional, the "Check the data" banner, the header dot when it warns
+AMBER_BOX = "#1E1A06"  # the amber boxes: the banner, FPL's flags
+GREEN_DOT = "#32FC0A"  # the header dot when the data check finds nothing; the dot in FPL·ORBIT
+VIOLET = "#9F7AFF"  # the accent: the selected tab's icon, the time left in the header, arrows, the main card's top line
+VIOLET_FILL = "#7B2FF7"  # a selected segment or chip, with white text (5.9:1)
 DARK_TEXT = INK  # text on a lime, magenta, amber or Text fill
 
-GOOD, BAD = LIME, MAGENTA  # the gain-against-loss pair: they differ in lightness, never red against green
+GOOD, BAD = LIME, MAGENTA  # three neon colours with one strength: good, look here (AMBER), bad. They differ in lightness
 
-# Card kinds: (edge, background, title colour). Plain cards carry no meaning in their edge. Step 11f deleted "move" and
-# "hold": the model team's move card went with the pitch (its move line is small print on Plan).
+# Card kinds: (edge, background, title colour). Plain cards carry no meaning in their edge. "call" (step 11d's "The
+# call") is Week's main card: it takes the main card's look (SURFACE_HERO, the Violet top line, the one glow).
 CARDS = {
     "plain": (LINE, SURFACE, MUTED),
     "live": (AMBER, SURFACE, AMBER),  # this gameweek so far: provisional, so "look here"
-    "call": (LIME, SURFACE, MUTED),  # "The call" (step 11d): the lime edge and the one glow
+    "call": (LINE, SURFACE_HERO, MUTED),  # the main card (lean electric: the call is Week's main card)
 }
 
 # Projected points per gameweek (docs/design.md: under 2, 2-3, 3-4, 4-5, 5 and more). The steps rise in lightness.
-# Ink text from step 4. Heat 3 was #2E78A6 (white text 4.25:1: decision 11).
+# Muted text on step 1, white on 2 and 3, Ink on 4 and 5 (the electric table).
 CELL_EDGES = (2.0, 3.0, 4.0, 5.0)
-HEAT = ("#16324A", "#1F4E70", "#2B719C", "#5AB0E0", "#A8DBF7")
-HEAT_TEXT = (TEXT, TEXT, TEXT, DARK_TEXT, DARK_TEXT)
+HEAT = ("#1C1538", "#33246E", "#5232B8", "#9576FF", "#32FC0A")
+HEAT_TEXT = (MUTED, TEXT, TEXT, DARK_TEXT, DARK_TEXT)
 
 
 def cell_colours(points: float) -> tuple[str, str]:
@@ -64,38 +69,46 @@ def alpha(colour: str, share: float) -> str:
     return f"{colour}{round(255 * share):02X}"
 
 
-GLOW = f"0 0 24px {alpha(LIME, 0.22)}"  # the one glow: lime, 24 px, 22%. Only on "The call" card (k-call)
+GLOW = f"0 0 28px {alpha(VIOLET_FILL, 0.22)}"  # the one glow: Violet fill, 28 px, 22%. Only on the main card
+HERO_SHADOW = f"inset 0 2px 0 {VIOLET}, {GLOW}"  # the main card: a 2 px Violet line on its top edge, then the glow
+PAGE_GLOW = (f"radial-gradient(100% 340px at 50% -80px, {INK_GLOW} 0%, {alpha(INK, 0)} 100%)")  # top of each screen
 
 # ---------- the pairs the contrast test checks (tests/app/test_app_look.py) ----------
 
-TEXT_COLOURS = (TEXT, MUTED, SLATE, LIME, MAGENTA, AMBER)
-BACKGROUNDS = (INK, SURFACE, SURFACE_2, AMBER_BOX)  # every background text sits on
-FILLS = (LIME, MAGENTA, AMBER, TEXT)  # the selected section, C, IN, OUT and chip tags: Ink text on them
-# Every text colour on every background (4.5:1), Ink text on the fills, Lime dim's own text and each heat step with
-# its own text colour.
+TEXT_COLOURS = (TEXT, MUTED, SLATE, LIME, AMBER)  # text on every background text sits on
+BACKGROUNDS = (INK, SURFACE, SURFACE_HERO, SURFACE_2, AMBER_BOX)  # every background text sits on
+BAD_TEXT_ON = (INK, SURFACE, SURFACE_HERO)  # lean decision 9: bad text only here; a mark only on Surface 2 and Track
+VIOLET_TEXT_ON = (INK, SURFACE, SURFACE_HERO, SURFACE_2)  # the header pill (Ink) and the three card backgrounds
+FILLS = (LIME, MAGENTA, AMBER, TEXT)  # C, IN, OUT and chip tags: Ink text on them
+# Every text colour on every background (4.5:1), bad and Violet text on their own backgrounds, white on Violet fill,
+# Ink text on the fills, Lime dim's own text and each heat step with its own text colour.
 TEXT_ON = ([(fg, bg) for fg, bg in product(TEXT_COLOURS, BACKGROUNDS)]
+           + [(BAD, bg) for bg in BAD_TEXT_ON] + [(VIOLET, bg) for bg in VIOLET_TEXT_ON] + [(TEXT, VIOLET_FILL)]
            + [(DARK_TEXT, f) for f in FILLS] + [(LIME_DIM_TEXT, LIME_DIM)] + list(zip(HEAT_TEXT, HEAT)))
-# Marks that carry meaning (3:1) on the four backgrounds marks sit on (the step file), and the white dot on a Faint
-# mark range bar. Deep slate is decoration only: not here (decision 11).
-MARKS = (TEXT, FAINT, SLATE, LIME, MAGENTA, AMBER, GREEN_DOT)
-MARK_BACKGROUNDS = (INK, SURFACE, SURFACE_2, TRACK)
+# Marks that carry meaning (3:1) on the five backgrounds marks sit on, and the white dot on a Faint range bar.
+# Deep slate is decoration only: not here.
+MARKS = (TEXT, FAINT, SLATE, LIME, MAGENTA, AMBER, GREEN_DOT, VIOLET)
+MARK_BACKGROUNDS = (INK, SURFACE, SURFACE_HERO, SURFACE_2, TRACK)
 MARKS_ON = [(m, bg) for m, bg in product(MARKS, MARK_BACKGROUNDS)] + [(TEXT, FAINT)]
 
 # ---------- fonts and radii ----------
 
-FONTS = ("https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,600;0,700;1,700"
+FONTS = ("https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,500;0,600;0,700;1,700"
          "&family=Inter:wght@400;500;600&display=swap")  # both under the SIL Open Font License
 DISPLAY = "'Barlow Condensed', 'Inter', sans-serif"  # headings, section labels (capitals), big numbers
 BODY = "'Inter', system-ui, sans-serif"  # everything else, with tabular numbers
 R_CARD, R_TILE, R_CELL, R_PILL = "18px", "14px", "6px", "999px"
+R_HERO, R_GROUP, R_ROW = "20px", "16px", "12px"  # step 11.1b (the pictures): the main card, a lean card, a row box
 TAP = "44px"  # every tap target is 44 px or more
-SECTION_KEY = "section"  # the section bar's widget key: Streamlit gives its box the class st-key-section
+TABBAR_H = 68  # px: the tab bar at the bottom (lean decision 1); the page leaves this room and Streamlit's margin
+HEADER_KEY = "hdr"  # the header's box (a nav component): Streamlit gives it the class st-key-hdr
+TABBAR_KEY = "tabbar"  # the tab bar's box: Streamlit gives it the class st-key-tabbar (the one fixed rule)
 
 
 def _card_kinds() -> str:
     out = []
     for kind, (edge, bg, title) in CARDS.items():
-        shadow = GLOW if kind == "call" else "none"
+        shadow = HERO_SHADOW if kind == "call" else "none"
         out.append(f".card.k-{kind} {{ background: {bg}; border-color: {edge}; box-shadow: {shadow}; "
                    f"--card-bg: {bg}; }}\n.card.k-{kind} > h3 {{ color: {title}; }}")
     return "\n".join(out)
@@ -158,6 +171,9 @@ table.fpl.moves td, table.fpl.moves th {{ white-space: normal; }}
 .plan .wk .mv {{ font-weight: 600; overflow-wrap: anywhere; }}
 .plan .wk .mv.save {{ font-weight: 500; color: {MUTED}; }}
 .plan .wk .hit {{ color: {BAD}; font-weight: 600; white-space: nowrap; }}
+/* Step 11.1b (lean decision 9): bad is a mark only on Surface 2, so this week's hit is white there; the minus sign
+   and the word "hit" carry it. */
+.plan .wk.fixed .hit {{ color: {TEXT}; }}
 .plan .wk .meta {{ display: block; color: {MUTED}; font-size: 12px; overflow-wrap: anywhere; }}
 /* Step 6b.1: a chip tag (WC, FH, BB, TC) on a week of the plan: look here (amber), the word goes with it. */
 .plan .wk .chip {{ display: inline-block; background: {AMBER}; color: {DARK_TEXT}; font-family: {DISPLAY}; font-weight: 700;
@@ -168,7 +184,6 @@ table.fpl.moves td, table.fpl.moves th {{ white-space: normal; }}
 
 # ---------- step 11c: the Player page (app/player_render.py). Phone first: nothing scrolls sideways at 390 px ----------
 
-BACK_KEY = "player_back"  # the back link's widget key: Streamlit gives its box the class st-key-player_back
 DOT = "11px"  # outcome dots and minutes squares: 20 in a row fit 390 px
 PLAYER_CSS = f"""
 .pp {{ max-width: 760px; font-family: {BODY}; color: {TEXT}; }}
@@ -382,7 +397,7 @@ WEEK_CSS = f"""
 .atiles .at b {{ display: block; font-family: {DISPLAY}; font-weight: 700; font-size: 15px; }}
 .atiles .at span {{ display: block; overflow-wrap: anywhere; }}
 .atiles .at .sub {{ color: {MUTED}; font-size: 11px; }}
-.atiles .at .hit {{ display: inline; color: {BAD}; font-weight: 600; }}
+.atiles .at .hit {{ display: inline; color: {TEXT}; font-weight: 600; }}  /* on Surface 2: white, the minus sign says it */
 .atiles .at .chip {{ display: inline-block; background: {AMBER}; color: {DARK_TEXT}; font-family: {DISPLAY}; font-weight: 700;
   font-size: 11px; line-height: 15px; padding: 0 6px; border-radius: {R_PILL}; margin-right: 4px; }}
 /* 7. The fold-outs: HTML details, closed at first; the summary is a 44 px tap target. */
@@ -465,14 +480,12 @@ PLAN_CSS = f"""
 .plp .psmall .pnote.small {{ margin: 4px 0 0 0; }}
 """
 
-# Step 11f: Plan's switch (Your team · Model team): the section bar's look, one row, 44 px (decision 1).
+# Step 11f: Plan's switch (Your team · Model team): one row, 44 px (decision 1).
 PLAN_SWITCH_CSS = f"""
 .st-key-{PLAN_KEY} [data-testid="stButtonGroup"], .st-key-{PLAN_KEY} [role="radiogroup"] {{ width: 100%;
   max-width: none; flex-wrap: nowrap; }}
 .st-key-{PLAN_KEY} button[role="radio"] {{ flex: 1 1 0; min-width: 0; min-height: {TAP}; padding: 0 4px;
   background: {SURFACE}; border-color: {LINE}; color: {MUTED}; }}
-.st-key-{PLAN_KEY} button[role="radio"][aria-checked="true"] {{ background: {TEXT}; border-color: {TEXT};
-  color: {DARK_TEXT}; }}
 .st-key-{PLAN_KEY} button[role="radio"] p {{ font-family: {BODY}; font-weight: 600; font-size: 14px; color: inherit;
   white-space: nowrap; }}
 """
@@ -529,7 +542,7 @@ PLAYERS_CSS = f"""
 .top {{ align-items: flex-start; }}
 .bot {{ align-items: center; margin-top: 3px; }}
 .pr {{ min-height: 64px; box-sizing: border-box; padding: 6px 0; border-bottom: 1px solid {ROW_LINE}; cursor: pointer; }}
-.pr:hover {{ background: {SURFACE_2}; }}
+.pr:hover {{ background: {INK}; }}  /* step 11.1b: Ink, so bad text keeps 4.5:1 */
 .who {{ min-width: 0; flex: 1 1 auto; }}
 .nm {{ font-size: 14px; line-height: 18px; overflow-wrap: anywhere; }}
 .nm a.name {{ font-weight: 600; text-decoration: none; }}
@@ -560,63 +573,119 @@ PLAYERS_CSS = f"""
 .lkey .c.ls {{ margin-right: 4px; }}
 """
 
-# ---------- Streamlit's own parts: stable selectors only (data-testid, role, aria, st-key-*), never generated classes --
+# ---------- step 11.1b: the header, the tab bar and the Advanced parts (app/nav.py, app/advanced.py) ----------
+# They sit in the nav component's box (app/streamlit_app.py: plain HTML in the page, no style scope of its own), so
+# these classes are page classes. Sizes from the pictures in docs/design/lean-electric/ (01, 07, 13, 14).
 
-SECTION_CSS = f"""
-/* The section bar stays at the top: this one rule. Above Streamlit's own header band, so a tap reaches it. If a
-   Streamlit update breaks the rule, the bar scrolls with the page and the page stays readable. */
-.st-key-{SECTION_KEY} {{ position: sticky; top: 0; z-index: 999991; background: {INK}; padding: 6px 0 8px 0; }}
-.st-key-{SECTION_KEY} [data-testid="stButtonGroup"], .st-key-{SECTION_KEY} [role="radiogroup"] {{ width: 100%;
-  max-width: none; flex-wrap: nowrap; }}
-.st-key-{SECTION_KEY} button[role="radio"] {{ flex: 1 1 0; min-width: 0; min-height: {TAP}; padding: 0 4px;
-  background: {SURFACE}; border-color: {LINE}; color: {MUTED}; }}
-.st-key-{SECTION_KEY} button[role="radio"][aria-checked="true"] {{ background: {TEXT}; border-color: {TEXT};
-  color: {DARK_TEXT}; }}
-.st-key-{SECTION_KEY} button[role="radio"] p {{ font-family: {BODY}; font-weight: 600; font-size: 14px; color: inherit;
+ICON = 22  # px: a tab's icon (an SVG image)
+NAV_CSS = f"""
+.fpl-nav {{ font-family: {BODY}; color: {TEXT}; font-variant-numeric: tabular-nums; }}
+.fpl-nav a {{ text-decoration: none; }}
+/* The header: the name (or a back link) at the left; the data dot, the data age and the deadline pill at the right.
+   Green dot: the data check finds nothing. Amber dot: it warns, and the banner under the header says what. */
+.hdr {{ display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: {TAP};
+  margin: 0 0 6px 0; }}
+.title {{ font-family: {DISPLAY}; font-weight: 700; font-style: italic; font-size: 22px; line-height: 1.1; color: {TEXT};
+  margin: 0; letter-spacing: 0.5px; white-space: nowrap; }}
+.title .dot {{ color: {GOOD}; }}
+a.back {{ display: inline-flex; align-items: center; min-height: {TAP}; padding-right: 8px; font-size: 14px;
+  font-weight: 600; color: {TEXT}; white-space: nowrap; }}
+a.back .chev {{ font-size: 20px; margin-right: 4px; line-height: 1; color: inherit; }}
+.hright {{ display: flex; align-items: center; gap: 10px; min-width: 0; }}
+.age {{ display: inline-flex; align-items: center; gap: 5px; font-family: {BODY}; font-size: 11px; color: {MUTED};
   white-space: nowrap; }}
+.age .ddot {{ display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: {GREEN_DOT}; }}
+.age .ddot.warn {{ background: {AMBER}; }}
+.pill {{ font-size: 12px; font-weight: 600; padding: 6px 10px; border-radius: {R_PILL}; background: {INK};
+  border: 1px solid {FAINT}; color: {TEXT}; white-space: nowrap; }}
+.pill .left {{ color: {VIOLET}; }}
+.pill.none {{ color: {MUTED}; }}
+/* The tab bar: five links, an icon (an SVG image) over a word. Selected: a Violet icon, a white word. */
+.tabbar {{ height: {TABBAR_H}px; box-sizing: content-box; padding: 0 6px env(safe-area-inset-bottom, 0px) 6px;
+  display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); background: {INK}; border-top: 1px solid {LINE}; }}
+.tabbar a {{ display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+  min-height: 52px; margin-bottom: 8px; font-size: 11px; font-weight: 500; color: {MUTED}; }}
+.tabbar a img {{ width: {ICON}px; height: {ICON}px; display: block; }}
+.tabbar a[aria-current="page"] {{ font-weight: 600; color: {TEXT}; }}
+/* The main card of a screen (lean steps use it): Surface hero, a 2 px Violet top line, the one glow. */
+.hero {{ background: {SURFACE_HERO}; border: 1px solid {LINE}; border-radius: {R_HERO}; padding: 16px;
+  box-shadow: {HERO_SHADOW}; color: {TEXT}; --card-bg: {SURFACE_HERO}; }}
+/* The Advanced index (picture 13): a title, its line, one card per screen group with one row per built screen. */
+.adv-title {{ font-family: {DISPLAY}; font-weight: 700; font-size: 28px; line-height: 1.1; margin: 4px 0 0 0; }}
+.adv-line {{ font-size: 13px; color: {MUTED}; line-height: 1.45; margin: 2px 0 0 0; }}
+.adv-note {{ font-size: 13px; color: {TEXT}; line-height: 1.45; margin: 12px 0 0 0; }}
+.adv-card {{ margin: 12px 0 0 0; padding: 12px 14px; border-radius: {R_GROUP}; background: {SURFACE};
+  border: 1px solid {LINE}; }}
+.adv-card .ahead {{ display: flex; justify-content: space-between; align-items: baseline; }}
+.adv-card .albl {{ font-family: {DISPLAY}; font-weight: 600; font-size: 13px; letter-spacing: 1.8px; color: {MUTED};
+  margin: 0; }}
+.adv-card .acount {{ font-size: 12px; color: {MUTED}; }}
+.adv-card .aline {{ font-size: 13px; margin: 2px 0 10px 0; }}
+.adv-card .arows {{ display: flex; flex-direction: column; gap: 6px; }}
+.adv-card a.arow {{ display: flex; align-items: center; justify-content: space-between; min-height: 46px; padding: 0 14px;
+  border-radius: {R_ROW}; background: {SURFACE_2}; border: 1px solid {LINE}; color: {TEXT}; font-size: 14px;
+  font-weight: 600; box-sizing: border-box; }}
+.chev {{ font-size: 18px; color: {VIOLET}; }}
+/* The "Advanced metrics" row at the end of a screen: 44 px, it names the screen's own Advanced screens. */
+.adv-row {{ display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: {TAP};
+  margin: 10px 0 0 0; padding: 0 14px; border-radius: {R_ROW}; background: {SURFACE}; border: 1px solid {LINE};
+  font-size: 14px; font-weight: 600; color: {TEXT}; box-sizing: border-box; }}
+.adv-row .anames {{ font-weight: 400; color: {MUTED}; }}
+.adv-row .anames a {{ display: inline-flex; align-items: center; min-height: {TAP}; color: {MUTED}; }}
+.adv-row a.aidx {{ display: inline-flex; align-items: center; min-height: {TAP}; color: {TEXT}; }}
+.adv-row .chev {{ color: {MUTED}; }}
+/* An Advanced screen's frame (picture 14): the label, the title large, one or two lines. */
+.adv-frame {{ margin: 2px 0 0 0; }}
+.adv-frame .albl {{ font-family: {DISPLAY}; font-weight: 600; font-size: 13px; letter-spacing: 1.8px; color: {MUTED};
+  margin: 0; }}
+.adv-frame .atitle {{ font-family: {DISPLAY}; font-weight: 700; font-size: 30px; line-height: 1.05; margin: 2px 0 0 0; }}
+.adv-frame .aline {{ font-size: 13px; color: {MUTED}; margin: 4px 0 0 0; line-height: 1.4; }}
 """
 
-# Step 11e: Players' position filter (All · GK · DEF · MID · FWD): the section bar's look, one row, 44 px.
+# ---------- Streamlit's own parts: stable selectors only (data-testid, role, aria, st-key-*), never generated classes --
+
+# Step 11e: Players' position filter (All · GK · DEF · MID · FWD): one row, 44 px.
 POSITION_KEY = "position"  # Streamlit gives its box the class st-key-position
 POSITION_CSS = f"""
 .st-key-{POSITION_KEY} [data-testid="stButtonGroup"], .st-key-{POSITION_KEY} [role="radiogroup"] {{ width: 100%;
   max-width: none; flex-wrap: nowrap; }}
 .st-key-{POSITION_KEY} button[role="radio"] {{ flex: 1 1 0; min-width: 0; min-height: {TAP}; padding: 0 4px;
   background: {SURFACE}; border-color: {LINE}; color: {MUTED}; }}
-.st-key-{POSITION_KEY} button[role="radio"][aria-checked="true"] {{ background: {TEXT}; border-color: {TEXT};
-  color: {DARK_TEXT}; }}
 .st-key-{POSITION_KEY} button[role="radio"] p {{ font-family: {BODY}; font-weight: 600; font-size: 14px; color: inherit;
   white-space: nowrap; }}
 """
 
-# Step 11d: Week's lineup switch (forecast, result, season so far): the section bar's look, one row, 44 px.
+# Step 11d: Week's lineup switch (forecast, result, season so far): one row, 44 px.
 LINEUP_KEY = "lineup_view"  # Streamlit gives its box the class st-key-lineup_view
 LINEUP_CSS = f"""
 .st-key-{LINEUP_KEY} [data-testid="stButtonGroup"], .st-key-{LINEUP_KEY} [role="radiogroup"] {{ width: 100%;
   max-width: none; flex-wrap: nowrap; }}
 .st-key-{LINEUP_KEY} button[role="radio"] {{ flex: 1 1 0; min-width: 0; min-height: {TAP}; padding: 0 4px;
   background: {SURFACE}; border-color: {LINE}; color: {MUTED}; }}
-.st-key-{LINEUP_KEY} button[role="radio"][aria-checked="true"] {{ background: {TEXT}; border-color: {TEXT};
-  color: {DARK_TEXT}; }}
 .st-key-{LINEUP_KEY} button[role="radio"] p {{ font-family: {BODY}; font-weight: 600; font-size: 13px; color: inherit;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }}
 """
 
-# Step 11c: the Player page's back link ("‹ Players"): a Streamlit button that looks like a link, 44 px high.
-BACK_CSS = f"""
-.st-key-{BACK_KEY} button {{ background: transparent; border: 0; padding: 0 4px 0 0; min-height: {TAP}; color: {TEXT};
-  box-shadow: none; }}
-.st-key-{BACK_KEY} button p {{ font-family: {BODY}; font-weight: 600; font-size: 15px; color: inherit; }}
-.st-key-{BACK_KEY} button:hover {{ color: {SLATE}; }}
+# Step 11.1b: every selected segment (the filters, the switches, the sorts): Violet fill with white text (5.9:1).
+SEGMENT_CSS = f"""
+[data-testid="stButtonGroup"] button[role="radio"] {{ min-height: {TAP}; }}
+[data-testid="stButtonGroup"] button[role="radio"][aria-checked="true"] {{ background: {VIOLET_FILL};
+  border-color: {VIOLET_FILL}; color: {TEXT}; }}
+"""
+
+# Step 11.1b: the tab bar at the bottom (lean decision 1). This one rule fixes its box to the bottom. If a Streamlit
+# update breaks the rule, the box is the last part of the page and its links still work (edge case F50).
+TABBAR_CSS = f"""
+.st-key-{TABBAR_KEY} {{ position: fixed; left: 0; right: 0; bottom: 0; z-index: 999991; }}
 """
 
 STREAMLIT_CSS = f"""
 .stApp {{ background-color: {INK}; font-variant-numeric: tabular-nums; }}
+[data-testid="stMain"] {{ background: {PAGE_GLOW} no-repeat local, {INK}; }}
 [data-testid="stHeader"] {{ background: transparent; }}
 [data-testid="stCaptionContainer"] {{ color: {MUTED}; }}
-[data-testid="stButtonGroup"] button[role="radio"] {{ min-height: {TAP}; }}
-{SECTION_CSS}
-{BACK_CSS}
+{SEGMENT_CSS}
+{TABBAR_CSS}
 {LINEUP_CSS}
 {POSITION_CSS}
 {PLAN_SWITCH_CSS}
@@ -625,7 +694,8 @@ STREAMLIT_CSS = f"""
 PAGE_CSS = f"""
 @import url('{FONTS}');
 {STREAMLIT_CSS}
-.block-container {{ padding-top: 2.6rem; padding-left: 1rem; padding-right: 1rem; max-width: 1200px; }}
+.block-container {{ padding-top: 2.6rem; padding-left: 1rem; padding-right: 1rem; max-width: 1200px;
+  padding-bottom: calc({TABBAR_H}px + 2.5rem + env(safe-area-inset-bottom, 0px)); }}  /* room under the last row */
 h1, h2, h3, h4, .hd {{ font-family: {DISPLAY} !important; font-weight: 700 !important; color: {TEXT}; letter-spacing: 0.3px; }}
 .card {{ background: {SURFACE}; border: 1px solid {LINE}; border-radius: {R_CARD}; padding: 14px 16px; margin-bottom: 14px;
   color: {TEXT}; font-family: {BODY}; --card-bg: {SURFACE}; }}
@@ -635,17 +705,7 @@ h1, h2, h3, h4, .hd {{ font-family: {DISPLAY} !important; font-weight: 700 !impo
 .card .note {{ color: {MUTED}; font-size: 12.5px; margin: 6px 0 0 0; line-height: 1.4; }}
 .card .note.prov, .note.prov {{ border-left: 3px solid {AMBER}; padding-left: 8px; color: {TEXT}; }}
 .muted {{ color: {MUTED}; }}
-/* The header (docs/design.md, "Navigation and header"): the name at the left; at its right a dot and the data age.
-   Green dot: the data check finds nothing. Amber dot: it warns, and the banner under the header says what. */
-.hdr {{ display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 4px 0;
-  padding-top: 4px; }}
-.title {{ font-family: {DISPLAY}; font-weight: 700; font-style: italic; font-size: 32px; line-height: 1.1; color: {TEXT};
-  margin: 0; letter-spacing: 0.5px; white-space: nowrap; }}
-.title .dot {{ color: {LIME}; }}
-.age {{ display: inline-flex; align-items: center; gap: 7px; font-family: {BODY}; font-size: 13px; color: {MUTED};
-  white-space: nowrap; }}
-.age .ddot {{ display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: {GREEN_DOT}; }}
-.age .ddot.warn {{ background: {AMBER}; }}
+{NAV_CSS}
 .tiles {{ display: flex; gap: 8px; flex-wrap: wrap; }}
 .tile {{ flex: 1 1 90px; background: {SURFACE_2}; border: 1px solid {SURFACE_2}; border-radius: {R_TILE}; padding: 8px 10px; }}
 .tile.good {{ border-color: {GOOD}; }}
@@ -653,7 +713,9 @@ h1, h2, h3, h4, .hd {{ font-family: {DISPLAY} !important; font-weight: 700 !impo
 .tile .lbl {{ color: {MUTED}; font-size: 12px; }}
 .tile .val {{ font-family: {DISPLAY}; font-weight: 700; font-size: 22px; line-height: 1.25; color: {TEXT}; }}
 .tile .val.good {{ color: {GOOD}; }}
-.tile .val.bad {{ color: {BAD}; }}
+/* Step 11.1b (lean decision 9): a tile is Surface 2, where bad is a mark only. A bad tile keeps its bad edge (a mark);
+   its words stay white, and the minus sign says which way. */
+.tile .bad, .tile .floor {{ color: {TEXT}; }}
 .tile .sub {{ color: {MUTED}; font-size: 11px; }}
 .kpis {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin-bottom: 14px; }}
 .kpi {{ background: {SURFACE}; border: 1px solid {LINE}; border-radius: {R_TILE}; padding: 12px 14px; }}
