@@ -12,7 +12,7 @@
     "best": {
       "better_in": 4,
       "chip": "3xc",
-      "gain": 0.547,
+      "gain": 0.572,
       "last": false,
       "passes": false,
       "runs": [
@@ -23,12 +23,12 @@
         -1.0,
         0.0,
         1.0,
-        4.0,
+        3.0,
         6.0,
         11.0
       ],
       "set": 1,
-      "share": 0.496
+      "share": 0.4965
     },
     "captain": null,
     "chip": null,
@@ -104,87 +104,87 @@
       {
         "chip": "3xc",
         "gameweek": 14,
-        "value": 5.8495
+        "value": 5.904
       },
       {
         "chip": "bboost",
         "gameweek": 14,
-        "value": 1.734
+        "value": 1.7765
       },
       {
         "chip": "3xc",
         "gameweek": 15,
-        "value": 5.3025
+        "value": 5.332
       },
       {
         "chip": "bboost",
         "gameweek": 15,
-        "value": 1.9175
+        "value": 1.9125
       },
       {
         "chip": "freehit",
         "gameweek": 15,
-        "value": 2.535
+        "value": 2.7345
       },
       {
         "chip": "3xc",
         "gameweek": 16,
-        "value": 5.2315
+        "value": 5.198
       },
       {
         "chip": "bboost",
         "gameweek": 16,
-        "value": 2.05
+        "value": 1.987
       },
       {
         "chip": "freehit",
         "gameweek": 16,
-        "value": 4.6745
+        "value": 4.5255
       },
       {
         "chip": "3xc",
         "gameweek": 17,
-        "value": 4.961
+        "value": 4.9385
       },
       {
         "chip": "bboost",
         "gameweek": 17,
-        "value": 1.9535
+        "value": 2.005
       },
       {
         "chip": "freehit",
         "gameweek": 17,
-        "value": 0.6795
+        "value": 0.725
       },
       {
         "chip": "3xc",
         "gameweek": 18,
-        "value": 4.99
+        "value": 5.059
       },
       {
         "chip": "bboost",
         "gameweek": 18,
-        "value": 2.1555
+        "value": 2.1105
       },
       {
         "chip": "freehit",
         "gameweek": 18,
-        "value": 1.4475
+        "value": 1.4625
       },
       {
         "chip": "3xc",
         "gameweek": 19,
-        "value": 5.221
+        "value": 5.2235
       },
       {
         "chip": "bboost",
         "gameweek": 19,
-        "value": 2.0295
+        "value": 2.073
       },
       {
         "chip": "freehit",
         "gameweek": 19,
-        "value": 1.526
+        "value": 1.646
       }
     ]
   },
@@ -254,7 +254,7 @@
       "used_in": null
     }
   ],
-  "code_version": "0e2ae773f946379146c37111011b384547e6b783",
+  "code_version": "2446f77cb8a23386553dd73687609d9079b6b4b9",
   "deadline_time": "2026-12-05T11:00:00Z",
   "expected": 52.7055,
   "first_squad_swaps": 10,
@@ -275,50 +275,50 @@
     19
   ],
   "missed": [],
-  "model_clock": "2026-12-05T08:07:41Z",
+  "model_clock": "2026-12-05T08:37:59Z",
   "moves": [],
   "numbers": "xpts",
   "plan": {
     "best": {
       "better_in": 6,
-      "gain": 7.59,
+      "gain": 7.5385,
       "hits": 0,
       "later": 5,
       "now": [],
       "runs": [
-        -19.0,
+        -18.0,
         -10.0,
-        -5.88,
-        -2.0,
+        -5.0,
+        -1.0,
         3.0,
         7.0,
-        12.0,
+        11.0,
         16.0,
         22.0,
         32.0
       ],
-      "share": 0.6795,
+      "share": 0.675,
       "this_week": null
     },
     "followed": {
       "better_in": 6,
-      "gain": 7.59,
+      "gain": 7.5385,
       "hits": 0,
       "later": 5,
       "now": [],
       "runs": [
-        -19.0,
+        -18.0,
         -10.0,
-        -5.88,
-        -2.0,
+        -5.0,
+        -1.0,
         3.0,
         7.0,
-        12.0,
+        11.0,
         16.0,
         22.0,
         32.0
       ],
-      "share": 0.6795,
+      "share": 0.675,
       "this_week": null
     },
     "passes": false,
@@ -347,7 +347,7 @@
         "captain": 426,
         "captain_name": "B.Fernandes",
         "chip": null,
-        "expected": 52.7475,
+        "expected": 52.665,
         "fixed": true,
         "free_transfers": null,
         "gameweek": 14,
@@ -360,7 +360,7 @@
         "captain": 411,
         "captain_name": "Haaland",
         "chip": "3xc",
-        "expected": 50.5565,
+        "expected": 50.4105,
         "fixed": false,
         "free_transfers": 1,
         "gameweek": 15,
@@ -380,7 +380,7 @@
         "captain": 411,
         "captain_name": "Haaland",
         "chip": "freehit",
-        "expected": 50.813,
+        "expected": 51.0265,
         "fixed": false,
         "free_transfers": 1,
         "gameweek": 16,
@@ -400,7 +400,7 @@
         "captain": 426,
         "captain_name": "B.Fernandes",
         "chip": null,
-        "expected": 47.817,
+        "expected": 47.801,
         "fixed": false,
         "free_transfers": 1,
         "gameweek": 17,
@@ -413,7 +413,7 @@
         "captain": 426,
         "captain_name": "B.Fernandes",
         "chip": "bboost",
-        "expected": 46.9515,
+        "expected": 46.966,
         "fixed": false,
         "free_transfers": 2,
         "gameweek": 18,
@@ -439,7 +439,7 @@
         "captain": 4,
         "captain_name": "Gabriel",
         "chip": null,
-        "expected": 51.06,
+        "expected": 50.9135,
         "fixed": false,
         "free_transfers": 1,
         "gameweek": 19,
@@ -456,11 +456,11 @@
       }
     ]
   },
-  "players_saved_at": "2026-12-05T08:07:16Z",
+  "players_saved_at": "2026-12-05T08:37:29Z",
   "players_source": "deadline",
   "problem": "",
   "returns_to": null,
-  "saved_at": "2026-12-05T08:07:58Z",
+  "saved_at": "2026-12-05T08:38:13Z",
   "settings": {
     "beam": 20,
     "chip_min_gain": 2.0,
@@ -590,7 +590,7 @@
       "name": "Wirtz",
       "player_id": 366,
       "playing": true,
-      "points": 4.4301,
+      "points": 4.43,
       "position": "MID",
       "price": 7.9,
       "selling_price": 7.9,
