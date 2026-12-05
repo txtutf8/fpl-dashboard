@@ -83,6 +83,8 @@ Done once, by hand, on Streamlit's website (a Code session cannot do it). Facts 
 2. Sharing: "Only specific people can view this app". Invite each viewer by email. A workspace can have one private app.
 3. Limits: 690 MB memory guaranteed, up to 2.7 GB. The back-test peaks at about 470 MB.
 4. The app follows the branch, so it shows new data after each collector run. A sleeping app wakes on the next visit.
+5. On a phone, open https://txtutf8-fpl.streamlit.app/~/+/ (5 Dec 2026). It is the app without Community Cloud's frame: no white top, no "Hosted with Streamlit" button and no "Created by" tag over the tab bar (edge case F55).
+   The frame is Streamlit's own page, so the app cannot change it. A sleeping app may show a blank page at /~/+/: open the normal address once to wake it.
 
 ## Package
 - `app/streamlit_app.py`: the page (header, tabs, filters, the tap-able table, the panel, the Track record cards).
