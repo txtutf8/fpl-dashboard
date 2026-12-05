@@ -2155,6 +2155,25 @@ What can go wrong:
 - A new reader of `data/prices/` on the jobs' path: the dry run no longer sees the real hours it leaves out. Shows as: a job reads price files for its own hour. Then copy those files back for that reader.
 - A price file with another name pattern: it stays in the copy. If the collector writes it again, the dry run fails as before, with the same clear message.
 
+### Tests on every core (5 Dec 2026)
+The whole suite now runs on every core of GitHub's machine, so a test run takes about a third of the time.
+
+| Chunk | What it does | Why it is necessary |
+|---|---|---|
+| `tests.yml` | Runs `python -m pytest -q -n auto --dist loadfile`: one worker per core; each test file stays on one worker. | On one core the suite took 16 to 17 minutes (#81, #83). The limit is 25 minutes (#68), and each lean step adds tests. |
+| `requirements-dev.txt` | Adds `pytest-xdist==3.8.0`, an exact version (R3). | It runs the workers. Only the test job installs this file; no hourly job does. |
+| `CLAUDE.md` | Names the command, for sessions too. | A session's own run takes 12 to 30 minutes on one core. |
+
+Where the time goes (5 Dec 2026, one core, 1,842 tests, 13 min 54 s on a 2-core session machine): no single slow test.
+About 200 page tests take 3 to 5 s each (Streamlit runs the whole page each time); the dry run's main test takes 44 s.
+So a faster test file would save little; more cores save the most. No test changes.
+
+Tests: the whole suite with `-n auto --dist loadfile` on the session machine (2 cores): 1,842 passed in 6 min 53 s, the same count as one core. The dry run included.
+
+What can go wrong:
+- Two tests that share a file or a folder outside their own temporary folder can clash when they run at the same time. Shows as: a test that fails only on GitHub, and passes alone. Then make it use its own temporary folder, or put both tests in one file (one file stays on one worker).
+- One test file is much longer than the others. Shows as: the run time stops falling with more cores. Then split the file.
+
 ### What the dry run does not test
 - FPL's live answer. The test replays the newest deadline copy. Prices, flags and results can be days old. Only the gameweek flags follow the clock.
 - GitHub: the timer, the gate between the collector and the save job, the push. The workflow tests and a real run by hand cover them.
