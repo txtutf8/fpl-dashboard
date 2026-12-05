@@ -5,7 +5,8 @@ It comes from the design canvas "FPL·ORBIT layout options" in claude.ai, page "
 Code sessions cannot open the canvas. Use this file instead.
 
 **Status (5 Dec 2026):** the lean electric design is decided: one answer per screen, a fifth tab Advanced, and electric colours. See "Lean electric", below, and its pictures in `docs/design/lean-electric/`.
-It wins where it differs from the Forecast sections. Steps 11a to 11f are built in the Forecast look; step 11g (Record) is not built. The PM splits lean electric into steps (its open point 10).
+It wins where it differs from the Forecast sections. Steps 11a to 11f are built in the Forecast look; step 11g (Record) is never built.
+The PM decided its 10 open points and split it into seven steps, 11.1a to 11.1g (5 Dec 2026): see "Lean electric: decisions on the open points", below, and `docs/steps/README.md`.
 
 **Status (4 Dec 2026):** the Forecast design is decided. Steps 11a to 11f are built: the new data, the look, the header and the four sections, the Player page, Week, Players and Plan.
 Record still shows today's tab, and Plan keeps the model team's points card until step 11g (decision 7). The appendix at the end describes them, as built to 4 Dec 2026.
@@ -109,15 +110,17 @@ flowchart LR
 3. **Transfer cards:** one card per move this week, two side by side. Each card: a BUY tag (good fill, `INK` text), the gain at the right ("+8.4", good), initials in a circle, the name, "FWD · at BRE",
    his points GW14–19 large ("28.7 pts GW14–19"), and "for Evanilson 20.3". A Wildcard or Free Hit: step 11d's move line in one card.
 4. **What's behind it:** three rows. Each row: a title, a second line, and a status word at the right (a dot and a word).
-   - Transfers: "2 of 5 free, no hit · +18.0 over 6 GWs". "Good" when the call passes the margin.
-   - Captain: "Haaland or Silva: 5 of 10 runs each". "Coin flip" (look here) at 4, 5 or 6 of 10; else "Clear" (good).
+   - Transfers: "2 of 5 free, no hit · +18.0 over 6 GWs". "Good" when the call passes the margin; "Hold" (`MUTED`) when no move passes (lean decision 7).
+   - Captain: "Haaland or Silva: 5 of 10 runs each". N = the runs in which the captain outscores the next choice. "Clear" (good) at 7 or more; "Coin flip" (look here) at 4, 5 or 6;
+     "Check" (look here) at 3 or fewer, with "Silva wins more runs; Haaland has more expected" (lean decision 7).
    - Flags: "Anderson 75%, on your bench". "Covered" (good) when every flagged player is on the bench; "Check" (look here) when a flagged player starts; "None" when nobody is flagged.
 5. **Your team:** "YOUR TEAM" with "after the moves" at the right; the three views as one segment control (GW14 · GW13 result · Season; selected in `VIOLET_FILL`); the key; 11 rows:
    the name with the C and IN tags, the marks of step 11d, one number. The line under the rows, per view:
    "Expected, captain counted twice 51.0" · "Inside the range given before the match 10 of 11" · "This XI so far: 701 scored, 552 expected +149".
 6. **Advanced metrics · the call: 10 runs**, then risk R18's two lines (always): "Settings not yet tested. Moves made since the GW13 deadline are not counted."
-- Not drawn, keep: step 11d's three fold-outs ("How this was worked out" and the others), closed, under R18's lines (open point 2). The bench line moves into the first fold-out.
-- Moves to Advanced: the 10 runs, the swap bars and the captain tiles ("The call: 10 runs"). Moves to Plan: "After this week".
+- Not drawn, keep: step 11d's three fold-outs ("How this was worked out" and the others), closed, under R18's lines (lean decision 2). The bench line moves into the first fold-out.
+  The deadline's day and time in the reader's zone (step 11b), as the first line of the small print. With no team ID: step 11d's two steps to add it. On the Season view: "Expected: back-test to GW12 (in-sample), saved forecasts after." (R4).
+- Moves to Advanced: the 10 runs, the swap bars and the captain tiles ("The call: 10 runs"). Leaves Week: "After this week" (Plan shows the same weeks, lean decision 2).
 
 ### Screen: Player (lean)
 <img src="design/lean-electric/04-player.png" width="300" alt="Player: search, chips, player card with 4.8 expected, next 6 heat cells, points vs prediction GW1 to 13, two status rows">
@@ -132,21 +135,25 @@ flowchart LR
    The scored number under each column, the gameweek under that. Then "89 scored · 64.4 predicted" and the gap large at the right ("+25", good); "Beat the prediction in 9 of 13 weeks. Scale 0–15; bigger hauls sit at the top."
    Predicted = expected so far, week by week (step 11a): back-test for the weeks before the first live file, saved forecasts after. Say which (R4).
 5. **What's behind it:** two rows with a status word.
-   - Minutes: "88% chance of 60+ minutes in GW14". "Nailed" (good) at 80% or more; "Likely" (good) at 60 to 79%; "Rotation risk" (look here) under 60%.
-   - Form: "25 more points than predicted. Regulars average about +6." "Hot" (good) at +12 or more (twice the regulars' average); "Cold" (bad) at 0 or less; else "Normal".
+   - Minutes: "88% chance of 60+ minutes in GW14". "Nailed" (good) at 80% or more; "Likely" (good) at 60 to 79%; "Rotation risk" (look here) under 60%;
+     "Out" (bad) when his chance to play at all is 0, for example an FPL flag at 0% (lean decision 7).
+   - Form: "25 more points than predicted. Regulars average about +6." "Hot" (good) when his gap is 10 or more points above the regular starters' average gap;
+     "Cold" (bad) when it is 10 or more points below it; else "Normal". One rule with step 11d's "running hot" (`HOT` = 10; lean decision 7).
 6. **Advanced metrics · 20 matches, build-up, minutes.**
-- Replaced: "His season" and "Week by week" (point 4 shows both). "Top at his position": open point 4.
+- Replaced: "His season" and "Week by week" (point 4 shows both). "Top at his position" goes: Players gives the same list (lean decision 4).
+- Not drawn, keep: step 11c's hidden-player rule ("Hidden by FPL: <news>", no forecast cards) and its double and blank gameweek rules.
 
 ### Screen: Players (lean)
 <img src="design/lean-electric/05-players.png" width="300" alt="Players: position filter, value map, four best-value cards">
 
 `05-players`.
-1. The title "Players", then the position filter (GK · DEF · MID · FWD; the selected one in `VIOLET_FILL`).
+1. The title "Players", then the position filter (GK · DEF · MID · FWD; the selected one in `VIOLET_FILL`). No "All"; it opens on MID (lean decision 3).
 2. **Value map** (step 11e's), with "points GW14–38" at the right and one line under it: "The steeper the line, the more points each extra £m buys."
-3. **BEST VALUE** with the sort at the right ("Sort: next 6 ▾"). The first 4 of step 11e's list as cards, 2 by 2: initials, a flag chip ("75%", look here) or a "yours" chip at the right,
+3. **BEST VALUE** with the sort at the right ("Sort: next 6 ▾"). The position's 4 best values (lean decision 5; the map's lime lines) as cards, 2 by 2, in the sort's order: initials, a flag chip ("75%", look here) or a "yours" chip at the right,
    the name, "BOU · £6.9m", the sort's number large and its unit ("25.5 pts next 6").
 4. **Advanced metrics · value per £m, hot and cold, price tonight.**
-- Not drawn, keep: the search, and step 11e's full list under the cards in a lighter form: one line per player (name and tags; club · price; the sort's number) (open point 3).
+- Not drawn, keep: the search, and step 11e's full list under the cards in a lighter form: one line per player (name and tags; club · price; the sort's number) (lean decision 3).
+  The sorts: Next 6 (new, the default), Pts per extra £m, To GW38, Owned, Price change. Step 5.1's switch for the players FPL hides. Step 1.9's "▲ tonight" tag.
   The "so far" line and the 7 cells per player move to the Player page.
 
 ### Screen: Plan (lean)
@@ -159,7 +166,7 @@ flowchart LR
 3. One line: "Only GW14 is fixed. The rest is redrawn after every update."
 4. **Advanced metrics · squad lanes.**
 - Not drawn, keep: the switch Your team · Model team at the top (decision 1, step 11f; the picture of Squad lanes shows it), and R18's two lines on your team.
-- Moves to Advanced: the squad lanes and the 10 runs. The model team's points card leaves Plan with step 11g (decision 1).
+- Moves to Advanced: the squad lanes and the whole plan's 10 runs (a fold-out under Squad lanes' tiles). The model team's points card leaves Plan with step 11.1c: a row on Record (lean decision 10).
 
 ### Screen: Record (lean)
 <img src="design/lean-electric/07-record.png" width="300" alt="Record: the test ring with 1.83 off per player, six rows, How far off open">
@@ -168,22 +175,25 @@ flowchart LR
 
 `07-record` (How far off open, the first state), then `08` to `12`: each other row open.
 1. **The test** (`SURFACE_HERO`): a ring in six parts, one per gameweek of the bar (GW13 to GW18): good for a pass, at 55% while provisional; bad for a fail; empty (`TRACK`) for not yet.
-   Its centre: our typical error in the newest gameweek ("1.83", "off per player"). Beside it: "THE TEST · GW13–18", "Beat FPL's numbers in 4 of 6 weeks.", "GW13: ahead, 1.83 vs FPL's 2.21" ("ahead" in good), and "provisional until FPL locks it" while it is.
+   Its centre: our typical error in the newest gameweek ("1.83", "off per player"). Beside it: "THE TEST · GW13–18", "Needs 4 of 6 weeks. 1 passed so far." (lean decision 7), "GW13: ahead, 1.83 vs FPL's 2.21" ("ahead" in good), and "provisional until FPL locks it" while it is.
+   After GW18: "Passed in N of 6 weeks." or "Failed: N of 6 weeks passed." A week passes on every rule of `config/bar.json`, not only FPL's numbers.
 2. **What's behind it**, "Tap a row. One opens at a time." Each row: a title, a value line, a status word, a chevron. **A tap opens the row's chart under it and closes the open one.** "How far off" is open at first.
 
    | Row | Value line | Status word (rule) | Open (picture) |
    |---|---|---|---|
-   | How far off | "GW13: ours 1.83, FPL 2.21" | "Better" (good) when ours is lower than FPL's; "Worse" (bad) when higher | `07`: "GW13 · provisional · 605 players · shorter is better", three bars (ours in good, "Season average" and "FPL's own" in `SLATE`), then "Back-test, 126 gameweeks: 1.91 · 2.06 · 2.18. Tuned on these, so flattering." (R4) |
-   | Floor to ceiling | "93.4% inside; 93% promised" | "On target" (good) within 2 points of the promise; else "Off" (look here) | `08`: 100 squares (in `FAINT`, out in bad outline), "93.4%" large, one line, "Back-test, 55,897 player-gameweeks. Each square is 1 in 100." |
+   | How far off | "GW13: ours 1.83, FPL 2.21" | "Better" (good) when ours is lower than FPL's; "Worse" (bad) when higher; "Same" (`MUTED`) when equal at 2 decimals | `07`: "GW13 · provisional · 605 players · shorter is better", three bars (ours in good, "Season average" and "FPL's own" in `SLATE`), then "Back-test, 126 gameweeks: 1.91 · 2.06 · 2.18. Tuned on these, so flattering." (R4) |
+   | Floor to ceiling | "93.2% inside; 93% promised" from the **live** record, every scored live gameweek, with its row count (lean decision 7) | "On target" (good) within 2 percentage points of the promise; else "Off" (look here) | `08`: 100 squares (in `FAINT`, out in bad outline), the live share large, one line; then "Back-test, 55,897 player-gameweeks: 93.4%. Tuned on it, so flattering." (R4) |
    | Too high or too low | "Big forecasts run a little low" | "Watch" (look here) when a band with 50+ rows is 0.5 points or more off; else "Fine" (good) | `09`: one row per forecast band (0–2 … 8+, its row count under it), a dot on a ±2 scale, the gap at the right; a band under 50 rows dashed; "Scale ±2 points. The 8+ row has only 5 cases, too few to read." |
-   | Why we missed | "Goals, minutes, clean sheets: 72%" | "As expected" (`MUTED` dot) | `10`: one `SLATE` bar per reason with its share; "Share of all the error. Goals, minutes and clean sheets make up 72%." |
-   | Biggest misses | "Low forecasts that hauled" | "As expected" | `11`: four rows: the name, "GW12 · goals", dot to diamond in good, the gap; "Low forecasts that turned into hauls. The range allows for that; an average can't." |
-   | Running hot, running cold | "Brighton's defence hot, Man Utd's cold" | "Info" (`MUTED` dot) | `12`: "Furthest ahead" (good) and "Furthest behind" (bad), 3 rows each, dot (expected) to diamond (scored) on 0–90; "GW1–13, 600+ minutes, scale 0–90. Regular starters average about +6." |
+   | Why we missed | "Goals, minutes, clean sheets: 72%" | "Watch" (look here) when one reason holds 40% or more of the error; else "As expected" (`MUTED` dot) (lean decision 7) | `10`: one `SLATE` bar per reason with its share; "Share of all the error. Goals, minutes and clean sheets make up 72%." |
+   | Biggest misses | "Low forecasts that hauled" | "Info" (`MUTED` dot): no rule judges a miss (lean decision 7) | `11`: four rows: the name, "GW12 · goals", dot to diamond in good, the gap; "Low forecasts that turned into hauls. The range allows for that; an average can't." |
+   | Running hot, running cold | "Brighton's defence hot, Man Utd's cold": a club with 2 or more players among the 5 furthest ahead (or behind) gives "<club>'s defence" (GK, DEF) or "<club>'s attack" (MID, FWD); else "No club stands out" | "Info" (`MUTED` dot) | `12`: "Furthest ahead" (good) and "Furthest behind" (bad), 3 rows each, dot (expected) to diamond (scored) on 0–90; "GW1–13, 600+ minutes, scale 0–90. Regular starters average about +6." |
 
-3. **Advanced metrics · spot check**, then one line: "Floor to ceiling and too high or too low: back-test, tuned on it, so flattering." (R4)
+3. **Advanced metrics · spot check, back-test by season**, then one line: "Too high or too low and the back-test lines: tuned on the back-test, so flattering." (R4)
 - Not drawn, keep: a row for the model team (decision 1: "Model team 49 · FPL's numbers 50 · No transfers 47", "Ahead" or "Behind" against FPL's numbers) and a row for luck (decision 5's card).
-  Model comparison (more than one variant) and this gameweek so far (live) add a row each. Same row shape.
-- Moves to Advanced: the spot check (R7) and the price forecast's score (inside "Price tonight").
+  Model comparison (more than one variant) and this gameweek so far (live, first) add a row each. Same row shape.
+  In How far off, open: the average error as a line (the easy number to read, 30 Nov 2026); our top 20 and captain against FPL's and the best (R5); the error by real points (step 4.2's four bands); one line per scored live gameweek.
+  The price forecast's score stays a row ("Price forecast") until step 11.1f moves it into "Price tonight" (lean decision 10).
+- Moves to Advanced: the spot check (R7), the back-test of past seasons ("Back-test by season", below), and from step 11.1f the price forecast's score (inside "Price tonight").
 
 ### The Advanced tab (5 Dec 2026)
 <img src="design/lean-electric/13-advanced.png" width="300" alt="Advanced: five group cards with one to three rows each">
@@ -197,7 +207,7 @@ One card per screen. Each card: the screen's name (capitals), the count at the r
 | PLAYER | Everything about one player | 20 matches like this one · How the points build up · Minutes |
 | PLAYERS | Value, form and price | Points per extra £m · Hot and cold · Price tonight |
 | PLAN | Every squad place, week by week | Squad lanes |
-| RECORD | Is our data right? | Spot check |
+| RECORD | Is our data right? How did past seasons go? | Spot check · Back-test by season (lean decision 10; not drawn) |
 
 Each Advanced screen opens with "‹ Advanced", a label ("ADVANCED · PLAYER"), the title large, and one or two lines that say what it shows.
 
@@ -258,7 +268,7 @@ Each Advanced screen opens with "‹ Advanced", a label ("ADVANCED · PLAYER"), 
 2. **PREMIUMS, FOR COMPARISON:** the 3 highest-priced players of the position, the same row with a `FAINT` bar. One sentence: who adds the most points, and what each extra £m buys ("B.Fernandes adds the most points of all (+51.1), but each extra £m buys only 7.6. Ndiaye's extra £m buys 30.8.").
 3. **HOW IT IS WORKED OUT:** a small sum for one row of the list: his points to GW38, minus the replacement's; the price gap; the result in good.
    One small line: "Points to GW38 from the model's projections. Best value: the app's list, 4 Dec. Schlager is the best regular starter in the cheapest price band."
-- Which players the list counts: open point 5.
+- Which players the list counts: lean decision 5 (a price gap of £0.5m or more). A player under it is not ranked here.
 
 ### Advanced: Hot and cold
 <img src="design/lean-electric/19-advanced-hot-and-cold.png" width="300" alt="Hot and cold: players you're looking at, whole league top five and bottom five, what it means">
@@ -305,10 +315,18 @@ A key: solid good bar = tonight; dim bar = in 3 nights, if the trend holds; dash
 <img src="design/lean-electric/23-advanced-spot-check.png" width="300" alt="Spot check: this week 4 of 15, three player cards with five lines each, All match and Something's different">
 
 `23-advanced-spot-check` (four lines ticked). Risk R7. "Once a week, check 3 players against the FPL app. If our data goes wrong, this is where you see it first. Tap each line that matches."
-1. A card: "This week" and "4 of 15" large; a good bar that fills; "✓ Last check, Fri 4 Dec: 15 of 15 matched." (open point 6).
+1. A card: "This week" and "4 of 15" large; a good bar that fills. The line "✓ Last check …" is not built: the result is not stored (lean decision 6).
+   After "All match" or "Something's different" the card says "This check: 15 of 15 matched, Sat 5 Dec 10:12" until the page reloads.
 2. Three player cards (step 5's pick: players you can pick, at random each week): initials, the name, "GK · MCI"; five lines: Club, Price, Flag, Next match, GW13 points.
    A 44 px circle per line: tap when it matches the FPL app; it fills good with a tick.
-3. Two buttons: "All match" (good fill, `INK` text) and "Something's different" (bad edge and text). One small line: "Three players you can pick, chosen at random each week. Our data: the daily file of 4 Dec and the GW13 results."
+3. Two buttons: "All match" (good fill, `INK` text) and "Something's different" (bad edge and text; it adds "Tell the chat which player and line."). One small line: "Three players you can pick, chosen at random each week. Our data: the daily file of 4 Dec and the GW13 results."
+- Not drawn, keep: step 5's button "Pick 3 other players".
+
+### Advanced: Back-test by season (decided 5 Dec 2026; no picture)
+The back-test of today's Track record tab, moved here so Record stays one answer (lean decision 10). Built with Record, in step 11.1c.
+1. The label "ADVANCED · RECORD", the title "Back-test by season", and one line at the top: "Projections made afterwards for past gameweeks, with only the data from before each deadline. Main's settings were tuned on them, so these numbers flatter the model." (R4)
+2. The season choice (2022/23 to 2026/27, and all seasons), then today's cards for that season in the lean row shape: key numbers, floor to ceiling, too high or too low, why we missed, luck, biggest misses. The model comparison when more than one variant runs.
+3. Every number keeps its source (step 4's tables). No new chart: the open rows reuse Record's.
 
 ### Data the lean screens need
 | Data | Where it comes from | Status |
@@ -320,7 +338,7 @@ A key: solid good bar = tonight; dim bar = in 3 nights, if the trend holds; dash
 | Price forecast for 3 nights | `projected_percent_0/1/2`, `price_change_locked_until`, `price_change_calibrating` in `data/prices/` (step 1.9) | Exists |
 | The margin's rules | `config/optimizer.json` | Exists |
 | Points per bucket (90, 60–89, 1–59) | Step 3d's `pts_90`, `pts_60_89`, `pts_1_59` | Exists |
-| Spot check's last result | — | Open point 6 |
+| Spot check's last result | — | Not stored (lean decision 6). The watch list keeps each check |
 
 ### From the built screens to lean electric
 | Built (steps 11b to 11f) | Lean electric |
@@ -333,18 +351,65 @@ A key: solid good bar = tonight; dim bar = in 3 nights, if the trend holds; dash
 | Plan (11f): summary with runs, squad lanes, rows under them | Ring and one row per gameweek; squad lanes to Advanced, as bars that swipe |
 | Track record tab (11g not built) | Record built lean from the start: the test ring and one open row at a time |
 
-### Lean electric: open points for the PM (5 Dec 2026)
-1. **The tab bar:** at the bottom (the pictures), or keep step 11b's section bar at the top with a fifth segment, Advanced.
-2. **Week's fold-outs and the last week card:** keep them as fold-outs on Week (proposed), or move them to Advanced.
-3. **Players' list:** a lighter list under the cards (proposed), or only the 4 cards, with the full list on Advanced.
-4. **"Top at his position"** (Player, step 11c): drop it, or make it an Advanced screen.
-5. **Points per extra £m, which players count:** the plain formula also ranks Mac Allister (£5.4m) and Lewis-Potter (£5.5m) at about 27.5 per £m; the app's own best-value list on 4 Dec leaves them out.
-   Write the rule down (for example: regular starters only, or a smallest price gap). Use it in the list and on the Advanced screen.
-6. **Spot check's last result:** the app writes nothing today. Keep it in the browser, or drop the line.
-7. **The status words' rules** (Week, Player, Record above): confirm or change them before a Code session writes them.
-8. **Step 11g:** build Record lean from the start, so the Forecast Record is never built.
-9. **The colour test:** add the rule that bad (`#FC0A32`) is text only on `INK`, `SURFACE` and `SURFACE_HERO`.
-10. **Build order:** one Code session at a time, as decision 7. A proposed order and split is on the to-do page (5 Dec 2026).
+### Lean electric: decisions on the open points (PM, 5 Dec 2026)
+Decided 5 Dec 2026, before any lean step is built. Each decision gives its reason. The open points of the canvas are kept, in short, in front of each decision.
+Elsewhere these are "lean decision N"; "decision N" alone is a Forecast decision ("Decisions on the open points (PM, 4 Dec 2026)").
+The build is seven steps, 11.1a to 11.1g (decision 10, `docs/steps/README.md`).
+
+1. **The tab bar** (bottom, or step 11b's bar at the top with a fifth segment): **at the bottom, five tabs**, as the pictures show.
+   Reasons: on a phone the thumb reaches the bottom; five tabs of 78 px fit 390 px; the pictures are the target.
+   The addresses stay: `?section=week|players|plan|record|advanced`. An Advanced screen adds `&screen=<name>` (the names are in step 11.1b's file), a player screen adds `&player=<id>`.
+   Back and Forward work as in step 11b; an unknown address opens Week. If a Streamlit update breaks the fixed position, the bar sits at the end of the page and still works (a test checks the links, not the position).
+2. **Week's fold-outs and the last week card** (fold-outs on Week, or Advanced): **they stay on Week, closed.** The last week card opens under the pill; the three fold-outs sit under R18's lines.
+   Reasons: they hold the check against the FPL app (squad, bank, chips, selling prices: steps 1.8 and 6a, risk R7) and the settings line (R18). Closed, each costs one row.
+   "After this week" leaves Week: Plan shows the same weeks (step 11f now, step 11.1g later), so nothing is lost.
+3. **Players' list** (a lighter list, or only the 4 cards): **a lighter list under the 4 cards, and no "All".**
+   - The filter is GK · DEF · MID · FWD, as the picture shows. Players opens on MID, the largest group. The search still finds every position (step 11e).
+   - The 4 cards are the position's 4 best values (decision 5's rule; the value map's lime lines), in the order of the sort. The sort also orders the list and names the number on cards and rows.
+   - Sorts: Next 6 (new, the default: the sum of the 6 heat cells), Pts per extra £m, To GW38, Owned, Price change.
+   - The list: one line per player (name and tags; club · price; the sort's number), 20 rows, then "Show 20 more". A tap opens the Player page. The "so far" line and the 6 cells leave the list: the Player page shows both.
+   Reasons: the 4 cards answer "who is worth the money"; the list keeps every player on the screen. The value map, the cards and the value use one position's replacement, so "All" mixed four scales (the cause of #73).
+   This replaces Forecast decision 4 ("All" on Players) and the rule of #73 (All opens on To GW38).
+4. **"Top at his position"** (drop it, or an Advanced screen): **it goes.**
+   Reason: Players gives the same list in two taps (his position, then the sort "To GW38"). A tenth Advanced screen would repeat it.
+5. **Points per extra £m, which players count:** **a player counts only when he costs £0.5m or more above the replacement.**
+   - Step 3d's number does not change. Under £0.5m the number shows in `MUTED`, ranks after every counted player, and the row says why ("less than £0.5m above Schlager").
+   - The rule holds everywhere the value ranks: the value map's lime lines, the 4 cards, the sort "Pts per extra £m", and the Advanced screen.
+   - Reasons: the ratio divides by the price gap. At £0.1m it multiplies the points gap by 10: Leno 281 per £m (4 Dec), Gomez 59.8 (£0.2m above). £0.5m is the width of step 3b.1's cheapest price band, the band the replacement comes from.
+     On the GW14 file (5 Dec 2026) the midfield top three by the plain formula (Gomez, Rudoni, Janelt: £0.1m to £0.2m above) leave the ranking; Le Fée, Ndiaye and Mac Allister lead it.
+   - This is a dashboard rule. It changes no saved number and no model setting.
+6. **Spot check's last result** (keep it in the browser, or drop the line): **not stored; the line goes.**
+   The ticks live for the session (Streamlit's session state). After "All match" or "Something's different" the card says "This check: 15 of 15 matched, Sat 5 Dec 10:12" until the page reloads. "Something's different" adds "Tell the chat which player and line."
+   Reasons: the app writes nothing (only the jobs write `data/`; the repo is public). Browser storage needs a new component for one line, and the watch list already keeps each check (R7's evidence). Build-later rule 3.
+7. **The status words' rules:** confirmed, with these changes. One word has one meaning; a word that no rule sets is "Info".
+
+   | Screen · row | Rule | Change from the picture, and why |
+   |---|---|---|
+   | Week · Transfers | "Good" when this week's moves pass the margin; "Hold" (`MUTED`) when no move passes | "Hold" is new: a hold week needs a word |
+   | Week · Captain | N = the runs in which the captain outscores the next choice. "Clear" at 7 or more; "Coin flip" at 4 to 6; "Check" (look here) at 3 or fewer, with "Silva wins more runs; Haaland has more expected" | "Check" is new: at 3 of 10 it is not a coin flip |
+   | Week · Flags | "Covered", "Check", "None" (`MUTED`), as drawn. Flagged = FPL status other than available, or FPL's chance under 100% | None |
+   | Player · Minutes | "Nailed" 80%+, "Likely" 60 to 79%, "Rotation risk" under 60%; "Out" (bad) when his chance to play at all is 0 | "Out" is new: an injured player is not a rotation risk |
+   | Player · Form | "Hot" when his gap is 10 or more points above the regular starters' average gap; "Cold" when 10 or more below it; else "Normal" | The picture said +12 and 0. Step 11d's "running hot" already uses 10 points (`HOT`): one word, one rule |
+   | Record · How far off | "Better" or "Worse" against FPL's typical error in the newest scored gameweek; "Same" (`MUTED`) when equal at 2 decimals | "Same" is new |
+   | Record · Floor to ceiling | The value line and the word use the **live** record (every scored live gameweek, with its row count): "On target" within 2 percentage points of the promise; else "Off" (look here). The back-test follows in the open row, labelled | The picture used the back-test. The live record is the clean test (R4) |
+   | Record · Too high or too low | Back-test, labelled: "Watch" when a band with 50+ rows is 0.5 points or more off; else "Fine" | None. Live bands are too thin until about GW20 |
+   | Record · Why we missed | "Watch" when one reason holds 40% or more of the error; else "As expected" (`MUTED`) | The picture had a word with no rule |
+   | Record · Biggest misses | "Info" (`MUTED`) | The picture said "As expected" with no rule |
+   | Record · Running hot, running cold | "Info" (`MUTED`). The value line: a club with 2 or more players among the 5 furthest ahead (or behind) gives "<club>'s defence" (GK, DEF) or "<club>'s attack" (MID, FWD) with "hot" or "cold"; else "No club stands out" | The rule is new (step 11g asked for one) |
+   | Record · the test | "Needs 4 of 6 weeks. N passed so far." After GW18: "Passed in N of 6 weeks." or "Failed: N of 6 weeks passed." A week passes on every rule of `config/bar.json` | The picture's "Beat FPL's numbers in 4 of 6 weeks." reads as a result after one week |
+8. **Step 11g:** **not built.** Record is built lean from the start, as step 11.1c. `docs/steps/step-11g-record.md` says so and points to 11.1c.
+   Its rules that still hold move to 11.1c: every number keeps its source; the back-test label (R4); the model team's lines and table; Slate on the error rows (decision 9).
+9. **The colour test:** **yes, with the bad-text rule.** Bad (`MAGENTA`, `#FC0A32`) is text only on `INK`, `SURFACE` and `SURFACE_HERO` (4.8:1 or more); on `SURFACE_2` and `TRACK` it is a mark only.
+   The test checks the contrast pairs, and that no rule in `app/style.py` puts bad text on a `SURFACE_2` or `TRACK` background. It also checks white text on `VIOLET_FILL` (5.9:1) and `VIOLET` text on the three card backgrounds.
+10. **Build order:** **seven steps, one Code session at a time** (Forecast decision 7: every step changes `app/streamlit_app.py`).
+    11.1a season points by part → 11.1b the electric look, the tab bar and the Advanced tab → 11.1c Record lean, with Spot check and Back-test by season → 11.1d Week lean, with The call: 10 runs →
+    11.1e Player lean, with 20 matches, How the points build up and Minutes → 11.1f Players lean, with Points per extra £m, Hot and cold and Price tonight → 11.1g Plan lean, with Squad lanes. Then 6c.
+    - Each step moves a part to Advanced in the same pull request that removes it from its screen, so no feature disappears.
+    - Two parts wait for their new home: the price forecast's score stays a row on Record from 11.1c until 11.1f moves it into Price tonight; Week's "After this week" goes in 11.1d because Plan already shows those weeks.
+    - The model team's points card moves from Plan to a Record row in 11.1c. The back-test of past seasons moves to a new Advanced screen, "Back-test by season" (no picture), in 11.1c.
+    - None of the seven steps is on the hourly jobs' path. 11.1a adds code in `src/fpl/record/` (tracking; the hourly jobs do not run it); the others change `app/` and the docs.
+    - Reasons for the order: 11.1a is small, has no screen, and 11.1e needs it. 11.1b gives every later step the look, the tab bar and the Advanced row. Record (11.1c) was next (11g) and needs no team ID.
+      Week (11.1d) is used every gameweek. Player (11.1e) needs 11.1a. Players (11.1f) comes after Player: its cards open the lean Player page. Plan (11.1g) is last: Squad lanes is the largest drawing.
 
 ## General rules
 - The dashboard must work on a phone (390 px wide). Nothing scrolls sideways, except a wide table inside its own box.
