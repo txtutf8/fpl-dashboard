@@ -394,44 +394,7 @@ def week_page(pitch_page, monkeypatch):
     return pitch_page
 
 
-def test_without_a_team_id_week_shows_the_deadline_and_the_setup_card(week_page, monkeypatch):
-    monkeypatch.setattr(sources, "projection_data", lambda *a, **k: pytest.fail("Week waited for the projections"))
-    at = run(AppTest.from_file(APP, default_timeout=30))
-    page_text = texts(at)
-    assert re.search(r"<h3>GW1[23] deadline</h3>", page_text)
-    assert "Your team is not set up" in page_text
-    for text in ("<h3>The call", "<h3>Your lineup", "Settings not yet tested.", "<h3>Last week"):
-        assert text not in page_text, text
-
-
-def test_week_with_a_fake_team(week_page):
-    at = run(run(with_secret()))  # the second run: step 11a's tables are ready (they load in the background)
-    page_text = texts(at)
-    for text in ("deadline</h3>", "Last week · GW12", "avg 48 · forecast", "The call · GW13",
-                 "Make 2 transfers. Captain Star Mid.", "10 ways GW13–18 could go after these moves",
-                 "Settings not yet tested.", "Moves made since the GW12 deadline are not counted.",
-                 "Running hot: Back B is 20 points above", "Flagged by FPL", "Your lineup · ",
-                 "After this week · GW13–18", "Best single moves", "Squad, bank and chips", "How this was worked out",
-                 "Your team at the GW12 deadline", "2,000 runs per decision", "Call built in"):
-        assert text in page_text, text
-    order = [page_text.index(t) for t in ("deadline</h3>", "Last week · GW12", "The call · GW13", "Flagged by FPL",
-                                          "Your lineup · ", "After this week", "Best single moves")]
-    assert order == sorted(order)
-    assert list(at.button_group(key=S.LINEUP_KEY).options) == ["GW13 forecast", "GW12 result", "Season so far"]
-    dump = page_dump(at)
-    assert fake_pitch.fake_fpl.TEAM_ID not in dump and "Striker A" in dump
-    assert not at.warning and not at.error and not at.exception
-
-
-def test_the_lineup_switch_shows_each_view(week_page):
-    at = run(with_secret())
-    assert "· GW13 forecast" in texts(at)
-    at.button_group(key=S.LINEUP_KEY).set_value("result")
-    page_text = texts(run(at))
-    assert "· GW12 result" in page_text and "Inside the range the model gave before the match" in page_text
-    at.button_group(key=S.LINEUP_KEY).set_value("season")
-    page_text = texts(run(at))
-    assert "· Season so far" in page_text and "back-test (in-sample)" in page_text
+# Step 11.1d: the page tests of Week lean (with a fake team, each view, no team ID) are in test_app_week_lean.py.
 
 
 def test_a_live_gameweek_shows_this_week_so_far_with_step_4_5_1s_line(week_page, monkeypatch):
@@ -473,7 +436,8 @@ def test_without_the_models_rows_the_message_card_keeps_r18s_lines(week_page):
 def test_a_squad_with_no_flag_shows_no_flag_box(week_page):
     week_page["data"] = fake_pitch.projection_data(flags={})
     at = run(with_secret())
-    assert "Flagged by FPL" not in texts(at) and "Your lineup · " in texts(at) and not at.exception
+    assert "Flagged by FPL" not in texts(at) and "YOUR TEAM" in texts(at) and not at.exception
+    assert "Nobody in your 15 is flagged" in texts(at)  # step 11.1d: the Flags row says None
 
 
 def test_the_advice_is_made_once_per_state(week_page, monkeypatch):

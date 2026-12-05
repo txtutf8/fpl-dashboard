@@ -407,6 +407,162 @@ details.fold .fbody {{ padding: 8px 0 14px 0; }}
 details.fold .fbody .card {{ margin: 10px 0 0 0; padding: 0; border: 0; box-shadow: none; }}
 """
 
+# ---------- step 11.1d: Week lean and The call: 10 runs (app/week_lean_render.py). Sizes from pictures 01, 02, 03, 14 --
+
+WEEK_LEAN_CSS = f"""
+.wl {{ max-width: 760px; }}
+/* A link to a player's page: its tap area is 44 px high (padding), with no change to the line's height. */
+.wl a.plink {{ padding: 12px 0; margin: -12px 0; }}
+.wl-lbl {{ font-family: {DISPLAY}; font-weight: 600; font-size: 13px; letter-spacing: 1.8px; color: {MUTED}; margin: 0; }}
+.wl-word {{ display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; white-space: nowrap; }}
+.wl-word.good {{ color: {GOOD}; }}
+.wl-word.look {{ color: {AMBER}; }}
+.wl-word.bad {{ color: {BAD}; }}
+.wl-word.muted {{ color: {MUTED}; }}
+.wl-dot {{ width: 8px; height: 8px; border-radius: 50%; background: currentColor; display: inline-block; flex: none; }}
+/* 1. The last week pill: a tap opens step 11d's card under it (an HTML details, no script). */
+details.wl-pfold > summary {{ list-style: none; }}
+details.wl-pfold > summary::-webkit-details-marker {{ display: none; }}
+.wl-pill {{ display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: {TAP};
+  padding: 0 14px; border-radius: {R_PILL}; background: {INK}; border: 1px solid {FAINT}; color: {TEXT}; font-size: 13px;
+  cursor: pointer; box-sizing: border-box; margin: 0; }}
+.wl-pill .chev {{ color: {MUTED}; font-size: 16px; }}
+details.wl-pfold[open] > summary .chev {{ transform: rotate(90deg); }}
+.wl-pill strong.good {{ color: {GOOD}; }}
+.wl-pill strong.bad {{ color: {BAD}; }}
+.wl-pmsg {{ cursor: default; padding: 10px 14px; line-height: 1.4; }}
+.wl-pbody {{ margin: 10px 0 0 0; }}
+.wl-pbody .card {{ margin-bottom: 0; }}
+/* 2. The call: the ring (an SVG image) with the gain in its centre, then the words. */
+.wl-call {{ display: flex; gap: 16px; align-items: center; margin: 12px 0 0 0; }}
+.wl-ring {{ position: relative; width: 128px; height: 128px; flex: none; }}
+.wl-ring img {{ display: block; width: 128px; height: 128px; }}
+.wl-centre {{ position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center;
+  justify-content: center; }}
+.wl-gain {{ font-family: {DISPLAY}; font-weight: 700; font-size: 36px; line-height: 1; color: {TEXT}; }}
+.wl-gain.good {{ color: {GOOD}; }}
+.wl-sub {{ font-size: 11px; color: {MUTED}; margin-top: 2px; }}
+.wl-words {{ min-width: 0; }}
+.wl-head {{ font-size: 21px; font-weight: 600; line-height: 1.25; margin: 4px 0 0 0; overflow-wrap: anywhere; }}
+.wl-ahead {{ font-size: 13px; margin: 8px 0 0 0; }}
+.wl-ahead strong.good {{ color: {GOOD}; }}
+.wl-below {{ font-size: 13px; color: {MUTED}; margin: 4px 0 0 0; }}
+.wl-note {{ font-size: 12.5px; margin: 10px 0 0 0; line-height: 1.4; }}
+/* 3. The move cards: two side by side; a Wildcard, Free Hit or chip across both. */
+.wl-cards {{ display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 10px 0 0 0; }}
+.wl-card {{ padding: 12px; border-radius: {R_GROUP}; background: {SURFACE}; border: 1px solid {LINE}; display: flex;
+  flex-direction: column; gap: 6px; min-width: 0; }}
+.wl-card.wide {{ grid-column: 1 / -1; }}
+.wl-ctop {{ display: flex; justify-content: space-between; align-items: center; }}
+.wl-buy, .wl-chip {{ font-size: 11px; font-weight: 700; color: {DARK_TEXT}; border-radius: 5px; padding: 2px 6px; }}
+.wl-buy {{ background: {LIME}; }}
+.wl-chip {{ background: {AMBER}; }}
+.wl-cgain {{ font-family: {DISPLAY}; font-weight: 700; font-size: 20px; }}
+.wl-cgain.good {{ color: {GOOD}; }}
+.wl-cgain.bad {{ color: {BAD}; }}
+.wl-who {{ display: flex; align-items: center; gap: 8px; min-width: 0; }}
+.wl-ini {{ flex: none; width: 36px; height: 36px; border-radius: 50%; background: {SURFACE_2}; border: 1.5px solid {VIOLET_FILL};
+  display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; color: {TEXT};
+  box-sizing: border-box; }}
+.wl-nm {{ min-width: 0; }}
+.wl-name {{ display: block; font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }}
+.wl-pos {{ display: block; font-size: 11px; color: {MUTED}; }}
+.wl-big {{ display: flex; align-items: baseline; gap: 6px; margin-top: 2px; }}
+.wl-big b {{ font-family: {DISPLAY}; font-weight: 700; font-size: 30px; line-height: 1; }}
+.wl-big span {{ font-size: 11px; color: {MUTED}; }}
+.wl-for {{ font-size: 12px; color: {MUTED}; margin: 0; }}
+.wl-for a.plink {{ color: {MUTED}; }}
+.wl-line {{ font-size: 13px; line-height: 1.4; margin: 0; }}
+/* 4. The three status rows (and the margin rows of The call: 10 runs). */
+.wl-status {{ margin: 16px 0 0 0; }}
+.wl-rows {{ margin-top: 6px; }}
+.wl-srow {{ display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: center; min-height: 46px;
+  border-bottom: 1px solid {ROW_LINE}; padding: 4px 0; box-sizing: border-box; }}
+.wl-stitle {{ display: block; font-size: 15px; font-weight: 600; }}
+.wl-stitle .good {{ color: {GOOD}; }}
+.wl-sline {{ display: block; font-size: 12px; color: {MUTED}; line-height: 1.35; overflow-wrap: anywhere; }}
+/* 5. Your team: the head, the key, 11 rows on one scale (a range, the dot, the diamond, the line), one number each. */
+.wl-thead {{ display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin: 20px 0 0 0; }}
+.wl-tsub {{ font-size: 12px; color: {MUTED}; }}
+.wl .wl-key {{ font-size: 11px; margin: 0 0 4px 0; }}
+.wl .skey .k.rng {{ width: 22px; height: 6px; border-radius: {R_PILL}; }}
+.wl .skey .k.xdot {{ width: 9px; height: 9px; }}
+.wl .skey .k.dia {{ background: {TEXT}; }}
+.wl-tr {{ display: grid; grid-template-columns: 104px minmax(0, 1fr) 38px; gap: 8px; align-items: center; min-height: {TAP};
+  border-bottom: 1px solid {ROW_LINE}; }}
+.wl-tn {{ min-width: 0; }}
+.wl-tname {{ display: flex; align-items: center; gap: 5px; font-size: 14px; font-weight: 600; white-space: nowrap;
+  min-width: 0; }}
+.wl-tname a.plink {{ min-width: 0; overflow: hidden; text-overflow: ellipsis; }}
+.wl-tag {{ flex: none; font-size: 10px; font-weight: 700; }}
+.wl-tag.c {{ background: {TEXT}; color: {DARK_TEXT}; border-radius: 4px; padding: 0 4px; }}
+.wl-tag.in {{ color: {GOOD}; }}
+.wl-tag.fl {{ color: {AMBER}; }}
+.wl-tnote {{ display: block; font-size: 11px; color: {MUTED}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }}
+.wl .lb {{ height: 12px; }}
+.wl .lb::before {{ border-top: 2px solid {TRACK}; transform: translateY(-1px); }}
+.wl .lb .xd, .wl .lb .sd {{ width: 10px; height: 10px; }}
+.wl .lb .sd.h {{ background: {LIME}; }}  /* no glow: the one glow is the main card's (step 5.2's rule) */
+.wl .lb .rg {{ border-radius: {R_PILL}; }}
+.wl-tr > b {{ text-align: right; font-family: {DISPLAY}; font-weight: 700; font-size: 18px; font-variant-numeric: tabular-nums; }}
+.wl-total {{ display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 10px 0 0 0; }}
+.wl-total span {{ font-size: 13px; color: {MUTED}; }}
+.wl-tval {{ font-family: {DISPLAY}; font-weight: 700; font-size: 24px; white-space: nowrap; }}
+.wl-small {{ font-size: 12px; color: {MUTED}; margin: 6px 0 0 0; line-height: 1.4; }}
+/* 6. Risk R18's two lines (under the Advanced metrics row, under WHY IT PASSED, in a message card). */
+.wl-r18 {{ margin: 8px 0 0 0; font-size: 11px; line-height: 1.4; }}
+.wl-r18 p {{ display: inline; margin: 0; font-size: 11px; color: {MUTED}; line-height: 1.4; }}
+.wl-r18 p + p::before {{ content: " "; }}
+.wl-r18.in {{ margin: 10px 0 0 0; }}
+/* 7. The call: 10 runs (picture 14): the runs card, the margin rows, the split bar, the captain's ten tiles. */
+.cr-runs {{ margin: 14px 0 0 0; }}
+.cr-title {{ font-size: 13px; color: {MUTED}; margin: 0 0 6px 0; }}
+.cr-top {{ display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }}
+.cr-n {{ font-family: {DISPLAY}; font-weight: 700; font-size: 40px; line-height: 1; margin: 0; }}
+.cr-n.good {{ color: {GOOD}; }}
+.cr-sub {{ font-size: 12px; color: {MUTED}; margin: 2px 0 0 0; }}
+.cr-right {{ text-align: right; }}
+.cr-avgn {{ font-family: {DISPLAY}; font-weight: 700; font-size: 28px; line-height: 1; margin: 0; }}
+.cr-plot {{ position: relative; margin-top: 22px; }}
+.cr-zero {{ position: absolute; left: 0; right: 0; border-top: 1px solid {FAINT}; display: block; }}
+.cr-avg {{ position: absolute; left: 0; right: 0; border-top: 1.5px dashed {TEXT}; opacity: 0.55; display: block; z-index: 2; }}
+.cr-avgl {{ position: absolute; left: 0; font-size: 10px; color: {MUTED}; }}
+.cr-cols {{ position: relative; display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); height: 100%; }}
+.cr-col {{ position: relative; height: 100%; }}
+.cr-bar {{ position: absolute; left: 3px; right: 3px; border-radius: 4px; display: block; }}
+.cr-bar.up {{ background: {GOOD}; }}
+.cr-bar.dn {{ background: {BAD}; }}
+.cr-val {{ position: absolute; left: 0; right: 0; text-align: center; font-size: 11px; font-weight: 700; }}
+.cr-val.good {{ color: {GOOD}; }}
+.cr-val.bad {{ color: {BAD}; }}
+.cr-ends {{ display: flex; justify-content: space-between; font-size: 11px; color: {MUTED}; margin-top: 6px; }}
+.cr-sent {{ font-size: 13px; line-height: 1.45; margin: 10px 0 0 0; }}
+.cr-sec {{ margin: 18px 0 0 0; }}
+.cr-sec .wl-rows {{ margin-top: 4px; }}
+.cr-mrow {{ min-height: 52px; }}
+.cr-sec .wl-r18, .cr-sec .wl-r18 p {{ font-size: 12px; }}
+.cr-split {{ display: flex; height: 16px; border-radius: 6px; overflow: hidden; margin-top: 10px; }}
+.cr-seg {{ display: block; height: 100%; border-right: 3px solid {INK}; box-sizing: border-box; }}
+.cr-seg:last-child {{ border-right: 0; }}
+.cr-seg.up, .cr-key.up {{ background: {GOOD}; }}
+.cr-seg.dn, .cr-key.dn {{ background: {BAD}; }}
+.cr-seg.rest, .cr-key.rest {{ background: {VIOLET}; }}
+.cr-parts {{ margin-top: 8px; }}
+.cr-prow {{ display: grid; grid-template-columns: 12px minmax(0, 1fr) auto; gap: 8px; align-items: center; min-height: 30px;
+  font-size: 14px; }}
+.cr-key {{ width: 10px; height: 10px; border-radius: 3px; display: block; }}
+.cr-prow b {{ font-family: {DISPLAY}; font-weight: 700; font-size: 18px; }}
+.cr-hot {{ font-size: 12px; color: {MUTED}; margin: 6px 0 0 0; line-height: 1.45; }}
+.cr-chead {{ display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-top: 6px; }}
+.cr-cn {{ font-size: 15px; font-weight: 600; min-width: 0; }}
+.cr-cn .muted {{ font-weight: 400; }}
+.cr-tiles {{ display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }}
+.cr-t {{ width: 26px; height: 26px; border-radius: 7px; font-size: 12px; font-weight: 700; display: flex; align-items: center;
+  justify-content: center; box-sizing: border-box; border: 1.5px solid {FAINT}; color: {MUTED}; }}
+.cr-t.on {{ background: {TEXT}; border-color: {TEXT}; color: {DARK_TEXT}; }}
+.cr-small {{ font-size: 12px; color: {MUTED}; margin: 6px 0 0 0; line-height: 1.45; }}
+"""
+
 # ---------- step 11f: Plan (app/plan_render.py). Phone first: each lane column is 37 px or more at 390 px ----------
 
 LANE_MIN = 37  # px: the narrowest a gameweek column may be at 390 px (the step file)
@@ -830,8 +986,10 @@ LINEUP_CSS = f"""
 # Step 11.1b: every selected segment (the filters, the switches, the sorts): Violet fill with white text (5.9:1).
 SEGMENT_CSS = f"""
 [data-testid="stButtonGroup"] button[role="radio"] {{ min-height: {TAP}; }}
-[data-testid="stButtonGroup"] button[role="radio"][aria-checked="true"] {{ background: {VIOLET_FILL};
-  border-color: {VIOLET_FILL}; color: {TEXT}; }}
+[data-testid="stButtonGroup"] button[role="radio"][aria-checked="true"],
+[data-testid="stButtonGroup"] button[role="radio"][aria-checked="true"]:hover,
+[data-testid="stButtonGroup"] button[role="radio"][aria-checked="true"]:focus {{ background: {VIOLET_FILL};
+  border-color: {VIOLET_FILL}; color: {TEXT}; }}  /* step 11.1d: also under the pointer, after a tap */
 """
 
 # Step 11.1b: the tab bar at the bottom (lean decision 1). This one rule fixes its box to the bottom. If a Streamlit
@@ -895,6 +1053,7 @@ h1, h2, h3, h4, .hd {{ font-family: {DISPLAY} !important; font-weight: 700 !impo
 {SHARED_CSS}
 {PLAYER_CSS}
 {WEEK_CSS}
+{WEEK_LEAN_CSS}
 {PLAN_CSS}
 {RECORD_CSS}
 """

@@ -324,6 +324,18 @@ def starters_gap(so: dict | None) -> float | None:
     return float(s["starters_gap"].iloc[0])
 
 
+def hot_out(sw: dict | None, so: dict | None) -> list[tuple[str, float]]:
+    """The players out who are "running hot": (name, vs model), in the swaps' order. A player out is running hot only
+    when his vs model is HOT points or more above the regular starters' average (step 11a's starters_gap). One rule
+    for step 11d's sentence, the lean screen's sentence (step 11.1d) and Player's "Hot" (lean decision 7)."""
+    gap = starters_gap(so)
+    if sw is None or gap is None:
+        return []
+    players = so["players"].set_index("player_id")
+    return [(r["out"], float(players.at[r["out_id"], "vs_model"])) for r in sw["rows"]
+            if r["out_id"] in players.index and float(players.at[r["out_id"], "vs_model"]) - gap >= HOT - 1e-9]
+
+
 def why(plan: PL.Plan, data, so: dict | None) -> str:
     """One sentence on why, from the data. A player out is "running hot" only when his vs model is HOT points or
     more above the regular starters' average (step 11a's starters_gap). Then the swaps' gains. Then, when the
@@ -334,9 +346,7 @@ def why(plan: PL.Plan, data, so: dict | None) -> str:
     out = []
     gap = starters_gap(so)
     if gap is not None:
-        players = so["players"].set_index("player_id")
-        hot = [(r["out"], float(players.at[r["out_id"], "vs_model"])) for r in sw["rows"]
-               if r["out_id"] in players.index and float(players.at[r["out_id"], "vs_model"]) - gap >= HOT - 1e-9]
+        hot = hot_out(sw, so)
         if hot:
             first = f"{hot[0][0]} is {pts(hot[0][1], 0)} points above what the model expected so far"
             rest = "".join(f", {name} {pts(v, 0)}" for name, v in hot[1:])

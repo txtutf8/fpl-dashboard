@@ -157,9 +157,9 @@ STEP_TABLE = [("call-runs", "The call: 10 runs", "week", "11.1d"),
               ("back-test", "Back-test by season", "record", "11.1c")]
 
 
-def test_the_registry_lists_the_step_files_10_screens_two_built():
+def test_the_registry_lists_the_step_files_10_screens_three_built():
     assert [(s.name, s.title, s.card, s.step) for s in ADV.SCREENS] == STEP_TABLE
-    assert [s.name for s in ADV.SCREENS if s.built] == ["spot-check", "back-test"]  # step 11.1c
+    assert [s.name for s in ADV.SCREENS if s.built] == ["call-runs", "spot-check", "back-test"]  # steps 11.1c, 11.1d
     assert [s.name for s in ADV.SCREENS if s.player] == ["twenty-matches", "build-up", "minutes"]
     assert list(ADV.GROUPS) == ["week", "player", "players", "plan", "record"]
     assert all(re.fullmatch(r"[a-z0-9-]{1,40}", s.name) for s in ADV.SCREENS)  # nav.address keeps each name
@@ -236,7 +236,10 @@ def test_a_note_on_the_index():
 
 def test_no_row_until_a_screen_of_the_group_is_built():
     for group in ADV.GROUPS:
-        assert (ADV.row(group) == "") == (group != "record")  # step 11.1c built Record's two screens
+        assert (ADV.row(group) == "") == (group not in ("week", "record"))  # steps 11.1c and 11.1d built them
+    assert ADV.row("week") == ("<a class='adv-row' href='?section=advanced&screen=call-runs'><span>Advanced metrics "
+                               "<span class='anames'>· the call: 10 runs</span></span><span class='chev' "
+                               "aria-hidden='true'>›</span></a>")  # one screen: the whole row links to it
     html = ADV.row("record")
     assert "href='?section=advanced&screen=spot-check'>spot check</a>" in html
     assert "href='?section=advanced&screen=back-test'>back-test by season</a>" in html
