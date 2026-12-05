@@ -381,9 +381,9 @@ def test_so_far_and_vs_model_equal_step_11a_s_players_row(data):
     for pid in fake.PLAYERS:
         assert t.loc[pid, "so_far"] == row.loc[pid, "scored"]
         assert t.loc[pid, "vs_model"] == row.loc[pid, "vs_model"]
-        tile = PLV.page(data, pid, so)["tiles"]["so_far"]  # the Player page (step 11c) shows the same numbers
-        assert (t.loc[pid, "so_far"], t.loc[pid, "vs_model"]) == (tile["scored"], tile["vs_model"])
-        assert (t.loc[pid, "so_gameweeks"], t.loc[pid, "so_of"]) == (tile["gameweeks"], tile["of"])
+        mine = PLV.season_part(so, pid)  # the Player page (steps 11c and 11.1e) reads the same row
+        assert (t.loc[pid, "so_far"], t.loc[pid, "vs_model"]) == (mine["scored"], mine["vs_model"])
+        assert (t.loc[pid, "so_gameweeks"], t.loc[pid, "so_of"]) == (mine["gameweeks"], mine["season_gameweeks"])
 
 
 def test_so_far_words_with_lime_and_magenta(data):

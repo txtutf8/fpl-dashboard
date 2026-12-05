@@ -2,7 +2,8 @@
 
 **Result:** the Player page answers "is he worth it?": a player card with his next match, his next 6, and his points against the prediction week by week. The detail moves to three Advanced screens.
 
-**Status:** Planned (5 Dec 2026). After step 11.1d. Dashboard only (`app/`): not on the hourly jobs' path.
+**Status:** Built (5 Dec 2026). Done after the Player page on Streamlit Cloud (watch list in `docs/steps/README.md`). Dashboard only (`app/`): not on the hourly jobs' path.
+What was built, the differences from the pictures and the changes to accept: `docs/how-it-works.md`, "Step 11.1e".
 
 **Depends on:** step 11c (the Player page's views), 11.1a (season points by part), 11a (expected so far, week by week), 3d and 3d.1 (projections, ranges, points per bucket), 3b (minutes), 5 (the build-up panel's parts), 11.1b (look, tab bar, Advanced). Only their Outputs.
 

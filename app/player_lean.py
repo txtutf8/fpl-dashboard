@@ -424,7 +424,7 @@ def twenty(data, pid: int, so: dict | None) -> dict | None:
     hidden = bool(selectable.hidden(pd.DataFrame([p])).iloc[0])
     matches = []
     if not hidden and data.made_for is not None:
-        m = V.matches_like_this(data, pid, season)
+        m = V.matches_like_this(data, pid)
         rows = V.gameweek_rows(data, pid, data.made_for)
         for x, (_, r) in zip(m["matches"], rows.iterrows()):
             words = WL.fixture_words(data, pid, data.made_for) if len(rows) == 1 else (

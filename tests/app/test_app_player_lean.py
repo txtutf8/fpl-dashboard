@@ -6,7 +6,8 @@ ranges and expected so far (test_app_player.py), and a hand-made table of step 1
 (hand_parts below). No real team ID, no real manager, no FPL answer anywhere.
 1. Same numbers: the lean screens show step 11c's numbers (player_view.py) for the same tables: expected next match,
    floor, ceiling, next 6, scored and expected so far, the gap, the 20 tiles' counts, the minutes chances and points
-   per bucket, the build-up's parts. Commit 1 of the step checked them against step 11c's old cards too.
+   per bucket, the build-up's parts. Commit 1 of the step checked them against step 11c's old cards too,
+   before they were deleted.
 2. The build-up's season column is step 11.1a's sums ÷ weeks; the waterfall adds up to the expected points.
 3. Lean decision 7's status words, one test per word ("Out" included).
 4. The chips (at most 8, the newest first) and the search (any position).
@@ -95,43 +96,53 @@ def words(html: str) -> str:
     return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", html)).strip()
 
 
-# ---------- 1. same numbers as step 11c ----------
+# ---------- 1. same numbers: step 11c's numbers (player_view.py) on the lean screens ----------
+# Commit 1 of step 11.1e drew step 11c's old cards and the lean screens from the same tables and checked the same
+# numbers on both. Then the old cards were deleted. These tests keep each lean number tied to its source in
+# player_view.py (steps 3d, 3d.1 and 11a's numbers, unchanged).
+
+def old_weeks(data, pid: int, so: dict | None) -> dict:
+    """Step 11c's "Week by week" columns, as its page made them (player_view.week_columns)."""
+    season = PLV.season_part(so, pid)
+    last = season["last_gameweek"] if season is not None else data.updated_after
+    return PLV.week_columns(season, PLV.forecast_by_gameweek(data, pid), data.made_for, last)
+
 
 @pytest.mark.parametrize("pid", [11, 12, 21, 22, 31, 32, 41])
 def test_the_card_and_next_6_show_step_11c_s_numbers(data, so, pid):
-    """Expected next match, floor and ceiling (step 11c's tiles and 20 matches), and the next 6 (step 11c's forecast
-    columns of Week by week) for the same tables."""
-    new, old = PL.page(data, pid, so), PLV.page(data, pid, so)
-    n, t = new["card"]["next"], old["tiles"]["next"]
-    assert n["xpts"] == t["xpts"] and n["matches"] == t["matches"] and n["gameweek"] == t["gameweek"]
-    m = old["matches"]["matches"][0]
+    """Expected next match (step 11c's next-gameweek tile: the sum of his rows), floor and ceiling (step 11c's 20
+    matches), and the next 6 (step 11c's forecast columns of Week by week) for the same tables."""
+    new = PL.page(data, pid, so)
+    n = new["card"]["next"]
+    rows = PLV.gameweek_rows(data, pid, data.made_for)
+    assert n["xpts"] == float(rows["xpts"].sum()) and n["matches"] == len(rows) and n["gameweek"] == data.made_for
+    m = PLV.matches_like_this(data, pid)["matches"][0]
     assert (n["low"], n["high"]) == (m["low"], m["high"])
-    fc = {c["gameweek"]: c["expected"] for c in old["weeks"]["columns"] if c["kind"] == "forecast"}
+    cols = old_weeks(data, pid, so)["columns"]
+    fc = {c["gameweek"]: c["expected"] for c in cols if c["kind"] == "forecast"}
     cells = {c["gameweek"]: c["xpts"] for c in new["next6"]["cells"] if c["xpts"] is not None}
     assert cells == fc and new["next6"]["total"] == pytest.approx(sum(fc.values()))
-    blank = [c["gameweek"] for c in old["weeks"]["columns"] if c["kind"] == "blank"]
+    blank = [c["gameweek"] for c in cols if c["kind"] == "blank"]
     assert [c["gameweek"] for c in new["next6"]["cells"] if c["xpts"] is None] == blank
-    assert new["card"]["confidence"] == old["confidence"]
-    # Both screens print the same numbers
-    old_html, new_html = PR.page(old), PLR.page(new)
-    assert PLV.points(n["xpts"]) in old_html and PLV.points(n["xpts"]) in new_html
+    assert new["card"]["confidence"] == PLV.confidence_line(data, pid)
+    new_html = PLR.page(new)
+    assert PLV.points(n["xpts"]) in new_html
     assert f"floor {PLV.outcome(n['low'])}" in new_html and f"ceiling {PLV.outcome(n['high'])}" in new_html
-    assert PLV.outcome(n["low"]) in old_html and PLV.outcome(n["high"]) in old_html
 
 
 @pytest.mark.parametrize("pid", [11, 12, 21, 22, 31, 32, 41])
 def test_points_vs_prediction_shows_step_11c_s_season(data, so, pid):
-    """Scored and expected so far, the gap (step 11c's tiles), and each played week (step 11c's Week by week)."""
-    new, old = PL.page(data, pid, so), PLV.page(data, pid, so)
-    h, sf = new["history"], old["tiles"]["so_far"]
-    assert h["scored"] == sf["scored"] and h["gap"] == sf["vs_model"]
-    assert h["expected"] == PLV.season_part(so, pid)["expected"]
-    old_weeks = [(c["gameweek"], c["expected"], c["scored"]) for c in old["weeks"]["columns"] if c["kind"] == "played"]
-    assert [(c["gameweek"], c["expected"], c["scored"]) for c in h["columns"] if c["kind"] == "played"] == old_weeks
+    """Scored and expected so far, the gap (step 11a's players row, step 11c's tiles), and each played week (step
+    11c's Week by week)."""
+    h, sf = PL.page(data, pid, so)["history"], PLV.season_part(so, pid)
+    assert h["scored"] == sf["scored"] and h["gap"] == sf["vs_model"] and h["expected"] == sf["expected"]
+    old = [(c["gameweek"], c["expected"], c["scored"]) for c in old_weeks(data, pid, so)["columns"]
+           if c["kind"] == "played"]
+    assert [(c["gameweek"], c["expected"], c["scored"]) for c in h["columns"] if c["kind"] == "played"] == old
     assert [c["gameweek"] for c in h["columns"] if c["kind"] == "empty"] == [5]  # GW5: left out (F40)
     html = PLR.history(h, "x", False)
     assert f"{PLV.points(h['scored'], 0)} scored · {PLV.points(h['expected'])} predicted" in html
-    assert PLV.signed(h["gap"]) in html and PLV.signed(h["gap"]) in PR.tiles(old["tiles"], old["confidence"])
+    assert PLV.signed(h["gap"]) in html
 
 
 def test_the_striker_s_season_by_hand(data, so):
@@ -143,31 +154,40 @@ def test_the_striker_s_season_by_hand(data, so):
 
 @pytest.mark.parametrize("pid", [11, 22, 31, 32])
 def test_20_matches_shows_step_11c_s_dots_and_range(data, so, pid):
-    new, old = PL.twenty(data, pid, so), PLV.page(data, pid, so)["matches"]
+    new, old = PL.twenty(data, pid, so), PLV.matches_like_this(data, pid)
     assert len(new["matches"]) == len(old["matches"]) == 1
     a, b = new["matches"][0], old["matches"][0]
     assert a["dots"] == b["dots"] and sum(a["dots"].values()) == 20
     assert (a["low"], a["middle"], a["high"], a["xpts"]) == (b["low"], b["middle"], b["high"], b["xpts"])
-    html, old_html = PLR.twenty(new), PR.matches(old)
+    html = PLR.twenty(new)
     for k in ("hollow", "grey", "lime"):
         assert f"<b>{a['dots'][k]}</b>" in html or f"<b class='good'>{a['dots'][k]}</b>" in html
     assert html.count("<span class='pl-t ") == 20 + len(new["season"]["tiles"])
-    assert old_html.count("<i class='o ") == 20
+
+
+# Step 11c's minutes card: (chance column, points column) per bucket, in its order (full 90, 60-89, under 60, not at all)
+OLD_BUCKETS = {"f90": ("p_90", "pts_90"), "f60": ("p_60_89", "pts_60_89"), "u60": ("p_1_59", "pts_1_59"),
+               "no": ("p_0", None)}
 
 
 @pytest.mark.parametrize("pid", [11, 12, 21, 22, 31, 32, 41])
-def test_minutes_shows_step_11c_s_chances_and_points_per_bucket(data, so, pid):
-    new, old = PL.minutes_screen(data, pid, None)["matches"][0], PLV.page(data, pid, so)["minutes"]
-    old_by = {PR.SQUARE_CLASS[b["bucket"]]: (b["chance"], b["points"]) for b in old["buckets"]}
+def test_minutes_shows_step_11c_s_chances_and_points_per_bucket(data, pid):
+    """Step 11c's minutes card read the four chances and the points per bucket from his first row of the next
+    gameweek, and the expected minutes from step 3b's table."""
+    m = PL.minutes_screen(data, pid, None)
+    new = m["matches"][0]
+    r = PLV.gameweek_rows(data, pid, data.made_for).iloc[0]
+    old_by = {k: (float(r[c]), float(r[p]) if p else 0.0) for k, (c, p) in OLD_BUCKETS.items()}
     assert {b["kind"]: (b["chance"], b["points"]) for b in new["buckets"]} == old_by
-    assert PL.minutes_screen(data, pid, None)["expected_minutes"] == old["expected_minutes"]
+    mins = data.minutes[(data.minutes["player_id"] == pid) & (data.minutes["gameweek"] == data.made_for)]
+    assert m["expected_minutes"] == float(mins["expected_minutes"].iloc[0])
     # Chance × points, added up, is his expected points (step 3d's buckets)
     assert new["sum"] == pytest.approx(new["xpts"], abs=1e-9)
 
 
 @pytest.mark.parametrize("pid", [11, 12, 21, 22, 31, 32, 41])
 def test_the_build_up_shows_step_11c_s_parts_and_factors(data, pid):
-    new, old = PL.build_up(data, pid, None), PLV.page(data, pid)["build"]
+    new, old = PL.build_up(data, pid, None), PLV.build_up(data, pid)
     assert [round(s["points"], 6) for s in new["steps"]] == [round(s["points"], 6) for s in old["steps"]]
     assert [(round(s["start"], 6), round(s["end"], 6)) for s in new["steps"]] == [
         (round(s["start"], 6), round(s["end"], 6)) for s in old["steps"]]
@@ -437,6 +457,23 @@ def test_season_minutes_by_bucket_with_a_double_and_a_week_without_a_match():
     assert "<b>12</b>full 90" in html and "A double gameweek: the minutes of both matches" in html
 
 
+JUDGEMENT = re.compile(r"\b(great|good|bad|poor|excellent|strong|weak|elite|terrible|best|worst|lucky|unlucky|"
+                       r"hot|cold|in form|out of form|must|avoid|bargain|steal|overpriced|underpriced)\b", re.I)
+
+
+def test_no_free_judgement_word_on_the_lean_screens(data, so):
+    """Step 11c's rule on the lean screens: no judgement word outside the written rules (lean decision 7's status
+    words; the middle outcome: SAME; the two methods agree: AGREE). Moved from test_app_player.py (step 11c)."""
+    parts = hand_parts()
+    for pid in fake.PLAYERS:
+        html = (PLR.page(PL.page(data, pid, so)) + PLR.twenty(PL.twenty(data, pid, so))
+                + PLR.build_page(PL.build_screen(data, pid, parts)) + PLR.minutes(PL.minutes_screen(data, pid, parts)))
+        text = words(html)
+        for w in PL.WORDS:  # the status words, set by rule (capitals: a free "hot" in a sentence still fails)
+            text = re.sub(rf"\b{re.escape(w)}\b", " ", text)
+        assert not JUDGEMENT.search(text), (pid, JUDGEMENT.search(text))
+
+
 # ---------- 7. double and blank gameweeks, hidden, unknown, flag, loading (edge cases D18, F44) ----------
 
 def test_a_double_gameweek(so):
@@ -445,7 +482,7 @@ def test_a_double_gameweek(so):
     p = PL.page(d, 12, so)
     n = p["card"]["next"]
     assert n["matches"] == 2 and n["low"] is None and n["fixtures"] == "v FUL, at LIV"  # step 11c: FUL (H), LIV (A)
-    assert n["xpts"] == PLV.page(d, 12, so)["tiles"]["next"]["xpts"]
+    assert n["xpts"] == float(PLV.gameweek_rows(d, 12, 14)["xpts"].sum())  # step 11c's tile: the sum
     assert "Double gameweek: 2 matches. No range for the sum." in PLR.page(p)
     assert p["next6"]["cells"][0]["matches"] == 2 and "<i>×2</i>" in PLR.next_six(p["next6"])
     assert p["rows"][0]["line"] == "80% chance of 60+ minutes in each of his 2 GW14 matches"

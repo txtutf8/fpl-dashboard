@@ -449,7 +449,7 @@ def build(name: str, b: dict) -> str:
     right = f"<span class='pl-cbig'>{V.points(b['total'], 2)}</span>"
     double = (f"<p class='pl-small'>Double gameweek: {b['matches']} matches. The parts add up both.</p>"
               if b["matches"] > 1 else "")
-    wait = (f"<p class='pl-small'>The season figures are loading.</p>" if b["parts_loading"] else "")
+    wait = ("<p class='pl-small'>The season figures are loading.</p>" if b["parts_loading"] else "")
     note = ("<p class='pl-small'>Right: what he really scored a week this season. <span class='good'>▲</span> more "
             "than expected next match, <span class='bad'>▼</span> less. Points lost: cards and goals conceded. Parts "
             "are rounded.</p>")

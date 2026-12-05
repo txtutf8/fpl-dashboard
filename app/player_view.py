@@ -1,28 +1,23 @@
 """Step 11c: the numbers of the Player page. Plain tables in, plain dicts and words out (no Streamlit, no HTML here).
 
-The design is docs/design.md, "Screen: Player", with the visual grammar and decisions 8, 9 and 11. The step file is
-docs/steps/step-11c-player.md. In this order:
+Step 11.1e (5 Dec 2026) replaced step 11c's cards with Player lean: app/player_lean.py turns these numbers into the
+lean page and its three Advanced screens, and app/player_lean_render.py draws them. Step 11c's tiles, His season, Week
+by week, its three cards and "Top at his position" are gone (docs/steps/step-11.1e-player-lean.md). What is left:
 1. The address: ?player=<id> opens the page; ?section=<s> says where the back link returns (Players by default).
 2. Name and tags: "IN THIS WEEK" (your advice buys him), FPL's flag, the price mark; position · club · price · owned.
-3. Three tiles: so far with "vs model" (step 11a's players row), the next gameweek, the rest of the season with his
-   rank among the players you can pick. The confidence line when it is not high (step 3d.1).
-4. His season: running totals of scored and expected so far, "now", and scored so far + the forecast to GW38.
-5. Week by week: played weeks (expected, scored) and the next 6 forecast weeks (range and expected), one scale.
-6. 20 matches like this one: the outcome dots (decision 11's words), floor, middle outcome and ceiling.
-7. How the number builds up: the parts as a waterfall, then the fixture and form factors and the two-method sentence
-   (today's panel "How the number is built", step 5).
-8. Minutes: 20 squares from the four bucket chances, expected minutes, and the points per bucket.
-9. Top at his position: the 5 players with the most points to GW38 at his position.
+3. His season: step 11a's players row and weeks (season_part), the counted gameweeks and the back-test label (R4).
+4. The forecast by gameweek and the week columns: played weeks (expected, scored) and the next 6 forecast weeks.
+5. The next match: the outcome dots, floor, middle outcome and ceiling (step 3d.1).
+6. How the number builds up: the parts as a waterfall, the fixture and form factors and the two-method sentence (step 5).
+Players (step 11e) and Week (steps 11d and 11.1d) use the small rules and the season part too.
 
 Sources: step 3d's projections made now (sources.ProjectionData) and step 11a's expected so far (so_far.tables).
-Every sentence states numbers. A judgement word comes only from a rule here ("far beyond", "far below": FAR).
 """
 
 from __future__ import annotations
 
 import math
 
-import numpy as np
 import pandas as pd
 
 from src.fpl.model.points import confidence as conf
@@ -34,14 +29,10 @@ from .spot_check import flag
 
 PARAM = "player"  # the page address: ?player=411
 DOTS = 20  # outcome dots: 20 matches like this one
-SQUARES = 20  # minutes squares
 HAUL = 6  # a haul: 6 points or more (step 3d.1's p_6plus)
 AHEAD = 6  # forecast weeks in "Week by week"
-TOP = 5  # players in "Top at his position"
 WEEK_SCALE = 15  # "Week by week": one 0-15 scale, raised in steps of 5 when a value is higher (docs/design.md)
 SCALE_STEP = 5
-SEASON_STEP = 50  # "His season": the scale goes up in steps of 50 points
-FAR = 0.10  # "far beyond" / "far below": fewer than 10% of the regular starters are further out on his side
 AGREE = 0.05  # points: below this, the two methods agree (step 5)
 SAME = 0.05  # points: "expected" and the middle outcome are the same below this
 LAST_GAMEWEEK = 38
@@ -53,11 +44,6 @@ POSITION_WORDS = {"GK": ("goalkeeper", "goalkeepers"), "DEF": ("defender", "defe
 PARTS = [("pts_appearance", "Appearance"), ("pts_goals", "Goals"), ("pts_assists", "Assists"),
          ("pts_clean_sheet", "Clean sheet"), ("pts_saves", "Saves"), ("pts_defensive", "Defensive points"),
          ("pts_bonus", "Bonus"), ("pts_deductions", "Cards and goals conceded")]
-# The minutes squares, in the design's order: (chance column, words, points column if he plays that long)
-MINUTE_BUCKETS = [("p_90", "full 90", "pts_90"), ("p_60_89", "60–89", "pts_60_89"),
-                  ("p_1_59", "under 60", "pts_1_59"), ("p_0", "not at all", None)]
-BUCKET_NOTE = ("Clean sheets and 2 appearance points count only at 60+ minutes. Goals conceded cost points at any "
-               "minutes. Bonus and defensive points need most of the match.")  # from step 5's panel
 CONFIDENCE_TEXT = {  # step 3d.1's reasons, with the label's own limits (src/fpl/model/points/confidence.py)
     conf.NEW_PLAYER: "Low confidence: new player, with no match in his history. These numbers stand on little data.",
     conf.ABSENCE: (f"Low confidence: he is out, or in his first {conf.MATCHES_BACK} matches back from an absence. "
@@ -90,12 +76,6 @@ def back_to(value) -> str:
 def whole(x: float) -> int:
     """Round half up: 2.5 -> 3 (Python's round() gives 2)."""
     return int(math.floor(float(x) + 0.5))
-
-
-def ordinal(n: int) -> str:
-    """1st, 2nd, 3rd, 4th, 11th, 12th, 13th, 21st."""
-    suffix = "th" if 10 <= n % 100 <= 20 else {1: "st", 2: "nd", 3: "rd"}.get(n % 10, "th")
-    return f"{n}{suffix}"
 
 
 def points(x, d: int = 1) -> str:
@@ -144,14 +124,6 @@ def dots(p_0, p_6plus, n: int = DOTS) -> dict | None:
     hollow = min(n, max(0, whole(n * float(p_0))))
     lime = min(n - hollow, max(0, whole(n * float(p_6plus))))
     return {"hollow": hollow, "grey": n - hollow - lime, "lime": lime}
-
-
-def squares(chances: list[float], n: int = SQUARES) -> list[int]:
-    """round(n x each chance); the largest chance takes the rounding difference, so the total is n."""
-    out = [max(0, whole(n * float(c))) for c in chances]
-    big = int(np.argmax(chances))  # a tie: the first in the list
-    out[big] = max(0, out[big] + n - sum(out))
-    return out
 
 
 def scale_top(values, least: float, step: float) -> float:
@@ -219,7 +191,7 @@ def head(data, pid: int, p: pd.Series, incoming=(), now=None, last_gameweek: int
             "results_to": last_gameweek}
 
 
-# ---------- 3. the tiles and the confidence line ----------
+# ---------- 3. his season (step 11a) and the confidence line (step 3d.1) ----------
 
 def counted_gameweeks(summary) -> list[int]:
     """The season's counted gameweeks (step 11a's summary row): the first to the last played, without the gameweeks
@@ -257,28 +229,6 @@ def season_part(so: dict | None, pid: int) -> dict | None:
             "starters": [float(x) for x in starters["vs_model"]], "starter": value("minutes") >= STARTER_MINUTES}
 
 
-def tiles(data, pid: int, season: dict | None, hidden: bool) -> dict:
-    """So far (step 11a's row), the next gameweek, and the rest of the season with his rank among the players you can
-    pick (step 3d's value table: the players FPL hides have no row there, step 5.1)."""
-    so_far = None if season is None else {
-        "scored": season["scored"], "vs_model": season["vs_model"], "gameweeks": season["gameweeks"],
-        "of": season["season_gameweeks"]}
-    if hidden:
-        return {"so_far": so_far, "next": None, "rest": None}
-    short = short_names(data)
-    rows = gameweek_rows(data, pid, data.made_for)
-    nxt = None if data.made_for is None else {"gameweek": data.made_for, "fixtures": fixtures_text(rows, short),
-                                              "xpts": float(rows["xpts"].sum()), "matches": len(rows)}
-    val = data.value.astype({"player_id": "int64"})
-    mine = val[val["player_id"] == pid]
-    rest = None
-    if len(mine) and data.made_for is not None:
-        total = float(mine["xpts_to_gw38"].iloc[0])
-        rest = {"first": data.made_for, "total": total, "of": len(val),
-                "rank": 1 + int((val["xpts_to_gw38"] > total).sum())}  # a tie shares the better rank
-    return {"so_far": so_far, "next": nxt, "rest": rest}
-
-
 def confidence_line(data, pid: int) -> dict | None:
     """Step 3d.1's label of his next match (the first with a projection). None when it is high or unknown."""
     proj = data.projections
@@ -299,7 +249,7 @@ def confidence_line(data, pid: int) -> dict | None:
     return {"level": level, "reason": reason, "gameweek": int(r["target_gameweek"]), "text": text}
 
 
-# ---------- 4. his season ----------
+# ---------- 4. the forecast by gameweek, the back-test label and the week columns ----------
 
 def forecast_by_gameweek(data, pid: int) -> pd.DataFrame:
     """One row per remaining gameweek with a match: gameweek, xpts (a double: the sum), matches, low and high
@@ -318,74 +268,6 @@ def forecast_by_gameweek(data, pid: int) -> pd.DataFrame:
                     "low": low if high is not None else None, "high": high if low is not None else None,
                     "fixtures": fixtures_text(g, short)})
     return pd.DataFrame(out)
-
-
-def season_chart(season: dict, forecast: pd.DataFrame | None, made_for: int | None) -> dict:
-    """The running totals: (gameweek, scored so far, expected so far) for GW0 to the last played gameweek, and
-    (gameweek, scored so far + the forecast) from it to GW38. A gameweek with no counted row adds 0 on both sides."""
-    last = season["last_gameweek"] or 0
-    weeks = season["weeks"].set_index("gameweek") if len(season["weeks"]) else None
-    past, s, e = [(0, 0.0, 0.0)], 0.0, 0.0
-    for g in range(1, last + 1):
-        if weeks is not None and g in weeks.index:
-            s += float(weeks.loc[g, "scored"])
-            e += float(weeks.loc[g, "expected"])
-        past.append((g, s, e))
-    ahead = []
-    if forecast is not None and made_for is not None:
-        by = forecast.set_index("gameweek")["xpts"] if len(forecast) else pd.Series(dtype=float)
-        total = s
-        ahead.append((last, total))
-        for g in range(last + 1, LAST_GAMEWEEK + 1):
-            if g >= made_for:
-                total += float(by.get(g, 0.0))
-            ahead.append((g, total))
-    top_values = [x for _, x, _ in past] + [x for _, _, x in past] + [x for _, x in ahead]
-    return {"past": past, "ahead": ahead, "now": last, "scored": s, "expected": e,
-            "by38": ahead[-1][1] if ahead else None,
-            "top": scale_top(top_values, SEASON_STEP, SEASON_STEP), "bottom": scale_bottom(top_values, SEASON_STEP)}
-
-
-def gap_words(gap: float) -> str:
-    g = whole(abs(gap))
-    if g == 0:
-        return "He scored what the model expected week by week, within 1 point."
-    way = "ahead of" if gap > 0 else "behind"
-    return f"He is {g} point{'s' if g != 1 else ''} {way} what the model expected week by week."
-
-
-def season_sentences(season: dict) -> list[str]:
-    """The sentences under "His season" (docs/design.md, item 4). Rule for the judgement word (FAR): among the
-    regular starters (600+ minutes), if fewer than 10% are further out on his side of the starters' average, his gap
-    is "far beyond" (ahead) or "far below" (behind) theirs. Else the count alone, with no judgement word."""
-    gap = season["vs_model"]
-    out = [gap_words(gap)]
-    avg = season["starters_gap"]
-    starters = season["starters"]
-    if avg is None or not starters:
-        return out
-    a = whole(abs(avg))
-    side = "ahead" if avg >= 0 else "behind"
-    out.append(f"Regular starters (600+ minutes) sit about {a} {side} on average, partly because the model allows "
-               "for being dropped.")
-    if not season["starter"]:
-        out.append(f"He has {whole(season['minutes'])} minutes so far, under the {STARTER_MINUTES} of a regular "
-                   "starter.")
-        return out
-    n = len(starters)
-    if gap >= avg:
-        k = sum(1 for x in starters if x > gap)
-        count = f"{k} of {n} regular starters are further ahead."
-        word = "far beyond"
-    else:
-        k = sum(1 for x in starters if x < gap)
-        count = f"{k} of {n} regular starters are further behind."
-        word = "far below"
-    if k < FAR * n:
-        out.append(f"{signed(gap)} is {word} that: {count}")
-    else:
-        out.append(count[0].upper() + count[1:])
-    return out
 
 
 def source_label(season: dict) -> str:
@@ -412,8 +294,6 @@ def source_label(season: dict) -> str:
                  f"{'it is' if n == 1 else 'they are'} not counted on either side.")
     return text
 
-
-# ---------- 5. week by week ----------
 
 def week_columns(season: dict | None, forecast: pd.DataFrame | None, made_for: int | None,
                  last_played: int | None) -> dict:
@@ -447,52 +327,11 @@ def week_columns(season: dict | None, forecast: pd.DataFrame | None, made_for: i
             "bottom": scale_bottom(values, SCALE_STEP)}
 
 
-def week_sentence(season: dict | None, forecast: pd.DataFrame | None, made_for: int | None) -> str:
-    """"Last week, GW13, he scored 8 against an expected 5.3. Next six: BRE (A), CHE (H), …" """
-    out = []
-    if season is not None and season["last_gameweek"]:
-        g = season["last_gameweek"]
-        w = season["weeks"]
-        w = w[w["gameweek"] == g]
-        if len(w):
-            out.append(f"Last week, GW{g}, he scored {points(w['scored'].iloc[0], 0)} against an expected "
-                       f"{points(w['expected'].iloc[0])}.")
-        else:
-            out.append(f"Last week, GW{g}, he has no counted match.")
-    if forecast is not None and made_for is not None:
-        by = forecast.set_index("gameweek")["fixtures"] if len(forecast) else pd.Series(dtype=object)
-        gws = range(made_for, min(LAST_GAMEWEEK, made_for + AHEAD - 1) + 1)
-        words = [str(by.get(g, "no match")).replace(", ", " + ") for g in gws]
-        n = len(words)
-        label = {1: "Next one", 2: "Next two", 3: "Next three", 4: "Next four", 5: "Next five"}.get(n, "Next six")
-        out.append(f"{label}: {', '.join(words)}.")
-    return " ".join(out)
+# ---------- 5. the next match: 20 matches like this one ----------
 
-
-# ---------- 6. 20 matches like this one ----------
-
-def middle_sentence(xpts: float, p50) -> str:
-    """Why "expected" sits above (or below) the middle outcome."""
-    if p50 is None or pd.isna(p50):
-        return ""
-    if xpts - float(p50) >= SAME:
-        return (f"Expected, {points(xpts)}, is above the middle outcome, {outcome(p50)}, because his hauls pull the "
-                "average up.")
-    if float(p50) - xpts >= SAME:
-        return (f"Expected, {points(xpts)}, is below the middle outcome, {outcome(p50)}, because the matches he does "
-                "not play pull the average down.")
-    return f"Expected and the middle outcome are both about {outcome(p50)}."
-
-
-def dot_words(d: dict) -> str:
-    """Decision 11's words: "1 he doesn't play · 12 he plays and scores under 6 · 7 he hauls, 6 or more"."""
-    return (f"{d['hollow']} he doesn't play · {d['grey']} he plays and scores under {HAUL} · "
-            f"{d['lime']} he hauls, {HAUL} or more")
-
-
-def matches_like_this(data, pid: int, season: dict | None) -> dict:
-    """The next gameweek's matches: the outcome dots, floor, middle outcome and ceiling, and why "expected" is above
-    the middle. A double gameweek: one set per match. His haul count so far, from step 11a's weeks."""
+def matches_like_this(data, pid: int) -> dict:
+    """The next gameweek's matches: the outcome dots, floor, middle outcome and ceiling. A double gameweek: one set
+    per match. Step 11.1e's 20 matches like this one draws them, with its own sentences."""
     rows = gameweek_rows(data, pid, data.made_for)
     short = short_names(data)
     matches = []
@@ -500,25 +339,14 @@ def matches_like_this(data, pid: int, season: dict | None) -> dict:
         d = dots(r.get("p_0"), r.get("p_6plus"))
         has_range = d is not None and pd.notna(r.get("xpts_p10")) and pd.notna(r.get("xpts_p90"))
         matches.append({"fixture": fixtures_text(rows[rows["fixture_id"] == r["fixture_id"]], short),
-                        "xpts": float(r["xpts"]), "dots": d, "words": dot_words(d) if d else "",
+                        "xpts": float(r["xpts"]), "dots": d,
                         "low": r.get("xpts_p10") if has_range else None,
                         "middle": r.get("xpts_p50") if has_range else None,
-                        "high": r.get("xpts_p90") if has_range else None,
-                        "why": middle_sentence(float(r["xpts"]), r.get("xpts_p50")) if has_range else ""})
-    hauls = None
-    if season is not None and len(season["weeks"]):
-        w = season["weeks"]
-        hauls = {"hauls": int((w["scored"] >= HAUL).sum()), "weeks": len(w)}
-    return {"gameweek": data.made_for, "matches": matches, "hauls": hauls}
+                        "high": r.get("xpts_p90") if has_range else None})
+    return {"gameweek": data.made_for, "matches": matches}
 
 
-def haul_sentence(hauls: dict | None) -> str:
-    if hauls is None:
-        return ""
-    return f"So far he hauled, {HAUL} or more, in {hauls['hauls']} of his {hauls['weeks']} counted gameweeks."
-
-
-# ---------- 7. how the number builds up ----------
+# ---------- 6. how the number builds up ----------
 
 def form_factor(pid: int, proj: pd.DataFrame, reference: pd.DataFrame | None) -> float | None:
     """Step 5: his points in a full match now / in the saved file of an earlier deadline, on the same matches.
@@ -587,101 +415,3 @@ def method_sentence(b: dict) -> str:
         return ""
     return (f"A second method, points per minute, gives {points(b['per_minute'], 2)}, a difference of "
             f"{signed(b['difference'], 2)}. {b['sentence']}")
-
-
-# ---------- 8. minutes ----------
-
-def minutes(data, pid: int) -> dict | None:
-    """20 squares from step 3b's four bucket chances (the same for each match of a gameweek), expected minutes, and
-    his points if he plays that long (step 3d). None: no match in the next gameweek."""
-    rows = gameweek_rows(data, pid, data.made_for)
-    if rows.empty:
-        return None
-    r = rows.iloc[0]
-    chances = [float(r[c]) for c, _, _ in MINUTE_BUCKETS]
-    counts = squares(chances)
-    m = data.minutes[(data.minutes["player_id"] == pid) & (data.minutes["gameweek"] == data.made_for)]
-    buckets = [{"bucket": w, "chance": c, "squares": n, "points": float(r[p]) if p else 0.0}
-               for (_, w, p), c, n in zip(MINUTE_BUCKETS, chances, counts)]
-    return {"gameweek": data.made_for, "buckets": buckets, "matches": len(rows),
-            "expected_minutes": float(m["expected_minutes"].iloc[0]) if len(m) else float("nan")}
-
-
-def minutes_words(mins: dict) -> str:
-    """"In 20 matches like this one: 15 he plays the full 90 · 3 he plays 60–89 · 1 under 60 · 1 not at all." """
-    n = {b["bucket"]: b["squares"] for b in mins["buckets"]}
-    return (f"In {SQUARES} matches like this one: {n['full 90']} he plays the full 90 · {n['60–89']} he plays 60–89 · "
-            f"{n['under 60']} under 60 · {n['not at all']} not at all.")
-
-
-def bucket_points_sentence(mins: dict) -> str:
-    """The points if he plays that long, per match: the bridge from minutes to points (step 5's bucket table)."""
-    p = {b["bucket"]: b["points"] for b in mins["buckets"]}
-    return (f"Expected points if he plays the full 90: {points(p['full 90'])}; 60–89 minutes: {points(p['60–89'])}; "
-            f"under 60: {points(p['under 60'])}; not at all: 0.")
-
-
-# ---------- 9. top at his position ----------
-
-def top_at_position(data, pid: int, position: str, season_players: pd.DataFrame | None) -> dict:
-    """The TOP players with the most points to GW38 at his position, from the players you can pick (step 3d's value
-    table), with "so far" (step 11a) next to each. He is added under them, with his rank, when he is not in the top."""
-    val = data.value.astype({"player_id": "int64"})
-    names = data.players.dropna(subset=["player_id"]).drop_duplicates("player_id", keep="last")
-    names = names.assign(player_id=names["player_id"].astype("int64"))
-    v = val.merge(names[["player_id", "name", "position"]], on="player_id", how="inner")
-    v = v[v["position"] == position].sort_values(["xpts_to_gw38", "player_id"], ascending=[False, True])
-    so = (season_players.set_index("player_id")["scored"] if season_players is not None and len(season_players)
-          else None)
-    rows = []
-    for i, r in enumerate(v.itertuples(index=False), 1):
-        if i > TOP and int(r.player_id) != pid:
-            continue
-        rows.append({"player_id": int(r.player_id), "name": str(r.name), "total": float(r.xpts_to_gw38), "rank": i,
-                     "so_far": None if so is None else float(so.get(int(r.player_id), 0.0)),
-                     "me": int(r.player_id) == pid})
-    word = POSITION_WORDS.get(position, (position.lower(), position.lower()))
-    if len(v) >= 2:
-        a, b = v.iloc[0], v.iloc[1]
-        sentence = (f"From here on, {a['name']} leads the next {word[0]} by {points(a['xpts_to_gw38'] - b['xpts_to_gw38'])} "
-                    "points.")
-    elif len(v) == 1:
-        sentence = (f"{v.iloc[0]['name']} is the only {word[0]} you can pick with a forecast: "
-                    f"{points(v.iloc[0]['xpts_to_gw38'])} points from here on.")
-    else:
-        sentence = ""
-    return {"rows": rows, "of": len(v), "position": word[1], "sentence": sentence,
-            "first": data.made_for, "top": max([r["total"] for r in rows] + [1e-9])}
-
-
-# ---------- the page ----------
-
-def page(data, pid: int, so: dict | None = None, incoming=(), now=None) -> dict | None:
-    """Everything the Player page shows for one player. None: the newest player list does not know him (edge case
-    F44). so: step 11a's tables, or None while they load (the so-far parts say "loading"). A player FPL hides
-    (status "u"): his so-far parts only, no forecast cards."""
-    p = info(data, pid)
-    if p is None:
-        return None
-    season = season_part(so, pid)
-    hidden = bool(selectable.hidden(pd.DataFrame([p])).iloc[0])
-    last = season["last_gameweek"] if season is not None else data.updated_after
-    forecast = None if hidden else forecast_by_gameweek(data, pid)
-    has_forecast = forecast is not None and len(forecast) > 0
-    out = {"player_id": pid, "head": head(data, pid, p, incoming, now, last), "hidden": hidden, "loading": so is None,
-           "tiles": tiles(data, pid, season, hidden), "confidence": None if hidden else confidence_line(data, pid),
-           "season": None, "weeks": None, "matches": None, "build": None, "minutes": None, "top": None,
-           "no_forecast": not hidden and not has_forecast}
-    if season is not None:
-        chart = season_chart(season, forecast if has_forecast else None, data.made_for)
-        out["season"] = {**chart, "sentences": season_sentences(season), "label": source_label(season),
-                         "vs_model": season["vs_model"]}
-    out["weeks"] = {**week_columns(season, forecast, data.made_for, last),
-                    "sentence": week_sentence(season, forecast, data.made_for)}
-    if not hidden and has_forecast:
-        out["matches"] = matches_like_this(data, pid, season)
-        out["build"] = build_up(data, pid)
-        out["minutes"] = minutes(data, pid)
-        out["top"] = top_at_position(data, pid, str(p.get("position") or ""),
-                                     so["players"] if so is not None else None)
-    return out
