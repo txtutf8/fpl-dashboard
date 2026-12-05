@@ -94,10 +94,10 @@ def result(r: dict | None, message: str = "") -> str:
     return wrap(card(key + "".join(parts) + note, title, kind="live" if live else "plain"))
 
 
-# ---------- risk R18's lines and the message cards (Plan uses them too) ----------
+# ---------- risk R18's lines and the message card ----------
 
 def r18(lines: list[str]) -> str:
-    """Risk R18's two lines, in every case with a squad (Plan's summary and message card)."""
+    """Risk R18's two lines, in every case with a squad (the message card)."""
     return "<div class='r18'>" + "".join(f"<p>{escape(x)}</p>" for x in lines) + "</div>"
 
 

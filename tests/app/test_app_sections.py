@@ -13,7 +13,7 @@ import pytest
 from streamlit.testing.v1 import AppTest
 
 from app import nav, sections, sources
-from app import plan_render as PNR
+from app import plan_lean_render as PNLR
 from app import projections_view as PV
 from app import style as S
 from app import week_render as WR
@@ -206,9 +206,9 @@ def spies(page, monkeypatch):
     spy("players", PV, "table")  # the players' table: Players only
     # Plan's HTML: Plan only. Step 11.1c: the model team's files (sources.model_team_key) are read by Plan and by
     # Record's Model team row, so the spy sits on Plan's own module. With no team ID and no model team file, Plan
-    # shows its message; with a file, its summary.
-    spy("plan", PNR, "message")
-    spy("plan", PNR, "summary")
+    # shows its message; with a file, its ring (step 11.1g: plan_lean_render).
+    spy("plan", PNLR, "message")
+    spy("plan", PNLR, "hero")
     spy("record", sources, "record_key")  # the record's tables: Record only (and Week with a live team)
     spy("projections", sources, "projection_data")  # the 15-second projections: Week and Players only
     spy("header", nav, "pill_left")  # the header's pill: every screen

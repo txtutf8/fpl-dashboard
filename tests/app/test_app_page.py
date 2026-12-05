@@ -59,6 +59,7 @@ def texts(at: AppTest) -> str:
     parts += [nav_html(at, key) for key in ("player_found", "player_chips", "player_adv")]  # step 11.1e: Player
     parts += [nav_html(at, key) for key in ("players_map", "players_found", "players_cards", "players_list",
                                             "players_adv")]  # step 11.1f: Players lean
+    parts += [nav_html(at, "plan_adv")]  # step 11.1g: Plan's Advanced row and R18
     parts += [component_html(at, key) for key in ("record", "backtest", "spot")]  # step 11.1c: Record's boxes
     return "\n".join(str(p) for p in parts)
 

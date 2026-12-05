@@ -74,6 +74,12 @@ Step 11.1f: Players lean (players_lean.py: the numbers and words; players_lean_r
 cards by lean decision 5, in the sort's order), the lighter list and the Advanced row. Three Advanced screens: Points
 per extra £m, Hot and cold (step 11a's tables) and Price tonight (FPL's forecast; step 1.9's score moved here from
 Record). Every card, row and dot is a link in a nav box. Step 11e's tap component and list are gone.
+Step 11.1g: Plan lean (plan_lean.py: the numbers and words; plan_lean_render.py: the HTML) replaces step 11f's summary
+card, lanes and rows: the switch, THE NEXT 6 WEEKS as a ring (N of 10 for the whole plan, the gain), one row per
+gameweek (free transfers, the moves as codes, the captain, the chip, the hit), the fixed line, the Advanced row with
+R18's two lines (your team) and the small print. Advanced: Squad lanes (the switch, four tiles, the whole plan's 10 runs,
+one bar per player per stay, the weeks in their own sideways box, the free moves, the key). plan_view.py keeps the
+numbers' source. With it all ten Advanced screens are built.
 """
 
 from __future__ import annotations
@@ -100,7 +106,8 @@ from app import advice_view as AV  # noqa: E402
 from app import freshness  # noqa: E402
 from app import model_team_view as MV  # noqa: E402
 from app import nav  # noqa: E402
-from app import plan_render as PNR  # noqa: E402
+from app import plan_lean as PNL  # noqa: E402
+from app import plan_lean_render as PNLR  # noqa: E402
 from app import plan_view as PNV  # noqa: E402
 from app import player_lean as PLE  # noqa: E402
 from app import player_lean_render as PLER  # noqa: E402
@@ -664,76 +671,47 @@ def call_screen(bg: sources.Background, status: freshness.Status, screen, player
         wait_for_season(bg, so_key)  # the running-hot sentence fills in by itself
 
 
-# ---------- Plan (step 11f) ----------
+# ---------- Plan (step 11f; lean since step 11.1g) and Advanced · Squad lanes ----------
+
+PLAN_FOR = "plan_team_for"  # session state: the squad picked on Plan or Squad lanes (it stays while another screen is
+#                         open: Streamlit drops a widget's own state when it is not drawn)
+
 
 def plan_switch(has_id: bool) -> str:
-    """Your team · Model team (decision 1), 44 px, the section bar's look. With no team ID it opens on Model team."""
+    """Your team · Model team (decision 1), 44 px, the selected one in Violet fill. With no team ID it opens on Model
+    team; then it keeps the reader's choice for this visit (Plan and Squad lanes share it)."""
+    default = PNV.MINE if has_id else PNV.MODEL
     if st.session_state.get(S.PLAN_KEY) not in PNV.SWITCH:
-        st.session_state[S.PLAN_KEY] = PNV.MINE if has_id else PNV.MODEL
+        st.session_state[S.PLAN_KEY] = st.session_state.get(PLAN_FOR) or default
     picked = st.segmented_control("Whose plan", list(PNV.SWITCH), format_func=PNV.SWITCH.get, key=S.PLAN_KEY,
-                                  required=True, label_visibility="collapsed", width="stretch")
-    return picked or (PNV.MINE if has_id else PNV.MODEL)
+                                  required=True, label_visibility="collapsed", width="stretch") or default
+    st.session_state[PLAN_FOR] = picked
+    return picked
 
 
-def plan_mine(bg: sources.Background, status: freshness.Status, team_id: str | None, problem: str):
-    """Your team's plan: Week's advice (the same plan, made once and kept), as a summary and lanes. Every failure shows
-    a plain card. Never the ID, your name, team name or rank."""
-    title = PNV.SWITCH[PNV.MINE]
-    if problem:
-        show(PNR.message(problem, title))
-        return
-    if team_id is None:
-        show(WR.setup(TV.SETUP))
-        return
-    proj, data = projections(bg)
-    if data is None:
-        show(PNR.message(TV.NO_PROJECTIONS, title))
-        return
+def has_team_id() -> bool:
+    """A team ID is set (or one that is not a whole number: the switch still opens on Your team, which says so)."""
     try:
-        with st.spinner("Reading your team from FPL…"):
-            answers = fpl_team(team_id)
-        mine = T.build(answers, TV.prices_now(data))
-        rows = TV.rows(mine, data, freshness.utc_now())
-    except T.TeamError as exc:
-        show(PNR.message(exc.message, title))
-        return
-    except Exception:  # no details: they could hold FPL's raw answer
-        show(PNR.message(TEAM_UNREADABLE, title))
-        return
-    if rows.empty:  # no gameweek yet: no squad, so no plan
-        show(PNR.message(TV.summary(mine)["line"], title))
-        return
-    result, inputs, _ = last_result(team_id, answers, mine, data, live_gameweek(status, data))
-    plan, res, message = advice(bg, proj.key if proj is not None else "", mine, data)
-    r18 = WV.r18_lines(mine)
-    if plan is None:
-        show(PNR.message(message, title, r18))
-        return
-    sq = PNV.from_plan(plan, mine, data)
-    played = None
-    if result is not None and inputs is not None:
-        played = PNV.played(inputs["gameweek"], inputs["players"], PNV.counted_of(result["s"]), result["live"])
-    show(PNR.summary(PNV.summary(sq), r18=r18))
-    first = sq.weeks[0].gameweek if sq.weeks else None
-    show(PNR.lanes(PNV.lanes(sq, played), PNV.moves_lines(sq), AV.chip_lines(plan, data),
-                   note=PNV.no_played_line(sq, first) if played is None else ""))
-    show(PNR.small_print([AV.chip_line(plan, data),
-                          AV.settings_line(plan.advice, data, res.seconds if res is not None else None, plan)]))
+        return secret_team_id() is not None
+    except T.TeamError:
+        return True
 
 
 def model_played_column(files: dict, gameweek: int, live_gw: int | None) -> dict | None:
     """The model team's played column: the gameweek before its newest file, from its saved results, or FPL's live
-    answer while it is being played ("so far"). A failure: no column (a line says why); the rest of Plan works."""
+    answer while it is being played ("so far"), with main's projection saved before that deadline (step 4.5.1's file).
+    A failure: no column (a line says why); the rest of the screen works."""
     last = gameweek - 1
     try:
         live = live_gw is not None and last == live_gw
-        return PNV.model_played(files, gameweek, fpl_live(last) if live else saved_results(last), live)
+        return PNV.model_played(files, gameweek, fpl_live(last) if live else saved_results(last), live,
+                                live_projection(last))
     except Exception:  # the column is extra
         return None
 
 
 def model_team_live_line(gameweek: int, key: str) -> tuple[str, bool]:
-    """(the line, True when it holds points). Every failure: a fixed line; the rest of Plan works."""
+    """(the line, True when it holds points). Every failure: a fixed line; the rest of the page works."""
     try:
         answers = fpl_live(gameweek)
         line = MV.live_line(model_team_live(gameweek, str(answers.fetched_at), key, answers), gameweek)
@@ -744,34 +722,96 @@ def model_team_live_line(gameweek: int, key: str) -> tuple[str, bool]:
         return f"GW{gameweek} so far {LIVE_UNREADABLE} Details: {type(exc).__name__}: {exc}", False
 
 
-def plan_model(bg: sources.Background, live_gw: int | None = None):
-    """The model team's plan from its newest saved file (decision 1): the summary, the lanes, its move line and the
-    rule line in small print. Step 11.1c: its points moved to Record (the row "Model team"). It reads only saved files
-    (data/model_team/)."""
+def plan_mine(bg: sources.Background, status: freshness.Status) -> dict | None:
+    """Your team's plan: Week's advice (the same plan, made once and kept), in step 11f's squad shape, with the last
+    played gameweek (step 4.5.1's numbers: points and the projection saved before its deadline). {"problem": a card's
+    HTML, or "", ...}. Never the ID, your name, team name or rank."""
+    t = read_team(bg)
+    if t["problem"]:
+        return {"problem": t["problem"]}
+    team_id, answers, mine, proj, data = (t[k] for k in ("team_id", "answers", "mine", "proj", "data"))
+    result, inputs, _ = last_result(team_id, answers, mine, data, live_gameweek(status, data))
+    plan, res, message = advice(bg, proj.key if proj is not None else "", mine, data)
+    r18 = WV.r18_lines(mine)
+    if plan is None:
+        return {"problem": PNLR.message(message, r18)}
+    played = None
+    if result is not None and inputs is not None:
+        played = PNV.played(inputs["gameweek"], inputs["players"], PNV.counted_of(result["s"]), result["live"],
+                            inputs["source"], inputs["failed"])
+    return {"problem": "", "sq": PNV.from_plan(plan, mine, data), "played": played, "r18": r18, "top": "",
+            "notes": [], "chip_lines": AV.chip_lines(plan, data),
+            "small": [AV.chip_line(plan, data),
+                      AV.settings_line(plan.advice, data, res.seconds if res is not None else None, plan)]}
+
+
+def plan_model(bg: sources.Background, status: freshness.Status) -> dict | None:
+    """The model team's plan from its newest saved file (decision 1; data/model_team/ only), its played column, when it
+    was fixed, a missed deadline, its chip lines, and its move line and rule line for the small print (step 11f).
+    None: the files did not load (the page says so)."""
     key = sources.model_team_key()
     res, _ = bg.get("model_team", key, sources.model_team_data, wait=True)
     if res is None or res.error:
         show_error("The model team", res.error if res else "no result")
-        return
+        return None
     score: RM.Score = res.value
     if MT.MODEL not in score.newest:
-        show(PNR.message(MV.NO_FILE, PNV.SWITCH[PNV.MODEL]))
-        return
+        return {"problem": PNLR.message(MV.NO_FILE)}
     gameweek, decision = score.newest[MT.MODEL]
     now = freshness.utc_now()
-    sq = PNV.from_file(decision)
     try:
         deadlines = sources.deadline_times()
     except Exception:  # the missed line and the chips' set ends are extra
         deadlines = None
-    s = PNV.summary(sq)
-    s["lines"] = [x for x in [PNV.missed_line(gameweek, deadlines, now)] if x] + s["lines"]
-    show(PNR.summary(s, top=MV.when_line(decision, now)))
-    played = model_played_column(score.files.get(MT.MODEL, {}), gameweek, live_gw)
-    show(PNR.lanes(PNV.lanes(sq, played), PNV.moves_lines(sq), MV.chip_lines(decision, deadlines),
-                   note=PNV.no_played_line(sq, gameweek) if played is None else ""))
-    show(PNR.small_print([MV.move_line(decision), MV.chip_line(decision),
-                          f"{MV.detail_line(decision)} {MV.RULES}"]))
+    played = model_played_column(score.files.get(MT.MODEL, {}), gameweek, live_gameweek(status))
+    return {"problem": "", "sq": PNV.from_file(decision), "played": played, "r18": None,
+            "top": MV.when_line(decision, now), "notes": [x for x in [PNV.missed_line(gameweek, deadlines, now)] if x],
+            "chip_lines": MV.chip_lines(decision, deadlines),
+            "small": [MV.move_line(decision), MV.chip_line(decision), f"{MV.detail_line(decision)} {MV.RULES}"]}
+
+
+def plan_squad(bg: sources.Background, status: freshness.Status, team: str) -> dict | None:
+    return plan_mine(bg, status) if team == PNV.MINE else plan_model(bg, status)
+
+
+def plan(bg: sources.Background, status: freshness.Status):
+    """Plan lean (docs/design.md, "Screen: Plan (lean)"; picture 06; step 11.1g): the switch, THE NEXT 6 WEEKS as a
+    ring, one row per gameweek, "Only GW14 is fixed.", the Advanced metrics row (R18's two lines with your team) and
+    the small print. Your team needs the team ID and the projections; the model team reads only its saved files."""
+    team = plan_switch(has_team_id())
+    p = plan_squad(bg, status, team)
+    if p is None:
+        return
+    if p["problem"]:
+        show(p["problem"])
+        return
+    sq = p["sq"]
+    h = PNL.hero(sq)
+    show(PNLR.hero({**h, "lines": p["notes"] + h["lines"]}, top=p["top"]))
+    show(PNLR.rows(PNL.rows(sq), h["fixed"]))
+    show_nav("plan_adv", PNLR.advanced(ADV.row("plan"), p["r18"]))
+    show(PNLR.small_print(p["small"]))
+
+
+def squad_lanes_screen(bg: sources.Background, status: freshness.Status, screen, player):
+    """Advanced · Squad lanes (pictures 21 and 22): the frame (its line names whose squad), the switch, four tiles,
+    the whole plan's 10 runs as a fold-out, the lanes card (the weeks swipe sideways in their own box), the key, the
+    lines under it, the chip lines and R18's two lines with your team."""
+    top = st.empty()  # the frame's line names the squad, so it is drawn after the switch is read
+    team = plan_switch(has_team_id())
+    show_in(top, ADV.frame(screen, (PNL.frame_line(team),)))
+    p = plan_squad(bg, status, team)
+    if p is None:
+        return
+    if p["problem"]:
+        show(p["problem"])
+        return
+    sq = p["sq"]
+    h = PNL.hero(sq)
+    show(PNLR.top(PNL.tiles(sq), h, [x for x in [p["top"]] if x] + p["notes"]))
+    v = PNL.lanes(sq, p["played"])
+    show(PNLR.lanes_screen(v))
+    show(PNLR.under(PNL.key(team), PNL.left_line(sq, v), PNL.lines(sq, v), p["chip_lines"], p["r18"]))
 
 
 # ---------- Record (step 11.1c: lean) and its two Advanced screens ----------
@@ -1096,19 +1136,6 @@ def players(bg: sources.Background, status: freshness.Status):
         players_screen(bg, data)
 
 
-def plan(bg: sources.Background, status: freshness.Status):
-    """Plan (docs/design.md, "Screen: Plan"; step 11f): the switch, then the chosen squad's summary and lanes. Your
-    team needs the team ID and the projections; the model team reads only its saved files."""
-    try:
-        team_id, problem = secret_team_id(), ""
-    except T.TeamError as exc:
-        team_id, problem = None, exc.message
-    if plan_switch(team_id is not None or bool(problem)) == PNV.MINE:
-        plan_mine(bg, status, team_id, problem)
-    else:
-        plan_model(bg, live_gameweek(status))
-
-
 SECTION_VIEWS = {"week": week, "players": players, "plan": plan, "record": record}
 
 # ---------- the Advanced tab (step 11.1b) ----------
@@ -1117,11 +1144,12 @@ SECTION_VIEWS = {"week": week, "players": players, "plan": plan, "record": recor
 # and set built=True in advanced.SCREENS (a test checks that the two agree).
 ADVANCED_VIEWS: dict = {"call-runs": call_screen, "twenty-matches": twenty_screen, "build-up": build_screen,
                         "minutes": minutes_screen, "spot-check": spot_screen, "back-test": backtest_screen,
-                        "value": value_screen, "hot-cold": hot_cold_screen, "price-tonight": price_tonight_screen}
+                        "value": value_screen, "hot-cold": hot_cold_screen, "price-tonight": price_tonight_screen,
+                        "squad-lanes": squad_lanes_screen}
 ADVANCED_LINES = {"spot-check": (RL.SPOT_LINE,), "back-test": (RL.R4_BACKTEST_TOP,),  # under each screen's title
                   **{name: (line,) for name, line in PLE.FRAME_LINES.items()}}
-OWN_FRAME = {"call-runs", "value", "hot-cold", "price-tonight"}  # these views draw their frame: its line comes
-#                                                                    from the data (the plan's gameweeks, the position)
+OWN_FRAME = {"call-runs", "value", "hot-cold", "price-tonight", "squad-lanes"}  # these views draw their frame: its
+#                                         line comes from the data (the plan's gameweeks, the position, whose squad)
 
 
 def advanced(bg: sources.Background, status: freshness.Status, screen: ADV.Screen | None, note: str, player):

@@ -23,9 +23,14 @@ from src.fpl import live as L
 from src.fpl.optimizer import chips as C
 from src.fpl.optimizer import team as T
 from test_app_advice import world
-from test_app_plan import BENCH, RUNS, STARTERS, plan_file, wk
+from test_app_plan import RUNS, STARTERS, fake_id_absent, plan_file, wk
+from test_app_model_team import write
+from test_app_page import APP, nav_html, page, run, texts  # noqa: F401  (page: the step 5 fixture)
+from test_app_week import week_page  # noqa: F401  (the fixture)
+from test_app_advice import pitch_page, with_secret  # noqa: F401  (week_page's fixture)
+from streamlit.testing.v1 import AppTest
 
-STAY, ARRIVE, AFTER = V.STAY, V.ARRIVE, V.AFTER
+STAY, ARRIVE, AFTER = "stay", "arrive", "after"  # step 11f's cell kinds: today's player, an arrival, stays after it
 
 
 # ---------- the hand-made plans (each a model team file of step 6b or 11a) ----------
@@ -77,8 +82,9 @@ def played(name: str):
 
 # ---------- 1. same numbers: step 11f's Plan and the lean screens, on the same plans ----------
 # Step 11f's numbers on these plans (plan_view.summary, plan_view.lanes and the rows under the lanes), recorded in
-# commit 1 of step 11.1g, where a test ran step 11f's code on the same plans and checked these values. The lean
-# screens must show the same numbers: the gain, N of 10, the moves, the free transfers, the hits, the captain and the
+# commit 1 of step 11.1g, where test_step_11f_gives_the_recorded_numbers ran step 11f's code on the same plans and
+# found these values. Commit 2 deleted step 11f's lanes, rows and summary card (app/plan_render.py, plan_view.lanes);
+# OLD keeps their numbers, so this test still holds. The lean screens must show the same numbers: the gain, N of 10, the moves, the free transfers, the hits, the captain and the
 # chip per week, who holds each place each week and where a move arrives, the played column, the sentences.
 # cells: the places whose holder changes, per week (step 11f's kind, the holder); every other place is today's player.
 OLD = {
@@ -152,38 +158,6 @@ OLD = {
                "so this week holds. The later moves are the best plan so far, below the margin: they can change."],
         fixed="Only GW14 is fixed. The rest is redrawn at the model team's next save."),
 }
-
-
-def old_numbers(name: str) -> dict:
-    """Step 11f's Plan on one plan: its summary, its lanes and the rows under them (commit 1 only)."""
-    from app import plan_render as OPR
-    sq = V.from_file(scenarios()[name])
-    p = played(name)
-    v = V.lanes(sq, p)
-    s = V.summary(sq)
-    u = {x["label"]: x["values"] for x in v["under"]}
-    n = len(v["columns"])
-    cells = {r["player_id"]: [(c["kind"], c["player_id"]) for c in r["cells"]]
-             for g in v["groups"] for r in g["rows"]}
-    out = dict(gameweeks=[c["gameweek"] for c in v["columns"]], gain=s["gain"], better_in=s["better_in"],
-               runs_n=None if s["runs"] is None else s["runs"]["n"], count_only=s["count_only"], moves=u["Moves"],
-               free=u["Free"], hit=u.get("Hit", [0] * n), captain=u["Captain"], chip=u.get("Chip", [""] * n),
-               cells={pid: k for pid, k in cells.items() if k != [(STAY, pid)] * n}, sentence=v["sentence"],
-               moves_lines=V.moves_lines(sq), lines=s["lines"], fixed=s["fixed"])
-    if p is not None:
-        out["played"] = {r["player_id"]: (r["played"]["points"], r["played"]["haul"], r["played"]["bench"])
-                         for g in v["groups"] for r in g["rows"] if r["player_id"] in PLAYED or r["played"]["bench"]}
-    # step 11f's HTML showed the same numbers
-    html = OPR.summary(s) + OPR.lanes(v, V.moves_lines(sq))
-    assert escape(WV.signed(s["gain"])) in html
-    return out
-
-
-@pytest.mark.parametrize("name", list(OLD))
-def test_step_11f_gives_the_recorded_numbers(name):
-    """Commit 1: step 11f's code on the hand-made plans gives OLD (commit 2 deletes step 11f's lanes, rows and
-    summary card; OLD keeps their numbers)."""
-    assert old_numbers(name) == OLD[name]
 
 
 def holders_of(v: dict) -> dict[int, list[tuple[bool, int]]]:
@@ -561,3 +535,79 @@ def test_the_runs_fold_out_and_the_count_only():
     c = PLR.runs_fold(PL.hero(V.from_file(scenarios()["hold"])))
     assert c.count("class='d on'") == 5 and "Saved before step 11a" in c
     assert PLR.runs_fold({**h, "runs": None, "count_only": False}) == ""
+
+
+# ---------- 7. the page: Plan and Advanced · Squad lanes ----------
+
+def open_lanes(at: AppTest | None = None) -> AppTest:
+    at = AppTest.from_file(APP, default_timeout=30) if at is None else at  # an AppTest before its first run is falsy
+    at.query_params["section"] = "advanced"
+    at.query_params["screen"] = "squad-lanes"
+    return run(at)
+
+
+def page_html(at: AppTest) -> str:
+    return "\n".join(str(e.proto.body) for e in at.get("html"))
+
+
+def test_the_advanced_index_has_the_plan_card_and_all_ten_screens_are_built(page):
+    assert all(s.built for s in ADV.SCREENS) and len(ADV.SCREENS) == 10
+    at = AppTest.from_file(APP, default_timeout=30)
+    at.query_params["section"] = "advanced"
+    html = nav_html(run(at), "advanced")
+    assert "<p class='albl'>PLAN</p>" in html and "href='?section=advanced&screen=squad-lanes'" in html
+    assert ADV.EMPTY not in html
+
+
+def test_squad_lanes_with_the_model_teams_file(page):
+    """No team ID: the screen opens on Model team. The frame, the tiles, the runs' fold-out, the lanes and the key;
+    the switch keeps its choice between Plan and Squad lanes."""
+    weeks = [wk(14, [(13, 16)], 1, captain=16, fixed=True), wk(15, (), 1, captain=16),
+             wk(16, [(9, 17)], 2, captain=16, chip=C.BENCH_BOOST)] + [wk(g, (), 1, captain=16) for g in (17, 18, 19)]
+    write(sources.DATA_DIR, plan_file(weeks, now=[(13, 16)], runs=RUNS, better_in=7, gain=3.4, captain=16))
+    at = open_lanes()
+    assert at.button_group(key=S.PLAN_KEY).value == V.MODEL and not at.error
+    html = page_html(at)
+    for text in ("ADVANCED · PLAN", ">Squad lanes<", escape(PL.frame_line(V.MODEL)), "<b class='good'>+3.4</b>",
+                 "<b class=''>7/10</b>", "The whole plan&#x27;s 10 runs", "<span class='sl-h fx'>GW14 · fixed</span>",
+                 "Swipe for GW17–19", "Pike <span class='for'>for Moss</span>", "<span class='sl-chip'>BB</span>",
+                 "comes in this week (fixed)", "in the squad now", "Plan for GW14"):
+        assert text in html, text
+    assert "<div class='wl-r18'>" not in html  # R18: your team only
+    at.button_group(key=S.PLAN_KEY).set_value(V.MINE)
+    at = run(at)
+    assert "Your team is not set up" in page_html(at) and escape(PL.frame_line(V.MINE)) in page_html(at)
+    at.query_params["section"] = "plan"  # the tab bar's link to Plan: the switch stays on Your team
+    del at.query_params["screen"]
+    at = run(at)
+    assert at.button_group(key=S.PLAN_KEY).value == V.MINE
+
+
+def test_squad_lanes_with_the_fake_team_shows_r18(week_page):
+    """The fake team ID (FPL has no such team) and the made-up world: your plan's lanes, GW12's points and its
+    projection column, R18's two lines under the key; never the ID."""
+    at = with_secret()
+    at.query_params["section"] = "advanced"
+    at.query_params["screen"] = "squad-lanes"
+    at = run(run(at))
+    assert at.button_group(key=S.PLAN_KEY).value == V.MINE
+    html = page_html(at)
+    for text in (escape(PL.frame_line(V.MINE)), "<span class='sl-h fx'>GW13 · fixed</span>", "GW12<br>proj · pts",
+                 "in your squad now", "Settings not yet tested.", "Moves made since the GW12 deadline are not counted.",
+                 "the rest is redrawn after every update."):
+        assert text in html, text
+    assert html.count("class='sl-lane'") == 15 and fake_id_absent(html) and fake_id_absent(texts(at))
+
+
+def test_plan_shows_no_r4_label(week_page):
+    """R4 is not on Plan: no back-test words on your team's Plan."""
+    at = with_secret()
+    at.query_params["section"] = "plan"
+    w = texts(run(run(at)))
+    assert "THE NEXT 6 WEEKS" in w and "in-sample" not in w and "flattering" not in w
+
+
+def test_a_model_team_without_a_file_on_squad_lanes(page):
+    html = page_html(open_lanes())
+    assert escape(PL.frame_line(V.MODEL)) in html and "The model team has no saved decision yet." in html
+    assert "class='sl-card'" not in html

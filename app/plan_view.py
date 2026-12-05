@@ -1,26 +1,26 @@
 """Step 11f: the numbers and words of Plan. Plain inputs in, plain dicts and words out (no Streamlit, no HTML here).
+Since step 11.1g (Plan lean) this module is the numbers' source: plan_lean.py draws Plan and Squad lanes from it, and
+step 11f's own lanes, rows under them and summary card are gone.
 
-The design is docs/design.md, "Screen: Plan", items 0 to 3, with the visual grammar and decisions 1, 2 and 10. The step
-file is docs/steps/step-11f-plan.md. One shape for both squads (`Squad`), so both draw the same way:
+The design is docs/design.md, "Screen: Plan", with the visual grammar and decisions 1, 2 and 10. The step file is
+docs/steps/step-11f-plan.md. One shape for both squads (`Squad`), so both draw the same way:
 - your team: step 6b's plan for your squad (src.fpl.optimizer.plan, with step 6b.1's chips), made by Week's advice;
 - the model team: its newest saved file (src/fpl/optimizer/team.py). Files of step 6a.1 (one move, no plan), 6b (a plan,
   no runs) and 11a (a plan with runs) all read.
-In this order:
-0. The switch: Your team · Model team (decision 1). With no team ID the page opens on Model team.
-1. Summary: the whole plan's gain against holding every week, "ahead in N of 10 runs" (decision 10: N is the margin's
-   own count), the 10 runs as bars; a file without runs shows the count only, as ten tiles. "Only GWnn is fixed."
-2. Squad lanes: one row per squad place (today's player), grouped GK, DEF, MID, FWD. Columns: the last played
-   gameweek (that player's points, outlined), then this gameweek (fixed) and the next 5 (can change). A cell holds a
-   three-letter code for the player who holds the place that week: an arrival (lime), a player who stays after
-   arriving (Lime dim), today's player (plain).
-3. Rows under the lanes: Captain, Moves, Free, Hit (only with a hit), Chip (only with a chip); the sentence from the
-   data and the key.
-Rules of the lanes:
+What it gives:
+- the switch's labels: Your team · Model team (decision 1). With no team ID the page opens on Model team;
+- the summary: the whole plan's gain against holding every week, N of 10 (decision 10: N is the margin's own count),
+  the 10 runs, or the count only for a file saved before step 11a; "Only GWnn is fixed."; the status lines;
+- the holders: per week, the player who holds each squad place (today's player, grouped GK, DEF, MID, FWD);
+- the played column: the last played gameweek's points per player, who counted, and (step 11.1g) the projection saved
+  before its deadline;
+- the three-letter codes (unique on one screen), the sentence about the hits, the moves in full names.
+Rules of the holders:
 - A move (out, in) puts the in player in the place the out player holds. Moves are like for like (FPL keeps 2 GK, 5 DEF,
   5 MID and 3 FWD; step 6a's moves and step 6b.1's squad changes are paired by position).
 - A Free Hit this week: its squad holds the places this week only; the next week starts from the squad before it (the
   squad returns), and the plan's later moves are made from that squad (chips.apply). A Free Hit planned for a later
-  week changes no lane: the plan holds no squad for it, so only the Chip row shows it.
+  week changes no place: the plan holds no squad for it, so only its week's chip shows it.
 - A Wildcard: its squad changes stay.
 Every sentence states numbers. FPL's numbers team is not here: it has no plan of its own (one gameweek).
 """
@@ -38,7 +38,6 @@ from src.fpl.optimizer import plan as PL
 from src.fpl.optimizer import team as T
 
 from . import advice_view as AV
-from . import chips_view as CV
 from . import week_view as WV
 from .selectable import HIDDEN_STATUS
 
@@ -46,10 +45,7 @@ MINE, MODEL = "mine", "model"
 SWITCH = {MINE: "Your team", MODEL: "Model team"}  # the switch's labels (decision 1)
 WEEKS = 6  # forecast columns: this gameweek (fixed) and the next 5 (can change)
 POSITIONS = ("GK", "DEF", "MID", "FWD")
-STAY, ARRIVE, AFTER = "stay", "arrive", "after"  # today's player · an arrival this week · stays after arriving
 HAUL = 6  # the played column's lime edge: 6 points or more (the visual grammar)
-KEY = "Read across a row to follow one squad place, from what it scored last week to who holds it next."
-KEY_NO_PLAYED = "Read across a row to follow one squad place, week by week."
 FIXED_MINE = "The rest is redrawn after every update."
 FIXED_MODEL = "The rest is redrawn at the model team's next save."
 
@@ -163,7 +159,7 @@ def from_file(d: dict) -> Squad:
                  str(d.get("problem") or ""), dict(settings), d.get("status") == T.FIRST_SQUAD, note)
 
 
-# ---------- the lanes ----------
+# ---------- the holders, the codes and the played column ----------
 
 def holders(places: list[int], weeks: list[Week], free_hit_now: bool = False):
     """Per week, the player who holds each place, the places that changed that week, and the moves that found no
@@ -266,55 +262,6 @@ def played_cell(p: dict | None, pid: int) -> dict | None:
     return {"points": pts, "haul": pts is not None and pts >= HAUL, "bench": int(pid) not in p["counted"]}
 
 
-def lanes(sq: Squad, p: dict | None = None, weeks: int = WEEKS) -> dict:
-    """The lanes: groups (GK, DEF, MID, FWD) of rows, one per place; each row today's player, his played cell and one
-    cell per week; the columns; the rows under the lanes; the sentence and the key."""
-    shown = list(sq.weeks[:weeks])
-    ids = [int(x["player_id"]) for x in sq.places]
-    held, arrived, lost = holders(ids, shown, sq.free_hit_now)
-    code = codes(ids + [h for week in held for h in week], sq.names)
-    rows = []
-    for idx, place in enumerate(sq.places):
-        pid = ids[idx]
-        cells = []
-        for k, w in enumerate(shown):
-            h = held[k][idx]
-            kind = ARRIVE if idx in arrived[k] else STAY if h == pid else AFTER
-            cells.append({"player_id": h, "code": code[h], "name": sq.names.get(h, f"Player {h}"), "kind": kind,
-                          "hidden": h in sq.hidden})
-        rows.append({**place, "code": code[pid], "hidden": pid in sq.hidden, "played": played_cell(p, pid),
-                     "cells": cells, "index": idx})
-    rank = {q: n for n, q in enumerate(POSITIONS)}
-    rows.sort(key=lambda r: (rank.get(r["position"], len(POSITIONS)), r["index"]))
-    groups = []
-    for q in list(POSITIONS) + [""]:
-        g = [r for r in rows if r["position"] == q]
-        if g:
-            groups.append({"position": q or "Other", "rows": g})
-    columns = [{"gameweek": w.gameweek, "fixed": w.fixed} for w in shown]
-    return {"groups": groups, "columns": columns, "played": None if p is None else
-            {"gameweek": p["gameweek"], "live": p["live"]}, "under": under(shown, code, sq.names),
-            "sentence": sentence(shown), "key": KEY if p is not None else KEY_NO_PLAYED,
-            "lost": [f"GW{g}: {sq.names.get(o, o)} → {sq.names.get(i, i)}" for g, o, i in lost],
-            "cut": max(0, len(sq.weeks) - len(shown)), "last": sq.weeks[-1].gameweek if sq.weeks else None}
-
-
-def under(shown: list[Week], code: dict, names: dict) -> list[dict]:
-    """The rows under the lanes, from the plan's own weeks: Captain (codes), Moves (number), Free (free transfers),
-    Hit (only when the plan takes one) and Chip (only when a chip is in the plan)."""
-    out = [{"label": "Captain", "kind": "captain",
-            "values": [code.get(w.captain, "–") if w.captain is not None else "–" for w in shown],
-            "words": [names.get(w.captain, "–") if w.captain is not None else "–" for w in shown]},
-           {"label": "Moves", "kind": "moves", "values": [len(w.moves) for w in shown]},
-           {"label": "Free", "kind": "free", "values": [w.free for w in shown]}]
-    if any(w.hit for w in shown):
-        out.append({"label": "Hit", "kind": "hit", "values": [int(w.hit or 0) for w in shown]})
-    if any(w.chip for w in shown):
-        out.append({"label": "Chip", "kind": "chip", "values": [CV.tag(w.chip) for w in shown],
-                    "words": [C.name(w.chip) if w.chip else "" for w in shown]})
-    return out
-
-
 def sentence(shown: list[Week]) -> str:
     """The sentence under the lanes, from the data: the hits, or "No hits: …" only when no week has a hit."""
     hits = [w for w in shown if w.hit]
@@ -400,16 +347,6 @@ def summary(sq: Squad) -> dict:
     return {"title": title, "gain": sq.gain, "better_in": sq.better_in, "runs": runs,
             "count_only": runs is None and sq.better_in is not None, "hits": sq.hits,
             "fixed": f"Only GW{first} is fixed. {rest}" if first is not None else "", "lines": lines}
-
-
-def gain_words(s: dict) -> str:
-    """"points over holding" (with a hit: "after hits"); the line under the big number."""
-    return "points over holding every week" + (", after hits" if s["hits"] else "")
-
-
-def ahead_words(s: dict) -> str:
-    n = s["better_in"]
-    return "" if n is None else f"ahead in {n} of 10 runs"
 
 
 # ---------- the model team: what it played, and the deadlines it missed ----------
