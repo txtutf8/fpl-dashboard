@@ -1,5 +1,5 @@
 {
-  "bank": 12.9,
+  "bank": 12.6,
   "bench": [
     572,
     79,
@@ -7,7 +7,78 @@
     598
   ],
   "captain": 366,
-  "code_version": "7fbcdd4c58bc260d79a698c172640f86405ccb2c",
+  "chip": null,
+  "chip_decision": {
+    "follows": "model",
+    "model_chip": null
+  },
+  "chips": [
+    {
+      "name": "wildcard",
+      "set": 1,
+      "start": 2,
+      "status": "left",
+      "stop": 19,
+      "used_in": null
+    },
+    {
+      "name": "freehit",
+      "set": 1,
+      "start": 2,
+      "status": "left",
+      "stop": 19,
+      "used_in": null
+    },
+    {
+      "name": "bboost",
+      "set": 1,
+      "start": 1,
+      "status": "left",
+      "stop": 19,
+      "used_in": null
+    },
+    {
+      "name": "3xc",
+      "set": 1,
+      "start": 1,
+      "status": "left",
+      "stop": 19,
+      "used_in": null
+    },
+    {
+      "name": "wildcard",
+      "set": 2,
+      "start": 20,
+      "status": "left",
+      "stop": 38,
+      "used_in": null
+    },
+    {
+      "name": "freehit",
+      "set": 2,
+      "start": 20,
+      "status": "left",
+      "stop": 38,
+      "used_in": null
+    },
+    {
+      "name": "bboost",
+      "set": 2,
+      "start": 20,
+      "status": "left",
+      "stop": 38,
+      "used_in": null
+    },
+    {
+      "name": "3xc",
+      "set": 2,
+      "start": 20,
+      "status": "left",
+      "stop": 38,
+      "used_in": null
+    }
+  ],
+  "code_version": "0e2ae773f946379146c37111011b384547e6b783",
   "deadline_time": "2026-12-05T11:00:00Z",
   "expected": 90.2,
   "first_squad_swaps": 15,
@@ -23,7 +94,7 @@
     14
   ],
   "missed": [],
-  "model_clock": "2026-12-04T11:07:02Z",
+  "model_clock": "2026-12-05T08:07:41Z",
   "moves": [],
   "numbers": "ep_next",
   "plan": {
@@ -34,6 +105,7 @@
       "hits": 0,
       "later": 0,
       "now": [],
+      "runs": null,
       "share": null,
       "this_week": null
     },
@@ -55,9 +127,10 @@
     "status": "no move",
     "weeks": [
       {
-        "bank": 12.9,
+        "bank": 12.6,
         "captain": 366,
         "captain_name": "Wirtz",
+        "chip": null,
         "expected": 90.2,
         "fixed": true,
         "free_transfers": null,
@@ -68,10 +141,11 @@
       }
     ]
   },
-  "players_saved_at": "2026-12-04T11:06:25Z",
+  "players_saved_at": "2026-12-05T08:07:16Z",
   "players_source": "deadline",
   "problem": "",
-  "saved_at": "2026-12-04T11:07:15Z",
+  "returns_to": null,
+  "saved_at": "2026-12-05T08:07:59Z",
   "settings": {
     "beam": 20,
     "fpl_min_gain": 1.0,
@@ -187,7 +261,7 @@
       "status": "a"
     },
     {
-      "buy_price": 7.8,
+      "buy_price": 7.9,
       "chance": 100,
       "club": 14,
       "name": "Wirtz",
@@ -195,8 +269,8 @@
       "playing": true,
       "points": 11.0,
       "position": "MID",
-      "price": 7.8,
-      "selling_price": 7.8,
+      "price": 7.9,
+      "selling_price": 7.9,
       "status": "a"
     },
     {
@@ -213,7 +287,7 @@
       "status": "a"
     },
     {
-      "buy_price": 6.2,
+      "buy_price": 6.3,
       "chance": null,
       "club": 17,
       "name": "Barnes",
@@ -221,8 +295,8 @@
       "playing": true,
       "points": 8.2,
       "position": "MID",
-      "price": 6.2,
-      "selling_price": 6.2,
+      "price": 6.3,
+      "selling_price": 6.3,
       "status": "a"
     },
     {
@@ -239,7 +313,7 @@
       "status": "a"
     },
     {
-      "buy_price": 6.7,
+      "buy_price": 6.8,
       "chance": null,
       "club": 3,
       "name": "Evanilson",
@@ -247,8 +321,8 @@
       "playing": true,
       "points": 6.0,
       "position": "FWD",
-      "price": 6.7,
-      "selling_price": 6.7,
+      "price": 6.8,
+      "selling_price": 6.8,
       "status": "a"
     },
     {
