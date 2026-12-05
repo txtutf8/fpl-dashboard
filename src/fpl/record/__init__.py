@@ -15,6 +15,9 @@ The back-test is in-sample: main's settings were chosen on its rows (risk R4). T
 Step 1.9: prices.score() scores FPL's own price forecast against the real price changes (prices.py). It reads step 2's
 price tables only; it is not part of the thirteen tables.
 
+Step 11.1a: parts.table() and parts.season() split each player's FPL points per gameweek into eight parts, from FPL's
+own breakdown in the results files (parts.py). Not part of the thirteen tables either.
+
 The check: python -m src.fpl.record.check
 """
 

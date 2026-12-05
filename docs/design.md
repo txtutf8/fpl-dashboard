@@ -331,7 +331,7 @@ The back-test of today's Track record tab, moved here so Record stays one answer
 ### Data the lean screens need
 | Data | Where it comes from | Status |
 |---|---|---|
-| Season points by part, per player (playing, goals, assists, clean sheets, saves, defending, bonus, points lost) | FPL's own breakdown per match (`explain` in `data/gameweeks/gwNN.json.gz`): the points per stat, summed per player and part. Points lost: goals conceded, cards, own goals, missed penalties. Saves include saved penalties | **New.** Checked 5 Dec 2026 for 8 players: the parts add up to FPL's season total. Build it in `src/fpl/record/` (tracking), not in the loader: the loader is on the hourly jobs' path |
+| Season points by part, per player (playing, goals, assists, clean sheets, saves, defending, bonus, points lost) | FPL's own breakdown per match (`explain` in `data/gameweeks/gwNN.json.gz`): the points per stat, summed per player and part. Points lost: goals conceded, cards, own goals, missed penalties. Saves include saved penalties | **Built** (step 11.1a, 5 Dec 2026): `src/fpl/record/parts.py`, `parts.table` and `parts.season`. Real data: 8,588 rows (GW1 to GW13), every row's parts equal FPL's points, every season equals FPL's total. In tracking, not in the loader: the loader is on the hourly jobs' path |
 | Minutes per player per gameweek | `stats.minutes` in the same files (step 2's tables) | Exists |
 | Expected so far, week by week | Step 11a's tables | Exists |
 | The last played gameweek's projection per squad place | The saved projection file of that gameweek | Exists |

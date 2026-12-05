@@ -49,12 +49,14 @@ flowchart TD
     MT --> MS[Model team's points, step 6a.1]
     D --> MS
     T --> SF[Expected so far per player,<br/>step 11a: never saved]
+    D --> SP[Season points by part,<br/>step 11.1a: never saved]
     subgraph S3[3. Tracking]
         T
         B
         W
         MS
         SF
+        SP
     end
     S1 --> APP[Dashboard: shows all three]
     S2 --> APP
@@ -97,6 +99,7 @@ The work is split into standalone steps. See `docs/steps/README.md`. This page e
 - Step 11b gives the app the Forecast look, a new header and four sections: Week, Players, Plan and Record. Today's tabs moved into them unchanged. Every time shows in the reader's time zone.
 - Step 11c adds a page for each player: his season so far against the model, his next match and his forecast to GW38. It replaces the panel "How the number is built".
 - Step 11d rebuilds Week: the deadline, last week, the call with its 10 runs, flags, your lineup in three views and the plan's next weeks. It replaces the Your team tab's content.
+- Step 11.1a splits every player's FPL points per gameweek into eight parts, from FPL's own breakdown. No screen shows them yet: step 11.1e draws them.
 
 ## Step 1: data collector (version 1.3)
 
@@ -3954,3 +3957,118 @@ Hand-made data only: made-up names, the made-up squad world of the advice tests 
 | Two names give the same three letters | The second takes other letters ("BAC", "BKC"). | Read the full name in the moves lines or a screen reader's label. |
 | No played column | A line says why: a first squad, or no results saved yet. | Expected; it shows after the results are saved. |
 | Your team's advice fails | A plain card with the message and R18's lines. The switch still opens the model team. | Tell the chat with the message. |
+
+## Step 11.1a: season points by part (5 Dec 2026)
+
+**Result:** every player's FPL points per gameweek, in eight parts from FPL's own breakdown. The parts add up to FPL's points.
+
+No screen shows them yet: step 11.1e's build-up screen draws them. The step file is `docs/steps/step-11.1a-season-parts.md`.
+The rules come from `docs/design.md`: "Data the lean screens need" (first row) and lean decision 10. Risk: R7.
+Not on the hourly jobs' path: the code is in `src/fpl/record/` (tracking), which the hourly jobs do not run.
+
+### The map: FPL's items to eight parts
+FPL's results file gives each player a breakdown per match (`explain`): one item per scoring rule, with its points.
+| Part | FPL's items |
+|---|---|
+| `playing` | `minutes` |
+| `goals` | `goals_scored` |
+| `assists` | `assists` |
+| `clean_sheets` | `clean_sheets` |
+| `saves` | `saves`, `penalties_saved` |
+| `defending` | `defensive_contribution` |
+| `bonus` | `bonus` |
+| `points_lost` (0 or less) | `goals_conceded`, `yellow_cards`, `red_cards`, `own_goals`, `penalties_missed` |
+| `other` | an item that is not in the map: kept, never dropped |
+The map is one table in the code (`ITEMS` in `src/fpl/record/parts.py`). A new FPL rule needs one new line there.
+
+### The two tables (`src/fpl/record/parts.py`)
+Nothing is saved: tracking scores, it does not save (spheres rule 4).
+| Function | One row per | Columns |
+|---|---|---|
+| `parts.table(as_of, data_dir)` | player and gameweek | `player_id`, `gameweek`, `fixtures`, the eight parts, `other`, `total` (FPL's points) |
+| `parts.season(as_of, data_dir)` | player | the sums of the eight parts, `other` and `total`; `weeks` (gameweeks with a row), `weeks_played` (minutes above 0) |
+- **The parts add up:** in every row, the eight parts plus `other` equal `total`. `total` is FPL's own `total_points`, not our sum.
+- **A double gameweek (F48):** both matches' items add into one row. `fixtures` = 2.
+- **A blank gameweek:** a player with no match has no row. If FPL still gives him points, the row stays with `fixtures` = 0, so no point is lost.
+- **A missing results file (F40):** that gameweek has no row. `weeks` is lower, so "a week this season" (sum ÷ `weeks`) stays a true average.
+- **`as_of`:** a gameweek counts only when step 2's results table counts it at that time (from the next deadline). No look-ahead.
+- **An unknown item (F47):** its points go to `other`. The check names it.
+- **No total from FPL:** `total` stays empty. The loader never guesses a value. The check counts the row.
+
+### The check line (step 4 check)
+- OK: "Season points by part: 8,588 rows, GW1 to GW13; the parts equal FPL's points in every row; the season equals FPL's total for 677 of 677 players (the GW14 deadline copy, saved 04 Dec 11:06 UTC)."
+- PROBLEM, one line each: rows whose parts differ from FPL's points; players whose season differs from FPL's total; an item the map does not know.
+- INFO: no results yet, or no deadline copy of the next gameweek yet (the season is then not compared).
+- The second source is the next gameweek's deadline copy (step 11a's rule). It is saved before any match of that gameweek, so it holds the points to the last finished gameweek exactly (R7).
+
+### Flow
+```mermaid
+flowchart TD
+    A[Results files: data/gameweeks] --> B{Does step 2 count<br/>the gameweek at as_of?}
+    B -- No --> C[No row for that gameweek]
+    B -- Yes --> D[For each player: the items of each match]
+    D --> E{Item in the map?}
+    E -- Yes --> F[Add its points to its part]
+    E -- No --> G[Add its points to other;<br/>note its name]
+    F --> H{A match in the gameweek,<br/>or points?}
+    G --> H
+    H -- No: a blank --> C
+    H -- Yes --> I[One row: fixtures, eight parts,<br/>other, FPL's total]
+    I --> J[Season: sums, weeks, weeks played]
+    I --> K{Parts = FPL's points?}
+    J --> L{Season = FPL's total in the<br/>next deadline copy?}
+    K -- No --> P[PROBLEM: the rows]
+    L -- No --> Q[PROBLEM: the players]
+    G --> R[PROBLEM: the item's name]
+    K -- Yes --> S[OK line]
+    L -- Yes --> S
+    J --> T[Step 11.1e: the build-up screen]
+```
+
+### Chunks
+| Chunk | What it does | Why it is necessary |
+|---|---|---|
+| The map (`ITEMS`) | Each of FPL's 13 items goes to one part. | One place to change when FPL adds a rule. |
+| `parts.table` | One row per player per gameweek, from the results files. | The week-by-week source of the build-up screen. |
+| `parts.season` | The sums per player, `weeks` and `weeks_played`. | The season figures and "a week this season". |
+| A check line (`src/fpl/record/check.py`) | Rows against FPL's points; the season against FPL's total; unknown items. | Proof that the table is right, every run (R7). |
+
+### Changes to accept
+| Change | Why |
+|---|---|
+| `season` also has `other`. The step file lists the eight parts and `total`. | Else the season's parts do not add up to `total` when FPL adds an item. |
+| The season check reads the next gameweek's deadline copy, not the newest copy. Today both are the GW14 copy. | After a gameweek ends, the newest copy is one gameweek behind until the next window. The check would print a false PROBLEM for days. It is step 11a's rule. |
+| `total` is FPL's `total_points` (step 2's table), not the parts' sum. | The check compares the parts with a number the map did not make (R7). |
+| A player with no match has no row, unless FPL gives him points. | `fixtures` is 1 or 2, as the step file says. A point is never dropped. |
+| The gameweeks and the minutes come from step 2's `player_gameweeks` with `as_of`. | One rule for "a gameweek counts", not a copy of it. Both reads take 0.5 s together. |
+| `season(given=...)` takes a read already made. | The check reads the files once. The app can do the same in step 11.1e. |
+| A missing FPL total stays empty, and the row counts as not adding up. | The loader never guesses a value. |
+| The check prints one count line and one PROBLEM line per fault. A gap in the gameweeks shows as "(none for GW5)". | Each fault gets its own line and its own fix. |
+
+### Result on real data (5 Dec 2026)
+- **Rows:** 8,588 rows, GW1 to GW13. Every row has one fixture (no double gameweek yet).
+- **Rows whose parts differ from FPL's points:** 0.
+- **Season against FPL's total:** equal for 677 of 677 players (the GW14 deadline copy, saved 04 Dec 11:06 UTC).
+- **Items:** the 13 items of the map, no other. `other` is 0 in every row. `points_lost` is 0 or less in every row.
+- **`points_modification` and `modified`:** 0 and false in every row (a new case, F51).
+- **Season sums of all players:** playing 6,692; goals 1,653; assists 960; clean sheets 1,884; saves 175; defending 954; bonus 828; points lost −1,265.
+- **Time:** 0.5 s for the table and the season together (the limit is 5 s).
+- **The step 4 check:** the new line is OK. The check still exits 1 for one older line: "Ranges (live, main, 2026-27), DEF low: 81.7% … 60 rows" (GW13, the first live gameweek).
+  `main` prints the same line without this change. It is a question for the chat, not a fault of this step.
+
+### The tests
+Hand-made files only (`tests/record/fake_parts.py`): no real data, no team ID.
+- **Season points by part** (`tests/record/test_record_parts.py`): the map has the 13 items and eight parts; the hand-made season uses every item; the columns and types;
+  each item goes to its part; the parts add up in every row; `points_lost` is 0 or less; a double gameweek sums both matches; a blank gameweek has no row;
+  points with no match are kept; an unknown item goes to `other`; `as_of` leaves out a gameweek known later; the gameweeks equal step 2's at four times;
+  a missing results file; no results; the season sums and weeks; the season equals FPL's total; no total from FPL stays empty; nothing is written.
+- **The check line:** OK on the hand-made season; PROBLEM for an unknown item, for a row that does not add up, and for a season that differs; a missing file shows in the line; INFO with no deadline copy and with no results.
+- `tests/test_spheres.py` passes: nothing in spheres 1 and 2 imports the new module.
+
+### What can go wrong
+| Problem | How you see it | What to do |
+|---|---|---|
+| FPL adds a scoring rule | The check prints PROBLEM with the item's name. Its points sit in `other`; step 11.1e shows an "Other" row. | Add the item to `ITEMS` with its part. A new part changes the Outputs: update the step file first. |
+| A results file is missing | The count line says "(none for GW5)", and the season check prints PROBLEM. | Step 1 backfills the file on its next run. If it does not, tell the chat. |
+| FPL corrects points after the deadline copy | The season check prints PROBLEM for those players. | Compare with the newest daily file. Tell the chat. |
+| FPL changes points through `points_modification` | The row check prints PROBLEM for that player and gameweek (F51). | Find what the field means, then add it to the parts. |

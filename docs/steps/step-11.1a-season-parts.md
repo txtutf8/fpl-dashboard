@@ -2,7 +2,8 @@
 
 **Result:** every player's FPL points per gameweek, split into eight parts from FPL's own breakdown, so the build-up screen (step 11.1e) can show what he really scored a week.
 
-**Status:** Planned (5 Dec 2026). The first lean electric step (`docs/design.md`, decision 10 of "Lean electric: decisions on the open points"). No screen.
+**Status:** Built (5 Dec 2026). Real data: 8,588 rows, GW1 to GW13; 0 rows whose parts differ from FPL's points; the season equals FPL's total for 677 of 677 players (the GW14 deadline copy); 0.5 s.
+Eight changes to accept: `docs/how-it-works.md`, "Step 11.1a", "Changes to accept". Planned 5 Dec 2026 as the first lean electric step (`docs/design.md`, decision 10 of "Lean electric: decisions on the open points"). No screen.
 Not on the hourly jobs' path: the code goes in `src/fpl/record/` (tracking), which the hourly jobs do not run.
 
 **Depends on:** step 1 (the results files `data/gameweeks/gwNN.json.gz`, with FPL's `explain` per player), step 2 (its rule for when a results file counts, with `as_of`). Only their Outputs.
@@ -47,12 +48,12 @@ The eight parts and FPL's items (the 13 items seen in GW1 to GW13 on 5 Dec 2026)
 - **Speed:** under 5 seconds for 13 gameweeks on the build machine (the app loads it in the background, step 11a's way).
 
 ## Done when
-- [ ] `parts.table` and `parts.season` return the columns above, for hand-made files with every one of the 13 items, a double gameweek, a blank gameweek, and an unknown item.
-- [ ] Tests: the parts add up in every row; `points_lost` is 0 or less; a double gameweek sums both matches; an unknown item goes to `other`; `as_of` leaves out a gameweek saved later.
-- [ ] On real data: every row adds up (8,588 rows for GW1 to GW13 on 5 Dec 2026, more by the build); the season equals FPL's `total_points` for every player FPL lists. Write the counts in the pull request.
-- [ ] The check line is OK on real data; a test proves it prints PROBLEM for an unknown item.
-- [ ] `tests/test_spheres.py` still passes: nothing in spheres 1 and 2 imports the new module.
-- [ ] `docs/how-it-works.md` (a short section with a Mermaid flowchart), `docs/edge-cases.md` (F47, F48) and the status table are updated.
+- [x] `parts.table` and `parts.season` return the columns above, for hand-made files with every one of the 13 items, a double gameweek, a blank gameweek, and an unknown item.
+- [x] Tests: the parts add up in every row; `points_lost` is 0 or less; a double gameweek sums both matches; an unknown item goes to `other`; `as_of` leaves out a gameweek saved later.
+- [x] On real data: every row adds up (8,588 rows for GW1 to GW13 on 5 Dec 2026, more by the build); the season equals FPL's `total_points` for every player FPL lists. Write the counts in the pull request.
+- [x] The check line is OK on real data; a test proves it prints PROBLEM for an unknown item.
+- [x] `tests/test_spheres.py` still passes: nothing in spheres 1 and 2 imports the new module.
+- [x] `docs/how-it-works.md` (a short section with a Mermaid flowchart), `docs/edge-cases.md` (F47, F48) and the status table are updated.
 
 ## How to check
 - `python -m pytest -q tests/record`
