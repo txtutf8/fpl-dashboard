@@ -18,7 +18,7 @@
 | A2 | Role and the manager's trust | ✅ history (steps 3b, 3b.1, 3b.2) | gameweek files | — |
 | A3 | Rotation from cup and European matches | ⏳ step 9 | a new source | step 9 |
 | A4 | Team news, press conferences, predicted line-ups | 🔴 step 12. Largest gap we can close (30 Nov 2026): a regular who drops out after the deadline explains 46% of the minutes surprises in big misses | a new source | step 12 |
-| A5 | A new manager | 🔴 | dates of changes | step 4.3: misses in the first 6 matches after a change |
+| A5 | A new manager | 🔴 | dates of changes (public: they can be collected later) | step 4.3: misses in the first 6 matches after a change. First live case 5 Dec 2026: Man Utd (edge case A9) |
 | A6 | Game state: big favourites take stars off early | 🔴 | step 3a odds | step 4.3: 60–89 minutes against the team's win chance |
 | A7 | One yellow card from a ban | 🔴 small | cards per player | step 4.3 |
 
@@ -26,6 +26,7 @@
 | # | Driver | Status | Data | Test |
 |---|---|---|---|---|
 | B1 | Team attack strength | ✅ step 3a | — | — |
+| B9 | A team's level falls or rises fast within a season (form declining fast) | 🟡 slow: 120-day half-life, season start at last season's final ratings | gameweek files (xG), past seasons | step 4.3: each club's gap per match against its xG gap. Evidence and guess: edge case C7. A fix (faster ratings, or a season start moved toward average) is a challenger |
 | B2 | Opponent defence, home or away | ✅ step 3a | — | — |
 | B3 | His share of the team's xG and xA | ✅ step 3c | — | — |
 | B4 | Penalty taker | 🔴 | FPL's `penalties_order`: in past seasons (one value per season), in this season's deadline copies, and in the daily file from step 1.6 (built 30 Nov 2026; step 2's `players` table) | step 4.3, then a variant |
@@ -45,6 +46,7 @@
 |---|---|---|---|---|
 | D1 | Bonus | 🟡 per 90 minutes, not tied to his goals in the match | gameweek files | step 4.3: bonus misses in matches with a goal or a clean sheet |
 | D2 | Double and blank gameweeks | ✅ fixtures (step 3d); ⏳ predicting them (step 10) | — | — |
+| D3 | Noise off the pitch: protests, owners, staff changes (a director of football), contract talk | 🔴 by decision (5 Dec 2026): not an input | dates from the news; not saved | step 4.3, only if club misses line up with such dates. If it hurts a team, it shows in its xG (B9) |
 
 ## Step 4.3: the residual check (planned 30 Nov 2026)
 - Input: step 3d's back-test (past seasons) and later the live record: each player-match with its real minus projected points, split by part (step 4.1).
@@ -52,6 +54,7 @@
 - Output: a ranked list, "driver, extra points per match, chance of pure luck, data we have". Build the top ones as challenger variants.
 - Watch for look-ahead: past seasons' set-piece orders are one value from the end of the season. Mark those results as "with hindsight".
 - Cheap: no new data source for the first pass.
+- Live cases to include (5 Dec 2026): Man Utd's gap (edge cases A9, C2, C7) and the other clubs in C7. Use xG, not points, to tell a real fall from bad luck.
 - Also tests step 4.4's stats (`docs/steps/step-4.4-own-stats.md`): the club defence factor (C2), the threat trend (B6), with or without a teammate (A4, B3), early substitutions (A6).
 
 ## Step 1.6: set-piece takers in the daily file (built 30 Nov 2026; step file: `docs/steps/step-1.6-set-pieces.md`)

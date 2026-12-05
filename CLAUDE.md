@@ -170,6 +170,8 @@ Since step 11f (4 Dec 2026) Plan is the new screen: a switch Your team · Model 
   the model's misses (step 4.3). A driver that explains the misses becomes a challenger variant; what is left is luck.
   Research review (`docs/literature.md`, 30 Nov 2026): most findings are covered or too small. Work from it: team news (step 12), penalty takers (1.6, 4.3),
   the error by outcome band (4.2). FBref lost its xG data in Jan 2026: not an xG source.
+- **Form declining fast and noise off the pitch (5 Dec 2026):** no change now. Man Utd scored 178 points below our projection in GW1–13 (largest gap of any club); Pochettino benched Cunha and Mbeumo with no FPL flag.
+  Team ratings and roles follow in a few matches; step 4.3 tests it against xG (drivers A5, B9; edge cases A9, C7). A fix is a challenger. Protests, owners and staff changes are not inputs (driver D3): weak evidence, and a real effect shows in xG. Overrides (step 6c) cover news the model cannot see.
 - **Finishing and luck:** goals − xG is mostly luck. A player's finishing factor is pulled hard toward 1.0. The Track record shows luck per player.
   Step 3c (29 Nov 2026): the factor is 1.0 for all players. Its gain was within chance (1.1 to 1.3 standard errors; it needs 2), and only 1% of a first-half gap repeats.
 - **Points engine (step 3d, 29 Nov 2026):** per bucket, goals = team goals × 0.96 (own goals score for no player) × xG share × minutes ÷ 90;
