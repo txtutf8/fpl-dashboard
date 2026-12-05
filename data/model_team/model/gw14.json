@@ -12,14 +12,14 @@
     "best": {
       "better_in": 4,
       "chip": "3xc",
-      "gain": 0.39,
+      "gain": 0.4975,
       "last": false,
       "passes": false,
       "runs": [
         -11.0,
         -7.0,
         -5.0,
-        -3.0,
+        -2.0,
         -1.0,
         0.0,
         1.0,
@@ -28,7 +28,7 @@
         11.0
       ],
       "set": 1,
-      "share": 0.486
+      "share": 0.4785
     },
     "captain": null,
     "chip": null,
@@ -104,87 +104,87 @@
       {
         "chip": "3xc",
         "gameweek": 14,
-        "value": 5.8355
+        "value": 5.87
       },
       {
         "chip": "bboost",
         "gameweek": 14,
-        "value": 1.799
+        "value": 1.8195
       },
       {
         "chip": "3xc",
         "gameweek": 15,
-        "value": 5.4455
+        "value": 5.3725
       },
       {
         "chip": "bboost",
         "gameweek": 15,
-        "value": 1.9675
+        "value": 1.9615
       },
       {
         "chip": "freehit",
         "gameweek": 15,
-        "value": 2.4695
+        "value": 2.81
       },
       {
         "chip": "3xc",
         "gameweek": 16,
-        "value": 5.16
+        "value": 5.202
       },
       {
         "chip": "bboost",
         "gameweek": 16,
-        "value": 2.02
+        "value": 2.05
       },
       {
         "chip": "freehit",
         "gameweek": 16,
-        "value": 4.7245
+        "value": 4.428
       },
       {
         "chip": "3xc",
         "gameweek": 17,
-        "value": 5.086
+        "value": 5.005
       },
       {
         "chip": "bboost",
         "gameweek": 17,
-        "value": 2.012
+        "value": 1.9875
       },
       {
         "chip": "freehit",
         "gameweek": 17,
-        "value": 0.724
+        "value": 0.694
       },
       {
         "chip": "3xc",
         "gameweek": 18,
-        "value": 4.9365
+        "value": 5.0235
       },
       {
         "chip": "bboost",
         "gameweek": 18,
-        "value": 2.136
+        "value": 2.179
       },
       {
         "chip": "freehit",
         "gameweek": 18,
-        "value": 1.4965
+        "value": 1.5245
       },
       {
         "chip": "3xc",
         "gameweek": 19,
-        "value": 5.2365
+        "value": 5.1935
       },
       {
         "chip": "bboost",
         "gameweek": 19,
-        "value": 2.1095
+        "value": 2.035
       },
       {
         "chip": "freehit",
         "gameweek": 19,
-        "value": 1.5375
+        "value": 1.5345
       }
     ]
   },
@@ -254,7 +254,7 @@
       "used_in": null
     }
   ],
-  "code_version": "697843dd670e970850cf65f693605294aaa5ef4e",
+  "code_version": "db1d873708d40986480d497290e3998917190da0",
   "deadline_time": "2026-12-05T11:00:00Z",
   "expected": 52.7055,
   "first_squad_swaps": 10,
@@ -275,54 +275,54 @@
     19
   ],
   "missed": [],
-  "model_clock": "2026-12-05T10:07:50Z",
+  "model_clock": "2026-12-05T10:38:04Z",
   "moves": [],
   "numbers": "xpts",
   "plan": {
     "best": {
       "better_in": 6,
-      "gain": 7.303,
+      "gain": 7.5415,
       "hits": 0,
       "later": 5,
       "now": [],
       "runs": [
-        -20.0,
-        -11.0,
+        -19.0,
+        -10.0,
         -5.0,
         -1.0,
         3.0,
         7.0,
-        11.0,
-        15.0,
-        21.0,
-        31.17
+        12.0,
+        16.0,
+        22.0,
+        32.0
       ],
-      "share": 0.68,
+      "share": 0.6795,
       "this_week": null
     },
     "followed": {
       "better_in": 6,
-      "gain": 7.303,
+      "gain": 7.5415,
       "hits": 0,
       "later": 5,
       "now": [],
       "runs": [
-        -20.0,
-        -11.0,
+        -19.0,
+        -10.0,
         -5.0,
         -1.0,
         3.0,
         7.0,
-        11.0,
-        15.0,
-        21.0,
-        31.17
+        12.0,
+        16.0,
+        22.0,
+        32.0
       ],
-      "share": 0.68,
+      "share": 0.6795,
       "this_week": null
     },
     "passes": false,
-    "plans": 23,
+    "plans": 24,
     "settings": {
       "beam": 20,
       "chip_min_gain": 2.0,
@@ -347,7 +347,7 @@
         "captain": 426,
         "captain_name": "B.Fernandes",
         "chip": null,
-        "expected": 52.6005,
+        "expected": 52.838,
         "fixed": true,
         "free_transfers": null,
         "gameweek": 14,
@@ -360,7 +360,7 @@
         "captain": 411,
         "captain_name": "Haaland",
         "chip": "3xc",
-        "expected": 50.711,
+        "expected": 50.5155,
         "fixed": false,
         "free_transfers": 1,
         "gameweek": 15,
@@ -380,7 +380,7 @@
         "captain": 411,
         "captain_name": "Haaland",
         "chip": "freehit",
-        "expected": 50.852,
+        "expected": 51.0195,
         "fixed": false,
         "free_transfers": 1,
         "gameweek": 16,
@@ -400,7 +400,7 @@
         "captain": 426,
         "captain_name": "B.Fernandes",
         "chip": null,
-        "expected": 48.103,
+        "expected": 47.9855,
         "fixed": false,
         "free_transfers": 1,
         "gameweek": 17,
@@ -413,7 +413,7 @@
         "captain": 426,
         "captain_name": "B.Fernandes",
         "chip": "bboost",
-        "expected": 46.703,
+        "expected": 46.9835,
         "fixed": false,
         "free_transfers": 2,
         "gameweek": 18,
@@ -439,7 +439,7 @@
         "captain": 4,
         "captain_name": "Gabriel",
         "chip": null,
-        "expected": 51.1015,
+        "expected": 51.041,
         "fixed": false,
         "free_transfers": 1,
         "gameweek": 19,
@@ -456,11 +456,11 @@
       }
     ]
   },
-  "players_saved_at": "2026-12-05T10:07:19Z",
+  "players_saved_at": "2026-12-05T10:37:26Z",
   "players_source": "deadline",
   "problem": "",
   "returns_to": null,
-  "saved_at": "2026-12-05T10:08:08Z",
+  "saved_at": "2026-12-05T10:38:17Z",
   "settings": {
     "beam": 20,
     "chip_min_gain": 2.0,
@@ -525,7 +525,7 @@
       "name": "Diop",
       "player_id": 259,
       "playing": true,
-      "points": 2.2795,
+      "points": 2.2796,
       "position": "DEF",
       "price": 3.8,
       "selling_price": 3.8,
@@ -616,7 +616,7 @@
       "name": "Gibbs-White",
       "player_id": 480,
       "playing": true,
-      "points": 4.3859,
+      "points": 4.3858,
       "position": "MID",
       "price": 7.9,
       "selling_price": 7.9,
