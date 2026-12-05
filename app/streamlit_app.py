@@ -84,6 +84,8 @@ from app import player_view as PLV  # noqa: E402
 from app import players_render as PLR  # noqa: E402
 from app import players_view as PSV  # noqa: E402
 from app import projections_view as PV  # noqa: E402
+from app import record_lean as RL  # noqa: E402
+from app import record_render as RR  # noqa: E402
 from app import record_view as RV  # noqa: E402
 from app import render as R  # noqa: E402
 from app import sections  # noqa: E402
@@ -100,7 +102,6 @@ from src.fpl.optimizer import plan as PL  # noqa: E402
 from src.fpl import team as T  # noqa: E402
 from src.fpl.optimizer import team as MT  # noqa: E402
 from src.fpl.record import model_team as RM  # noqa: E402
-from src.fpl.record.scoreboard import IN_SAMPLE  # noqa: E402
 
 PAGE_ROWS = 20  # rows of the list at first; "Show more" adds this many
 
@@ -144,6 +145,32 @@ export default function (component) {
 """
 
 
+RECORD_JS = """
+export default function (component) {
+  const { parentElement, data, setTriggerValue } = component;
+  const root = parentElement.querySelector('.fpl-rec');
+  if (!root) return;
+  root.innerHTML = data.html;
+  // Step 11.1c: a tap on a row of Record, a circle or a button of the spot check sends its data-tap value to the page,
+  // which opens the row (one at a time) or fills the circle. Links (the Advanced metrics row) set the address in the
+  // app, as in the nav boxes. One handler for the box.
+  root.onclick = (event) => {
+    const tap = event.target.closest('[data-tap]');
+    if (tap && root.contains(tap)) {
+      event.preventDefault();
+      setTriggerValue('tap', tap.dataset.tap);
+      return;
+    }
+    const link = event.target.closest('a[href^="?"]');
+    if (!link || !root.contains(link)) return;
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+    event.preventDefault();
+    setTriggerValue('go', link.getAttribute('href'));
+  };
+}
+"""
+
+
 @st.cache_resource
 def background() -> sources.Background:
     return sources.Background()
@@ -162,6 +189,14 @@ def nav_component():
     """Step 11.1b: the header, the tab bar and the Advanced links. Plain HTML in the page (no style scope of its own:
     the page's CSS applies); a plain tap on a link sends its address back to the page (a one-shot trigger)."""
     return st.components.v2.component("fpl_nav", html="<div class='fpl-nav'></div>", js=NAV_JS, isolate_styles=False)
+
+
+@st.cache_resource
+def record_component():
+    """Step 11.1c: Record's boxes (the rows, the spot check). Plain HTML in the page (the page's CSS applies); a tap on a
+    row, a circle or a button sends its data-tap value back (a one-shot trigger), a link its address."""
+    return st.components.v2.component("fpl_record", html="<div class='fpl-rec'></div>", js=RECORD_JS,
+                                      isolate_styles=False)
 
 
 @st.cache_data(ttl=600, show_spinner=False)
@@ -218,6 +253,7 @@ if CODE_CHANGED:  # the slow tables in memory were made with the old code
     background.clear()
     tap_component.clear()  # the component keeps its CSS until it is made again (step 5.1 changed the CSS)
     nav_component.clear()  # step 11.1b: the same, for its script
+    record_component.clear()  # step 11.1c: the same
     fpl_team.clear()  # step 1.8: the answers were cleaned by the old code
     fpl_live.clear()  # step 4.5: the same
     live_score.clear()
@@ -564,170 +600,155 @@ def model_team_live_line(gameweek: int, key: str) -> tuple[str, bool]:
 
 def plan_model(bg: sources.Background, live_gw: int | None = None):
     """The model team's plan from its newest saved file (decision 1): the summary, the lanes, its move line and the
-    rule line in small print; at the bottom the card "Model team: points" (until step 11g). It reads only saved files
-    (data/model_team/, data/gameweeks/); during a live gameweek also FPL's live answers."""
+    rule line in small print. Step 11.1c: its points moved to Record (the row "Model team"). It reads only saved files
+    (data/model_team/)."""
     key = sources.model_team_key()
     res, _ = bg.get("model_team", key, sources.model_team_data, wait=True)
     if res is None or res.error:
         show_error("The model team", res.error if res else "no result")
         return
     score: RM.Score = res.value
-    if MT.MODEL in score.newest:
-        gameweek, decision = score.newest[MT.MODEL]
-        now = freshness.utc_now()
-        sq = PNV.from_file(decision)
-        try:
-            deadlines = sources.deadline_times()
-        except Exception:  # the missed line and the chips' set ends are extra
-            deadlines = None
-        s = PNV.summary(sq)
-        s["lines"] = [x for x in [PNV.missed_line(gameweek, deadlines, now)] if x] + s["lines"]
-        show(PNR.summary(s, top=MV.when_line(decision, now)))
-        played = model_played_column(score.files.get(MT.MODEL, {}), gameweek, live_gw)
-        show(PNR.lanes(PNV.lanes(sq, played), PNV.moves_lines(sq), MV.chip_lines(decision, deadlines),
-                       note=PNV.no_played_line(sq, gameweek) if played is None else ""))
-        show(PNR.small_print([MV.move_line(decision), MV.chip_line(decision),
-                              f"{MV.detail_line(decision)} {MV.RULES}"]))
-    else:
+    if MT.MODEL not in score.newest:
         show(PNR.message(MV.NO_FILE, PNV.SWITCH[PNV.MODEL]))
-        if score.rows.empty:
-            return
-    live_line, has_points = model_team_live_line(live_gw, key) if live_gw is not None else ("", False)
-    show(R.model_team_record(MV.tiles(RM.totals(score.rows)), MV.table_rows(RM.by_gameweek(score.rows)),
-                                MV.TEAM_NAMES, live_line, MV.LIVE_NOTE if has_points else "", MV.NO_SCORE,
-                                MV.SCORE_NOTE))
+        return
+    gameweek, decision = score.newest[MT.MODEL]
+    now = freshness.utc_now()
+    sq = PNV.from_file(decision)
+    try:
+        deadlines = sources.deadline_times()
+    except Exception:  # the missed line and the chips' set ends are extra
+        deadlines = None
+    s = PNV.summary(sq)
+    s["lines"] = [x for x in [PNV.missed_line(gameweek, deadlines, now)] if x] + s["lines"]
+    show(PNR.summary(s, top=MV.when_line(decision, now)))
+    played = model_played_column(score.files.get(MT.MODEL, {}), gameweek, live_gw)
+    show(PNR.lanes(PNV.lanes(sq, played), PNV.moves_lines(sq), MV.chip_lines(decision, deadlines),
+                   note=PNV.no_played_line(sq, gameweek) if played is None else ""))
+    show(PNR.small_print([MV.move_line(decision), MV.chip_line(decision),
+                          f"{MV.detail_line(decision)} {MV.RULES}"]))
 
 
-# ---------- Track record tab ----------
+# ---------- Record (step 11.1c: lean) and its two Advanced screens ----------
 
 @st.fragment(run_every=5)
 def wait_for_backtest(bg: sources.Background, key: str):
+    """Reruns the page when the back-test is ready (about 3 minutes after a restart). The rows say "loading"."""
     res, _ = bg.get("backtest", key, lambda: sources.record_data("backtest"))
     if res is not None and res.key == key:
         st.rerun()
-    st.info("The back-test is loading (about 3 minutes). This box updates by itself.")
 
 
-def scoreboard(live: sources.Result | None, bt: sources.Result | None) -> str:
-    """Step 4.2: the Scoreboard card. The live record first, the back-test below it, marked in-sample."""
-    variant = sources.main_variant()
-    parts = []
-    for kind, res in (("live", live), ("backtest", bt)):
-        rec = res.value if res is not None and not res.error else None
-        if kind == "live":
-            start = next((v.get("start_gameweek") for v in rec.variants if v.get("role") == "main"), None) if rec else None
-            empty = (f"No live gameweek is scored yet. The live scoreboard starts when GW{start}'s results are saved."
-                     if start else "No live gameweek is scored yet.")
-        else:
-            empty = "The back-test part is loading." if res is None else "The back-test did not load."
-        if rec is None:
-            parts.append(R.scoreboard_part("Live" if kind == "live" else "Back-test · in-sample", None, empty))
-            continue
-        t = rec.tables
-        season = RV.scoreboard_season(t, kind)
-        totals = RV.scoreboard_totals(t, variant, season) if season else None
-        bands = R.bands_table(RV.outcome_bands(t, variant, season)) if totals else ""
-        if kind == "live":
-            parts.append(R.scoreboard_part(
-                f"Live · {RV.season_label(season)}" if season else "Live", totals, empty,
-                bar=R.bar_line(rec.bar, RV.bar_total(t, variant), rec.bar_problems)
-                + ("" if rec.bar_problems else R.bar_boxes(rec.bar, RV.bar_gameweeks(t, variant, rec.bar))),
-                gameweeks=R.scoreboard_gameweeks(RV.scoreboard_gameweeks(t, variant, season)) if totals else "",
-                bands=bands))
-        else:
-            parts.append(R.scoreboard_part(f"Back-test · {RV.season_label(season or '')} · in-sample", totals, empty,
-                                           note=IN_SAMPLE, bands=bands))
-    return R.scoreboard_card(*parts)
+def record_tap(key: str):
+    """Step 11.1c: a tap in a record box (its trigger "tap") changes the session state before the next run: one open
+    row, a spot check circle, "All match" or "Something's different" (record_lean.apply_tap). Nothing is stored."""
+    value = st.session_state.get(key)
+    tap = value.get("tap") if hasattr(value, "get") else None
+    if tap:
+        RL.apply_tap(st.session_state, tap, times.day_clock(freshness.utc_now()))
 
 
-def so_far_section(gameweek: int):
-    """Step 4.5: the card "GWnn so far (provisional)" above the Scoreboard. A failure shows in the card; the rest of
-    the tab works."""
+def show_record(key: str, html: str) -> None:
+    """Record's boxes: the rows (a tap opens one), the spot check's circles and buttons, the Advanced metrics links."""
+    record_component()(key=key, data={"html": html}, on_tap_change=partial(record_tap, key),
+                       on_go_change=partial(go_to, key))
+
+
+def record_so_far(gameweek: int):
+    """Step 4.5: the live gameweek's provisional numbers (SoFar), or None and why. A failure shows in its row."""
     try:
         with st.spinner(f"Reading GW{gameweek} from FPL…"):
             answers = fpl_live(gameweek)
-            s = live_score(gameweek, str(answers.fetched_at), sources.record_key("live"), answers)
+            return live_score(gameweek, str(answers.fetched_at), sources.record_key("live"), answers), None
     except L.LiveError as exc:
-        show(R.so_far_card(gameweek=gameweek, message=exc.message))
-        return
+        return None, exc.message
     except Exception as exc:  # FPL's live answers hold no personal data: the details help
-        show(R.so_far_card(gameweek=gameweek, message=f"The numbers {LIVE_UNREADABLE} Details: "
-                                                          f"{type(exc).__name__}: {exc}"))
-        return
-    show(R.so_far_card(s))
+        return None, f"The numbers {LIVE_UNREADABLE} Details: {type(exc).__name__}: {exc}"
 
 
-def record_tab(bg: sources.Background, live_gw: int | None = None):
-    if live_gw is not None:  # step 4.5: only during a live gameweek; else nothing is fetched
-        so_far_section(live_gw)
+def record_model_team(bg: sources.Background, live_gw: int | None) -> RL.Row | None:
+    """The row "Model team" (Forecast decision 1): step 6a.1's score, from the saved files; during a live gameweek also
+    each team's points so far. None when the score did not load (the page says so; the other rows work)."""
+    key = sources.model_team_key()
+    res, _ = bg.get("model_team", key, sources.model_team_data, wait=True)
+    if res is None or res.error:
+        show_error("The model team's points", res.error if res else "no result")
+        return None
+    line, has_points = model_team_live_line(live_gw, key) if live_gw is not None else ("", False)
+    return RL.model_team(res.value, line, MV.LIVE_NOTE if has_points else "")
+
+
+def record(bg: sources.Background, status: freshness.Status):
+    """Record (docs/design.md, "Screen: Record (lean)"; step 11.1c): the test as a ring, then one row per part of the
+    answer, one open at a time; then the Advanced metrics row and R4's line. The live record first; the back-test
+    loads in the background and its lines say "loading" until then."""
+    live_gw = live_gameweek(status)
+    bg.get("spot", sources.spot_key(), sources.spot_data)  # starts now: Running hot names its players with it
+    so, so_message = record_so_far(live_gw) if live_gw is not None else (None, None)
     live, _ = bg.get("live", sources.record_key("live"), lambda: sources.record_data("live"), wait=True)
     bt_key = sources.record_key("backtest")
     bt, bt_stale = bg.get("backtest", bt_key, lambda: sources.record_data("backtest"))
-    show(scoreboard(live, bt))
-    if bt is None:  # one box for the whole tab; it reruns the page when the back-test is ready
+    if live is None or live.error:
+        show_error("The track record", live.error if live else "no result")
+        return
+    rec: sources.RecordData = live.value
+    t, variant = rec.tables, sources.main_variant()
+    btt = bt.value.tables if bt is not None and not bt.error else None
+    bt_note = (f"The back-test did not load. Details: {bt.error}" if bt is not None and bt.error
+               else "" if bt is not None else RL.LOADING)
+    season_key = sources.season_so_far_key()
+    season, _ = bg.get("season_so_far", season_key, sources.season_so_far)
+    spot, _ = bg.get("spot", sources.spot_key(), sources.spot_data, wait=True)
+    names = spot.value if spot is not None and not spot.error else None
+    rows = [RL.so_far(so, live_gw, so_message)] if live_gw is not None else []
+    rows += [RL.how_far_off(t, variant, btt, bt_note), RL.floor_to_ceiling(t, variant, btt, bt_note),
+             RL.too_high_or_low(btt, variant, t, bt_note), RL.why_we_missed(t, variant), RL.biggest_misses(t, variant),
+             RL.running_hot(season.value if season is not None and not season.error else None,
+                            names.players if names else None, names.teams if names else None,
+                            season.error if season is not None and season.error else ""),
+             RL.luck(t, variant)]
+    model = record_model_team(bg, live_gw)
+    rows += [x for x in (model, RL.comparison(t, rec.variants)) if x is not None]
+    price, _ = bg.get("price_score", sources.price_score_key(), sources.price_score, wait=True)
+    rows.append(RL.price_forecast(price.value if price is not None and not price.error else None))
+    loading = "Updating the back-test with new data…" if bt_stale and bg.busy("backtest") else ""
+    ring = RL.ring(t, variant, rec.bar, rec.bar_problems, so)
+    show_record("record", RR.record(ring, rows, RL.open_row(st.session_state), ADV.row("record"), loading))
+    if price is not None and price.error:
+        show_error("FPL's price forecast", price.error)
+    if bt is None:
         wait_for_backtest(bg, bt_key)
-    live_ok = live is not None and live.value is not None and RV.has_rows(live.value.tables)
-    kinds = ["Live", "Back-test"]
-    kind = st.segmented_control("Record", kinds, default="Live" if live_ok else "Back-test", key="record_kind",
-                                required=True, label_visibility="collapsed") or ("Live" if live_ok else "Back-test")
-    st.caption("Each projection is saved at the deadline and cannot change later.")
-    if kind == "Back-test":
-        st.caption("Back-test: projections made afterwards for past gameweeks, with only the data from before "
-                   "each deadline.")
-        if bt is None:
-            return  # the box above updates by itself
-        if bt_stale and bg.busy("backtest"):
-            st.caption("Updating the back-test with new data…")
-        res = bt
-    else:
-        res = live
-    if res is None or res.error:
-        show_error("The track record", res.error if res else "no result")
+    if season is None:
+        wait_for_season(bg, season_key)
+
+
+def backtest_screen(bg: sources.Background, status: freshness.Status, screen, player):
+    """Advanced · Back-test by season (docs/design.md; no picture): the season choice, then that season's back-test in
+    the lean row shape, one row open at a time. Every number is step 4's (the old Back-test view's)."""
+    bt_key = sources.record_key("backtest")
+    bt, bt_stale = bg.get("backtest", bt_key, lambda: sources.record_data("backtest"))
+    if bt is None:
+        st.caption(RL.LOADING)
+        wait_for_backtest(bg, bt_key)
         return
-    rec: sources.RecordData = res.value
-    t = rec.tables
-    variant = sources.main_variant()
-    if kind == "Live" and not RV.has_rows(t):
-        start = next((v.get("start_gameweek") for v in rec.variants if v.get("role") == "main"), None)
-        st.info(f"The live record starts when GW{start}'s results are saved. Until then, see the back-test. "
-                "The luck table below already uses this season's goals and assists.")
-        newest = RV.newest_season(t) or ""
-        show(R.luck_table(RV.luck(t, variant, newest), RV.season_label(newest),
-                             RV.luck_rarity(t, variant, newest)))
+    if bt.error:
+        show_error("The back-test", bt.error)
         return
-    options = RV.seasons(t)
-    season = st.selectbox("Season", options, format_func=RV.season_label, key=f"season_{kind}") \
-        if len(options) > 1 else options[0]
-    comparison = R.comparison_card(RV.comparison(t, rec.variants, season))
-    if comparison:  # only with 2+ active variants
-        show(comparison)
-    fpl_note = "FPL's own projection is saved only from GW13 of 2026/27."
-    show(R.kpis(RV.key_numbers(t, variant, season), fpl_note))
-    a, b = st.columns(2, gap="medium")
-    with a:
-        show(R.calibration_chart(RV.calibration(t, variant, season)))
-    with b:
-        show(R.bias_chart(RV.bias(t, variant, season), RV.bias_text))
-        show(R.reasons_bar(RV.reasons(t, variant, season)))
-    shown = RV.season_label(season if season != RV.ALL else RV.newest_season(t) or "")
-    show(R.luck_table(RV.luck(t, variant, season), shown, RV.luck_rarity(t, variant, season)))
-    show(R.misses_list(RV.misses(t, variant, season), shown))
-
-
-# ---------- FPL's price forecast against the real changes (step 1.9) ----------
-
-def price_section(bg: sources.Background):
-    res, _ = bg.get("price_score", sources.price_score_key(), sources.price_score, wait=True)
-    if res is None or res.error:
-        show_error("FPL's price forecast", res.error if res else "no result")
+    if bt_stale and bg.busy("backtest"):
+        st.caption("Updating the back-test with new data…")
+    rec: sources.RecordData = bt.value
+    options = RL.seasons(rec.tables)
+    if not options:
+        st.info("The back-test has no scored gameweek.")
         return
-    show(R.price_card(res.value))
+    season = st.selectbox("Season", options, format_func=RV.season_label, key="backtest_season")
+    rows = RL.backtest_rows(rec.tables, sources.main_variant(), season, rec.variants)
+    show_record("backtest", RR.backtest(rows, RL.open_row(st.session_state, "bt")))
 
 
-# ---------- Spot check (risk R7) ----------
-
-def spot_check_section(bg: sources.Background):
-    """3 random players to compare with the FPL site. The players stay the same until the button picks others."""
+def spot_screen(bg: sources.Background, status: freshness.Status, screen, player):
+    """Advanced · Spot check (picture 23; risk R7): 3 random players you can pick, five lines each, a circle per line.
+    The ticks and the result live in the session only (lean decision 6). The players stay until the button picks
+    others."""
     res, _ = bg.get("spot", sources.spot_key(), sources.spot_data, wait=True)
     if res is None or res.error:
         show_error("The spot check", res.error if res else "no result")
@@ -737,9 +758,13 @@ def spot_check_section(bg: sources.Background):
     gameweek = SC.next_gameweek(d.gameweeks, freshness.utc_now())
     picked = SC.pick(SC.candidates(d.players, d.played), seed)  # step 5.1: players the FPL site lists
     rows = SC.rows(d.players, d.teams, d.fixtures, gameweek, d.last_points, picked)
-    show(R.spot_check(rows, gameweek, d.last_gameweek, d.list_saved_at))
+    st.session_state[RL.SPOT_ALLOWED] = sorted(RL.all_ticks(rows))  # the circles a tap may fill
+    ticks = set(st.session_state.get(RL.SPOT_TICKS, ()))
+    show_record("spot", RR.spot(rows, ticks, st.session_state.get(RL.SPOT_RESULT), d.last_gameweek, d.list_saved_at,
+                                gameweek))
     if st.button("Pick 3 other players", key="spot_new"):
         st.session_state["spot_seed"] = random.randrange(1_000_000_000)
+        RL.reset_spot(st.session_state)
         st.rerun()
 
 
@@ -848,21 +873,14 @@ def plan(bg: sources.Background, status: freshness.Status):
         plan_model(bg, live_gameweek(status))
 
 
-def record(bg: sources.Background, status: freshness.Status):
-    """Record: today's "Track record" tab, its price card and the spot check, unchanged (step 11g rebuilds it)."""
-    bg.get("spot", sources.spot_key(), sources.spot_data)  # starts now; the spot check at the end waits for it
-    record_tab(bg, live_gameweek(status))
-    price_section(bg)
-    spot_check_section(bg)
-
-
 SECTION_VIEWS = {"week": week, "players": players, "plan": plan, "record": record}
 
 # ---------- the Advanced tab (step 11.1b) ----------
 
 # The views of the built Advanced screens: name -> view(bg, status, screen, player). Steps 11.1c to 11.1g add theirs
 # and set built=True in advanced.SCREENS (a test checks that the two agree).
-ADVANCED_VIEWS: dict = {}
+ADVANCED_VIEWS: dict = {"spot-check": spot_screen, "back-test": backtest_screen}
+ADVANCED_LINES = {"spot-check": (RL.SPOT_LINE,), "back-test": (RL.R4_BACKTEST_TOP,)}  # under each screen's title
 
 
 def advanced(bg: sources.Background, status: freshness.Status, screen: ADV.Screen | None, note: str, player):
@@ -870,7 +888,7 @@ def advanced(bg: sources.Background, status: freshness.Status, screen: ADV.Scree
     if screen is None:
         show_nav("advanced", ADV.index(ADV.SCREENS, note))
         return
-    show(ADV.frame(screen))
+    show(ADV.frame(screen, ADVANCED_LINES.get(screen.name, ())))
     view = ADVANCED_VIEWS.get(screen.name)
     if view is not None:
         view(bg, status, screen, PLV.player_id(player) if player is not None else None)

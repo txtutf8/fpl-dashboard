@@ -45,7 +45,7 @@ GROUPS = {
     "record": ("RECORD", "Is our data right? How did past seasons go?"),
 }
 
-# The 10 screens (the step file's table). None is built in step 11.1b.
+# The 10 screens (the step file's table). Step 11.1c built the two of RECORD.
 SCREENS = (
     Screen("call-runs", "The call: 10 runs", "the call: 10 runs", "week", "11.1d"),
     Screen("twenty-matches", "20 matches like this one", "20 matches", "player", "11.1e", player=True),
@@ -55,8 +55,8 @@ SCREENS = (
     Screen("hot-cold", "Hot and cold", "hot and cold", "players", "11.1f"),
     Screen("price-tonight", "Price tonight", "price tonight", "players", "11.1f"),
     Screen("squad-lanes", "Squad lanes", "squad lanes", "plan", "11.1g"),
-    Screen("spot-check", "Spot check", "spot check", "record", "11.1c"),
-    Screen("back-test", "Back-test by season", "back-test by season", "record", "11.1c"),
+    Screen("spot-check", "Spot check", "spot check", "record", "11.1c", built=True),
+    Screen("back-test", "Back-test by season", "back-test by season", "record", "11.1c", built=True),
 )
 
 

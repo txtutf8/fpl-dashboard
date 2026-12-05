@@ -58,8 +58,8 @@ def test_rows_from_step_2s_tables(tmp_path):
     gw = SC.next_gameweek(d.gameweeks, T("2026-08-14T12:00:00Z"))
     rows = {r["player_id"]: r for r in SC.rows(d.players, d.teams, d.fixtures, gw, d.last_points, [10, 11, 20, 999])}
     assert gw == 3 and set(rows) == {10, 11, 20}  # an unknown player is left out
-    assert rows[10] == {"player_id": 10, "name": "Striker", "position": "FWD", "club": "NEW1", "price": 10.6,
-                        "flag": "No flag", "news": "", "next": "CLU4 (H)", "points": 0}
+    assert rows[10] == {"player_id": 10, "name": "Striker", "position": "FWD", "club": "NEW1",
+                        "club_name": "New Name", "price": 10.6, "flag": "No flag", "news": "", "next": "CLU4 (H)", "points": 0}
     assert rows[11]["flag"] == "Doubtful, 50%" and rows[11]["news"] == "Knock - 50% chance of playing"
     assert rows[20]["next"] == "CLU3 (H)"
     d1 = SC.rows(d.players, d.teams, d.fixtures, gw, {10: 10}, [10])[0]

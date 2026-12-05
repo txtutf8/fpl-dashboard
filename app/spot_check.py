@@ -74,9 +74,11 @@ def opponents(team_id, gameweek: int | None, fixtures: pd.DataFrame, short_names
 
 def rows(players: pd.DataFrame, teams: pd.DataFrame, fixtures: pd.DataFrame, gameweek: int | None,
          last_points: dict, picked: list[int]) -> list[dict]:
-    """One row per picked player: name, position, club, price, flag, news, next opponent and last gameweek's points.
-    players: the newest player list (one row per player)."""
+    """One row per picked player: name, position, club (its short and its full name), price, flag, news, next opponent
+    and last gameweek's points. players: the newest player list (one row per player).
+    Step 11.1c: club_name, the full name, for the line "Club" of the Spot check (picture 23: "Man City")."""
     short = dict(zip(teams["team_id"].astype(int), teams["short_name"].astype(str)))
+    full = dict(zip(teams["team_id"].astype(int), teams["name"].astype(str))) if "name" in teams else {}
     by_id = players.drop_duplicates("player_id", keep="last").set_index("player_id")
     out = []
     for pid in picked:
@@ -89,6 +91,7 @@ def rows(players: pd.DataFrame, teams: pd.DataFrame, fixtures: pd.DataFrame, gam
         out.append({
             "player_id": pid, "name": str(p.get("name")), "position": str(p.get("position")),
             "club": short.get(int(team), "?") if pd.notna(team) else "?",
+            "club_name": full.get(int(team), "?") if pd.notna(team) else "?",
             "price": float(p["price"]) if pd.notna(p.get("price")) else None,
             "flag": word, "news": news,
             "next": opponents(team, gameweek, fixtures, short),
