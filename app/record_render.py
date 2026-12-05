@@ -181,7 +181,13 @@ def top_end_lines(s: dict | None, title: str = "Season so far") -> str:
               f"{_vs([('FPL', c['fpl']), ('avg', c['average']), ('best', c['best'])], 1)}</li>"
             + f"<li><b>Typical error</b> {num(e['ours'], 2)} · "
               f"{_vs([('FPL', e['fpl']), ('season avg', e['average'])]) or '–'}</li>"
-            + f"<li><b>Range</b> {rng}</li></ul>")
+            + f"<li><b>Range</b> {rng}</li></ul>" + _line(escape(TOP_END_NOTE)))
+
+
+# Step 4.2's scoreboard note, kept with its numbers (step 11.1c).
+TOP_END_NOTE = ("Top 20: the real points per player of the 20 highest projections. Captain: the real points × 2 of the "
+                "number 1 (0 if he did not play). Typical error: on the same players as FPL's number. Points are whole "
+                "numbers, so about 93% inside p10–p90 is expected, not 80%.")
 
 
 def key_lines(k: dict | None, fpl_note: str = "FPL's own projection is saved only from GW13 of 2026/27.") -> str:
@@ -427,7 +433,7 @@ def body_luck(r: L.Row) -> str:
     for x in lk.itertuples(index=False):
         chance = f"{100 * x.chance:.1f}%" if x.chance >= 0.001 else "<0.1%"
         items.append(
-            f"<li><div class='rc-lk'><b>{escape(str(x.name))}</b><span class='rc-rare'>How rare {chance} · "
+            f"<li><div class='rc-lk'><b>{escape(str(x.name))}</b><span class='rc-rare'>How rare {escape(chance)} · "
             f"{escape(str(x.chance_of))}</span></div><span class='rc-subl'>{escape(str(x.position))} · "
             f"{int(x.goals)} goals from {x.xg:.1f} xG, {int(x.assists)} assists from {x.expected_assists:.1f}</span>"
             f"<span class='rc-subl'>{luck_cell('Goals − xG', x.goals_gap, x.goals_score)} · "

@@ -16,6 +16,8 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
+from app import record_lean as L
+from app import record_render as RR
 from app import record_view as RV
 from app import render as R
 from app import style as S
@@ -363,11 +365,9 @@ def test_a_selected_segment_is_violet_fill_with_white_text():
 # ---------- cards and tones ----------
 
 def test_cards_carry_their_kind():
-    assert R.card("x").startswith("<div class='card k-plain'>")
-    for html in (R.reasons_bar(pd.DataFrame(columns=["reason", "label", "share"])), R.scoreboard_card("", ""),
-                 R.price_card(None)):
-        assert "k-plain" in html  # step 11b: no edge colour per card kind
-    assert "k-live" in R.so_far_card(gameweek=14, message="x")  # provisional: an amber edge
+    assert R.card("x").startswith("<div class='card k-plain'>")  # step 11b: no edge colour per card kind
+    # Step 11.1c: Record has no cards; this gameweek so far is a row with an amber note (provisional).
+    assert "Provisional. Bonus points can still change." in RR.body_so_far(L.so_far(None, 14, "x"))
     assert "class='warn flags'" in R.flag_alerts(["a"], "b")
     assert set(S.CARDS) == {"plain", "live", "call"}  # step 11f: the move card went with the pitch
     for kind in S.CARDS:
@@ -422,14 +422,17 @@ def test_bar_gameweeks_come_from_step_4_2s_results():
     assert RV.bar_gameweeks(bar_status([]), "main", BAR) == {}
 
 
-def test_bar_boxes():
-    html = R.bar_boxes(BAR, {13: "pass", 14: "fail", 15: "no data"})
-    assert html.count("<div class='gwb ") == 6 and "aria-label='Bar GW13–GW18'" in html
-    assert "<div class='gwb pass' role='listitem'><b>GW13</b><span>pass</span></div>" in html
-    assert "<div class='gwb fail' role='listitem'><b>GW14</b><span>fail</span></div>" in html
-    assert "<div class='gwb none' role='listitem'><b>GW15</b><span>no data</span></div>" in html
-    assert "<div class='gwb none' role='listitem'><b>GW18</b><span></span></div>" in html  # before the results
-    assert R.bar_boxes(None, {}) == ""
+def test_the_rings_six_parts():
+    """Step 11.1c: the bar's six gameweeks are the ring's six parts (step 5.2's boxes are gone). The words for screen
+    readers say each part's result (rule: colour never alone)."""
+    parts = [{"gameweek": g, "state": s} for g, s in
+             zip(range(13, 19), ["pass", "fail", "no data", "provisional pass", "not yet", "not yet"])]
+    html = RR.ring_svg(parts)
+    assert html.startswith("data:image/svg+xml;base64,")  # an <img> data URL (st.html removes inline SVG)
+    ring = {"label": "THE TEST · GW13–18", "parts": parts, "centre": 1.9, "versus": None,
+            "headline": "Needs 4 of 6 weeks. 1 passed so far.", "lines": [], "alt": "GW13 pass, GW14 fail"}
+    card = RR.test_card(ring)
+    assert "aria-label='GW13 pass, GW14 fail'" in card and "Needs 4 of 6 weeks. 1 passed so far." in card
 
 
 def test_nothing_moves_and_no_glow_on_table_cells():
@@ -439,33 +442,30 @@ def test_nothing_moves_and_no_glow_on_table_cells():
         assert "box-shadow" not in rule[1] or "inset" in rule[1], rule  # a still edge on the tapped row only
 
 
-# ---------- chunk 8: Record's error cards in Slate (decision 9) ----------
+# ---------- step 11.1c: Record's error rows in Slate (Forecast decision 9, the step file) ----------
 
-def test_the_bias_chart_and_the_misses_are_slate_with_the_sign_the_side_and_a_word():
-    """A miss either way is an error: Slate marks, never lime or magenta. The sign, the side and a word say the way."""
-    b = pd.DataFrame({"position": ["GK", "DEF", "MID", "FWD"], "bias": [0.4, -0.3, 0.1, None]})
-    html = R.bias_chart(b, RV.bias_text)
-    assert html.count(f"background:{S.SLATE}") == 3
-    assert S.LIME not in html and S.MAGENTA not in html
-    assert "left:50.0%" in html and "left:12.5%" in html  # too high: right of the line; too low: left of it
+def test_too_high_or_low_is_slate_with_the_sign_the_side_and_a_word():
+    """A miss either way is an error: a Slate arm (CSS), a white dot, never lime or magenta. The sign, the side and a
+    word say the way."""
+    c = pd.DataFrame({"group": ["0–2", "2–4", "4–6"], "rows": [100, 100, 0], "projected": [1.0, 3.0, None],
+                      "actual": [0.6, 4.0, None], "difference": [0.4, -1.0, None]})
+    html = RR.bands_chart(c)
+    assert S.LIME not in html and S.MAGENTA not in html and "background:" not in html  # colours from the CSS only
+    assert "left:50.0%;width:10.0%" in html and "left:25.0%;width:25.0%" in html  # too high: right; too low: left
+    assert "+0.40" in html and "−1.00" in html and "Plus means too high." in html
+    assert re.search(rf"\.rc-axis \.arm \{{[^}}]*background: {S.SLATE};", S.PAGE_CSS)
+    b = pd.DataFrame({"position": ["GK", "DEF"], "bias": [0.4, -0.3], "rows": [10, 20]})
+    html = RR.position_lines(b)
     assert "Too high by 0.40" in html and "Too low by 0.30" in html
-    assert "◀ Left of the line = too low. Right of the line = too high ▶." in html
-    m = pd.DataFrame({"gameweek": [12, 13], "name": ["Over", "Under"], "projected": [7.0, 1.0], "actual": [1, 9],
-                      "reason": ["minutes", "luck"], "error": [6.0, -8.0]})
-    html = R.misses_list(m, "2026/27")
-    assert "<span class='slate'>+6.0</span><span class='sub'>too high</span>" in html
-    assert "<span class='slate'>−8.0</span><span class='sub'>too low</span>" in html
-    assert "class='good'" not in html and "class='bad'" not in html
-    assert "+ = too high, − = too low." in html
-    assert re.search(rf"table\.fpl \.slate, \.slate \{{ color: {S.SLATE};", S.TABLE_CSS)
 
 
-def test_calibration_and_why_we_missed_are_neutral():
-    """Neither is a gain or a loss: Slate (and Faint mark for the second bar), never lime or magenta."""
-    c = pd.DataFrame({"group": ["0–2", "2–4"], "rows": [10, 0], "projected": [1.0, None], "actual": [1.2, None],
-                      "difference": [-0.2, None]})
-    html = R.calibration_chart(c)
-    assert f"background:{S.SLATE}" in html and f"background:{S.FAINT}" in html and S.LIME not in html
+def test_why_we_missed_is_slate_and_misses_are_good_or_bad_with_a_sign():
+    """Why we missed is neither a gain nor a loss: Slate bars. Biggest misses and Running hot compare scored with
+    expected: good (ahead) or bad (behind), always with a sign (the step file)."""
     r = pd.DataFrame({"reason": ["minutes"], "label": ["Minutes and rotation"], "share": [0.4]})
-    html = R.reasons_bar(r)
-    assert f"background:{S.SLATE}" in html and S.LIME not in html
+    html = RR.body_why(L.Row(L.WHY, "", "", L.INFO, {"reasons": r, "top": ["Minutes and rotation"], "top_share": 0.4}))
+    assert f"background:{S.SLATE}" in html and S.LIME not in html and S.MAGENTA not in html
+    up = RR.track_row({"name": "Up", "sub": "MID", "expected": 2.0, "scored": 14, "gap": 12.0}, 0, 20, True, 1)
+    down = RR.track_row({"name": "Down", "sub": "FWD", "expected": 8.0, "scored": 1, "gap": -7.0}, 0, 20, True, 1)
+    assert "<b class='rc-gap good'>+12.0</b>" in up and f"background:{S.GOOD}" in up
+    assert "<b class='rc-gap bad'>−7.0</b>" in down and f"background:{S.BAD}" in down

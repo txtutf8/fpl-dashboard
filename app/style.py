@@ -137,11 +137,8 @@ table.fpl .good, .good {{ color: {GOOD}; font-weight: 600; }}
 table.fpl .bad, .bad {{ color: {BAD}; font-weight: 600; }}
 /* Step 1.9's price marks: "look here" in amber; the arrow and the word say which way (rule: colour never alone). */
 table.fpl .sub.good, table.fpl .sub.bad {{ color: {AMBER}; font-weight: 500; }}
-/* Record's error cards (decision 9): a miss either way is an error, so Slate; the sign and a word give the way. */
-table.fpl .slate, .slate {{ color: {SLATE}; font-weight: 600; }}
 table.fpl .muted, .muted {{ color: {MUTED}; }}
 table.fpl td.wrap {{ white-space: normal; min-width: 80px; }}
-table.fpl.spot th {{ white-space: normal; vertical-align: bottom; }}
 """
 
 # ---------- shared notes, step 5.2's ten dots and step 6b's plan strip (Week's fold-out) ----------
@@ -881,43 +878,10 @@ h1, h2, h3, h4, .hd {{ font-family: {DISPLAY} !important; font-weight: 700 !impo
    its words stay white, and the minus sign says which way. */
 .tile .bad, .tile .floor {{ color: {TEXT}; }}
 .tile .sub {{ color: {MUTED}; font-size: 11px; }}
-.kpis {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin-bottom: 14px; }}
-.kpi {{ background: {SURFACE}; border: 1px solid {LINE}; border-radius: {R_TILE}; padding: 12px 14px; }}
-.kpi .lbl {{ color: {MUTED}; font-size: 12.5px; }}
-.kpi .val {{ font-family: {DISPLAY}; font-weight: 700; font-size: 26px; line-height: 1.25; color: {TEXT}; }}
-.kpi .sub {{ color: {MUTED}; font-size: 12px; }}
 .bar-track {{ background: {TRACK}; border-radius: 4px; height: 10px; width: 100%; position: relative; }}
-.bar-fill {{ height: 10px; border-radius: 4px; }}
-.legend {{ display: flex; align-items: center; gap: 6px; font-size: 12px; color: {MUTED}; flex-wrap: wrap;
-  font-family: {BODY}; }}
-.legend .sw {{ width: 22px; height: 12px; border-radius: 3px; display: inline-block; }}
 .total {{ display: flex; justify-content: space-between; align-items: baseline; }}
 .total .val {{ font-family: {DISPLAY}; font-weight: 700; font-size: 32px; color: {TEXT}; }}
 .compare {{ background: {SURFACE_2}; border-radius: 12px; padding: 10px 12px; font-size: 13px; }}
-.cal {{ display: flex; gap: 10px; align-items: flex-end; height: 170px; padding-top: 20px; }}
-.cal .grp {{ flex: 1; display: flex; flex-direction: column; align-items: center; height: 100%; justify-content: flex-end; }}
-.cal .pair {{ display: flex; gap: 3px; align-items: flex-end; width: 100%; justify-content: center; flex: 1; }}
-.cal .b {{ width: 40%; max-width: 26px; border-radius: 3px 3px 0 0; }}
-.cal .diff {{ font-size: 11px; color: {MUTED}; height: 16px; }}
-.cal .lbl {{ font-size: 12px; color: {MUTED}; margin-top: 4px; }}
-.diverge {{ display: grid; grid-template-columns: 40px 1fr 116px; gap: 6px; align-items: center; font-size: 13px;
-  margin: 4px 0; }}
-.diverge .axis {{ position: relative; height: 14px; background: {TRACK}; border-radius: 4px; }}
-.diverge .mid {{ position: absolute; left: 50%; top: -3px; bottom: -3px; width: 2px; background: {MUTED}; }}
-.reason {{ display: grid; grid-template-columns: minmax(0, 11.5em) 1fr 3em; gap: 8px; align-items: center;
-  font-size: 13px; margin: 5px 0; }}
-.reason span {{ overflow-wrap: anywhere; }}
-.reason b {{ text-align: right; font-variant-numeric: tabular-nums; }}
-/* Step 5.2: the bar's six gameweeks. Pass: lime edge; fail: magenta edge; no data or not scored yet: a dashed faint
-   edge. The word in each box says which (rule: colour never alone). */
-.gwbar {{ display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; margin: 8px 0 4px 0; }}
-.gwbar .gwb {{ border: 1.5px dashed {FAINT}; border-radius: 10px; padding: 5px 2px; text-align: center; min-width: 0; }}
-.gwbar .gwb b {{ display: block; font-family: {DISPLAY}; font-weight: 700; font-size: 12px; color: {MUTED}; }}
-.gwbar .gwb span {{ display: block; font-size: 11.5px; min-height: 16px; color: {MUTED}; }}
-.gwbar .gwb.pass {{ border: 1.5px solid {GOOD}; }}
-.gwbar .gwb.pass span {{ color: {GOOD}; font-weight: 600; }}
-.gwbar .gwb.fail {{ border: 1.5px solid {BAD}; }}
-.gwbar .gwb.fail span {{ color: {BAD}; font-weight: 600; }}
 /* The amber boxes: the data banner under the header (risk R12) and FPL's flags on your players. */
 .warn {{ background: {AMBER_BOX}; border: 1px solid {AMBER}; border-radius: {R_CARD}; padding: 12px 16px;
   margin: 4px 0 14px 0; color: {TEXT}; font-family: {BODY}; font-size: 14px; }}

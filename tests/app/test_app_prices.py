@@ -12,7 +12,8 @@ import fake_prices as fp
 from app import projections_view as PV
 from app import players_render as PLR
 from app import players_view as PSV
-from app import render as R
+from app import record_lean as RL
+from app import record_render as RR
 from app import sources
 from src.fpl.record import prices
 
@@ -102,7 +103,12 @@ def test_a_new_hour_file_changes_the_projection_key(tmp_path):
     assert sources.projection_key(tmp_path, now) != before
 
 
-# ---------- the Track record card ----------
+# ---------- Record's row "Price forecast" (step 11.1c: was the Track record card) ----------
+
+def row_html(score) -> str:
+    row = RL.price_forecast(score)
+    return RR.row(row, True, RR.BODIES[row.key](row))
+
 
 def nights(tmp_path):
     """Night of 12 Aug (summer: UK midnight = 23:00 UTC): Striker rose as forecast, Mid One did not fall."""
@@ -113,8 +119,8 @@ def nights(tmp_path):
 
 
 def test_the_card_shows_the_nights_and_the_likelihood_table(tmp_path):
-    html = R.price_card(nights(tmp_path))
-    assert escape("FPL's price forecast") in html
+    html = row_html(nights(tmp_path))
+    assert "Price forecast" in html
     assert escape("1 night scored (2026-08-12). 1 of FPL's 2 forecast changes happened (50%).") in html
     assert "Wed 12 Aug" in html and "Happened" in html and "Foreseen" in html
     assert "1 of 2 (50%)" in html  # happened: 1 of the 2 forecast changes
@@ -123,13 +129,13 @@ def test_the_card_shows_the_nights_and_the_likelihood_table(tmp_path):
 
 
 def test_the_card_before_any_night_and_while_loading(tmp_path):
-    assert "Loading" in R.price_card(None)
-    html = R.price_card(prices.score(tmp_path))
-    assert "No night scored yet" in html and "<table" not in html
+    assert "Loading" in row_html(None)
+    html = row_html(prices.score(tmp_path))
+    assert "No night scored yet" in html and "The newest nights" not in html
 
 
 def test_a_night_that_is_not_scored_says_why(tmp_path):
     fp.write(tmp_path, fp.at(2026, 8, 12, 22), [fp.element(31, 90, 130, 5)])
     fp.write(tmp_path, fp.at(2026, 8, 13, 1), [fp.element(31, 91, 0)])  # before 03:00 UK: waiting
-    html = R.price_card(prices.score(tmp_path))
+    html = row_html(prices.score(tmp_path))
     assert "waiting for a file 3 hours or more after midnight" in html

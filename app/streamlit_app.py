@@ -44,13 +44,20 @@ switch for hidden players. A tap on a dot or a row opens the Player page (one ta
 Step 11f: Plan (plan_view.py, plan_render.py) replaces the Model team tab: a switch Your team · Model team (decision 1;
 with no team ID it opens on Model team), the plan's summary with its 10 runs, the squad lanes (one row per squad place,
 the last played gameweek, then this gameweek fixed and the next 5) and the rows under them. Your team's plan is Week's
-advice; the model team's comes from its newest saved file. The card "Model team: points" stays at the bottom of the
-model team's view until step 11g. The pitch (pitch.py) is deleted (decision 2).
+advice; the model team's comes from its newest saved file. The card "Model team: points" stayed at the bottom of the
+model team's view until step 11.1c moved it to Record. The pitch (pitch.py) is deleted (decision 2).
 Step 11.1b: the electric look (style.py, .streamlit/config.toml), a header with the deadline pill and, on the Player page
 and the Advanced screens, a back link (nav.py), a tab bar at the bottom with five tabs (Week · Players · Plan · Record ·
 Advanced) in place of step 11b's section bar, and the Advanced tab (advanced.py). The header, the tab bar and the
 Advanced links are plain links that set the address; the nav component turns a plain tap into a change of address
 without a reload, so the visit and its loaded tables stay. Today's screens changed colour only.
+Step 11.1c: Record lean (record_lean.py: the numbers and words; record_render.py: the HTML) replaces the Track record
+tab: the test as a ring (the bar's gameweeks; a live gameweek provisional), then one row per part of the answer, one
+open at a time (session state), How far off first. The rows take the old cards' numbers from the same tables: the
+scoreboard, the key numbers, calibration, bias, reasons, luck, misses, the model comparison, the price forecast, this
+gameweek so far (step 4.5) and the model team's points (step 6a.1; the card left Plan). Running hot reads step 11a.
+Two Advanced screens: Spot check (3 players, a circle per line; nothing stored, lean decision 6) and Back-test by
+season (R4's line on top). The older notes above name cards and tabs that are gone; they say what each step built.
 """
 
 from __future__ import annotations

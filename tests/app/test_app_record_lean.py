@@ -2,8 +2,10 @@
 Hand-made data only: step 4's fake world (tests/record/fake_record.py), hand-made bars, scores and live numbers. No
 real team ID anywhere.
 
-The same-numbers tests give the old Track record cards and the new screens the same tables and check that every number
-of the old card shows on the new screen, in the same format (the step file, "Same numbers")."""
+The same-numbers tests give the new screens step 4's, step 4.2's, step 4.5's, step 1.9's, step 5's and step 6a.1's
+tables and check that every number the old Track record card showed is on the new screen, in the same format (the step
+file, "Same numbers"). The first commit of step 11.1c ran them against the old cards too, with the same tables; they
+passed, and then the old cards were deleted. The texts each test checks are the old cards' texts."""
 
 import json
 import time
@@ -22,7 +24,6 @@ from app import record_render as RR
 from app import record_view as RV
 from app import render as R
 from app import sources
-from app import spot_check as SC
 from app import style as S
 from src.fpl import record
 from src.fpl.optimizer import team as T
@@ -59,12 +60,10 @@ def world(tmp_path_factory):
                            variants=sources.variants(vf))
 
 
-def check(texts_: list[str], new: str, old: str | None = None):
-    """Every text shows on the new screen (and on the old card, while it exists)."""
+def check(texts_: list[str], new: str):
+    """Every text shows on the new screen."""
     for text in texts_:
         assert text in new, f"new screen: {text!r}"
-        if old is not None:
-            assert text in old, f"old card: {text!r}"
 
 
 def _ok(x) -> bool:
@@ -120,12 +119,8 @@ def test_same_numbers_scoreboard_bar_and_key_numbers_live(world):
     g = RV.scoreboard_gameweeks(t, variant, season)
     b = RV.outcome_bands(t, variant, season)
     k = RV.key_numbers(t, variant, season)
-    old = (R.scoreboard_part("Live", s, "", bar=R.bar_line(world.bar, RV.bar_total(t, variant))
-                             + R.bar_boxes(world.bar, RV.bar_gameweeks(t, variant, world.bar)),
-                             gameweeks=R.scoreboard_gameweeks(g), bands=R.bands_table(b))
-           + R.kpis(k, "note"))
     new = body(L.how_far_off(t, variant, world.bt))
-    check(scoreboard_texts(s) + gameweek_texts(g) + bands_texts(b) + key_texts(k), new, old)
+    check(scoreboard_texts(s) + gameweek_texts(g) + bands_texts(b) + key_texts(k), new)
     # The bar: its verdict and its six gameweeks now draw the ring (same results, same counts).
     total = RV.bar_total(t, variant)
     ring = L.ring(t, variant, world.bar, world.problems)
@@ -146,14 +141,12 @@ def test_same_numbers_scoreboard_and_key_numbers_back_test_every_season(world):
         rows = {r.key: r for r in L.backtest_rows(bt, variant, season, world.variants)}
         new = body(rows[L.HOW_FAR])
         k = RV.key_numbers(bt, variant, season)
-        old = R.kpis(k, "note")
         texts_ = key_texts(k)
         if season in L._scoreboard_seasons(bt):
             s = RV.scoreboard_totals(bt, variant, season)
             b = RV.outcome_bands(bt, variant, season)
-            old += R.scoreboard_part("Back-test", s, "", bands=R.bands_table(b))
             texts_ += scoreboard_texts(s) + bands_texts(b)
-        check(texts_, new, old)
+        check(texts_, new)
         assert "Back-test" in new and "Tuned on it, so flattering." in new  # R4
 
 
@@ -173,15 +166,13 @@ def test_same_numbers_calibration_and_bias(world, kind):
     t = world.t if kind == "live" else world.bt
     for season in ([RV.newest_season(t)] if kind == "live" else RV.seasons(t)):
         c, b = RV.calibration(t, "main", season), RV.bias(t, "main", season)
-        old = R.calibration_chart(c) + R.bias_chart(b, RV.bias_text)
         if kind == "live":
             new = body(L.too_high_or_low(world.bt, "main", t))
             assert new.index("Live, 2026/27") > new.index("Back-test")  # the live block follows, labelled
             new = new[new.index("Live, 2026/27"):]
         else:
             new = body({r.key: r for r in L.backtest_rows(t, "main", season, world.variants)}[L.BIAS])
-        old_titles = old.replace("title='projected ", "").replace("title='actual ", "")
-        check(calibration_texts(c) + bias_texts(b), new, old_titles)
+        check(calibration_texts(c) + bias_texts(b), new)
 
 
 @pytest.mark.parametrize("kind", ["live", "backtest"])
@@ -192,7 +183,7 @@ def test_same_numbers_reasons_luck_misses(world, kind):
                 {L.WHY: L.why_we_missed(t, "main", season), L.LUCK: L.luck(t, "main", season),
                  L.MISSES: L.biggest_misses(t, "main", season)})
         r = RV.reasons(t, "main", season)
-        check([escape(x) for x in r["label"]] + [pct(x) for x in r["share"]], body(rows[L.WHY]), R.reasons_bar(r))
+        check([escape(x) for x in r["label"]] + [pct(x) for x in r["share"]], body(rows[L.WHY]))
         lk, rarity = RV.luck(t, "main", season), RV.luck_rarity(t, "main", season)
         lt = []
         for x in lk.itertuples(index=False):
@@ -203,12 +194,12 @@ def test_same_numbers_reasons_luck_misses(world, kind):
             lt += [signed(v, 1) for v in (x.goals_score, x.assists_score, x.points_luck) if _ok(v)]
         if rarity and rarity["gaps"]:
             lt += [f"Of {rarity['gaps']} gaps", f"Here: {rarity['rare']}."]
-        check(lt, body(rows[L.LUCK]), R.luck_table(lk, "", rarity).replace("<0.1%", "&lt;0.1%"))
+        check(lt, body(rows[L.LUCK]))
         m = RV.misses(t, "main", season)
         mt = [t_ for x in m.itertuples(index=False)
               for t_ in (escape(str(x.name)), f"GW{int(x.gameweek)}", f"{x.projected:.1f}", f"{int(x.actual)}",
                          f"{abs(x.error):.1f}")]
-        check(mt, body(rows[L.MISSES]), R.misses_list(m))
+        check(mt, body(rows[L.MISSES]))
 
 
 def test_same_numbers_model_comparison(world):
@@ -216,19 +207,16 @@ def test_same_numbers_model_comparison(world):
         for season in seasons_:
             c = RV.comparison(t, world.variants, season)
             row = L.comparison(t, world.variants, season)
-            texts_, new_only, old_only = [], [], []
+            texts_ = []
             for x in c.itertuples(index=False):
                 texts_ += [escape(str(x.variant)), f"GW{x.start_gameweek}", num(x.rmse, 3), num(x.mae, 3),
                            signed(x.bias), num(x.top5, 2)]
                 texts_ += [signed(x.rmse_difference, 3)] if _ok(x.rmse_difference) else []
                 if x.role != "main" and _ok(x.gameweeks) and x.gameweeks:
-                    # The same counts. The old card printed the table's numbers as they were (4.0 when the column
-                    # holds a gap); the new row prints whole numbers.
-                    new_only.append(f"in {int(x.better_gameweeks)} of {int(x.gameweeks)} gameweeks")
-                    old_only.append(f"in {x.better_gameweeks} of {x.gameweeks} gameweeks")
-            check(texts_, body(row), R.comparison_card(c))
-            check(new_only, body(row))
-            check(old_only, R.comparison_card(c))
+                    # The same counts. The old card printed the table's numbers as they were ("4.0" when the column
+                    # holds a gap, "nan" for no shared gameweek); the new row prints whole numbers.
+                    texts_.append(f"in {int(x.better_gameweeks)} of {int(x.gameweeks)} gameweeks")
+            check(texts_, body(row))
     one = [v for v in world.variants if v["role"] == "main"]
     assert L.comparison(world.t, one) is None  # one variant: no row
 
@@ -240,8 +228,7 @@ def test_same_numbers_this_gameweek_so_far():
     new = body(L.so_far(s))
     check(["6 of 10 matches finished, 312 players counted. 1 match postponed.", "16:40 UTC", "1.82", "FPL 2.21",
            "season avg 2.05", "0.97", "FPL 1.15", "season avg 1.17", "4.55", "FPL 2.95", "avg 4.30", "best 9.70",
-           "Striker 16", "Wall 30", "Mid &lt;b&gt;One&lt;/b&gt; 4", "Bonus points can still change"],
-          new, R.so_far_card(s))
+           "Striker 16", "Wall 30", "Mid &lt;b&gt;One&lt;/b&gt; 4", "Bonus points can still change"], new)
     assert L.so_far(s).value == "ours 1.82, FPL 2.21 · provisional" and L.so_far(s).word == "Info"
     none_yet = L.so_far(hand_so_far(players=0, errors={}))
     assert "The numbers show when the first match has finished." in body(none_yet)
@@ -252,10 +239,9 @@ def test_same_numbers_this_gameweek_so_far():
 
 def test_same_numbers_price_forecast(tmp_path):
     score = nights(tmp_path)
-    old = R.price_card(score)
     new = body(L.price_forecast(score))
     check([escape("1 night scored (2026-08-12). 1 of FPL's 2 forecast changes happened (50%)."), "Wed 12 Aug",
-           "1 of 2 (50%)", "+5", "Per likelihood", "Locked players have no forecast change"], new, old)
+           "1 of 2 (50%)", "+5", "Per likelihood", "Locked players have no forecast change"], new)
     assert L.price_forecast(score).value == "1 night scored · 50% of forecast changes happened"
     assert L.price_forecast(None).value == "Loading"
 
@@ -266,11 +252,9 @@ def test_same_numbers_spot_check():
             {"player_id": 2, "name": "New", "position": "DEF", "club": "FUL", "club_name": "Fulham", "price": None,
              "flag": "No flag", "news": "", "next": "No match", "points": None}]
     saved = pd.Timestamp("2026-11-30T04:30:00Z")
-    old = R.spot_check(rows, 13, 12, saved)
     new = RR.spot(rows, set(), None, 12, saved, 13)
     check(["Next match · GW13", "GW12 points", "£8.0m", "Doubtful, 75%", "ARS (H)", "Mid &lt;b&gt;One&lt;/b&gt;",
-           "Knock &lt;i&gt;x&lt;/i&gt;", "Mon 30 Nov, 04:30 UTC", "No flag", "No match", "MID · CHE", "DEF · FUL"],
-          new, old)
+           "Knock &lt;i&gt;x&lt;/i&gt;", "Mon 30 Nov, 04:30 UTC", "No flag", "No match", "MID · CHE", "DEF · FUL"], new)
     assert "<b>One</b>" not in new and "Chelsea" in new  # the club's full name (picture 23)
 
 
@@ -294,12 +278,10 @@ def test_same_numbers_model_team():
     score = RM.Score(rows, {T.MODEL: {2: {}, 3: {}}}, {})
     tiles = MV.tiles(RM.totals(rows))
     table = MV.table_rows(RM.by_gameweek(rows))
-    old = R.model_team_record(tiles, table, MV.TEAM_NAMES, "GW4 so far (provisional): Model team 38.", MV.LIVE_NOTE,
-                              note=MV.SCORE_NOTE)
     row = L.model_team(score, "GW4 so far (provisional): Model team 38.", MV.LIVE_NOTE)
     new = body(row)
     check(["110", "98", "55", "since GW2", "Model team +12 since GW2", "Model team −5 since GW3", "GW3", "GW2",
-           "missed deadline", "C (vice)", "A → B", "GW4 so far (provisional): Model team 38."], new, old)
+           "missed deadline", "C (vice)", "A → B", "GW4 so far (provisional): Model team 38."], new)
     # Forecast decision 1: the value line, and the word against FPL's numbers over the gameweeks both have (GW3).
     assert row.value == "Model team 110 · FPL's numbers 55 · No transfers 98"
     assert row.word == "Behind" and row.tone == L.BAD
@@ -358,6 +340,18 @@ def test_why_we_missed_watch_or_as_expected():
     r = pd.DataFrame({"label": ["Goals", "Minutes and rotation", "Clean sheets"], "share": [0.39, 0.36, 0.25]})
     assert L.word_reasons(r) == "As expected"
     assert L.word_reasons(r.iloc[0:0]) == "Info"
+
+
+def test_why_we_missed_value_line_uses_short_words(world):
+    """Picture 07: "Goals, minutes, clean sheets: 72%" fits one line; the open row keeps step 4's labels."""
+    from src.fpl.record import REASONS
+    assert set(L.SHORT_REASONS) == set(REASONS)  # a word for every reason of step 4
+    row = L.why_we_missed(world.t, "main")
+    r = RV.reasons(world.t, "main", RV.newest_season(world.t))
+    words = [L.SHORT_REASONS[c] for c in r["reason"].head(3)]
+    text = ", ".join(words)
+    assert row.value == f"{text[:1].upper()}{text[1:]}: {pct(r['share'].head(3).sum())}"
+    assert all(escape(x) in body(row) for x in r["label"])  # the bars keep step 4's labels
 
 
 def test_misses_hot_luck_comparison_price_and_so_far_say_info(world):
@@ -506,7 +500,7 @@ def test_biggest_misses_show_scored_against_expected_with_a_sign(world):
 def so_far_tables(players: list[tuple]) -> dict:
     p = pd.DataFrame(players, columns=["player_id", "expected", "scored", "minutes"])
     p["vs_model"] = p["scored"] - p["expected"]
-    summary = pd.DataFrame([{"first_gameweek": 1, "last_gameweek": 13, "live_from": 13, "left_out": 0,
+    summary = pd.DataFrame([{"first_gameweek": 1, "last_gameweek": 13, "live_from": 13, "left_out": [],
                              "starters_gap": 6.0, "starters": len(p)}])
     return {"players": p, "summary": summary}
 
@@ -534,6 +528,19 @@ def test_running_hot_names_a_clubs_defence_or_attack():
     assert "Regular starters average about +6" in html
 
 
+def test_running_hot_names_the_gameweeks_left_out():
+    """Edge case F40: a gameweek with results and no saved or rebuilt file is left out on both sides (step 11a's
+    summary.left_out, a list of gameweeks); the row's source line names it."""
+    so = so_far_tables([(1, 30, 70, 1100), (2, 40, 20, 1000)])
+    so["summary"] = pd.DataFrame([{"first_gameweek": 1, "last_gameweek": 13, "live_from": 13, "left_out": [5, 7],
+                                   "starters_gap": 6.0, "starters": 2}])
+    players, teams = names([(1, "A", "MID", 1), (2, "B", "FWD", 2)])
+    row = L.running_hot(so, players, teams)
+    assert "Left out on both sides: GW5, GW7, with no saved or rebuilt file." in row.body["source"]
+    assert "Left out" not in L.running_hot(so_far_tables([(1, 30, 70, 1100)]), players, teams).body["source"]
+    assert L.left_out({"left_out": np.float64(0)}) == [] and L.left_out({"left_out": np.array([4])}) == [4]
+
+
 def test_running_hot_attack_club_alone_and_no_club():
     players, teams = names([(1, "A", "MID", 1), (2, "B", "FWD", 1), (3, "C", "GK", 2), (4, "D", "DEF", 3),
                             (5, "E", "MID", 3), (6, "F", "FWD", 2)])
@@ -546,6 +553,10 @@ def test_running_hot_attack_club_alone_and_no_club():
     assert L.running_hot(lone, players, teams).value == "No club stands out"
     assert L.running_hot(None, players, teams).value == "Loading (about 30 seconds)"
     assert L.running_hot(None, None, None, "KeyError: 'x'").value == "Did not load"
+    # Players not in the player list: "Player 7", no "?" in the sub line, and no club named "?".
+    gone = L.running_hot(so_far_tables([(7, 30, 0, 900), (8, 30, 1, 900)]), players, teams)
+    assert gone.value == "No club stands out" and [x["sub"] for x in gone.body["behind"]] == ["", ""]
+    assert [x["name"] for x in gone.body["behind"]] == ["Player 7", "Player 8"]
 
 
 def test_floor_to_ceiling_draws_100_squares(world):

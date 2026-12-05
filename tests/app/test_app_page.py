@@ -55,6 +55,7 @@ def texts(at: AppTest) -> str:
     parts = [e.value for e in at.markdown] + [e.value for e in at.caption] + [e.value for e in at.info]
     parts += [getattr(e, "proto", None) and e.proto.body or "" for e in at.get("html")]
     parts += [nav_html(at, key) for key in ("hdr", "advanced", "tabs")]  # step 11.1b: the nav boxes
+    parts += [component_html(at, key) for key in ("record", "backtest", "spot")]  # step 11.1c: Record's boxes
     return "\n".join(str(p) for p in parts)
 
 
@@ -147,7 +148,7 @@ def test_expected_so_far_starts_in_the_background_and_no_screen_shows_it(page, m
 
 
 def test_every_section_shows_todays_tab_with_every_element(page):
-    """Step 11b: Record shows the Track record tab, unchanged (decision 7). Step 11e: Players is the new screen.
+    """Step 11.1c: Record is the lean screen (the test, then one row per answer). Step 11e: Players is the new screen.
     Week (Your team) and Plan (Model team) have their own tests: test_app_team.py, test_app_model_team.py."""
     at = run(at_section("players"))
     assert section_labels(at) == SECTION_LABELS
@@ -167,32 +168,31 @@ def test_every_section_shows_todays_tab_with_every_element(page):
     # Step 11c: the panel "How the number is built" moved to the Player page; the table links each name to it
     assert "How the number is built" not in page_text and "Step 1 · Minute buckets" not in page_text
     assert table_rows(at)[0] == 41  # Wall: the most points per extra £m (24.4)
-    assert "Scoreboard" not in page_text  # Record is closed: its code did not run
-    # Record: the Track record tab. The live record has scored gameweeks, so it shows first
+    assert "WHAT&#x27;S BEHIND IT" not in page_text  # Record is closed: its code did not run
+    # Record (step 11.1c): the test, then the rows; How far off opens first with the live record's numbers
     at = run(at_section("record"))
     time.sleep(0.3)  # the back-test thread (fake: instant)
     run(at)
     page_text = texts(at)
-    for text in ("Scoreboard", "Live · 2026/27", "Our top 20", "Our captain", "Typical error by real points",
-                 "Back-test · 2026/27 · in-sample", "no pass/fail bar yet",
-                 "Each projection is saved at the deadline and cannot change later", "Model comparison",
-                 "Average error per player", "Overall bias", "Top-10 hit rate", "Our error vs FPL's projection",
-                 "Calibration", "Equal bars = well calibrated.", "Bias by position", "Why we missed", "Luck",
-                 "usually does not last", "Biggest misses"):
+    for text in ("THE TEST", "No pass or fail bar yet.", "WHAT&#x27;S BEHIND IT", "How far off", "Season so far",
+                 "Our top 20", "Our captain", "Typical error by real points", "Week by week",
+                 "Tuned on these, so flattering.", "Each projection is saved at the deadline and cannot change later",
+                 "Average error", "Overall bias", "Top-10 hit rate", "Against FPL's projection", "Floor to ceiling",
+                 "Too high or too low", "Why we missed", "Biggest misses", "Running hot, running cold",
+                 "Luck: goals against xG", "Model comparison", "Price forecast", "Advanced metrics"):
         assert text in page_text, text
 
 
-def test_filter_and_back_test_switch(page):
+def test_filter_and_the_back_test_line(page):
     at = run(at_section("players"))
     time.sleep(0.3)
     at.text_input(key="search").input("Striker")
     run(at)
     assert table_rows(at) == [31]  # Striker: the only player that matches (step 11c: the table, not the panel)
-    tap(at, "record")
-    at.button_group(key="record_kind").set_value("Back-test")
+    tap(at, "record")  # step 11.1c: no Live / Back-test switch; R4's back-test line sits in How far off
+    time.sleep(0.3)
     run(at)
-    assert "Back-test: projections made afterwards" in texts(at)
-    assert "Average error per player" in texts(at)
+    assert "Back-test, " in texts(at) and "Tuned on these, so flattering." in texts(at)
 
 
 def test_fresh_data_shows_its_age_and_no_warning(page):
@@ -221,11 +221,13 @@ def test_old_data_shows_the_warning_banner(page, monkeypatch):
 
 
 def test_spot_check_shows_3_players_and_picks_others(page):
-    at = run(at_section("record"))
-    time.sleep(0.3)
+    """Step 11.1c: the spot check is an Advanced screen; Record's last row links to it."""
+    assert "screen=spot-check" in texts(run(at_section("record")))
+    at = at_section("advanced")
+    at.query_params["screen"] = "spot-check"
     run(at)
     page_text = texts(at)
-    for text in ("Spot check", "Next match · GW3", "GW2 points", "The player list was saved Wed 12 Aug, 05:00 UTC"):
+    for text in ("Spot check", "Next match · GW3", "GW2 points", "the player list saved Wed 12 Aug, 05:00 UTC"):
         assert text in page_text, text
     seed = at.session_state["spot_seed"]
     at.button(key="spot_new").click()
@@ -276,7 +278,7 @@ def test_sort_by_owned(page):
 
 def test_price_forecast_sort_line_and_card(page, monkeypatch, tmp_path):
     """Step 1.9: the sort "Price change" puts Sub (FPL's 150%) first; the line under the list names the hour; the
-    Track record shows the card "FPL's price forecast" (no night scored in the fake saved data)."""
+    Record shows the row "Price forecast" (no night scored in the fake saved data; step 11.1c: was a card)."""
     monkeypatch.setattr(sources, "projection_data",
                         lambda *a, **k: fake.with_prices(fake.projection_data(), tmp_path / "prices-src"))
     at = run(at_section("players"))
@@ -285,8 +287,8 @@ def test_price_forecast_sort_line_and_card(page, monkeypatch, tmp_path):
     at.button_group(key="sort").set_value("Price change")
     run(at)
     assert table_rows(at)[0] == 32  # Sub
-    tap(at, "record")  # the card is on Record
-    assert "FPL&#x27;s price forecast" in texts(at) and "No night scored yet" in texts(at)
+    tap(at, "record")  # the row is on Record
+    assert "Price forecast" in texts(at) and "No night scored yet" in texts(at)
 
 
 def test_the_sort_follows_the_filter_until_the_reader_picks_one(page):

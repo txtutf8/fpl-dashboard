@@ -408,15 +408,16 @@ def fake_id_absent(html: str) -> bool:
     return str(fake_pitch.fake_fpl.TEAM_ID) not in html
 
 
-def test_the_model_team_view_has_the_points_card_at_the_bottom(page):
+def test_the_model_team_view_has_no_points_card(page):
+    """Step 11.1c: the card "Model team: points" moved to Record's row "Model team"."""
     weeks = [wk(14, [(13, 16)], 1, fixed=True)] + [wk(g, (), 1) for g in range(15, 20)]
     d = plan_file(weeks, now=[(13, 16)], runs=RUNS, better_in=7, gain=3.4)
     write(sources.DATA_DIR, d)
     html = model_tab(run(at_section("plan")))
     for text in ("Plan for GW14", "+3.4", "ahead in 7 of 10 runs", "Squad lanes · GW14–19", "Move: Moss → Pike",
-                 escape(MV.RULES), "Model team: points"):
+                 escape(MV.RULES)):
         assert text in html, text
-    assert html.index("Squad lanes") < html.index("Move: Moss → Pike") < html.index("Model team: points")
+    assert html.index("Squad lanes") < html.index("Move: Moss → Pike") and "Model team: points" not in html
     assert "No GW13 column" in html  # the made-up world has no GW13 results
 
 

@@ -15,11 +15,12 @@ from streamlit.testing.v1 import AppTest
 from app import model_team_view as MV
 from app import plan_render as PNR
 from app import plan_view as PNV
-from app import render as R
+from app import record_lean as RL
+from app import record_render as RR
 from app import selectable, sources
 from src.fpl.optimizer import team as T
 from src.fpl.record import model_team as RM
-from test_app_page import APP, SECTION_LABELS, at_section, page, run, section_labels, selected_tab, texts  # noqa: F401  (page: the step 5 fixture)
+from test_app_page import APP, SECTION_LABELS, at_section, component_html, page, run, section_labels, selected_tab, texts  # noqa: F401  (page: the step 5 fixture)
 
 POSITION = {1: "GK", 2: "GK", **{p: "DEF" for p in range(3, 8)}, **{p: "MID" for p in range(8, 13)},
             **{p: "FWD" for p in range(13, 16)}}
@@ -190,9 +191,12 @@ def test_the_totals_and_the_table():
                       "captain": "C (vice)", "chip": ""},
                      {"gameweek": 2, "model": 60, "hold": 48, "fpl": None, "move": "A → B", "captain": "B",
                       "chip": ""}]  # step 6b.1: rows of files without chips
-    html = R.model_team_record(tiles, table, MV.TEAM_NAMES, note=MV.SCORE_NOTE)
-    assert "+12 since GW2" in html and "<td class='num'>–</td>" in html and "missed deadline" in html
-    assert R.model_team_record([], [], MV.TEAM_NAMES, empty=MV.NO_SCORE).count(escape(MV.NO_SCORE)) == 1
+    # Step 11.1c: the points card moved to Record's row "Model team" (record_lean.model_team).
+    row = RL.model_team(RM.Score(rows, {T.MODEL: {2: {}, 3: {}}}, {}))
+    html = RR.body_model(row)
+    assert "+12 since GW2" in html and "FPL&#x27;s numbers –" in html and "missed deadline" in html
+    empty = RR.body_model(RL.model_team(RM.Score(rows.iloc[0:0], {T.MODEL: {2: {}}}, {})))
+    assert empty.count(escape(MV.NO_SCORE)) == 1
 
 
 def test_the_live_line():
@@ -238,12 +242,18 @@ def test_the_tab_shows_the_plan_and_the_points(page):
     time.sleep(0.2)
     html = model_tab(run(at))
     for text in ("Plan for GW3, fixed at the deadline (Sat 15 Aug, 10:00 UTC).", "Squad lanes · GW3",
-                 "aria-label='GW3 captain: Player 13'", "Model team: points", "GW2", "GW2<span>scored</span>",
-                 "No transfers", "Model team +0 since GW2", "Old Forward → Player 13"):
+                 "aria-label='GW3 captain: Player 13'", "GW2", "GW2<span>scored</span>"):
         assert text in html, text
     assert "class='lc arrive" not in html  # GW3 holds: no new player
     assert "class='pitch'" not in html and "aria-label='Plan'" not in html  # step 11f: no pitch, no strip
-    assert html.index("Squad lanes") < html.index("Model team: points")  # the points card at the bottom
+    # Step 11.1c: the points card moved to Record's row "Model team" (the same numbers: GW2 scored, +0 since GW2).
+    assert "Model team: points" not in html
+    at = run(at_section("record"))
+    at.session_state["record_open"] = "model-team"  # what a tap on the row sets
+    record = component_html(run(at), "record")
+    for text in ("<span class='rc-title'>Model team</span>", "No transfers", "Model team +0 since GW2",
+                 "Move: Old Forward → Player 13"):
+        assert text in record, text
 
 
 def test_the_tab_shows_a_saved_plan(page):

@@ -501,7 +501,7 @@ def test_the_back_link_returns_to_record(player_page):
     assert BACK.findall(nav_html(at, "hdr")) == [("?section=record", "Record")]
     assert selected_tab(at) == "record"
     follow(at, "?section=record")
-    assert selected_tab(at) == "record" and "Scoreboard" in texts(at)
+    assert selected_tab(at) == "record" and "How far off" in texts(at)
 
 
 def test_an_unknown_link_shows_a_message(player_page):

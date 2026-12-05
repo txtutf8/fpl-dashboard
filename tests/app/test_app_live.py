@@ -14,7 +14,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "live"))
 
 import fake_app as fake  # noqa: E402
 import fake_live  # noqa: E402
-from app import render as R  # noqa: E402
+from app import record_lean as RL  # noqa: E402
+from app import record_render as RR  # noqa: E402
 from app import sources  # noqa: E402
 from app import team_view as TV  # noqa: E402
 from src.fpl import live as L  # noqa: E402
@@ -40,11 +41,17 @@ def so_far(**kw) -> SoFar:
     return SoFar(**base)
 
 
-# ---------- the Track record card ----------
+# ---------- the Record row (step 11.1c: was the Track record card) ----------
+
+def row_html(*args, **kwargs) -> str:
+    """Record's row "GW14 so far", open (step 11.1c)."""
+    row = RL.so_far(*args, **kwargs)
+    return RR.row(row, True, RR.BODIES[row.key](row))
+
 
 def test_the_card_says_how_much_is_in_and_that_it_is_provisional():
-    html = R.so_far_card(so_far())
-    for text in ("GW14 so far (provisional)", "6 of 10 matches finished, 312 players counted. 1 match postponed.",
+    html = row_html(so_far())
+    for text in ("GW14 so far", "provisional", "6 of 10 matches finished, 312 players counted. 1 match postponed.",
                  "Read from FPL at 16:40 UTC", "Typical error", "1.82", "FPL 2.21", "season avg 2.05", "Average error",
                  "0.97", "Our top 20", "4.55", "best 9.70", "Our captain", "Striker 16", "best: Wall 30",
                  "Provisional. Bonus points can still change. The official score comes when FPL locks the gameweek.",
@@ -54,13 +61,13 @@ def test_the_card_says_how_much_is_in_and_that_it_is_provisional():
 
 
 def test_the_card_before_the_first_match_without_a_file_and_on_failure():
-    none_yet = R.so_far_card(so_far(players=0, errors={}, progress={**PROGRESS, "finished": 0, "postponed": 0}))
+    none_yet = row_html(so_far(players=0, errors={}, progress={**PROGRESS, "finished": 0, "postponed": 0}))
     assert "0 of 10 matches finished, 0 players counted. The numbers show when the first match has finished." in none_yet
-    no_file = R.so_far_card(so_far(has_file=False, players=0))
+    no_file = row_html(so_far(has_file=False, players=0))
     assert "No saved projection for GW14, so there is nothing to score." in no_file
-    failed = R.so_far_card(gameweek=14, message="FPL did not answer. Try again later.")
-    assert "GW14 so far (provisional)" in failed and "FPL did not answer. Try again later." in failed
-    few = R.so_far_card(so_far(players=12, top20={"ours": np.nan, "fpl": np.nan, "average": np.nan, "best": np.nan}))
+    failed = row_html(None, 14, "FPL did not answer. Try again later.")
+    assert "GW14 so far" in failed and "FPL did not answer. Try again later." in failed
+    few = row_html(so_far(players=12, top20={"ours": np.nan, "fpl": np.nan, "average": np.nan, "best": np.nan}))
     assert "needs 20 players counted" in few
 
 
@@ -137,8 +144,8 @@ def test_outside_a_live_gameweek_nothing_is_fetched_and_no_card_shows(live_page)
     at = with_secret()
     page_text = "\n".join(visit(at, "record"))
     assert live_page["fpl"].calls == []
-    assert "so far" not in page_text and "provisional" not in page_text
-    assert "Your team at the GW12 deadline" in page_text and "Scoreboard" in page_text
+    assert "GW12 so far" not in page_text and "provisional" not in page_text
+    assert "Your team at the GW12 deadline" in page_text and "How far off" in page_text
 
 
 def test_during_a_live_gameweek_both_cards_show_and_never_the_id(live_page):
@@ -146,9 +153,10 @@ def test_during_a_live_gameweek_both_cards_show_and_never_the_id(live_page):
     week, record = visit(at, "record")
     for text in (escape(PAGE_LINE), "GW12 so far</th>", "×2 · playing", "Your team at the GW12 deadline"):
         assert text in week, text
-    for text in ("GW12 so far (provisional)", "6 of 10 matches finished, 312 players counted.", "Scoreboard"):
+    for text in ("GW12 so far", "provisional", "How far off"):
         assert text in record, text
-    assert record.index("GW12 so far (provisional)") < record.index("Scoreboard")  # above the Scoreboard
+    rows = record[record.index("WHAT&#x27;S BEHIND IT"):]
+    assert rows.index("GW12 so far") < rows.index("How far off")  # step 11.1c: the first row
     assert live_page["fpl"].calls == ["event/12/live/", "fixtures/?event=12"]  # once: kept for both sections
     assert fake_live.TEAM_ID not in page_dump(at) and not at.exception
 
@@ -156,7 +164,7 @@ def test_during_a_live_gameweek_both_cards_show_and_never_the_id(live_page):
 def test_your_team_line_waits_for_your_teams_own_deadline(live_page):
     live_page["gameweek"] = 13  # FPL's history has no GW13 row for the team yet
     week, record = visit(with_secret(), "record")
-    assert "GW13 so far (provisional)" in record
+    assert "GW13 so far" in record
     assert "GW13 so far:" not in week and "Your team at the GW12 deadline" in week
 
 
@@ -164,9 +172,9 @@ def test_fpl_not_answering_shows_in_both_places_and_the_rest_works(live_page):
     live_page["fpl"] = fake_live.FakeFPL(fake_live.answers(12, GW12_PLAYERS, GW12), fail={"event/12/live/"})
     at = with_secret()
     week, record, players = visit(at, "record", "players")
-    assert "GW12 so far (provisional)" in record and "GW12 so far: FPL did not answer. Try again later." in week
-    assert week.count("FPL did not answer. Try again later.") == record.count("FPL did not answer. Try again later.") == 1
-    for text, where in (("Scoreboard", record), ("Your team at the GW12 deadline", week), ("Starting 11", week),
+    assert "GW12 so far" in record and "GW12 so far: FPL did not answer. Try again later." in week
+    assert week.count("FPL did not answer. Try again later.") == 1
+    for text, where in (("How far off", record), ("Your team at the GW12 deadline", week), ("Starting 11", week),
                         ("Tap a player to open his page", players)):
         assert text in where, text
     assert not at.warning and not at.exception

@@ -1,13 +1,20 @@
-"""Step 5: the Track record tab (record_view.py and its HTML), from step 4's own tables (fake world)."""
+"""Step 5: the Track record's numbers (record_view.py), from step 4's own tables (fake world).
+Step 11.1c: the HTML is the Record screen's (record_lean.py, record_render.py); the old cards are gone."""
 
 import numpy as np
 import pandas as pd
 import pytest
 
 import fake_app as fake
+from app import record_lean as L
+from app import record_render as RR
 from app import record_view as RV
-from app import render as R
 from app import sources
+
+
+def body(row: L.Row) -> str:
+    """The open row's HTML (step 11.1c)."""
+    return RR.row(row, True, RR.BODIES[row.key](row))
 
 
 @pytest.fixture
@@ -19,7 +26,7 @@ def two(monkeypatch, tmp_path):
 def test_comparison_card_needs_two_variants(monkeypatch, tmp_path):
     tables, vf = fake.record_tables(monkeypatch, tmp_path, ("main",))
     assert RV.comparison(tables, sources.variants(vf), "2026-27") is None
-    assert R.comparison_card(None) == ""
+    assert L.comparison(tables, sources.variants(vf), "2026-27") is None  # no row
 
 
 def test_comparison_card_judges_better_by_the_typical_error(two):
@@ -39,8 +46,9 @@ def test_comparison_card_judges_better_by_the_typical_error(two):
     per = j.groupby("gameweek").apply(lambda g: np.sqrt(((g["projected"] - g["actual"]) ** 2).mean())
                                       - np.sqrt(((g["projected_main"] - g["actual"]) ** 2).mean()))
     assert row["better_gameweeks"] == int((per < 0).sum())
-    html = R.comparison_card(c)
-    assert "Model comparison" in html and f"in {row['better_gameweeks']} of {row['gameweeks']} gameweeks" in html
+    html = body(L.comparison(tables, variants, "2026-27"))
+    assert "Model comparison" in html
+    assert f"in {int(row['better_gameweeks'])} of {int(row['gameweeks'])} gameweeks" in html
     assert "typical error" in html and "GW1" in html
 
 
@@ -62,8 +70,8 @@ def test_key_numbers_come_from_the_season_summary(two):
     s = s[(s["variant"] == "main") & s["gameweek"].isna()].iloc[0]
     assert k["mae"] == pytest.approx(s["mae"]) and k["bias"] == pytest.approx(s["bias"])
     assert k["fpl"] == pytest.approx(s["fpl_mae"]) and k["ours_on_fpl"] == pytest.approx(s["mae_on_fpl_rows"])
-    html = R.kpis(k, "note")
-    for text in ("Average error per player", "Overall bias", "Top-10 hit rate", "Our error vs FPL's projection"):
+    html = RR.key_lines(k)
+    for text in ("Average error", "Overall bias", "Top-10 hit rate", "Against FPL's projection"):
         assert text in html
     assert RV.key_numbers(tables, "main", "1999-00") is None
 
@@ -96,7 +104,7 @@ def test_luck_score_threshold_with_hand_rows():
     assert list(lk["player_id"]) == [2, 1]  # sorted by chance with 2+ xG; 0.03 xG sorts last
     assert lk.loc[0, "goals_score"] == 1.8 and pd.isna(lk.loc[1, "goals_score"])
     assert lk.loc[0, "assists_score"] == -0.07 and pd.isna(lk.loc[1, "assists_score"])
-    html = R.luck_table(lk, "2026/27")
+    html = RR.body_luck(L.Row(L.LUCK, L.TITLES[L.LUCK], "", L.INFO, {"rows": lk, "rarity": None, "season": "2026/27"}))
     assert "+5.6" not in html and "+1.8" in html and "Luck · 2026/27" in html
     assert "usually does not last" in html
     # Review, 30 Nov 2026: the column says "How rare", never "Chance of pure luck" (a rare gap is not proof of skill).
@@ -106,7 +114,7 @@ def test_luck_score_threshold_with_hand_rows():
     r = RV.luck_rarity(tables, "main", "2026-27")
     assert (r["gaps"], r["rare"], r["cut"]) == (2, 1, 0.10)
     assert r["expected"] == pytest.approx(_luck_alone_under(5.0) + _luck_alone_under(2.1), abs=1e-9)
-    html = R.luck_table(lk, "2026/27", r)
+    html = RR.body_luck(L.Row(L.LUCK, L.TITLES[L.LUCK], "", L.INFO, {"rows": lk, "rarity": r, "season": "2026/27"}))
     assert "A rare gap is not proof of skill. Of 2 gaps" in html and "about 0.2 under 10%. Here: 1." in html
 
 
@@ -139,21 +147,21 @@ def test_reasons_misses_bias_and_calibration(two):
     assert set(r["label"]) <= set(REASONS.values()) and (r["rows"] > 0).all()  # step 4's reasons, used ones only
     assert list(r["share"]) == sorted(r["share"], reverse=True)  # largest share first
     assert r["share"].sum() == pytest.approx(1.0)
-    html = R.reasons_bar(r)
+    html = body(L.why_we_missed(tables, "main", "2026-27"))
     assert "Why we missed" in html and all(label in html for label in r["label"])
-    assert "No scored gameweeks yet." in R.reasons_bar(r.iloc[0:0])
+    assert "No scored gameweek yet." in RR.body_why(L.Row(L.WHY, "", "", L.INFO, {"reasons": r.iloc[0:0]}))
     m = RV.misses(tables, "main", "2026-27")
     assert len(m) == 5 and list(m["size"]) == sorted(m["size"], reverse=True)
     assert set(m["gameweek"]) <= {2, 3, 4}  # the last 3 scored gameweeks
-    html = R.misses_list(m, "2026/27")
-    assert "projected" in html and "scored" in html
+    html = body(L.biggest_misses(tables, "main", "2026-27"))
+    assert "expected" in html and "scored" in html
     b = RV.bias(tables, "main", "2026-27")
     assert list(b["position"]) == ["GK", "DEF", "MID", "FWD"]
     assert RV.bias_text(0.6) == "Too high by 0.60" and RV.bias_text(-0.25) == "Too low by 0.25"
     c = RV.calibration(tables, "main", "2026-27")
     assert list(c["group"]) == ["0–2", "2–4", "4–6", "6–8", "8+"]
-    assert "Equal bars = well calibrated." in R.calibration_chart(c)
-    assert "Too high" in R.bias_chart(b, RV.bias_text) or "Too low" in R.bias_chart(b, RV.bias_text)
+    html = body(L.too_high_or_low(tables, "main"))
+    assert "Scale ±2 points." in html and ("Too high by" in html or "Too low by" in html)
 
 
 def test_live_record_with_no_scored_gameweek_still_has_luck(monkeypatch, tmp_path):
@@ -185,34 +193,27 @@ def test_scoreboard_totals_and_gameweeks_come_from_step_4_2s_tables(monkeypatch,
     assert s["range"] is not None and 0 < s["range"]["inside"] <= 1
     g = RV.scoreboard_gameweeks(tables, "main", season)
     assert list(g["gameweek"]) == [4, 3, 2, 1]  # newest first
-    html = R.scoreboard_card(R.scoreboard_part("Live · 2026/27", s, "", gameweeks=R.scoreboard_gameweeks(g),
-                                               bands=R.bands_table(RV.outcome_bands(tables, "main", season))), "")
-    for text in ("Scoreboard", "Our top 20", "Our captain", "Typical error", "Range p10–p90", "GW4", "Did not play",
-                 "5+ points", "about 93% is expected"):
+    html = body(L.how_far_off(tables, "main"))
+    for text in ("Season so far", "Our top 20", "Our captain", "Typical error", "inside p10–p90", "GW4",
+                 "Did not play", "5+ points", "about 93% inside p10–p90 is expected"):
         assert text in html, text
 
 
-def test_scoreboard_back_test_shows_all_seasons_and_in_sample(monkeypatch, tmp_path):
-    from src.fpl.record.scoreboard import IN_SAMPLE
-    tables, _ = fake.record_tables(monkeypatch, tmp_path, ("main",))
+def test_scoreboard_back_test_is_labelled_flattering(monkeypatch, tmp_path):
+    """Step 4.2's "in-sample" note became R4's words (step 11.1c): tuned on the back-test, so flattering."""
+    tables, vf = fake.record_tables(monkeypatch, tmp_path, ("main",))
     season = RV.scoreboard_season(tables, "backtest")  # one season in the fake world
-    s = RV.scoreboard_totals(tables, "main", season)
-    html = R.scoreboard_part("Back-test · in-sample", s, "", note=IN_SAMPLE)
-    assert "in-sample" in html.lower() and "clean test" in html
+    rows = {r.key: r for r in L.backtest_rows(tables, "main", season, sources.variants(vf))}
+    assert "Tuned on it, so flattering." in body(rows[L.HOW_FAR])
+    assert "flatter" in L.R4_BACKTEST_TOP
 
 
-def test_scoreboard_without_a_scored_live_gameweek_says_so():
-    html = R.scoreboard_part("Live", None, "No live gameweek is scored yet.")
-    assert "No live gameweek is scored yet." in html and "tile" not in html
-
-
-def test_bar_line():
-    bar = {"first_gameweek": 13, "last_gameweek": 18}
-    assert "no pass/fail bar yet" in R.bar_line(None, None)
-    assert "cannot be used" in R.bar_line(None, None, ["rules must be a list"])
-    assert "no scored gameweek of the bar yet" in R.bar_line(bar, None)
-    line = R.bar_line(bar, {"result": "open", "gameweeks_passed": 1, "gameweeks_needed": 4, "gameweeks_left": 4})
-    assert "GW13–GW18" in line and "OPEN" in line and "1 of 4 needed passes" in line
+def test_scoreboard_without_a_scored_live_gameweek_says_so(monkeypatch, tmp_path):
+    from src.fpl import record
+    fake.fake_record.install(monkeypatch)
+    t = record.live_record(tmp_path / "data", fake.fake_record.variants_file(tmp_path)).tables  # no saved file
+    row = L.how_far_off(t, "main")
+    assert row.value == "No live gameweek is scored yet." and row.word == L.INFO
 
 
 def test_scoreboard_shows_rebuilt_and_missing_gameweeks(monkeypatch, tmp_path):
@@ -238,5 +239,5 @@ def test_scoreboard_shows_rebuilt_and_missing_gameweeks(monkeypatch, tmp_path):
     assert list(g["gameweek"]) == [4, 3, 2, 1]
     assert list(g["source"]) == ["missing", "missing", "rebuilt", "saved"]
     assert list(g["bar"]) == ["fail", "fail", "pass", "pass"]
-    html = R.scoreboard_gameweeks(g)
+    html = RR.week_lines(g)
     assert "rebuilt, data 15 h old" in html and html.count("no saved or rebuilt file") == 2

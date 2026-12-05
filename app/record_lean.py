@@ -337,6 +337,13 @@ def reason_label(code: str) -> str:
     return _REASONS.get(code, code)
 
 
+# The value line's short words for step 4's reasons (picture 07: "Goals, minutes, clean sheets: 72%"); the open row
+# keeps step 4's labels.
+SHORT_REASONS = {"injury": "injuries", "minutes": "minutes", "goals": "goals", "assists": "assists",
+                 "clean_sheet": "clean sheets", "deductions": "goals conceded", "defensive": "defending",
+                 "bonus": "bonus", "saves": "saves", "other": "other"}
+
+
 def top_reasons(reasons: pd.DataFrame, n: int = 3) -> tuple[list[str], float]:
     top = reasons.head(n)
     return list(top["label"]), float(top["share"].sum())
@@ -349,8 +356,8 @@ def why_we_missed(t: dict, variant: str, season: str | None = None) -> Row:
     if r.empty:
         return Row(WHY, TITLES[WHY], "No live gameweek is scored yet.", INFO, {"reasons": r})
     labels, share = top_reasons(r)
-    first = [labels[0]] + [x[:1].lower() + x[1:] for x in labels[1:]]
-    value = f"{', '.join(first)}: {pct(share)}"
+    words = [SHORT_REASONS.get(str(c), str(x).lower()) for c, x in zip(r["reason"].head(3), labels)]
+    value = f"{', '.join(words)[:1].upper()}{', '.join(words)[1:]}: {pct(share)}"  # picture 07: one line
     return Row(WHY, TITLES[WHY], value, word_reasons(r), {"reasons": r, "top": labels, "top_share": share})
 
 
@@ -411,6 +418,7 @@ def _club_line(group: pd.DataFrame, way: str) -> str:
     gap."""
     if group.empty:
         return ""
+    group = group[group["club_name"] != "?"]  # a player not in the player list names no club
     counts = group.groupby("club_name").agg(n=("player_id", "size"), best=("gap_abs", "max"))
     counts = counts[counts["n"] >= 2]
     if counts.empty:
@@ -456,7 +464,8 @@ def running_hot(so: dict | None, players: pd.DataFrame | None, teams: pd.DataFra
     value = ", ".join(x for x in parts if x) or "No club stands out"
 
     def rows(d):
-        return [{"name": r.name, "sub": f"{r.position} · {r.club}", "expected": float(r.expected),
+        return [{"name": r.name, "sub": " · ".join(x for x in (r.position, r.club) if x and x != "?"),
+                 "expected": float(r.expected),
                  "scored": float(r.scored), "gap": float(r.vs_model), "player_id": int(r.player_id)}
                 for r in d.itertuples(index=False)]
 
@@ -471,13 +480,21 @@ def running_hot(so: dict | None, players: pd.DataFrame | None, teams: pd.DataFra
         bt_part = (f"the back-test for GW{first}–{live_from - 1} (tuned on it, so flattering) and "
                    if live_from > first else "")
         body["source"] = (f"Expected so far: {bt_part}the forecasts saved before each deadline from GW{live_from}."
-                          + (f" Left out on both sides: {_gws(so)}." if int(s["left_out"] or 0) else ""))
+                          + (f" Left out on both sides: {_gws(so)}." if left_out(s) else ""))
     return Row(HOT, TITLES[HOT], value, INFO, body)
 
 
+def left_out(s) -> list[int]:
+    """Step 11a's summary.left_out: the gameweeks with results and no counted row on either side (edge case F40)."""
+    x = s["left_out"]
+    if isinstance(x, str) or not hasattr(x, "__len__"):  # not a list: no gameweek is named
+        return []
+    return [int(g) for g in x]
+
+
 def _gws(so: dict) -> str:
-    s = so["summary"].iloc[0]
-    return f"{int(s['left_out'])} gameweek{'s' if int(s['left_out']) != 1 else ''} with no saved or rebuilt file"
+    gws = left_out(so["summary"].iloc[0])
+    return f"{', '.join(f'GW{g}' for g in gws)}, with no saved or rebuilt file"
 
 
 def luck(t: dict, variant: str, season: str | None = None) -> Row:
