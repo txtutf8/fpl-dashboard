@@ -865,7 +865,8 @@ Step 11e (4 Dec 2026): Players is rebuilt ("Screen: Players", "As built in step 
 Step 11f (4 Dec 2026): Plan is rebuilt ("Screen: Plan", "As built in step 11f"). The part "Pitch view: the model team" is deleted: the pitch, the Model team card, its move card and its strip.
 What Week's fold-outs and the points card still use is in "Week's fold-outs and the model team's points" below.
 The header, the banner and the section bar are in "Navigation and header"; the look is in "The look: Forecast".
-Colour words below (pink, yellow, cyan, purple) are the neon look's. Step 11b replaced them: see "The look: Forecast" and `app/style.py`.
+Step 11.1b (5 Dec 2026): the electric look ("The look: electric") replaced the Forecast values, with the same names. The header and the tab bar at the bottom ("Navigation", 5 Dec 2026) replaced the Forecast header and the section bar. The screens keep their layout until their lean step.
+Colour words below (pink, yellow, cyan, purple) are the neon look's. Step 11b replaced them: see "The look: electric" and `app/style.py`.
 
 #### Week's fold-outs and the model team's points (built in steps 6a.1 to 6b.1; the points card on Plan until step 11g)
 Step 11f (4 Dec 2026) deleted the pitch view (`app/pitch.py`) and the Model team card. These parts stay:

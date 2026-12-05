@@ -13,7 +13,7 @@ from src.fpl.team import CHIP_NAMES, chip_name
 
 from . import style as S
 from . import times
-from .freshness import age_text, stamp
+from .freshness import stamp
 from .projections_view import PRICE_MARKS
 from .record_view import REASONS, source_text
 
@@ -48,28 +48,9 @@ def card(body: str, title: str | None = None, note: str | None = None, kind: str
     return f"<div class='card k-{kind}'>{head}{body}{foot}</div>"
 
 
-# ---------- header ----------
+# ---------- the page's name (step 11.1b: the header moved to app/nav.py) ----------
 
 NAME = "FPL·ORBIT"  # step 5.2: the page's name (was "FPL Projections")
-CHECK_WORDS = {False: "The data check finds nothing.", True: "The data check warns: see Check the data."}
-
-
-def header(saved_at: pd.Timestamp | None = None, now: pd.Timestamp | None = None, stale: bool = False) -> str:
-    """Step 11b: the name and, at its right, a dot and the age of the newest saved data ("Data 16 h old", risk R12).
-    Green dot: the data check finds nothing. Amber dot (stale): it warns, and the banner under the header says what
-    (the dot's colour never stands alone; screen readers hear the words). No age when the check did not run (now is
-    None): the banner says so. The tagline and the decor of step 5.2 are gone (docs/design.md)."""
-    if now is None:
-        age = ""
-    else:
-        text = "No data saved yet" if saved_at is None else f"Data {age_text(now - saved_at)} old"
-        warn = stale or saved_at is None
-        age = (f"<span class='age'><span class='ddot{' warn' if warn else ''}' aria-hidden='true'></span>{text}"
-               f"<span class='sr'> {CHECK_WORDS[warn]}</span></span>")
-    name = NAME.replace("·", "<span class='dot'>·</span>")
-    return f"<div class='hdr'><p class='title' aria-label='{NAME}'>{name}</p>{age}</div>"
-
-
 def warning_banner(warnings: list[str], fix: str | None = None) -> str:
     """The amber banner under the header (risk R12). Empty text when nothing is wrong."""
     if not warnings:

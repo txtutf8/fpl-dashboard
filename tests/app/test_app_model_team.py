@@ -19,7 +19,7 @@ from app import render as R
 from app import selectable, sources
 from src.fpl.optimizer import team as T
 from src.fpl.record import model_team as RM
-from test_app_page import APP, SECTION_LABELS, at_section, page, run, section_labels, texts  # noqa: F401  (page: the step 5 fixture)
+from test_app_page import APP, SECTION_LABELS, at_section, page, run, section_labels, selected_tab, texts  # noqa: F401  (page: the step 5 fixture)
 
 POSITION = {1: "GK", 2: "GK", **{p: "DEF" for p in range(3, 8)}, **{p: "MID" for p in range(8, 13)},
             **{p: "FWD" for p in range(13, 16)}}
@@ -215,8 +215,9 @@ def write(data_dir, d) -> None:
 
 
 def model_tab(at: AppTest) -> str:
-    """Step 11b: the Plan section holds today's Model team tab (only the open section is on the page)."""
-    assert at.button_group(key="section").value == "plan"
+    """Step 11b: the Plan section holds today's Model team tab (only the open section is on the page).
+    Step 11.1b: the tab bar shows Plan as the selected tab."""
+    assert selected_tab(at) == "plan"
     return "\n".join(str(e.proto.body) for e in at.get("html"))
 
 

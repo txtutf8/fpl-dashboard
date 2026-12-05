@@ -46,12 +46,18 @@ with no team ID it opens on Model team), the plan's summary with its 10 runs, th
 the last played gameweek, then this gameweek fixed and the next 5) and the rows under them. Your team's plan is Week's
 advice; the model team's comes from its newest saved file. The card "Model team: points" stays at the bottom of the
 model team's view until step 11g. The pitch (pitch.py) is deleted (decision 2).
+Step 11.1b: the electric look (style.py, .streamlit/config.toml), a header with the deadline pill and, on the Player page
+and the Advanced screens, a back link (nav.py), a tab bar at the bottom with five tabs (Week · Players · Plan · Record ·
+Advanced) in place of step 11b's section bar, and the Advanced tab (advanced.py). The header, the tab bar and the
+Advanced links are plain links that set the address; the nav component turns a plain tap into a change of address
+without a reload, so the visit and its loaded tables stay. Today's screens changed colour only.
 """
 
 from __future__ import annotations
 
 import random
 import sys
+from functools import partial
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -66,9 +72,11 @@ from app import fresh  # noqa: E402
 # so the imports below read the new files.
 CODE_CHANGED = fresh.reload_if_code_changed()
 
+from app import advanced as ADV  # noqa: E402
 from app import advice_view as AV  # noqa: E402
 from app import freshness  # noqa: E402
 from app import model_team_view as MV  # noqa: E402
+from app import nav  # noqa: E402
 from app import plan_render as PNR  # noqa: E402
 from app import plan_view as PNV  # noqa: E402
 from app import player_render as PR  # noqa: E402
@@ -116,6 +124,26 @@ export default function (component) {
 """
 
 
+NAV_JS = """
+export default function (component) {
+  const { parentElement, data, setTriggerValue } = component;
+  const root = parentElement.querySelector('.fpl-nav');
+  if (!root) return;
+  root.innerHTML = data.html;
+  // Step 11.1b: a plain tap on a link of the header, the tab bar or the Advanced tab changes the page address in the
+  // app (no reload, so the visit and its loaded tables stay; Back and Forward still work). One handler for the box.
+  // Each link also works without this script, and a click with a modifier key opens it in a new tab.
+  root.onclick = (event) => {
+    const link = event.target.closest('a[href^="?"]');
+    if (!link || !root.contains(link)) return;
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+    event.preventDefault();
+    setTriggerValue('go', link.getAttribute('href'));
+  };
+}
+"""
+
+
 @st.cache_resource
 def background() -> sources.Background:
     return sources.Background()
@@ -127,6 +155,13 @@ def tap_component():
     page (a one-shot trigger, step 11c), which opens his page. Two instances: the map and the list."""
     return st.components.v2.component("fpl_players", html="<div class='fpl-root'></div>", css=S.PLAYERS_CSS,
                                       js=TAP_JS)
+
+
+@st.cache_resource
+def nav_component():
+    """Step 11.1b: the header, the tab bar and the Advanced links. Plain HTML in the page (no style scope of its own:
+    the page's CSS applies); a plain tap on a link sends its address back to the page (a one-shot trigger)."""
+    return st.components.v2.component("fpl_nav", html="<div class='fpl-nav'></div>", js=NAV_JS, isolate_styles=False)
 
 
 @st.cache_data(ttl=600, show_spinner=False)
@@ -182,6 +217,7 @@ def fpl_free_hit_picks(team_id: str, gameweek: int):
 if CODE_CHANGED:  # the slow tables in memory were made with the old code
     background.clear()
     tap_component.clear()  # the component keeps its CSS until it is made again (step 5.1 changed the CSS)
+    nav_component.clear()  # step 11.1b: the same, for its script
     fpl_team.clear()  # step 1.8: the answers were cleaned by the old code
     fpl_live.clear()  # step 4.5: the same
     live_score.clear()
@@ -202,6 +238,20 @@ def show_in(where, html: str) -> None:
 def show(html: str) -> None:
     """Shows HTML on the page; empty text shows nothing (show_in). The page's only way to show HTML."""
     show_in(st, html)
+
+
+def go_to(key: str):
+    """Step 11.1b: a tapped link of a nav box (its trigger "go") becomes the page address, before the next run. The page
+    then opens what the address names; the browser keeps the step, so Back returns to it."""
+    value = st.session_state.get(key)
+    target = value.get("go") if hasattr(value, "get") else None
+    if target:
+        st.query_params.from_dict(nav.address(target))
+
+
+def show_nav(key: str, html: str) -> None:
+    """Step 11.1b: HTML with links that set the address (the header, the tab bar, the Advanced links)."""
+    nav_component()(key=key, data={"html": html}, on_go_change=partial(go_to, key))
 
 
 def show_error(what: str, error: str):
@@ -701,13 +751,6 @@ def open_player(pid: int, section: str):
     st.rerun()
 
 
-def leave_player(section: str):
-    """The back link: the address of the section he was opened from (a callback, so the next run shows it)."""
-    if PLV.PARAM in st.query_params:
-        del st.query_params[PLV.PARAM]
-    st.query_params[sections.PARAM] = section
-
-
 @st.fragment(run_every=3)
 def wait_for_season(bg: sources.Background, key: str):
     """Reruns the page when expected so far is ready (step 11a: about 30 seconds after new data)."""
@@ -728,11 +771,10 @@ def incoming(bg: sources.Background, proj: sources.Result | None) -> set[int]:
         return set()
 
 
-def player_page(bg: sources.Background, status: freshness.Status, value):
-    """Step 11c: one player's past and future (docs/design.md, "Screen: Player"). No section bar; a back link to
-    the section he was opened from. The forecast parts show at once; the so-far parts wait for step 11a's tables."""
-    back = PLV.back_to(st.query_params.get(sections.PARAM))
-    st.button(f"‹ {sections.NAMES[back]}", key=S.BACK_KEY, on_click=leave_player, args=(back,))
+def player_page(bg: sources.Background, status: freshness.Status, value, back: str):
+    """Step 11c: one player's past and future (docs/design.md, "Screen: Player"). Step 11.1b: the header's back link
+    returns to the section he was opened from (back); the tab bar shows that section. The forecast parts show at once;
+    the so-far parts wait for step 11a's tables."""
     proj, data = projections(bg)
     if data is None:
         show_error("The projections", proj.error if proj else "no result")
@@ -816,23 +858,65 @@ def record(bg: sources.Background, status: freshness.Status):
 
 SECTION_VIEWS = {"week": week, "players": players, "plan": plan, "record": record}
 
+# ---------- the Advanced tab (step 11.1b) ----------
 
-def section_bar() -> str:
-    """Week · Players · Plan · Record: four equal segments, 44 px, that stay at the top (style.SECTION_CSS).
-    The page address holds the open section (?section=plan). The address decides on the first run of a visit, and
-    when it changed outside the bar (the browser's Back or Forward, an edited address). Else the bar decides, and the
-    address follows. An unknown section opens Week. Why a segmented control with st.query_params, not st.navigation:
-    see docs/how-it-works.md, "Step 11b"."""
-    address = st.query_params.get(sections.PARAM)
-    if S.SECTION_KEY not in st.session_state or address != st.session_state.get(sections.WRITTEN):
-        st.session_state[S.SECTION_KEY] = sections.from_address(address)  # before the bar exists in this run
-    picked = st.segmented_control("Section", list(sections.NAMES), format_func=sections.NAMES.get,
-                                  key=S.SECTION_KEY, required=True, label_visibility="collapsed", width="stretch")
-    picked = sections.from_address(picked)
-    if address != picked:
-        st.query_params[sections.PARAM] = picked
-    st.session_state[sections.WRITTEN] = picked  # the address this run leaves
-    return picked
+# The views of the built Advanced screens: name -> view(bg, status, screen, player). Steps 11.1c to 11.1g add theirs
+# and set built=True in advanced.SCREENS (a test checks that the two agree).
+ADVANCED_VIEWS: dict = {}
+
+
+def advanced(bg: sources.Background, status: freshness.Status, screen: ADV.Screen | None, note: str, player):
+    """?section=advanced: the index (it reads no data), or one built screen under its frame."""
+    if screen is None:
+        show_nav("advanced", ADV.index(ADV.SCREENS, note))
+        return
+    show(ADV.frame(screen))
+    view = ADVANCED_VIEWS.get(screen.name)
+    if view is not None:
+        view(bg, status, screen, PLV.player_id(player) if player is not None else None)
+
+
+def route() -> dict:
+    """What the address opens. ?section=advanced: the Advanced index, or one built screen (&screen=<name>); an unknown
+    or not yet built screen opens the index with one line. ?player=<id> (any other section): the Player page, back
+    to that section. Else the section; an unknown section opens Week, and the address is made right.
+    {"section", "kind": "section" | "player" | "advanced", "screen", "note", "player"}."""
+    value = st.query_params.get(sections.PARAM)
+    section = sections.from_address(value)
+    if value != section:
+        st.query_params[sections.PARAM] = section  # a shared link now names the open section
+    player = st.query_params.get(PLV.PARAM)
+    if section == ADV.SECTION:
+        name = st.query_params.get(nav.SCREEN)
+        screen = ADV.find(name, ADV.SCREENS) if name is not None else None
+        note = ""
+        if name is not None and screen is None:
+            note = ADV.UNKNOWN
+        elif screen is not None and not screen.built:
+            screen, note = None, ADV.not_built(screen)
+        return {"section": section, "kind": "advanced", "screen": screen, "note": note, "player": player}
+    if player is not None:
+        return {"section": PLV.back_to(section), "kind": "player", "screen": None, "note": "", "player": player}
+    return {"section": section, "kind": "section", "screen": None, "note": "", "player": None}
+
+
+def back_link(r: dict) -> tuple[str, str] | None:
+    """The header's back link: "‹ Players" on the Player page (the section he was opened from), "‹ Advanced" on an
+    Advanced screen. None: the name FPL·ORBIT."""
+    if r["kind"] == "player":
+        return sections.NAMES[r["section"]], nav.href(r["section"])
+    if r["kind"] == "advanced" and r["screen"] is not None:
+        return sections.NAMES[ADV.SECTION], nav.href(ADV.SECTION)
+    return None
+
+
+def next_deadline(status: freshness.Status):
+    """The header's pill: step 11d's deadline helper on the saved deadlines (None: no deadline left). False when the
+    deadlines did not load: no pill; the rest of the page works."""
+    try:
+        return WV.deadline(sources.deadline_times(), status.now or freshness.utc_now())
+    except Exception:  # the pill is extra
+        return False
 
 
 # ---------- the page ----------
@@ -848,16 +932,24 @@ def main():
     except Exception as exc:  # the check must never stop the page; say that it did not run
         status = freshness.Status(now=None, newest_save=None,
                                   warnings=[f"The data check did not run. Details: {type(exc).__name__}: {exc}"])
-    show(R.header(status.newest_save, status.now, stale=bool(status.warnings)))
+    r = route()
+    show_nav(S.HEADER_KEY, nav.header(status.newest_save, status.now, stale=bool(status.warnings),
+                                      deadline=next_deadline(status), back=back_link(r),
+                                      clock=status.now or freshness.utc_now()))
     if status.warnings:
         show(R.warning_banner(status.warnings, freshness.FIX if status.fix else None))
     bg.get("season_so_far", sources.season_so_far_key(), sources.season_so_far)  # step 11a: in the background, for
     #                                                                            the Player page and the later screens
-    value = st.query_params.get(PLV.PARAM)
-    if value is not None:  # step 11c: ?player=<id> opens the Player page, with no section bar
-        player_page(bg, status, value)
-    else:
-        SECTION_VIEWS[section_bar()](bg, status)  # only the open section's code runs
+    try:  # only the open screen's code runs
+        if r["kind"] == "advanced":
+            advanced(bg, status, r["screen"], r["note"], r["player"])
+        elif r["kind"] == "player":  # step 11c: ?player=<id> opens the Player page
+            player_page(bg, status, r["player"], r["section"])
+        else:
+            SECTION_VIEWS[r["section"]](bg, status)
+    finally:  # the tab bar, last on the page (one CSS rule fixes it to the bottom), also after a screen fails
+        with st.container(key=S.TABBAR_KEY):
+            show_nav("tabs", nav.tab_bar(r["section"]))
 
 
 main()

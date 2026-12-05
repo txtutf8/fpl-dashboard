@@ -18,11 +18,11 @@ import pytest
 import streamlit as st
 
 import fake_app as fake
+from app import nav
 from app import player_view as PLV
 from app import players_render as PLR
 from app import players_view as PSV
 from app import projections_view as PV
-from app import render as R
 from app import sources
 from app import style as S
 from src.fpl.record import so_far as SF
@@ -317,8 +317,9 @@ def test_last_points_come_from_step_2s_saved_results():
 
 
 def test_cell_colours_follow_the_design():
-    """Step 11b: the Forecast's five heat steps: under 2, 2-3, 3-4, 4-5, 5 and more; Ink text from step 4."""
-    assert S.cell_colours(1.99) == (S.HEAT[0], S.TEXT)
+    """Step 11b: five heat steps: under 2, 2-3, 3-4, 4-5, 5 and more; Ink text from step 4.
+    Step 11.1b (the electric table): Muted text on step 1, white on 2 and 3."""
+    assert S.cell_colours(1.99) == (S.HEAT[0], S.MUTED)
     assert S.cell_colours(2.0) == (S.HEAT[1], S.TEXT)
     assert S.cell_colours(3.0) == (S.HEAT[2], S.TEXT)
     assert S.cell_colours(4.0) == (S.HEAT[3], S.DARK_TEXT)
@@ -486,7 +487,7 @@ def test_header_key_and_value_note(data):
     assert PSV.header(data) == "GW11 scored · GW13 → GW18"
     key = PLR.key(11, PV.shown_gameweeks(data))
     assert "scored in GW11 (lime edge: 6 or more)" in key and "expected in GW13–18: under 2, 2–3, 3–4, 4–5" in key
-    assert "FPL<span class='dot'>·</span>ORBIT" in R.header()
+    assert "FPL<span class='dot'>·</span>ORBIT" in nav.header()
     note = PLR.value_note(PV.replacements(data))
     assert "DEF: Back" in note and "MID: Cheap Mid" in note and "Below floor" in note
     assert "lower-case" not in note.lower()

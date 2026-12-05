@@ -1,17 +1,20 @@
-"""Step 11b: the four sections of the page (docs/design.md, "Navigation and header"; decision 8).
+"""Step 11b: the sections of the page; step 11.1b: five tabs at the bottom (docs/design.md, "Navigation"; lean
+decision 1).
 
-The section bar shows Week · Players · Plan · Record. The page address holds the open section: ?section=plan.
+The tab bar shows Week · Players · Plan · Record · Advanced. The page address holds the open section: ?section=plan.
 A link opens the right section; an address with no section, or one the page does not know, opens Week.
 The browser's Back and Forward change the address, and the address then opens its section.
-Pure names and rules: the bar itself is in streamlit_app.py (a segmented control, synced with st.query_params).
-Until steps 11c to 11g rebuild them, each section shows one of today's tabs, unchanged (decision 7).
+Pure names and rules: the tab bar itself is in app/nav.py, the page's routing in app/streamlit_app.py.
+Until steps 11.1c to 11.1g rebuild them, Week, Players, Plan and Record show the screens of steps 11b to 11f.
+Advanced is new (step 11.1b): its index lists the Advanced screens that are built (app/advanced.py).
+Before (step 11b, 4 Dec to 5 Dec 2026): a section bar at the top (a segmented control), four sections, no Advanced.
 """
 
 from __future__ import annotations
 
 PARAM = "section"  # the name in the page address: ?section=plan
-WRITTEN = "section_address"  # session state: the section word the last run left in the address (Back and Forward)
-NAMES = {"week": "Week", "players": "Players", "plan": "Plan", "record": "Record"}  # address word -> label, in order
+NAMES = {"week": "Week", "players": "Players", "plan": "Plan", "record": "Record",
+         "advanced": "Advanced"}  # address word -> label, in the tab bar's order
 DEFAULT = "week"
 TODAY = {"week": "Your team", "players": "Projections", "plan": "Model team", "record": "Track record"}  # decision 7
 
