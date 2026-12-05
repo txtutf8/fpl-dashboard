@@ -61,4 +61,5 @@ def test_the_page_reloads_before_it_imports_the_project():
     assert check < source.index("from app import projections_view")
     assert check < source.index("from app import sources")
     assert "if CODE_CHANGED:" in source and "background.clear()" in source
-    assert "tap_component.clear()" in source  # else a CSS change shows only after a reboot (step 11e: the tap component)
+    assert "nav_component.clear()" in source  # else a CSS change shows only after a reboot (step 11.1f: the Players
+    assert "tap_component" not in source  # screen draws in nav boxes; step 11e's tap component is gone)

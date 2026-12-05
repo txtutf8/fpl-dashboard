@@ -56,6 +56,7 @@ OLD_FILE = pd.Timedelta(hours=3)  # a price file older than this gets the amber 
 PRICE_NIGHTS = 7  # HOW GOOD IS FPL'S FORECAST: the newest nights, one line each (step 1.9's list on Record)
 GAP_WORDS = "less than £0.5m above"  # decision 5: the row's reason
 NO_ID = "Add your team ID to see your players and this week's call."
+NO_MATCHES = "no matches yet"  # Hot and cold: a player with no row in step 11a's table (F53)
 LOADING = "loading"
 GOOD, BAD, LOOK, MUTED, PLAIN = "good", "bad", "look", "muted", "plain"
 
@@ -286,7 +287,8 @@ def value_screen(data, position: str, mine=()) -> dict:
         out["empty"] = f"No {word[0]} costs £0.5m or more above {repl['name']} and scores more than him."
     not_ranked = int(((~t["counted"]) & t["value"].notna() & (t["player_id"] != repl["player_id"])).sum())
     out["small"] = ("Points to GW38 from the model's projections, made with the newest data. "
-                    f"{repl['name']} is the best regular starter in the cheapest price band."
+                    f"{repl['name'][:1].upper()}{repl['name'][1:]} is the best regular starter in the cheapest price "
+                    "band."
                     + (f" Not ranked: {_plural(not_ranked, word[0], word[1])} {GAP_WORDS} {repl['name']}: a small "
                        "price gap makes the number huge." if not_ranked else ""))
     return out
@@ -340,14 +342,18 @@ def source_line(so: dict, call: bool) -> str:
 
 def _gap_row(pid: int, p: pd.DataFrame, info: pd.DataFrame, short: dict, average: float | None,
              tag: str = "") -> dict:
+    """One row of a gap list. A player with no row in step 11a's table (no match in the window yet, F53): "no
+    matches yet", no gap ("–", no bar), and last in the list; never "0 v 0"."""
     r = p.loc[pid] if pid in p.index else None
     i = info.loc[pid] if pid in info.index else None
-    scored = float(r["scored"]) if r is not None else 0.0
-    expected = float(r["expected"]) if r is not None else 0.0
-    gap = float(r["vs_model"]) if r is not None else 0.0
     name = str(i["name"]) if i is not None else f"Player {pid}"
     pos = str(i["position"]) if i is not None and pd.notna(i["position"]) else ""
     club = short.get(int(i["team_id"]), "") if i is not None and pd.notna(i["team_id"]) else ""
+    if r is None:
+        return {"player_id": int(pid), "name": name, "tag": tag, "sub": " · ".join(x for x in (pos, club,
+                NO_MATCHES) if x), "gap": None, "gap_text": "–", "scored": None, "expected": None, "tone": MUTED,
+                "word": "Info"}
+    scored, expected, gap = float(r["scored"]), float(r["expected"]), float(r["vs_model"])
     sub = " · ".join(x for x in (pos, club, f"{whole(scored)} v {whole(expected)}") if x)
     text = PSV.gap_text(gap)  # whole points, half rounds up: step 11e's list and the Player page
     return {"player_id": int(pid), "name": name, "tag": tag, "sub": sub, "gap": gap, "gap_text": text,
@@ -390,7 +396,7 @@ def hot_screen(data, so: dict | None, position: str, look: dict) -> dict:
     for pid in best(data, position)["player_id"]:
         tagged.setdefault(int(pid), "")
     rows_ = [_gap_row(pid, p, info, short, avg, tag) for pid, tag in tagged.items()]
-    out["looking"] = sorted(rows_, key=lambda r: (-r["gap"], r["player_id"]))
+    out["looking"] = sorted(rows_, key=lambda r: (r["gap"] is None, -(r["gap"] or 0.0), r["player_id"]))
     out["call"] = call_sentence(out["looking"], look)
     starters = p[p["minutes"] >= STARTER_MINUTES].reset_index()
     ahead = starters.sort_values(["vs_model", "player_id"], ascending=[False, True]).head(LEAGUE)
@@ -401,7 +407,8 @@ def hot_screen(data, so: dict | None, position: str, look: dict) -> dict:
     out["means"] = MEANS.format(avg=out["average_text"] or "the regulars' average")
     out["small"] = source_line(so, bool(look.get("buys") or look.get("sells")))
     out["note"] = NO_ID if not look.get("has_id") else look.get("problem", "")
-    gaps = [r["gap"] for r in out["looking"] + out["ahead"] + out["behind"]] + ([avg] if avg is not None else [])
+    gaps = [r["gap"] for r in out["looking"] + out["ahead"] + out["behind"] if r["gap"] is not None] + (
+        [avg] if avg is not None else [])
     out["low"], out["high"], out["ticks"] = gap_scale(gaps)
     return out
 

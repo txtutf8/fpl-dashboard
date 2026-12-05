@@ -57,6 +57,8 @@ def texts(at: AppTest) -> str:
     parts += [nav_html(at, key) for key in ("hdr", "advanced", "tabs", "week_adv")]  # step 11.1b: the nav boxes;
     #                                                                     step 11.1d: Week's Advanced row and R18
     parts += [nav_html(at, key) for key in ("player_found", "player_chips", "player_adv")]  # step 11.1e: Player
+    parts += [nav_html(at, key) for key in ("players_map", "players_found", "players_cards", "players_list",
+                                            "players_adv")]  # step 11.1f: Players lean
     parts += [component_html(at, key) for key in ("record", "backtest", "spot")]  # step 11.1c: Record's boxes
     return "\n".join(str(p) for p in parts)
 
@@ -97,16 +99,16 @@ def tap(at: AppTest, section: str) -> AppTest:
 
 
 def component_html(at: AppTest, key: str) -> str:
-    """Step 11e: the HTML of a tap component ("players_list" or "players_map"; its HTML is its data). "": not shown."""
+    """The HTML of a component box by its key (a nav box, Record's box; its HTML is its data). "": not shown."""
     import json
     found = [e for e in at.get("bidi_component") if key in e.proto.id]
     return json.loads(found[0].proto.json)["html"] if found else ""
 
 
 def table_rows(at: AppTest) -> list[int]:
-    """Step 11e: the player ids of the Players list, in order (step 11c: the table)."""
+    """The player ids of the Players list, in order (step 11.1f: one link per row, in a nav box)."""
     import re
-    return [int(x) for x in re.findall(r"<div class='pr[^']*' role='listitem' data-pid='(\d+)'",
+    return [int(x) for x in re.findall(r"<a class='pv-row[^']*' href='\?section=players&amp;player=(\d+)'",
                                        component_html(at, "players_list"))]
 
 
@@ -157,19 +159,19 @@ def test_every_section_shows_todays_tab_with_every_element(page):
     page_text = texts(at)
     assert "FPL·ORBIT" in page_text  # step 5.2: the page's name. Step 11b: no tagline ("Data updated after")
     assert "Data updated after" not in page_text
-    # Players (step 11e): the page opens on All, so the map's place holds a note (decision 4)
-    for text in ("Tap a player to open his page", "The value map needs one position. Pick one above.",
-                 "Pts per extra £m</b> = (his points − the replacement's points)"):
+    # Players (step 11.1f): opens on MID (no All) and the sort Next 6; the map, the cards, the list, the Advanced row
+    assert at.button_group(key="position").value == "MID" and at.button_group(key="position").options == [
+        "GK", "DEF", "MID", "FWD"]
+    assert at.selectbox(key="lean_sort").value == "Next 6"
+    for text in ("VALUE MAP", "points GW13–38", "The steeper the line, the more points each extra £m buys.",
+                 "BEST VALUE", "pts next 6", "Advanced metrics", "value per £m", "hot and cold", "price tonight"):
         assert text in page_text, text
-    assert at.button_group(key="position").value == "All" and at.button_group(key="sort").value == "To GW38"
-    assert not component_html(at, "players_map")
-    listed = component_html(at, "players_list")
-    for text in ("Most points to GW38", "so far · vs model", "GW11 scored · GW13 → GW18",  # All opens on To GW38
-                 "under 2, 2–3, 3–4, 4–5, 5 or more", "The ranking uses only the forecast from now"):
-        assert text in listed, text
+    assert table_rows(at) == [21, 22]  # Mid One, Cheap Mid: by Next 6
+    for gone in ("so far · vs model", "The ranking uses only the forecast from now", "under 2, 2–3, 3–4, 4–5",
+                 "The value map needs one position"):
+        assert gone not in page_text, gone  # step 11e's list line, sentence and key, and the All note
     # Step 11c: the panel "How the number is built" moved to the Player page; the table links each name to it
     assert "How the number is built" not in page_text and "Step 1 · Minute buckets" not in page_text
-    assert table_rows(at)[0] == 41  # Wall: the most points per extra £m (24.4)
     assert "WHAT&#x27;S BEHIND IT" not in page_text  # Record is closed: its code did not run
     # Record (step 11.1c): the test, then the rows; How far off opens first with the live record's numbers
     at = run(at_section("record"))
@@ -181,8 +183,9 @@ def test_every_section_shows_todays_tab_with_every_element(page):
                  "Tuned on these, so flattering.", "Each projection is saved at the deadline and cannot change later",
                  "Average error", "Overall bias", "Top-10 hit rate", "Against FPL's projection", "Floor to ceiling",
                  "Too high or too low", "Why we missed", "Biggest misses", "Running hot, running cold",
-                 "Luck: goals against xG", "Model comparison", "Price forecast", "Advanced metrics"):
+                 "Luck: goals against xG", "Model comparison", "Advanced metrics"):
         assert text in page_text, text
+    assert "Price forecast" not in page_text  # step 11.1f: Advanced › Price tonight (lean decision 10)
 
 
 def test_filter_and_the_back_test_line(page):
@@ -190,7 +193,8 @@ def test_filter_and_the_back_test_line(page):
     time.sleep(0.3)
     at.text_input(key="search").input("Striker")
     run(at)
-    assert table_rows(at) == [31]  # Striker: the only player that matches (step 11c: the table, not the panel)
+    assert "href='?section=players&amp;player=31'" in nav_html(at, "players_found")  # step 11.1f: any position
+    assert table_rows(at) == [21, 22]  # the list keeps its position (MID)
     tap(at, "record")  # step 11.1c: no Live / Back-test switch; R4's back-test line sits in How far off
     time.sleep(0.3)
     run(at)
@@ -250,62 +254,59 @@ def test_a_failed_data_check_does_not_stop_the_page(page, monkeypatch):
 
 
 def test_players_fpl_hides_and_the_switch(page, monkeypatch):
-    """Step 5.1: Back (12) has left. The search finds no one, and the line points to the switch.
-    The switch shows him: the first row is Back."""
+    """Step 5.1: Back (12, DEF) has left. The list leaves him out; the search still finds him ("hidden by FPL"); the
+    switch shows him greyed, with FPL's news."""
     monkeypatch.setattr(sources, "projection_data",
                         lambda *a, **k: fake.projection_data(hidden={12: "Has joined Getafe on loan"}))
     at = run(at_section("players"))
+    at.button_group(key="position").set_value("DEF")
+    run(at)
     assert at.toggle(key="show_hidden").label == "Show players FPL hides (1)"
-    assert at.toggle(key="show_hidden").value is False
+    assert at.toggle(key="show_hidden").value is False and table_rows(at) == [41]
     at.text_input(key="search").input("Back")
     run(at)
-    assert "No player matches. 1 player FPL hides matches: use the switch below to show them." in texts(at)
+    assert "hidden by FPL" in nav_html(at, "players_found")
     at.toggle(key="show_hidden").set_value(True)
     run(at)
-    assert table_rows(at) == [12]
-    assert "No player matches." not in texts(at)
+    assert table_rows(at) == [41, 12]
+    assert "Hidden by FPL: Has joined Getafe on loan" in nav_html(at, "players_list")
 
 
 def test_sort_by_owned(page):
-    """Step 5.1: the first row: Wall by points per extra £m, Mid One (61% owned) by Owned. All opens on To GW38
-    (4 Dec 2026), so the test picks the value sort first."""
+    """Step 5.1: the Owned sort names its number on each row ("61%", "owned")."""
     at = run(at_section("players"))
-    at.button_group(key="sort").set_value("Pts per extra £m")
+    at.selectbox(key="lean_sort").set_value("Owned")
     run(at)
-    assert table_rows(at)[0] == 41
-    at.button_group(key="sort").set_value("Owned")
-    run(at)
-    assert table_rows(at)[0] == 21
+    assert table_rows(at) == [21, 22]
+    html = nav_html(at, "players_list")
+    assert "<b class=''>61%</b><span>owned</span>" in html
 
 
-def test_price_forecast_sort_line_and_card(page, monkeypatch, tmp_path):
-    """Step 1.9: the sort "Price change" puts Sub (FPL's 150%) first; the line under the list names the hour; the
-    Record shows the row "Price forecast" (no night scored in the fake saved data; step 11.1c: was a card)."""
+def test_price_forecast_sort_line_and_the_score_on_price_tonight(page, monkeypatch, tmp_path):
+    """Step 1.9: the sort "Price change" puts Sub (FPL's 150%) first; the line under the list names the hour. Step
+    11.1f: the score left Record for Advanced › Price tonight (no night scored in the fake saved data)."""
     monkeypatch.setattr(sources, "projection_data",
                         lambda *a, **k: fake.with_prices(fake.projection_data(), tmp_path / "prices-src"))
     at = run(at_section("players"))
-    page_text = texts(at)
-    assert "FPL's price forecast, 10:00 UTC." in page_text
-    at.button_group(key="sort").set_value("Price change")
+    assert "FPL's price forecast, 10:00 UTC." in texts(at)
+    at.button_group(key="position").set_value("FWD")
+    at.selectbox(key="lean_sort").set_value("Price change")
     run(at)
-    assert table_rows(at)[0] == 32  # Sub
-    tap(at, "record")  # the row is on Record
-    assert "Price forecast" in texts(at) and "No night scored yet" in texts(at)
+    assert table_rows(at) == [32, 31]  # Sub, Striker
+    assert "Price forecast" not in texts(tap(at, "record"))
+    at = follow(at, "?section=advanced&screen=price-tonight")
+    words = texts(at)
+    assert "HOW GOOD IS FPL&#x27;S FORECAST" in words and "No night scored yet" in words
 
 
-def test_the_sort_follows_the_filter_until_the_reader_picks_one(page):
-    """4 Dec 2026 (review of #72): All opens on To GW38, a position on points per extra £m. A sort the reader picks
-    stays when the filter changes."""
+def test_the_sort_and_the_position_stay(page):
+    """The reader's sort stays when the position changes; both stay after a visit to another tab."""
     at = run(at_section("players"))
-    assert at.button_group(key="sort").value == "To GW38"
-    at.button_group(key="position").set_value("MID")
+    at.selectbox(key="lean_sort").set_value("Owned")
     run(at)
-    assert at.button_group(key="sort").value == "Pts per extra £m"
-    at.button_group(key="position").set_value("All")
+    at.button_group(key="position").set_value("FWD")
     run(at)
-    assert at.button_group(key="sort").value == "To GW38"
-    at.button_group(key="sort").set_value("Owned")
-    run(at)
-    at.button_group(key="position").set_value("MID")
-    run(at)
-    assert at.button_group(key="sort").value == "Owned"
+    assert at.selectbox(key="lean_sort").value == "Owned" and table_rows(at) == [31, 32]
+    tap(at, "record")
+    tap(at, "players")
+    assert at.button_group(key="position").value == "FWD" and at.selectbox(key="lean_sort").value == "Owned"

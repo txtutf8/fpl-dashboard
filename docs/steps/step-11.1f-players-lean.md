@@ -2,7 +2,8 @@
 
 **Result:** Players answers "who is worth the money?": the value map, the position's 4 best values as cards, and a lighter list. Three Advanced screens give the value sum, form and tonight's prices.
 
-**Status:** Planned (5 Dec 2026). After step 11.1e. Dashboard only (`app/`): not on the hourly jobs' path.
+**Status:** Built (5 Dec 2026). Done after Players on Streamlit Cloud (watch list in `docs/steps/README.md`). Dashboard only (`app/`): not on the hourly jobs' path.
+What was built, the eight changes to accept and every difference from the pictures: `docs/how-it-works.md`, "Step 11.1f".
 
 **Depends on:** step 11e (the value map, the list, the search), 3d (the value table, the replacement), 11a (expected so far, the starters' average gap), 1.9 (the price forecast, its score, `load.next_price_change`), 5.1 (players FPL hides, owned), 6a and 6b (this week's buys and sells), 1.8 (your team), 11.1b (look, tab bar, Advanced), 11.1e (the lean Player page). Only their Outputs.
 
@@ -61,14 +62,14 @@ In this file "decision N" is a lean decision (`docs/design.md`, "Lean electric: 
 - R18: not on Players.
 
 ## Done when
-- [ ] Pictures 05, 18, 19 and 20 next to the screenshots, with every difference and its reason (the real ranking differs from the picture's: decision 5).
-- [ ] Decision 5: tests with a player £0.1m, £0.4m, £0.5m and £0.8m above the replacement; the map's lime lines, the cards, the sort and the Advanced list agree.
-- [ ] Same numbers: the value, points to GW38, the heat cells, owned, the price change markers, so far and vs model, and the price score equal steps 11e, 11.1c and 1.9 for the same tables.
-- [ ] The filter opens on MID with no "All"; the search finds a player in each position; a card and a row open his Player page.
-- [ ] Hot and cold: the gap, the +6 line from step 11a's average, the club sentence by decision 7's rule, the tags with and without the fake team ID.
-- [ ] Price tonight: every second-line case (tonight, a later night, no change, locked, no forecast yet), the amber note for an old file, the score moved from Record (Record's row is gone).
-- [ ] The Advanced index shows the PLAYERS card with three rows.
-- [ ] `docs/how-it-works.md` (flowchart), `docs/edge-cases.md` (F49) and the status table are updated. Step 11e's and 1.9's watch-list rows name the new places.
+- [x] Pictures 05, 18, 19 and 20 next to the screenshots, with every difference and its reason (the real ranking differs from the picture's: decision 5).
+- [x] Decision 5: tests with a player £0.1m, £0.4m, £0.5m and £0.8m above the replacement; the map's lime lines, the cards, the sort and the Advanced list agree.
+- [x] Same numbers: the value, points to GW38, the heat cells, owned, the price change markers, so far and vs model, and the price score equal steps 11e, 11.1c and 1.9 for the same tables.
+- [x] The filter opens on MID with no "All"; the search finds a player in each position; a card and a row open his Player page.
+- [x] Hot and cold: the gap, the +6 line from step 11a's average, the club sentence by decision 7's rule, the tags with and without the fake team ID.
+- [x] Price tonight: every second-line case (tonight, a later night, no change, locked, no forecast yet), the amber note for an old file, the score moved from Record (Record's row is gone).
+- [x] The Advanced index shows the PLAYERS card with three rows.
+- [x] `docs/how-it-works.md` (flowchart), `docs/edge-cases.md` (F49) and the status table are updated. Step 11e's and 1.9's watch-list rows name the new places.
 
 ## How to check
 - `python -m pytest -q tests/app tests/record`

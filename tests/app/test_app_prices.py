@@ -1,6 +1,8 @@
 """Step 1.9: FPL's price forecast on the page (docs/steps/step-1.9-price-changes.md, chunks 2 and 3).
-The Players list (step 11e; before it the Projections table): "▲ tonight", "▼ tonight" or "locked" next to the name, a
-sort by price change, a line with the hour. The Track record: the card "FPL's price forecast". Fake world: fake_app.py (7 players, prices at 10:07 UTC)."""
+The Players list (step 11.1f; step 11e and before it the Projections table): "▲ tonight", "▼ tonight" or "locked"
+next to the name, a sort by price change, a line with the hour. The score: Advanced › Price tonight (step 11.1f, lean
+decision 10; before it Record's row and the Track record's card). Fake world: fake_app.py (7 players, prices at 10:07
+UTC)."""
 
 from html import escape
 
@@ -10,10 +12,8 @@ import pytest
 import fake_app as fake
 import fake_prices as fp
 from app import projections_view as PV
-from app import players_render as PLR
-from app import players_view as PSV
-from app import record_lean as RL
-from app import record_render as RR
+from app import players_lean as PYL
+from app import players_lean_render as PYLR
 from app import sources
 from src.fpl.record import prices
 
@@ -26,10 +26,9 @@ def data(tmp_path):
 
 
 def players_list(data) -> str:
-    """Step 11e: the Players list's HTML at NOW."""
-    t = PSV.rows(data, now=NOW)
-    return PLR.players_list(t, PV.shown_gameweeks(data), data.updated_after, PSV.header(data), PV.DEFAULT_SORT,
-                            PSV.sentence(t), "")
+    """Step 11.1f: the Players list's HTML at NOW, every position (the list shows one position at a time)."""
+    return "".join(PYLR.players_list(PYL.rows(PYL.table(data, pos, now=NOW), PYL.DEFAULT_SORT))
+                   for pos in PYL.POSITIONS)
 
 
 def marks(rows: pd.DataFrame) -> dict:
@@ -42,9 +41,9 @@ def test_the_marks_follow_fpls_forecast(data):
     rows = PV.table(data, now=NOW)
     assert marks(rows) == {11: "", 12: "", 21: "fall", 22: "", 31: "rise", 32: "", 41: "locked"}
     html = players_list(data)
-    assert "<span class='tg pm'>▲ tonight</span>" in html  # step 11e: an amber tag next to the name ("look here")
-    assert "<span class='tg pm'>▼ tonight</span>" in html
-    assert "<span class='tg pm lk'>locked</span>" in html  # grey, as before
+    assert "<span class='pv-tg price'>▲ tonight</span>" in html  # step 11.1f: a tag next to the name
+    assert "<span class='pv-tg price'>▼ tonight</span>" in html
+    assert "<span class='pv-tg locked'>locked</span>" in html  # grey, as before
     assert html.count("tonight") == 2
 
 
@@ -103,11 +102,10 @@ def test_a_new_hour_file_changes_the_projection_key(tmp_path):
     assert sources.projection_key(tmp_path, now) != before
 
 
-# ---------- Record's row "Price forecast" (step 11.1c: was the Track record card) ----------
+# ---------- the score: Advanced › Price tonight (step 11.1f; step 11.1c: Record's row; before: the Track record card) --
 
 def row_html(score) -> str:
-    row = RL.price_forecast(score)
-    return RR.row(row, True, RR.BODIES[row.key](row))
+    return PYLR.score(PYL.score_view(score))
 
 
 def nights(tmp_path):
@@ -118,17 +116,20 @@ def nights(tmp_path):
     return prices.score(tmp_path)
 
 
-def test_the_card_shows_the_nights_and_the_likelihood_table(tmp_path):
+def test_the_score_shows_the_nights_and_the_likelihood_table(tmp_path):
     html = row_html(nights(tmp_path))
-    assert "Price forecast" in html
-    assert escape("1 night scored (2026-08-12). 1 of FPL's 2 forecast changes happened (50%).") in html
+    assert escape("HOW GOOD IS FPL'S FORECAST") in html
+    # Striker rose as forecast; Mid One did not fall; Keeper rose with no forecast: 2 real changes, 1 seen
+    assert escape("1 night scored, Wed 12 Aug. FPL tipped 2 changes; 2 changes happened.") in html
+    assert ">1 of 2</b><span>real changes it saw coming (50%)" in html
+    assert ">1 of 2</b><span>changes it tipped that happened (50%)" in html
     assert "Wed 12 Aug" in html and "Happened" in html and "Foreseen" in html
     assert "1 of 2 (50%)" in html  # happened: 1 of the 2 forecast changes
     assert "Per likelihood" in html and "+5" in html and "−5" not in html.split("Per likelihood")[0][-10:]
     assert "Locked players have no forecast change" in html
 
 
-def test_the_card_before_any_night_and_while_loading(tmp_path):
+def test_the_score_before_any_night_and_while_loading(tmp_path):
     assert "Loading" in row_html(None)
     html = row_html(prices.score(tmp_path))
     assert "No night scored yet" in html and "The newest nights" not in html

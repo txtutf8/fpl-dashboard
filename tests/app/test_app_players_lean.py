@@ -11,7 +11,6 @@ No real team ID, no real manager, no FPL answer anywhere: "yours" comes from a h
 import re
 from html import escape
 
-import numpy as np
 import pandas as pd
 import pytest
 
@@ -23,7 +22,6 @@ from app import players_lean_render as PLER
 from app import players_view as PSV
 from app import projections_view as PV
 from app import record_lean as RL
-from app import record_render as RR
 from app import sources
 from app import times
 from src.fpl import load
@@ -65,23 +63,48 @@ def hand_so(rows: dict, first: int = 1, last: int = 13, live_from: int = 13, avg
 
 
 # ---------- 1. same numbers: step 11e's list and the lean screens, on the same tables ----------
+# Commit 1 of step 11.1f ran step 11e's list (players_view.rows) and Record's row (record_lean.price_forecast,
+# record_render.body_price) next to the new screens on these tables, and the numbers were equal. Commit 2 deleted the
+# old code; its numbers stay here, as step 11e's list and Record's row showed them, so the test still holds.
 
-COLUMNS = ["price", "to_gw38", "value", "value_text", "value_kind", "owned", "owned_text", "price_change", "price_mark",
-           "captain_text", "flag", "hidden"]
+# Step 11e's list (players_view.rows, "All", at NOW, with season_tables()): per player, the columns the lean screens
+# show, the sum of the 6 heat cells (blank 0), and "so far · vs model".
+OLD = {
+    11: dict(position="GK", price=5.0, to_gw38=34.2976, value_text="–", value_kind="none", owned_text="12%",
+             price_change=50.0, price_mark="", captain_text="", flag="", next6=26.7576, so_far=33.0, vs_model=-5.5),
+    12: dict(position="DEF", price=4.0, to_gw38=25.6322, value_text="–", value_kind="none", owned_text="0.3%",
+             price_change=0.0, price_mark="", captain_text="", flag="", next6=19.9972, so_far=36.0, vs_model=3.0),
+    21: dict(position="MID", price=8.0, to_gw38=31.7781, value_text="5.7", value_kind="value", owned_text="61%",
+             price_change=-120.0, price_mark="fall", captain_text="with captain: 7.4", flag="", next6=21.0106,
+             so_far=44.0, vs_model=-11.0),
+    22: dict(position="MID", price=4.5, to_gw38=11.7602, value_text="–", value_kind="none", owned_text="4.5%",
+             price_change=-30.0, price_mark="", captain_text="", flag="", next6=7.7754, so_far=22.0, vs_model=0.0),
+    31: dict(position="FWD", price=9.0, to_gw38=34.3154, value_text="6.8", value_kind="value", owned_text="30%",
+             price_change=130.0, price_mark="rise", captain_text="with captain: 9.8", flag="", next6=24.8662,
+             so_far=64.0, vs_model=9.0),
+    32: dict(position="FWD", price=5.0, to_gw38=7.0794, value_text="–", value_kind="none", owned_text="0.0%",
+             price_change=150.0, price_mark="", captain_text="", flag="", next6=5.13, so_far=11.0, vs_model=-5.5),
+    41: dict(position="DEF", price=6.0, to_gw38=74.444, value_text="24.4", value_kind="value", owned_text="20%",
+             price_change=110.0, price_mark="locked", captain_text="", flag="", next6=59.6336, so_far=66.0,
+             vs_model=0.0),
+}
+OLD_VALUE = {21: 5.7194, 31: 6.809, 41: 24.4059}  # step 3d's points per extra £m (4 decimals); the rest: none
 
 
 @pytest.mark.parametrize("position", ["GK", "DEF", "MID", "FWD"])
-def test_same_numbers_as_step_11e_list(data, so, position):
-    """The value, points to GW38, owned, the price marks and FPL's figure, the flag: step 11e's list (PSV.rows) and
-    the lean list (PLE.table) give the same numbers. Next 6 is the sum of step 11e's 6 heat cells."""
-    old = PSV.rows(data, position, now=NOW, so=so).set_index("player_id")
-    new = PLE.table(data, position, now=NOW).set_index("player_id").loc[old.index]
-    assert len(old) and set(old.index) == set(PLE.table(data, position, now=NOW)["player_id"])
-    for col in COLUMNS:
-        pd.testing.assert_series_equal(old[col], new[col], check_names=False, check_dtype=False)
-    cells = [f"gw_{g}_pts" for g in PV.shown_gameweeks(data)]
-    assert len(cells) == 6
-    assert np.allclose(old[cells].astype(float).fillna(0.0).sum(axis=1), new["next6"])
+def test_same_numbers_as_step_11e_list(data, position):
+    """The value, points to GW38, owned, the price marks and FPL's figure, the flag: step 11e's list (OLD) and the
+    lean list (PLE.table) give the same numbers. Next 6 is the sum of step 11e's 6 heat cells."""
+    new = PLE.table(data, position, now=NOW).set_index("player_id")
+    assert sorted(new.index) == sorted(pid for pid, r in OLD.items() if r["position"] == position)
+    assert len(PV.shown_gameweeks(data)) == 6
+    for pid, r in new.iterrows():
+        old = OLD[pid]
+        for col in ("price", "to_gw38", "price_change", "next6"):
+            assert r[col] == pytest.approx(old[col], abs=1e-4), (pid, col)  # OLD: 4 decimals
+        for col in ("value_text", "value_kind", "owned_text", "price_mark", "captain_text", "flag"):
+            assert r[col] == old[col], (pid, col)
+        assert (r["value"] == pytest.approx(OLD_VALUE[pid], abs=1e-4)) if pid in OLD_VALUE else pd.isna(r["value"])
 
 
 def test_next_6_counts_a_blank_as_0_and_a_double_twice(data):
@@ -97,20 +120,19 @@ def test_next_6_counts_a_blank_as_0_and_a_double_twice(data):
     assert 15 not in set(rows["target_gameweek"]) and mid.loc[21, "next6"] == pytest.approx(rows["xpts"].sum())
 
 
-def test_same_numbers_on_the_screens_html(data, so):
+def test_same_numbers_on_the_screens_html(data):
     """What step 11e's list showed for each player, the lean list shows: the value text under the value sort, points to
     GW38, owned, the price marks (amber "▲ tonight", "▼ tonight", grey "locked")."""
-    old = PSV.rows(data, "All", now=NOW, so=so)
     for pos in PLE.POSITIONS:
         for sort, col in (("Pts per extra £m", "value_text"), ("Owned", "owned_text")):
             t = PLE.table(data, pos, sort=sort, now=NOW)
             html = PLER.players_list(PLE.rows(t, sort))
             for pid in t["player_id"]:
-                assert escape(old.set_index("player_id").loc[pid, col]) in html
+                assert escape(OLD[pid][col]) in html
         t = PLE.table(data, pos, sort="To GW38", now=NOW)
         html = PLER.players_list(PLE.rows(t, "To GW38"))
-        for x in t["to_gw38"]:
-            assert f">{x:.1f}<" in html
+        for pid in t["player_id"]:
+            assert f">{OLD[pid]['to_gw38']:.1f}<" in html
     marks = {}
     for pos in PLE.POSITIONS:
         for r in PLE.rows(PLE.table(data, pos, now=NOW), "Next 6"):
@@ -123,14 +145,13 @@ def test_same_numbers_on_the_screens_html(data, so):
 def test_same_so_far_and_vs_model_as_step_11e_list(data, so):
     """Step 11e's "46 so far · −5 vs model" moved: the Player page shows it (step 11.1e), and Hot and cold shows the
     scored, the expected and the gap from the same step 11a rows, in the same words (whole points, half rounds up)."""
-    old = PSV.rows(data, "All", now=NOW, so=so).set_index("player_id")
     h = PLE.hot_screen(data, so, "MID", looking(mine=list(fake.PLAYERS)))
     rows = {r["player_id"]: r for r in h["looking"]}
     assert set(rows) == set(fake.PLAYERS)
     for pid, r in rows.items():
-        assert r["scored"] == old.loc[pid, "so_far"]
-        assert r["gap"] == pytest.approx(old.loc[pid, "vs_model"])
-        assert r["gap_text"] == PSV.gap_text(old.loc[pid, "vs_model"])
+        assert r["scored"] == OLD[pid]["so_far"]
+        assert r["gap"] == pytest.approx(OLD[pid]["vs_model"])
+        assert r["gap_text"] == PSV.gap_text(OLD[pid]["vs_model"])
         assert f"{PL.whole(r['scored'])} v " in r["sub"]
 
 
@@ -142,31 +163,33 @@ def nights(tmp_path):
     return prices.score(tmp_path)
 
 
+# Record's row "Price forecast" (step 11.1c) on nights(): its value, its night line and its likelihood table.
+OLD_ROW = "1 night scored · 50% of forecast changes happened"
+OLD_NIGHTS = ["forecast 2 (▲1 ▼1) · happened 1 of 2 (50%) · real 2 (▲2 ▼0) · foreseen 1 of 2 (50%)"]
+OLD_LIKELIHOOD = [("-5", "1", "0 of 1 (0%)", "0 of 0"), ("+1", "1", "0 of 0", "0 of 1 (0%)"),
+                  ("+5", "1", "1 of 1 (100%)", "1 of 1 (100%)")]
+OLD_NOTE = ("Each night: FPL's last hour file before 00:00 UK time forecast a rise (100% or more) or a fall (−100% or "
+            "less). The real change: the price 3 hours or more after midnight. Happened: forecast changes that came "
+            "true. Foreseen: real changes that FPL forecast. Locked players have no forecast change.")
+
+
 def test_same_price_score_as_records_row(tmp_path):
     """Lean decision 10: step 1.9's score leaves Record's row "Price forecast" for Price tonight, with the same numbers.
-    Record's row (RL.price_forecast, RR.body_price) and Price tonight get the same score; every night line and
-    likelihood cell of the row is on the new screen, and the tiles hold the row's totals."""
+    Every night line and likelihood cell of the row is on the new screen, and the tiles hold the row's totals."""
     score = nights(tmp_path)
-    row = RL.price_forecast(score)
-    old = RR.body_price(row)
-    assert row.value == "1 night scored · 50% of forecast changes happened"
     assert prices.summary(score) == ("1 night scored (2026-08-12). 1 of FPL's 2 forecast changes happened (50%). "
                                      "FPL forecast 1 of the 2 real changes (50%).")
     v = PLE.score_view(score)
     new = PLER.score(v)
     assert (v["tipped"], v["tipped_text"]) == ("1 of 2", "changes it tipped that happened (50%)")  # happened
     assert (v["seen"], v["seen_text"]) == ("1 of 2", "real changes it saw coming (50%)")  # foreseen
-    lines = re.findall(r"<span class='rc-subl'>([^<]*)</span>", old)
-    assert lines == ["forecast 2 (▲1 ▼1) · happened 1 of 2 (50%) · real 2 (▲2 ▼0) · foreseen 1 of 2 (50%)"]
-    assert [n["line"] for n in v["nights"]] == lines and "Wed 12 Aug" in old and "Wed 12 Aug" in new
-    cells = re.findall(r"<div class='rc-grid rc-g4'>(.*?)</div>", old)
-    assert len(cells) == 3
-    for c in cells:
-        assert c.replace("<span>", "").replace("</span>", "|") in [
-            f"{x['likelihood']}|{x['players']}|{x['happened']}|{x['foreseen']}|" for x in v["likelihood"]]
-        for cell in re.findall(r"<span>([^<]*)</span>", c):
-            assert f"<span>{cell}</span>" in new
-    assert escape(RR.PRICE_NOTE) in old and escape(PLE.PRICE_NOTE) in new and RR.PRICE_NOTE == PLE.PRICE_NOTE
+    assert OLD_ROW == f"1 night scored · {v['tipped_text'][-4:-1]} of forecast changes happened"
+    assert [n["line"] for n in v["nights"]] == OLD_NIGHTS and "Wed 12 Aug" in new
+    assert [(x["likelihood"], x["players"], x["happened"], x["foreseen"]) for x in v["likelihood"]] == OLD_LIKELIHOOD
+    for row in OLD_LIKELIHOOD:
+        for cell in row:
+            assert f"<span>{escape(cell)}</span>" in new
+    assert PLE.PRICE_NOTE == OLD_NOTE and escape(OLD_NOTE) in new
     assert "1 night scored, Wed 12 Aug. FPL tipped 2 changes; 2 changes happened." in new
 
 
@@ -370,6 +393,29 @@ def test_points_per_extra_m_by_hand():
     assert "Not ranked: 1 midfielder less than £0.5m above Starter" in html
 
 
+def test_a_replacement_that_names_no_player():
+    """F54: step 3d's value table names a replacement that no player you can pick matches (the pitch world's value table
+    counts Hidden Mid, whom FPL hides). His points and price still count; the sentences say "the replacement", never
+    "–"."""
+    import fake_pitch
+    d = fake_pitch.projection_data()
+    repl = PSV.replacement(d, "MID")
+    assert repl["player_id"] is None and repl["name"] == PSV.NO_NAME == "the replacement" and repl["price"] == 4.5
+    assert PLE.cards(d, "MID", "Next 6")["line"] == ("No midfielder costs £0.5m or more above the replacement and "
+                                                      "scores more than him.")
+    v = PLE.value_screen(d, "MID", ())
+    assert v["line"].startswith("Each midfielder against the cheapest good one, the replacement: £4.5m, 40.4 points")
+    assert "The replacement is the best regular starter in the cheapest price band." in v["small"]
+    m = PSV.value_map(d, "MID")
+    assert m["ring"]["label"] == "the replacement · £4.5m bench option"
+    assert "Lines start at the replacement: £4.5m, 40.4 points." in m["alt"]
+    html = PLER.value_map(m, PLE.map_label(d))
+    ring = re.search(r"<span class='pv-d ring[^']*' style='[^']*'>(.*?)</span></span>", html)  # no link: no player
+    assert ring and "the replacement<small>£4.5m bench option</small>" in ring.group(1) and "–" not in ring.group(1)
+    for x in (v["line"], v["small"], m["alt"], PLE.cards(d, "MID", "Next 6")["line"]):
+        assert "–" not in x, x
+
+
 def test_points_per_extra_m_with_no_replacement():
     w = mid_world()
     w.players["status"] = "u"  # FPL hides everyone: no player you can pick, so no replacement
@@ -395,6 +441,19 @@ def test_hot_and_cold_tags_with_the_fake_team_id(data):
     html = PLER.hot_screen(h)
     assert "<span class='pv-tag sell'>sell</span>" in html and "<span class='pv-tag buy'>buy</span>" in html
     assert "<span class='pv-tag yours'>yours</span>" in html
+
+
+def test_hot_and_cold_a_player_with_no_row_says_no_matches_yet(data):
+    """F53: a player with no row in step 11a's table (no match in the window yet) has no gap: "no matches yet", "–",
+    no bar, and he comes last. Never "0 v 0"."""
+    so = hand_so({21: (30.0, 50.0, 900), 31: (80.0, 60.0, 900)})
+    h = PLE.hot_screen(data, so, "MID", looking(mine=[11, 21, 31]))
+    rows = {r["player_id"]: r for r in h["looking"]}
+    assert rows[11]["sub"] == "GK · ARS · no matches yet" and rows[11]["gap_text"] == "–" and rows[11]["gap"] is None
+    assert rows[11]["tone"] == PLE.MUTED and [r["player_id"] for r in h["looking"]][-1] == 11
+    html = PLER.hot_screen(h)
+    row = html[html.index(">Keeper<"):].split("class='pv-grow'")[0]
+    assert "aria-label='no matches yet'" in row and "class='b " not in row and "0 v 0" not in html
 
 
 def test_hot_and_cold_without_a_team_id(data):
@@ -553,3 +612,121 @@ def test_the_weekday_of_a_price_night():
     assert times.weekday("2026-12-06") == "Sun" and times.weekday(None) == "–"
     assert PLE.night_day(TONIGHT, 0) == "2026-12-05" and PLE.night_day(TONIGHT, 1) == "2026-12-06"
     assert load.next_price_change(pd.Timestamp("2026-12-05T18:00Z")) == TONIGHT
+
+
+# ---------- 6. the page: the three Advanced screens, without and with the fake team ID ----------
+
+import time  # noqa: E402
+
+import fake_pitch  # noqa: E402
+from streamlit.testing.v1 import AppTest  # noqa: E402
+
+from test_app_advice import pitch_page  # noqa: E402,F401  (the pitch world and its fake FPL answers)
+from test_app_page import APP, nav_html, page, run, texts  # noqa: E402,F401
+
+SCREENS = ("value", "hot-cold", "price-tonight")
+
+
+def open_screen(name: str, at: AppTest | None = None) -> AppTest:
+    at = AppTest.from_file(APP, default_timeout=30) if at is None else at  # an AppTest before its first run is falsy
+    at.query_params["section"] = "advanced"
+    at.query_params["screen"] = name
+    return run(at)
+
+
+def until(at: AppTest, text: str, tries: int = 100) -> AppTest:
+    """Runs the page again until the text shows (the background tables and this week's call: a thread)."""
+    for _ in range(tries):
+        if text in texts(at):
+            return at
+        time.sleep(0.3)
+        run(at)
+    raise AssertionError(f"not shown: {text}")
+
+
+@pytest.fixture
+def screens_page(page, monkeypatch, tmp_path):
+    """The step 5 page with FPL's fake price file and hand-made expected so far (step 11a's tables)."""
+    monkeypatch.setattr(sources, "projection_data",
+                        lambda *a, **k: fake.with_prices(fake.projection_data(), tmp_path / "prices-src"))
+    monkeypatch.setattr(sources, "season_so_far", lambda *a, **k: season_tables())
+    monkeypatch.setattr(sources, "season_so_far_key", lambda *a, **k: "so-test")
+
+
+def test_the_advanced_index_has_the_players_card_with_three_rows(screens_page):
+    at = AppTest.from_file(APP, default_timeout=30)
+    at.query_params["section"] = "advanced"
+    html = nav_html(run(at), "advanced")
+    for name in SCREENS:
+        assert f"href='?section=advanced&screen={name}'" in html, name
+    for title in ("Points per extra £m", "Hot and cold", "Price tonight"):
+        assert escape(title) in html
+
+
+def test_the_three_screens_without_a_team_id(screens_page):
+    at = open_screen("value")
+    w = texts(at)
+    for text in ("Points per extra £m", "BEST VALUE", "PREMIUMS, FOR COMPARISON", "HOW IT IS WORKED OUT",
+                 "Mid &lt;b&gt;One&lt;/b&gt;", "Each midfielder against the cheapest good one, Cheap Mid"):
+        assert text in w, text
+    assert not at.exception and not at.error
+    at = until(open_screen("hot-cold"), "WHOLE LEAGUE")
+    w = texts(at)
+    assert escape(PLE.NO_ID) in w and "PLAYERS YOU’RE LOOKING AT" in w and "WHAT IT MEANS" in w
+    assert not at.exception and not at.error
+    at = open_screen("price-tonight")
+    w = texts(at)
+    assert escape(PLE.NO_ID) in w and "WHOLE LEAGUE TONIGHT" in w and "THIS WEEK’S MOVES" not in w
+    assert escape("HOW GOOD IS FPL'S FORECAST") in w and "No night scored yet" in w
+    assert not at.exception and not at.error
+
+
+def pitch_prices(tmp_path):
+    """FPL's fake price file for the pitch world at 10:07 UTC on 12 Aug: Star Mid (201, the clear buy) 130%, Striker A
+    (113, yours) −120%, the rest 10%."""
+    E = fp.element
+    pct = {201: 130.0, 113: -120.0}
+    ids = list(fake_pitch.world.WORLD)
+    fp.write(tmp_path, fp.at(2026, 8, 12, 10), [E(p, int(fake_pitch.world.WORLD[p][3] * 10), pct.get(p, 10.0),
+                                                   5 if pct.get(p, 0) > 0 else -5 if pct.get(p, 0) < 0 else 0)
+                                                 for p in ids])
+    return sources.newest_prices(tmp_path)
+
+
+def test_the_three_screens_with_the_fake_team_id(pitch_page, monkeypatch, tmp_path):
+    from test_app_advice import with_secret
+    data = fake_pitch.projection_data()
+    data.prices = pitch_prices(tmp_path / "prices-src")
+    pitch_page["data"] = data
+    so = hand_so({113: (60.0, 45.0, 1000), 108: (30.0, 42.0, 1000), 201: (55.0, 40.0, 1000)})
+    monkeypatch.setattr(sources, "season_so_far", lambda *a, **k: so)
+    monkeypatch.setattr(sources, "season_so_far_key", lambda *a, **k: "so-pitch")
+    at = until(open_screen("hot-cold", with_secret()), "<span class='pv-tag sell'>sell</span>")
+    w = texts(at)
+    assert escape(PLE.NO_ID) not in w and "<span class='pv-tag buy'>buy</span>" in w and "Star Mid" in w
+    assert "Keeper A</span><span class='pv-tag yours'>yours</span></div><div class='pv-gs'>GK · ARS · no matches yet" in w
+    assert not at.exception and not at.error
+    at = until(open_screen("price-tonight", with_secret()), "THIS WEEK’S MOVES")
+    w = texts(at)
+    assert escape(PLE.NO_ID) not in w and "YOUR SQUAD" in w and "Star Mid" in w and "Striker A" in w
+    assert not at.exception and not at.error
+    at = open_screen("value", with_secret())
+    assert "BEST VALUE" in texts(at) and not at.exception and not at.error
+
+
+def test_the_sort_and_the_search_are_44_px_tap_targets():
+    """Streamlit 1.67 draws the select box as a react-aria combo box (40 px): the sort is plain words, 44 px tall
+    (picture 05). The search field gets the Player page's look, 44 px (step 11.1e)."""
+    from app import style as S
+    assert f".st-key-{S.SORT_KEY} .react-aria-ComboBox > div {{ min-height: {S.TAP}; background: transparent;" in S.SORT_CSS
+    assert f".st-key-{S.SORT_KEY} .react-aria-ComboBox input {{ min-height: {S.TAP};" in S.SORT_CSS
+    assert S.SORT_CSS in S.STREAMLIT_CSS and S.PLAYER_SEARCH_CSS in S.STREAMLIT_CSS + S.PAGE_CSS
+    assert f".st-key-{S.PLAYERS_SEARCH_KEY} input {{ min-height: {S.TAP};" in S.PLAYER_SEARCH_CSS
+    assert S.PLAYERS_SEARCH_KEY == "search"  # the tests' at.text_input(key="search")
+
+
+def test_a_price_row_is_one_line_name_gauge_figure():
+    """Picture 20: the name and its line, the gauge, the figure, side by side (a grid of three columns)."""
+    from app import style as S
+    assert ".pv-scale, .pv-grow, .pv-prow { display: grid;" in S.PAGE_CSS
+    assert ".pv-scale.p, .pv-prow { grid-template-columns: 120px minmax(0, 1fr) 46px; }" in S.PAGE_CSS

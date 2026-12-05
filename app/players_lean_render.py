@@ -24,6 +24,7 @@ from . import style as S
 
 TONE = {PLE.GOOD: "good", PLE.BAD: "bad", PLE.MUTED: "muted", PLE.PLAIN: "", PLE.LOOK: "look"}
 TAG_WORDS = {"SELL": "sell", "BUY": "buy", "YOURS": "yours"}
+LOW_RING = 75.0  # % from the plot's top: from here down, the ring's two lines would reach the price axis
 
 
 def link(pid: int) -> str:
@@ -77,7 +78,8 @@ def mark(d: dict) -> str:
         words = (f"<span class='pv-vl'>{escape(name)}<small>{escape(rest)}</small></span>" if d["label"] else "")
         tag = "a" if pid is not None else "span"
         href = f" href='{link(int(pid))}'" if pid is not None else ""
-        return f"<{tag} class='pv-d ring'{href} style='{pos}'>{words}</{tag}>"
+        low = " low" if d["y"] >= LOW_RING else ""  # near the plot's bottom: the name goes right of the ring
+        return f"<{tag} class='pv-d ring{low}'{href} style='{pos}'>{words}</{tag}>"
     if d["kind"] == "back":
         return (f"<a class='pv-d back' href='{link(int(pid))}' aria-hidden='true' tabindex='-1' style='{pos}'></a>")
     words = (f"<span class='pv-vl {d['side']}' style='margin-top:{d['dy']:.0f}px'>{escape(d['label'])}</span>"
@@ -215,18 +217,22 @@ def _scale(h: dict) -> str:
 
 
 def _gap_row(r: dict, h: dict) -> str:
+    """One player: name and tag, the line under it, the bar from 0 to his gap (none with no gap), the gap."""
     low, high = h["low"], h["high"]
-    zero, at = _at(0, low, high), _at(r["gap"], low, high)
+    zero = _at(0, low, high)
+    at = _at(r["gap"], low, high) if r["gap"] is not None else zero
     left, width = min(zero, at), abs(at - zero)
     avg = (f"<span class='avg' style='left:{_at(h['average'], low, high):.1f}%'></span>"
            if h["average"] is not None else "")
     tone = TONE.get(r["tone"], "")
     tag = (f"<span class='pv-tag {TAG_WORDS[r['tag']]}'>{escape(TAG_WORDS[r['tag']])}</span>" if r["tag"] else "")
+    bar_words = f"{r['gap_text']} points against the model" if r["gap"] is not None else PLE.NO_MATCHES
     return (f"<div class='pv-grow'><div style='min-width:0'><div class='pv-gn'><span class='nm'>{escape(r['name'])}"
             f"</span>{tag}</div><div class='pv-gs'>{escape(r['sub'])}</div></div>"
-            f"<div class='pv-gbar' role='img' aria-label='{escape(r['gap_text'])} points against the model'>"
+            f"<div class='pv-gbar' role='img' aria-label='{escape(bar_words)}'>"
             f"<span class='z' style='left:{zero:.1f}%'></span>{avg}"
-            f"<span class='b {tone or 'muted'}' style='left:{left:.1f}%;width:{max(width, 0.6):.1f}%'></span></div>"
+            + (f"<span class='b {tone or 'muted'}' style='left:{left:.1f}%;width:{max(width, 0.6):.1f}%'></span>"
+               if r["gap"] is not None else "") + "</div>"
             f"<div class='pv-gv {tone}'>{escape(r['gap_text'])}</div></div>")
 
 

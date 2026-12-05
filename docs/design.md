@@ -10,6 +10,7 @@ The PM decided its 10 open points and split it into seven steps, 11.1a to 11.1g 
 Step 11.1c (5 Dec 2026) built Record lean, Spot check and Back-test by season. The appendix's parts "Tab 2: Track record" and the card "Model team: points" are deleted: Record's rows hold their numbers.
 Step 11.1d (5 Dec 2026) built Week lean and The call: 10 runs. "As built in step 11d" now names the parts that are gone; what is built is under "Screen: Week (lean)" and in `docs/how-it-works.md`, "Step 11.1d".
 Step 11.1e (5 Dec 2026) built Player lean and its three Advanced screens: 20 matches like this one, How the points build up and Minutes. "Screen: Player" (step 11c) now names the parts that are gone; what is built is under "Screen: Player (lean)" and in `docs/how-it-works.md`, "Step 11.1e".
+Step 11.1f (5 Dec 2026) built Players lean and its three Advanced screens: Points per extra £m, Hot and cold and Price tonight. Record's row "Price forecast" moved into Price tonight (lean decision 10). "Screen: Players" (step 11e) now names the parts that are gone; what is built is under "Screen: Players (lean)" and in `docs/how-it-works.md`, "Step 11.1f".
 
 **Status (4 Dec 2026):** the Forecast design is decided. Steps 11a to 11f are built: the new data, the look, the header and the four sections, the Player page, Week, Players and Plan.
 Record still showed today's tab, and Plan kept the model team's points card until Record was rebuilt (decision 7; step 11.1c did it, 5 Dec 2026). The appendix at the end describes what is left of today's app.
@@ -166,6 +167,9 @@ flowchart LR
 - Not drawn, keep: the search, and step 11e's full list under the cards in a lighter form: one line per player (name and tags; club · price; the sort's number) (lean decision 3).
   The sorts: Next 6 (new, the default), Pts per extra £m, To GW38, Owned, Price change. Step 5.1's switch for the players FPL hides. Step 1.9's "▲ tonight" tag.
   The "so far" line and the 7 cells per player move to the Player page.
+- **As built in step 11.1f (5 Dec 2026)** (`app/players_lean.py`, `app/players_lean_render.py`; `docs/img/step-11.1f-*-390.png`): the order above, with the search between the map and BEST VALUE, and the list and its switch under the cards.
+  The value map's ring puts its name right of it when it sits in the plot's lowest quarter (else the name would cover the price axis). The sort is plain words, 44 px tall. Each row and card is a link to the Player page (no script).
+  A position with fewer than 4 counted players says so in one line ("Only 2 midfielders cost £0.5m or more above Starter and score more than him."). Every difference from picture 05, with its reason: `docs/how-it-works.md`, "Step 11.1f".
 
 ### Screen: Plan (lean)
 <img src="design/lean-electric/06-plan.png" width="300" alt="Plan: ring with +32.9 vs holding, one row per gameweek GW14 to 19 with moves and captain">
@@ -203,7 +207,7 @@ flowchart LR
 - Not drawn, keep: a row for the model team (decision 1: "Model team 49 · FPL's numbers 50 · No transfers 47", "Ahead" or "Behind" against FPL's numbers) and a row for luck (decision 5's card).
   Model comparison (more than one variant) and this gameweek so far (live, first) add a row each. Same row shape.
   In How far off, open: the average error as a line (the easy number to read, 30 Nov 2026); our top 20 and captain against FPL's and the best (R5); the error by real points (step 4.2's four bands); one line per scored live gameweek.
-  The price forecast's score stays a row ("Price forecast") until step 11.1f moves it into "Price tonight" (lean decision 10).
+  The price forecast's score was a row ("Price forecast") until step 11.1f moved it into "Price tonight" (lean decision 10; built 5 Dec 2026).
 - Moves to Advanced: the spot check (R7), the back-test of past seasons ("Back-test by season", below), and from step 11.1f the price forecast's score (inside "Price tonight").
 
 ### The Advanced tab (5 Dec 2026)
@@ -288,6 +292,8 @@ Each Advanced screen opens with "‹ Advanced", a label ("ADVANCED · PLAYER"), 
 3. **HOW IT IS WORKED OUT:** a small sum for one row of the list: his points to GW38, minus the replacement's; the price gap; the result in good.
    One small line: "Points to GW38 from the model's projections. Best value: the app's list, 4 Dec. Schlager is the best regular starter in the cheapest price band."
 - Which players the list counts: lean decision 5 (a price gap of £0.5m or more). A player under it is not ranked here.
+- **As built in step 11.1f (5 Dec 2026):** HOW IT IS WORKED OUT shows the first row of BEST VALUE. A midfielder or forward who may captain adds "· with captain: 33.3" (step 3d's captain share, as on step 11e's list).
+  The small line names the players left out by decision 5 ("Not ranked: 1 midfielder less than £0.5m above Starter: a small price gap makes the number huge."). Differences from picture 18: `docs/how-it-works.md`, "Step 11.1f".
 
 ### Advanced: Hot and cold
 <img src="design/lean-electric/19-advanced-hot-and-cold.png" width="300" alt="Hot and cold: players you're looking at, whole league top five and bottom five, what it means">
@@ -300,6 +306,8 @@ Each Advanced screen opens with "‹ Advanced", a label ("ADVANCED · PLAYER"), 
 2. **WHOLE LEAGUE**, "600+ minutes" at the right: "Furthest ahead" (5) and "Furthest behind" (5) on the same scale. Step 11g's sentence ("Whole defences move together: Brighton's is running hot, Man Utd's cold.").
 3. **WHAT IT MEANS:** "A gap far past +6 is either something the model misses, or luck. Goals above their xG are mostly luck: in past seasons only about 1% of a first-half gap carried on into the second half." (step 3c).
    One small line: what expected so far is (back-test before the first live file, R4), what scored is, and what BUY and SELL mean.
+- **As built in step 11.1f (5 Dec 2026):** your 15 all show (YOURS), with this week's buys (BUY) and sells (SELL) and the 4 best values of the position. The call's sentence names every buy and sell, with "running hot" or "running cold" only by lean decision 7's rule.
+  The club sentence is Record's own ("Clubs that move together: FUL's attack hot, LIV cold."). A player with no row in step 11a's table says "no matches yet" and has no bar (F53). Differences from picture 19: `docs/how-it-works.md`, "Step 11.1f".
 
 ### Advanced: Price tonight
 <img src="design/lean-electric/20-advanced-price-tonight.png" width="300" alt="Price tonight: this week's moves, your squad, whole league tonight, how good is FPL's forecast">
@@ -314,6 +322,8 @@ A key: solid good bar = tonight; dim bar = in 3 nights, if the trend holds; dash
 5. **HOW GOOD IS FPL'S FORECAST:** two tiles from step 1.9's score: "39 of 42" (good) "real changes it saw coming (93%)"; "39 of 62" "changes it tipped that happened (63%)".
    One sentence on the nights scored. One small line: when the forecast was saved, and how many players are locked or waiting.
 - Not drawn, keep: a forecast file older than 3 hours gets an amber note (risk R16: the hour files have holes).
+- **As built in step 11.1f (5 Dec 2026):** HOW GOOD IS FPL'S FORECAST holds Record's old row (step 1.9's score): the two tiles, one sentence, and a fold-out "Each night" with the newest 7 nights and the table per likelihood.
+  A file from before the last price change hides the rows and says so. With no team ID: one line in place of THIS WEEK'S MOVES and YOUR SQUAD. Differences from picture 20: `docs/how-it-works.md`, "Step 11.1f".
 
 ### Advanced: Squad lanes
 <img src="design/lean-electric/21-advanced-squad-lanes.png" width="260" alt="Squad lanes, first weeks"> <img src="design/lean-electric/22-advanced-squad-lanes-swiped.png" width="260" alt="Squad lanes, swiped to GW17 to 19">
@@ -602,6 +612,8 @@ Still built as described: the last week card (a tap on the pill opens it), the f
 
 ## Screen: Players
 Who is worth the money.
+Step 11.1f (5 Dec 2026) replaced this screen with Players lean ("Screen: Players (lean)"): no "All", four cards, a lighter list. The list's "so far" line, its 7 cells per player and its sentence are gone; the value map stays, in the lean look.
+They are kept below as the record of step 11e. `app/players_view.py` still gives the value map and lean decision 5's rule.
 1. **Position filter:** All · GK · DEF · MID · FWD (44 px); the page opens on All. A search button opens a search field; the search looks in every position (decision 4).
    With All: the list only, and "The value map needs one position. Pick one above."
 2. **Value map** (a card per position): "VALUE MAP · MIDFIELDERS", "points GW14–38".
