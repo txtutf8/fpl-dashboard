@@ -5,6 +5,9 @@ window of the next deadline. A green run means the change does not break the sav
 
 1. Copy the folders of data/ that the jobs read (JOB_FOLDERS) to a temporary folder. The real data/ is never touched.
 2. The target: the next deadline in the copy (step 2's gameweeks table). With none left: the last one, and INFO.
+   The copy then leaves out the real price files from the hour of the first clock (deadline - 2 h) on: the dry run's
+   collector writes those hours itself (fixed 5 Dec 2026: inside the last 2 hours before a deadline, the real file
+   of that hour already existed, so the collector wrote none and the dry run failed).
 3. Collector at deadline - 2 h. FPL's answers are replayed from the newest deadline copy in the folder, with FPL's
    gameweek flags for the clock (is_previous, is_current, is_next). No other network call: a guard blocks sockets.
    It must write a deadline copy for that gameweek, with code_version. Step 1.7: it must also write one new capture
@@ -219,6 +222,26 @@ def copy_data(source: Path, dest: Path) -> tuple[Path, int, int]:
     return dest, len(files), sum(p.stat().st_size for p in files)
 
 
+def drop_later_prices(data: Path, start: datetime) -> list[str]:
+    """Remove the copy's price files of the UTC hour of start and later (data/prices/YYYY-MM-DD/HH.csv.gz).
+    The collector writes each hour once (step 1.9), so a real file of a dry-run hour would stop it. Returns the
+    removed files, oldest first. Only the copy: refuses the real data/."""
+    data = Path(data).resolve()
+    if data == REAL_DATA.resolve():
+        raise DryRunFailed("Dry run: price files are removed only from the copy, never from the real data folder.")
+    first = start.astimezone(timezone.utc).replace(minute=0, second=0, microsecond=0)
+    gone = []
+    for path in sorted((data / collector.PRICES).glob("*/*.csv.gz")):
+        try:
+            hour = datetime.strptime(f"{path.parent.name} {path.name[:2]}", "%Y-%m-%d %H").replace(tzinfo=timezone.utc)
+        except ValueError:
+            continue  # not a price file of the hour pattern: leave it
+        if hour >= first:
+            path.unlink()
+            gone.append(str(path.relative_to(data)))
+    return gone
+
+
 def fingerprint(paths) -> dict[str, str]:
     """SHA-256 of each file."""
     return {str(p): hashlib.sha256(Path(p).read_bytes()).hexdigest() for p in sorted(paths) if Path(p).is_file()}
@@ -392,6 +415,10 @@ def dry_run(work: Path, source: Path = REAL_DATA, today: datetime | None = None,
              f"{n_bytes / 1e6:.1f} MB) to a temporary folder. The real data/ is not touched."]
     gameweek, deadline, notes = pick_target(load.gameweeks(data_dir=data), today or datetime.now(timezone.utc))
     lines += notes + [f"Target: GW{gameweek}, deadline {at_text(deadline)}."]
+    gone = drop_later_prices(data, deadline + FIRST)
+    if gone:
+        lines.append(f"Price files of the dry run's own hours left out of the copy ({len(gone)}, from {gone[0]}): "
+                     "the dry run's collector writes them.")
     fpl = SavedFPL(data)
     lines.append(f"FPL's answers: replayed from {fpl.source.name}'s deadline copy (saved {at_text(fpl.saved_at)}), "
                  "with the gameweek flags of each clock. No network.")
@@ -738,6 +765,27 @@ def test_one_row_per_match_counts_a_double_and_a_blank_gameweek():
     assert "1 players are not in FPL's list (for example player 9)" in found
     assert any(f.startswith("1 players do not have one row per match") and "player 3: 1 rows, 2 matches" in f
                for f in found)
+
+
+def test_the_copy_leaves_out_the_price_files_of_the_dry_runs_own_hours(tmp_path):
+    """Fixed 5 Dec 2026: inside the last 2 hours before a deadline the real price file of the first clock's hour
+    already existed, so the dry run's collector wrote none and the dry run failed (main after #78). The copy now
+    leaves out every price file from that hour on, and keeps the earlier ones and any other file."""
+    day = tmp_path / "data" / "prices" / "2026-12-05"
+    day.mkdir(parents=True)
+    for name in ("08.csv.gz", "09.csv.gz", "10.csv.gz", "11.csv.gz", "notes.txt"):
+        (day / name).write_text("x")
+    (tmp_path / "data" / "prices" / "2026-12-04").mkdir()
+    (tmp_path / "data" / "prices" / "2026-12-04" / "23.csv.gz").write_text("x")
+    gone = drop_later_prices(tmp_path / "data", datetime(2026, 12, 5, 9, 0, tzinfo=timezone.utc))
+    assert gone == ["prices/2026-12-05/09.csv.gz", "prices/2026-12-05/10.csv.gz", "prices/2026-12-05/11.csv.gz"]
+    left = sorted(str(p.relative_to(tmp_path / "data")) for p in (tmp_path / "data").rglob("*") if p.is_file())
+    assert left == ["prices/2026-12-04/23.csv.gz", "prices/2026-12-05/08.csv.gz", "prices/2026-12-05/notes.txt"]
+    # A clock inside an hour counts from that hour; the real data/ is never touched.
+    assert drop_later_prices(tmp_path / "data", datetime(2026, 12, 5, 8, 37, tzinfo=timezone.utc)) == [
+        "prices/2026-12-05/08.csv.gz"]
+    with pytest.raises(DryRunFailed, match="never from the real data folder"):
+        drop_later_prices(REAL_DATA, datetime(2026, 12, 5, 9, 0, tzinfo=timezone.utc))
 
 
 def test_the_dry_run_fails_when_the_collector_writes_no_price_file(tmp_path, monkeypatch):

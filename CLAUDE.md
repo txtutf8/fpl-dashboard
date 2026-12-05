@@ -260,6 +260,7 @@ Since step 11f (4 Dec 2026) Plan is the new screen: a switch Your team · Model 
   The jobs can push at the same time, so every push goes through `.github/scripts/push.sh`: up to 3 tries, each a `git pull --rebase` and a push.
 - Dry run (step 5c): `tests/test_dry_run.py` runs in every test run. It copies the folders of `data/` that the jobs read, finds the next deadline,
   and runs the collector and the save job at 2 hours and 1 hour before it and 1 minute after it. FPL's answer is replayed from the newest deadline copy (no network).
+  The copy leaves out the price files from the hour of deadline − 2 h on: the dry run's collector writes them (fixed 5 Dec 2026; before, the tests failed in the last 2 hours before a deadline).
   The model's clock is the job's clock: the save job fixes it (step 3e.1), and the test checks `model_clock` in each meta. Its report: `python -m pytest -q -s tests/test_dry_run.py`. A new folder in `data/` must be named in the test (copied or not).
 - Dry run by hand (step 3e), for a chosen time: `python -m src.fpl.collect --now <UTC time> --data-dir <copy>`, then `python -m src.fpl.model.points.save --now <UTC time> --data-dir <copy>`.
   `--now` sets the job's clock (what to save, the save time) and the model's clock (step 3e.1); the model still reads every file in the folder, and the collector fetches from FPL now. Use it only on a copy of `data/`.
@@ -325,7 +326,7 @@ The roadmap is a list of standalone steps. See `docs/steps/README.md` for the st
    1.9 (built 1 Dec 2026): FPL's price forecast saved every hour (`data/prices/`), "▲ tonight", "▼ tonight" and "locked" next to the price, a sort by price change,
    and a score of the forecast against the real changes (Track record card, step 4 check). Nine changes to accept (step file), for example: the real change uses the first file 3 hours or more after midnight.
    3e.1 (built 1 Dec 2026): one model clock per save. The save job fixes the model's clock at its start; the meta records it (`model_clock`); compare mode replays at it, so the ranges replay too.
-   Scratch save: every column equal. GW13's file (saved before): `xpts` OK, ranges INFO. Done after compare passes on GW14's file (watch list). Five changes to accept (step file).
+   Scratch save: every column equal. GW13's file (saved before): `xpts` OK, ranges INFO. Done 5 Dec 2026: compare on GW14's file matches every column, so 3e and 3e.1 are done. Five changes to accept (step file).
    1.8 (built 2 Dec 2026): your team, read live from FPL, in a new tab: the squad at the last deadline (before a Free Hit: the one before it), selling prices, bank,
    free transfers (Wildcard and Free Hit keep the saved ones, with no new one), chips per set. Not on the hourly jobs' path. Twelve changes to accept (step file).
    4.5 (built 2 Dec 2026): this gameweek so far, read live from FPL, nothing saved. A card "GWnn so far (provisional)" above the Scoreboard and your points so far in "Your team".

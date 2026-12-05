@@ -51,8 +51,10 @@ Done after the first real save with `model_clock` passes compare mode on every c
       (Commit `d014af0` from its meta, clock `saved_at`: largest `xpts` gap 0.00000033, labels equal. Range gaps as found: `xpts_sd` 0.44, `xpts_p10` 1, `xpts_p50` 1, `xpts_p90` 2, `p_6plus` 0.038. 17 seconds.)
 - [x] The dry run passes. All tests pass. (The dry run no longer sets the model's clock itself: the save job does. It checks `model_clock` in each meta.)
 - [x] `CLAUDE.md` (rule 3 and the projections section), `docs/how-it-works.md`, step 3e's file and the status table are updated. Also: the edge cases (F33–F35), the plan and the watch list.
-- [ ] After the merge (watch list): the first real save (GW14's window opens Fri 4 Dec, 12:00 Oslo) has `model_clock` in its meta.
+- [x] After the merge (watch list): the first real save (GW14's window opens Fri 4 Dec, 12:00 Oslo) has `model_clock` in its meta.
       After the GW14 deadline, compare mode on that file passes on every column. Then step 3e is done.
+      (Done 5 Dec 2026. The final GW14 save: `model_clock` 2026-12-05T10:38:04Z, `saved_at` 10:38:15Z, deadline 11:00Z.
+      Actions › Rebuild projections, compare, GW14, main, run 47513989449: OK, every column matches, no INFO line.)
 
 ## Edge cases (group F of `docs/edge-cases.md`; add these)
 - A save run that starts just before a whole second: the clock is rounded down, so it is never later than the run.
