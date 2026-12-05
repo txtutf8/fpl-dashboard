@@ -287,6 +287,7 @@ Since step 11f (4 Dec 2026) Plan is the new screen: a switch Your team · Model 
   `requirements.txt` holds everything the jobs need (it includes the collector file); the loader (step 2) and later steps use pandas.
   Exact versions (30 Nov 2026, risk R3): pandas 3.1.1, numpy 2.5.5, requests 2.34.2 and their helper packages, as GitHub installed them. Update on purpose, with the tests and the merge check.
   The dashboard adds Streamlit in `app/requirements.txt` (it includes `requirements.txt`); the tests job installs it, the hourly jobs do not. Run `python -m pytest -q` before every push.
+  The tests job runs `python -m pytest -q -n auto --dist loadfile` (pytest-xdist in `requirements-dev.txt`, 5 Dec 2026): one worker per core, each test file on one worker. Add `-n auto --dist loadfile` to run the suite faster in a session.
 - Streamlit Cloud reloads only `app/` after a merge. `app/fresh.py` removes the old `src/` modules when the code changes (30 Nov 2026: after step 3b.2 the old minutes code refused the new `weights.json`).
   Keep `app/fresh.py` standard-library only, and keep its call before the page's other imports. If a red box stays after a merge: reboot the app at share.streamlit.io.
 

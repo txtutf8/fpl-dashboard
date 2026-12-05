@@ -1,1 +1,2 @@
 pytest>=8
+pytest-xdist==3.8.0  # 5 Dec 2026: the tests on every core (tests.yml); only the test job installs this file
