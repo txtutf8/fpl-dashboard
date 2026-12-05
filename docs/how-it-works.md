@@ -2098,7 +2098,8 @@ flowchart TD
     A[Pull request or push] --> B[Tests start]
     B --> C[Copy the job folders of data/<br/>to a temporary folder]
     C --> D[Find the next deadline in the copy]
-    D --> E[Collector at deadline − 2 h.<br/>FPL answer replayed, no network]
+    D --> D2[Leave out the copy's price files<br/>from deadline − 2 h on]
+    D2 --> E[Collector at deadline − 2 h.<br/>FPL answer replayed, no network]
     E --> F[Remove the gameweek's<br/>projection files from the copy]
     F --> G[Save job at deadline − 2 h:<br/>first save]
     G --> H{Deadline copy and file<br/>meet the contract?}
@@ -2117,7 +2118,8 @@ flowchart TD
 ### Chunks
 | Chunk | What it does | Why it is necessary |
 |---|---|---|
-| Copy | Copies the five folders that the jobs read: daily, deadlines, gameweeks, past, projections. | The real `data/` never changes. A small copy keeps the test fast. |
+| Copy | Copies the seven folders that the jobs read: daily, deadlines, gameweeks, past, projections, prices (step 1.9), model_team (step 6a.1). | The real `data/` never changes. A small copy keeps the test fast. |
+| Own price hours (5 Dec 2026) | Removes the copy's price files from the hour of deadline − 2 h on. Earlier hours stay. The report names the files it left out. | The collector writes each hour once. A real file of a dry-run hour stopped it, so the test failed with no break. |
 | Folder test | Every folder in `data/` must be on one of two lists: copied, or not copied with a reason. | The loader skips a missing folder in silence. The model would change with no failure. |
 | Target | Finds the next deadline in step 2's gameweeks table. After the last deadline: the last one, with INFO. | The test checks the window that comes next. |
 | Saved FPL answer | Gives the collector the newest deadline copy's answer. Sets FPL's gameweek flags for the clock. Refuses any other request. | The test needs no network. The flags tell the collector which deadline is next. |
@@ -2130,6 +2132,27 @@ flowchart TD
 | Capture check (step 1.7) | At 2 hours and 1 hour before the deadline: the collector adds exactly one capture folder, and the deadline copy is that capture, byte for byte. | It proves that the capture archive works before each merge. |
 | Break tests | Make the points engine raise. Make the engine return an empty table. | They prove that the dry run finds a broken model. |
 | Merge rule | Merge when the tests pass. A collector or workflow change gets one real run by hand after the merge. | The dry run replays a saved answer and starts no workflow. A real run tests what the copy cannot. |
+
+### Fix: the dry run's own price hours (5 Dec 2026)
+The dry run failed in the last 2 hours before a deadline, with no fault in the code. The copy now leaves out the price files of the dry run's own hours.
+
+| Chunk | What it does | Why it is necessary |
+|---|---|---|
+| Find the fault | On main after #78 (5 Dec, 10:52 UTC), 4 dry-run tests failed: "no price file for the hour was written (prices/2026-12-05/09.csv.gz)". | The clock was 09:00 UTC (deadline − 2 h). The real 09:00 file was written at 09:07 by the scheduler's run. |
+| Why now | Since 4 Dec the outside scheduler runs the collector twice an hour. So every hour has a real price file soon after it starts. | Before, GitHub's timer skipped many hours, and the dry run's hours were often empty. |
+| `drop_later_prices` | Removes the copy's price files of the hour of deadline − 2 h and later. Refuses the real `data/`. | The dry run's collector then writes those hours itself, as the real one does. |
+| Report line | "Price files of the dry run's own hours left out of the copy (N, from …)". | The reader sees what the copy left out. |
+
+Only the collector and its check read `data/prices/`. The save job and the model do not. So the save job sees the same data as before.
+
+Tests:
+- The failing clock again (5 Dec, 09:52 UTC, real data): before the fix, part 3 fails. After it: pass in 37 s; 3 files left out (09, 10 and 11 UTC).
+- A new test with hand-made files: hours before the clock stay; the clock's hour and later go; a file with another name stays; a clock inside an hour counts from that hour; the real `data/` is refused.
+- All dry-run tests pass (20).
+
+What can go wrong:
+- A new reader of `data/prices/` on the jobs' path: the dry run no longer sees the real hours it leaves out. Shows as: a job reads price files for its own hour. Then copy those files back for that reader.
+- A price file with another name pattern: it stays in the copy. If the collector writes it again, the dry run fails as before, with the same clear message.
 
 ### What the dry run does not test
 - FPL's live answer. The test replays the newest deadline copy. Prices, flags and results can be days old. Only the gameweek flags follow the clock.

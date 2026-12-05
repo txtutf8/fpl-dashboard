@@ -81,11 +81,12 @@ Then the merge check's dry run is one command on a copy of `data/`, with the clo
 - [x] New meta files hold `code_version`, the checkout's commit. A test proves it. (One test for each meta file; the dry run shows it on real data.)
 - [x] `live_commit` picks the newest first-parent commit before a deadline. A test with a hand-made git history proves it, also with a commit one second after the deadline. (Also: a commit exactly at the deadline, and a newer commit on a merged branch.)
 - [x] Fill mode in a hand-made git repo: it fills every gap and only gaps, without and with a deadline copy, and records `data_age_hours`. It never touches `data/projections/`. (Real history too, scratch clone: GW13 from `776369f`, no deadline copy, data 38 h old.)
-- [ ] Compare mode on the newest real saved file (a scratch copy of the repo): the largest gap in `xpts` is at most 0.000001 points, and the range columns are equal. The pull request prints both.
+- [x] Compare mode on the newest real saved file (a scratch copy of the repo): the largest gap in `xpts` is at most 0.000001 points, and the range columns are equal. The pull request prints both.
   No real saved file existed when this was built (the GW13 window opened at 18:30 UTC). Done on a save made at real time in a scratch clone: largest `xpts` gap 0.00000028, ranges and labels equal. Run it again on the first real file (watch list).
   First real file, GW13 (1 Dec 2026, Actions run 46719422436): `xpts` gap 0.00000033 (OK), but the ranges differ (`xpts_sd` up to 0.44, p10 to p90 by 1 to 2 points).
   Cause: the save did not record the model's clock, and compare used `saved_at`. Step 3e.1 (built 1 Dec 2026) records it (`model_clock`); compare now gives GW13's ranges INFO, not PROBLEM.
   This line is ticked when compare passes on GW14's file, the first with a model clock (watch list).
+  Done 5 Dec 2026: GW14's file (commit `db1d873`, model clock 2026-12-05T10:38:04Z, both from its meta). Actions run 47513989449: "OK … every column matches". Step 3e is done.
 - [x] The Track record scores a valid rebuilt file as `rebuilt`, leaves out one with another commit (INFO), and the bar counts a gameweek with results and no file as a fail. Tests prove each.
 - [x] The dry run in the pull request uses the new `--now` and `--data-dir`.
 - [x] All tests pass. The step 3d, step 4 and step 1 checks still report "all checks OK". (711 tests with the job's packages; the three checks on 30 Nov 2026.)

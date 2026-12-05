@@ -61,6 +61,8 @@ A second test breaks the model on purpose (monkeypatch one engine function to ra
 - The real data grows each week: keep the copy fast (copy only the folders the jobs read). The copy is 8.2 MB today. A test makes each new folder of `data/` choose a list.
 - The newest deadline copy can be days old (after a deadline, before the next window): only the gameweek flags follow the clock. Edge case F22.
 - A finished gameweek without a results file: the collector asks for it, and the dry run stops with a clear message (no saved answer).
+- The tests run in the last 2 hours before a deadline (found 5 Dec 2026, edge case F52): the real price file of the dry run's hour already exists, so the collector writes none.
+  Fixed: the copy leaves out the price files from the hour of deadline − 2 h on. Test: `test_the_copy_leaves_out_the_price_files_of_the_dry_runs_own_hours`.
 
 ## Changes to accept
 1. **FPL's gameweek flags follow the dry run's clock.** The step says "replayed from the newest deadline copy". Built: the saved answer, with `is_previous`, `is_current` and `is_next` set for the clock.
