@@ -56,6 +56,7 @@ def texts(at: AppTest) -> str:
     parts += [getattr(e, "proto", None) and e.proto.body or "" for e in at.get("html")]
     parts += [nav_html(at, key) for key in ("hdr", "advanced", "tabs", "week_adv")]  # step 11.1b: the nav boxes;
     #                                                                     step 11.1d: Week's Advanced row and R18
+    parts += [nav_html(at, key) for key in ("player_found", "player_chips", "player_adv")]  # step 11.1e: Player
     parts += [component_html(at, key) for key in ("record", "backtest", "spot")]  # step 11.1c: Record's boxes
     return "\n".join(str(p) for p in parts)
 

@@ -99,7 +99,8 @@ The work is split into standalone steps. See `docs/steps/README.md`. This page e
 - Step 11b gives the app the Forecast look, a new header and four sections: Week, Players, Plan and Record. Today's tabs moved into them unchanged. Every time shows in the reader's time zone.
 - Step 11c adds a page for each player: his season so far against the model, his next match and his forecast to GW38. It replaces the panel "How the number is built".
 - Step 11d rebuilds Week: the deadline, last week, the call with its 10 runs, flags, your lineup in three views and the plan's next weeks. It replaces the Your team tab's content.
-- Step 11.1a splits every player's FPL points per gameweek into eight parts, from FPL's own breakdown. No screen shows them yet: step 11.1e draws them.
+- Step 11.1a splits every player's FPL points per gameweek into eight parts, from FPL's own breakdown. Step 11.1e's build-up and Minutes screens draw them.
+- Step 11.1e makes Player one answer: a player card, his next 6 and his points against the prediction. The detail moves to three Advanced screens.
 
 ## Step 1: data collector (version 1.3)
 
@@ -3578,6 +3579,7 @@ Hand-made data only: no real team ID and no real manager's data.
 **Result:** each player has his own page: his season so far, his next match and his forecast to GW38, on the Forecast marks.
 
 The step file is `docs/steps/step-11c-player.md`. The rules come from `docs/design.md`: "Screen: Player", the visual grammar, decisions 8, 9 and 11.
+Step 11.1e (5 Dec 2026) replaced this screen with Player lean ("Step 11.1e", below). The tiles, His season, Week by week, its three cards and "Top at his position" are gone; `app/player_view.py` still gives their numbers.
 Dashboard only (`app/`): no model, job or saved file changed. Risks: R4, R7, R13.
 
 | A forward | A keeper | A player FPL hides |
@@ -4005,7 +4007,7 @@ Hand-made data only: made-up names, the made-up squad world of the advice tests 
 
 **Result:** every player's FPL points per gameweek, in eight parts from FPL's own breakdown. The parts add up to FPL's points.
 
-No screen shows them yet: step 11.1e's build-up screen draws them. The step file is `docs/steps/step-11.1a-season-parts.md`.
+Step 11.1e (5 Dec 2026) draws them on Advanced › How the points build up and Advanced › Minutes. The step file is `docs/steps/step-11.1a-season-parts.md`.
 The rules come from `docs/design.md`: "Data the lean screens need" (first row) and lean decision 10. Risk: R7.
 Not on the hourly jobs' path: the code is in `src/fpl/record/` (tracking), which the hourly jobs do not run.
 
@@ -4534,3 +4536,143 @@ Hand-made squads and the fake team ID only. No real team ID, no call to FPL.
 | The settings file does not load | A message card with R18's two lines; the pill, your team and the fold-outs still show. | Fix `config/optimizer.json`. |
 | Your real squad differs from FPL's app | The watch list's check "Week with your team" finds it. | Write the difference in the watch list; tell the chat. |
 | A screen fails | The tab bar still shows (step 11.1b). | Report the error to the chat. |
+
+## Step 11.1e: Player lean, with 20 matches, How the points build up and Minutes (5 Dec 2026)
+
+**Result:** the Player page answers "is he worth it?": a player card, his next 6, and his points against the prediction; the detail moves to three Advanced screens.
+
+The step file is `docs/steps/step-11.1e-player-lean.md`. The rules come from `docs/design.md`: "Screen: Player (lean)", "Advanced: 20 matches like this one", "Advanced: How the points build up", "Advanced: Minutes", lean decisions 4 and 7.
+Dashboard only (`app/`): not on the hourly jobs' path. Risks: R4, R7. Closes nothing.
+Step 11c's three tiles, His season, Week by week, 20 matches, build-up, minutes and "Top at his position" are gone from the page. Every number they showed is on Player lean or on its three Advanced screens, from the same functions.
+"Top at his position" goes for good (lean decision 4): Players gives the same list.
+
+| Design | Built |
+|---|---|
+| ![Picture 04: Player](design/lean-electric/04-player.png) | ![Player at 390 px: a forward with a haul of 17 in GW7, at the top of the chart](img/step-11.1e-04-player-390.png) |
+| ![Picture 15: Advanced, 20 matches like this one](design/lean-electric/15-advanced-20-matches.png) | ![20 matches like this one at 390 px: 1, 12 and 7 tiles, floor, middle and ceiling, this season so far](img/step-11.1e-15-advanced-20-matches-390.png) |
+| ![Picture 16: Advanced, How the points build up](design/lean-electric/16-advanced-build-up.png) | ![How the points build up at 390 px: the waterfall with the season figure per part, IN ONE LINE, FIXTURE AND FORM](img/step-11.1e-16-advanced-build-up-390.png) |
+| ![Picture 17: Advanced, Minutes](design/lean-electric/17-advanced-minutes.png) | ![Minutes at 390 px: 90% chance of 60+ minutes, four buckets, this season's minutes](img/step-11.1e-17-advanced-minutes-390.png) |
+| (no picture) a keeper with an FPL flag | ![Player at 390 px: a keeper with the 75% flag chip and a double gameweek in NEXT 6](img/step-11.1e-keeper-390.png) |
+| (no picture) a player FPL hides | ![Player at 390 px: "Hidden by FPL", no forecast, his points against the prediction](img/step-11.1e-hidden-390.png) |
+| ![Picture 13: the Advanced index](design/lean-electric/13-advanced.png) | ![The Advanced index at 390 px: the PLAYER card with three rows](img/step-11.1e-13-advanced-index-390.png) |
+
+The images: Chromium at 390 px, 2×, with the app's fonts from Google Fonts (Barlow Condensed, Inter), 5 Dec 2026. The page is 390 px wide in every image (no sideways scroll).
+Hand-made data only: step 5's fake world (`tests/app/fake_app.py`) with a range by hand, a hand-made season (GW1 to GW12; the forward scores 17 in GW7) and season points by part that add up to it. No real team ID, no call to FPL.
+So the names and numbers differ from the pictures' (GW13 against GW14).
+
+### Flow
+```mermaid
+flowchart TD
+    A[A tap on a player, or ?section=players&player=ID] --> B{Does the newest player list know him?}
+    B -- No --> C[No player with this link, and a way back]
+    B -- Yes --> D[Search any player, and the chips: the players opened, at most 8, the newest first]
+    D --> E{Does FPL hide him?}
+    E -- Yes --> F[The card says Hidden by FPL with FPL's news; no forecast]
+    E -- No --> G[The player card: expected next match, floor and ceiling]
+    G --> H[NEXT 6: six heat cells and the sum]
+    F --> I[POINTS VS PREDICTION: step 11a's expected so far<br/>with R4's line under it]
+    H --> I
+    I --> J[WHAT'S BEHIND IT: Minutes and Form<br/>lean decision 7's words]
+    J --> K[Advanced metrics: 20 matches, build-up, minutes]
+    K --> L[20 matches like this one: step 3d.1's dots and range<br/>this season's hauls]
+    K --> M[How the points build up: step 5's parts of next match<br/>step 11.1a's season figure per part]
+    K --> N[Minutes: step 3b's chances, step 3d's points per bucket<br/>this season's minutes]
+    L --> D
+    M --> D
+    N --> D
+```
+
+### The parts, in order
+| Part | What it shows | Where it comes from |
+|---|---|---|
+| Search and chips | "Search any player": up to 8 names from every position, hidden players last. The chips: the players opened this session, at most 8, the newest first; the selected one in `VIOLET_FILL`. A tap swaps the player in place | Step 2's player list (`players` in the projections) |
+| Player card | Initials, the name, "FWD · Man City · £15.7m · owned by 76%", tags (IN THIS WEEK, the FPL flag, the price mark); expected next match large, "expected · GW13 v LIV"; the range bar with "floor" and "ceiling"; the confidence line when it is not high | Step 3d's projections made now; step 3d.1's floor (p10) and ceiling (p90); step 11c's `head` and `confidence_line` |
+| NEXT 6 | Six heat cells (the heat of step 11e's list), the gameweek over each, "LIV H" under it; a double "×2" and both opponents; a blank "–" and "no match"; the sum at the right | Step 11c's `forecast_by_gameweek` |
+| POINTS VS PREDICTION | One column per played gameweek on 0–15: the dot (predicted), the diamond (scored; good at 6+), the line between them (good up, bad down). Hauls over 15 sit at the top, a score under 0 at the bottom. The scored number and the gameweek under each column. "64 scored · 55.0 predicted", the gap large, "Beat the prediction in N of M weeks." Then R4's line | Step 11a's expected so far (`season_part`, `week_columns`) |
+| WHAT'S BEHIND IT | Minutes ("90% chance of 60+ minutes in GW13": Nailed, Likely, Rotation risk, Out) and Form ("9 more points than predicted. Regulars average about +4.": Hot, Cold, Normal) | Step 3b's chances in the projections; step 11a's gap and the regular starters' average |
+| Advanced metrics row | "Advanced metrics · 20 matches, build-up, minutes": each name opens its screen with the same player | Step 11.1b's row (`app/advanced.py`) |
+| 20 matches like this one (Advanced) | 20 tiles (dashed: doesn't play; `FAINT`: plays, under 6; good: hauls, 6 or more) and the three counts; FLOOR, MIDDLE, CEILING with step 11c's sentence rule; THIS SEASON SO FAR, one tile per counted gameweek, "Hauled in N of M weeks", "= N in 20", "More often than …" | Step 11c's `matches_like_this` (step 3d.1's p_0 and p_6plus); step 11a's weeks |
+| How the points build up (Advanced) | The waterfall of next match's parts on 0–8, the season figure per part at the right with ▲ or ▼; IN ONE LINE (two bars: playing, attack, defence, bonus); the biggest gap; one small line; FIXTURE AND FORM (step 5's tiles and the two-method sentence) | Step 3d's `pts_*` columns; step 11.1a's `season` (the sum per part ÷ the weeks counted); step 11c's `build_up` |
+| Minutes (Advanced) | The chance of 60+ large, with the page's word; four rows (Full 90, 60 to 89, 1 to 59, Doesn't play): the chance as a bar, the points if so; "Chance × points, added up"; "Expected minutes: 70."; THIS SEASON, one bar per gameweek, the four counts, one sentence and one small line | Step 3b's chances and step 3d's points per bucket; step 3b's expected minutes; step 11.1a's minutes per gameweek |
+
+### The rules
+- **Every number keeps its source.** Player lean reads step 11c's functions in `app/player_view.py`; they did not change. The numbers come from steps 3b, 3d, 3d.1, 11a and 11.1a and do not change here.
+- **Predicted** is step 11a's expected so far, week by week. R4's line under the chart says where it comes from: "Predicted: back-test for GW1–12 (in-sample), saved forecasts from GW13." It names a gameweek left out (F40) and a gameweek made again after the deadline.
+- **The status words** follow lean decision 7. Minutes: "Nailed" at 80% or more of 60+ minutes, "Likely" at 60 to 79%, "Rotation risk" under 60%, "Out" when his chance to play at all is 0.
+  Form: "Hot" when his gap is 10 or more points above the regular starters' average gap, "Cold" when 10 or more below, else "Normal" (one rule with Week's "running hot", `HOT`). "Info" when no rule applies.
+- **20 matches:** the tiles are step 11c's outcome dots (hollow = round(20 × p_0); good = round(20 × p_6plus), cut so both fit). The sentence keeps step 11c's rule (`SAME` = 0.05 points): above, below or close to the middle outcome.
+- **The build-up's season column** is step 11.1a's sum per part ÷ the weeks counted (weeks with a match). A part at 0 both ways is left out. `other` shows as its own row when it is not 0 (F47). Points lost are left out of "gained".
+- **The waterfall adds up** to the expected points, to 2 decimals (a test). Each number sits right of its bar, or left of its start when the bar ends past 75% of the scale.
+- **Double and blank gameweeks** (D18): a double shows "×2" in NEXT 6, one card per match on 20 matches and on Minutes, and the build-up adds both. A blank shows "no match" and no forecast cards.
+- **Any player on the Advanced screens:** the same search and chips as the page; `&player=<id>` in the address. Without one, the newest chip opens.
+- **Tap targets** are 44 px or more: the search, each chip, each name in the Advanced row. Only the chips' row scrolls sideways at 390 px.
+- **One glow per screen**, on the main card. Colours are names from `app/style.py` only; the heat cells use step 11e's heat colours. Slanted lines are none: the chart is HTML.
+
+### Chunks
+| Chunk | What it does | Why it is necessary |
+|---|---|---|
+| Player's numbers (`app/player_lean.py`) | Turns step 11c's numbers into the chips, the search, the card, NEXT 6, the chart's columns, the status rows and words, and the three Advanced screens. No Streamlit here. | One place for the rules; tests read it without a page. |
+| Player's HTML (`app/player_lean_render.py`) | Draws the chips, the card, the heat cells, the chart, the rows, the tiles, the waterfall, the split bars and the minute bars. | The look follows the pictures; the numbers stay in one place. |
+| Season points by part (`app/sources.py`) | Reads step 11.1a's table once in the background (`season_parts`): the table, the season sums and the minutes. | The build-up and Minutes need the season; the page shows first without it. |
+| The page (`app/streamlit_app.py`, `app/advanced.py`) | Player shows the lean screen; the chips live in the session; Advanced marks the three PLAYER screens as built and opens them with the same player. | Lean decision 4; pictures 04 and 13 to 17. |
+| CSS (`app/style.py`) | `PLAYER_LEAN_CSS` for the lean parts and `PLAYER_SEARCH_CSS` for the search box; step 11c's old rules are deleted. | Names only; no colour value outside `app/style.py`. |
+| Same-numbers tests | Commit 1 gave step 11c's cards and the lean screens the same hand-made tables and checked the same numbers. Then the old cards went; the tests now tie each number to `app/player_view.py`. | No number may be lost when the old cards go. |
+| Old content out | Deletes step 11c's cards from `app/player_render.py` and `app/player_view.py`, their CSS and their tests. Keeps the links, the unknown-player message, the factor tiles and the functions the lean screens and Players use. | The page stays one answer. |
+
+### Differences from the pictures
+The rule wins for data and words; the picture wins for look and spacing (`docs/design.md`, "Pictures, 1:1").
+| Difference | Picture | Built | Why |
+|---|---|---|---|
+| The numbers and names | Haaland, GW14, real names | Striker, Keeper, Back of the hand-made world, GW13 | Hand-made data only (the step file). |
+| The middle sentence on 20 matches | "above" at 0.3 or more over the middle | Step 11c's rule: 0.05 (`SAME`) | The step file: "The sentence rules of 20 matches stay step 11c's (`SAME`)". |
+| The grey count's words | "scores 1 to 5" | "plays, under 6" | Step 11c's dots: grey is every match he plays without a haul, with 0 or less too. |
+| The chips | 36 px tall | A 36 px pill inside a 44 px tap area | Every tap target is 44 px or more. |
+| The Advanced row | Wraps with a text line's height | Wraps to two lines of 44 px | Each name in the row is a 44 px tap target. |
+| The search on the Advanced screens | Only the chips | The search and the chips | The step file: "the same chips and search as the page", so any player opens there. |
+| The card's confidence line and tags | None | The confidence line when not high; IN THIS WEEK, the flag, the price mark | Not drawn, keep: step 11c's tags and step 3d.1's label. |
+| R4's line | None | Under the chart, small, with a violet edge | The step file: R4's line under POINTS VS PREDICTION, with a test. |
+| A 6+ diamond | A glow | No glow | One glow per screen, on the main card (step 11.1b). |
+| More than 19 played gameweeks | 13 columns | Every column; the numbers under every 5th gameweek and the last | 390 px fits 19 numbered columns. |
+| Floor and ceiling close together | Two labels under the ends | One line "floor 1 · ceiling 2" under the bar | The two labels would overlap. |
+| Double gameweek on 20 matches and Minutes | — | One card per match | Step 11c's rule: one set of dots per match (D18). |
+| Defending | "Defensive actions" | "Defending" | Step 11.1a's name for the part, and the small line's word; "Defensive actions" did not fit the 96 px label. |
+| FIXTURE AND FORM on the build-up | None | Step 5's two tiles and the two-method sentence | Step 11c's build-up card had them; no other screen shows them. |
+| Expected minutes on Minutes | None | "Expected minutes: 70." under the card | Step 11c's minutes card showed it; the two-method sentence uses it. |
+| The word on Minutes | None | The page's Minutes word under the chance | One rule, one word: the Advanced screen says what the page says. |
+| The small line on the build-up | "Season: FPL's final points, GW1 to GW13." | It adds "per week with a match (12 weeks)" | The season figure is per week counted, not per match (the step file's "What can go wrong"). |
+
+### Changes to accept
+| Change | Why |
+|---|---|
+| The 20 matches sentence keeps step 11c's 0.05 points, not the design's 0.3. | The step file keeps step 11c's rule; one rule for one sentence. |
+| The grey tiles say "plays, under 6", not "scores 1 to 5". | A match with 0 or fewer points is grey too; "1 to 5" would be wrong. |
+| The Advanced row is two lines of 44 px when it wraps. | The 44 px tap rule (step 11.1b's row). |
+| The search shows on the three Advanced screens too. | The step file's rule; the chips alone cannot open a new player. |
+| The card keeps the confidence line and step 11c's tags. | Step 3d.1's label tells how sure the number is (design for being wrong). |
+| The build-up keeps FIXTURE AND FORM; Minutes keeps the expected minutes. | Step 11c's cards showed them; no other screen does. |
+| The part "Defensive actions" is called "Defending". | Step 11.1a's word; it fits the label at 390 px. |
+| An Advanced player screen with no player in the address opens the newest chip. | The chips are the player list of this session; with none, the screen says to pick one. |
+
+### The tests
+Hand-made data only. No real team ID, no call to FPL.
+- **Same numbers** (`tests/app/test_app_player_lean.py`): expected next match, floor and ceiling, next 6, scored and predicted so far and the gap, the 20 tiles' counts, the minutes chances and points per bucket, the build-up's parts and factors.
+  Commit 1 checked step 11c's old cards and the lean screens with the same tables. After the old cards went, the tests check the lean screens against `app/player_view.py`.
+- **Season figures:** the build-up's season column equals step 11.1a's sums ÷ weeks for a hand-made player; the waterfall adds up to the expected points; ▲ and ▼; a part at 0 both ways left out; points lost; `other` (F47); the build-up while the season loads.
+- **Status words:** a test per word: Nailed, Likely, Rotation risk and Out (an FPL flag at 0%); Hot, Cold and Normal at 10 points from the starters' average, and Info.
+- **Chips and search:** at most 8, the newest first; a tap swaps in place; the search finds every position, lists hidden players last and escapes names.
+- **R4:** the line under POINTS VS PREDICTION, with a gameweek left out and a gameweek made again.
+- **Edge cases:** a double and a blank gameweek (D18); an unknown player (F44); a hidden player; the flag chip; a haul over 15 and a score under 0; more than 19 gameweeks.
+- **The page:** Player in the app (the parts in order, step 11c's cards gone); a search and a chip; the three Advanced screens from the row; the newest chip on an Advanced screen; the PLAYER card on the Advanced index with three rows; a failed read of season parts and of expected so far.
+- **Changed tests:** `test_app_player.py` keeps step 11c's small rules and the app tests, on the lean page; `test_app_players.py` and `test_app_players_screen.py` read `player_view.py`; `test_app_nav.py` (six built screens) and `test_app_page.py` follow the new page.
+- **In Chromium at 390 px, 2×:** Player for a forward with a haul over 15, a keeper with a flag, a hidden player; the three Advanced screens; the Advanced index. Every page is 390 px wide.
+
+### What can go wrong
+| Problem | How you see it | What to do |
+|---|---|---|
+| Step 11a's tables load late after a restart | POINTS VS PREDICTION and Form say "loading" for up to a minute; the card and NEXT 6 show first. | Wait. The page updates by itself. |
+| Step 11.1a's table loads late | The build-up says "The season figures are loading." under next match's parts; Minutes says "Loading the season's minutes." under its card. | Wait. The page updates by itself. |
+| A season figure looks too high | It is per week counted, not per match; the small line says so. | Nothing: the rule. |
+| A number differs from step 11c's | The same-numbers tests fail before the merge. | Do not merge. Fix the part. |
+| The waterfall does not add up | A test fails before the merge. | Do not merge. Fix the parts. |
+| FPL adds a scoring item | An "Other" row on the build-up; step 11.1a's check prints PROBLEM. | Add the item to step 11.1a's map. |
+| A screen fails | The tab bar still shows (step 11.1b); a message names the part that failed. | Report the error to the chat. |

@@ -9,6 +9,7 @@ It wins where it differs from the Forecast sections. Steps 11a to 11f are built 
 The PM decided its 10 open points and split it into seven steps, 11.1a to 11.1g (5 Dec 2026): see "Lean electric: decisions on the open points", below, and `docs/steps/README.md`.
 Step 11.1c (5 Dec 2026) built Record lean, Spot check and Back-test by season. The appendix's parts "Tab 2: Track record" and the card "Model team: points" are deleted: Record's rows hold their numbers.
 Step 11.1d (5 Dec 2026) built Week lean and The call: 10 runs. "As built in step 11d" now names the parts that are gone; what is built is under "Screen: Week (lean)" and in `docs/how-it-works.md`, "Step 11.1d".
+Step 11.1e (5 Dec 2026) built Player lean and its three Advanced screens: 20 matches like this one, How the points build up and Minutes. "Screen: Player" (step 11c) now names the parts that are gone; what is built is under "Screen: Player (lean)" and in `docs/how-it-works.md`, "Step 11.1e".
 
 **Status (4 Dec 2026):** the Forecast design is decided. Steps 11a to 11f are built: the new data, the look, the header and the four sections, the Player page, Week, Players and Plan.
 Record still showed today's tab, and Plan kept the model team's points card until Record was rebuilt (decision 7; step 11.1c did it, 5 Dec 2026). The appendix at the end describes what is left of today's app.
@@ -148,6 +149,10 @@ flowchart LR
 6. **Advanced metrics · 20 matches, build-up, minutes.**
 - Replaced: "His season" and "Week by week" (point 4 shows both). "Top at his position" goes: Players gives the same list (lean decision 4).
 - Not drawn, keep: step 11c's hidden-player rule ("Hidden by FPL: <news>", no forecast cards) and its double and blank gameweek rules.
+- **As built in step 11.1e (5 Dec 2026)** (`app/player_lean.py`, `app/player_lean_render.py`; `docs/img/step-11.1e-*-390.png`): the order above.
+  The search lists up to 8 players of any position, hidden players last. The chips live in the session: at most 8, the newest first; each is a 36 px pill in a 44 px tap area.
+  The card keeps step 11c's tags (IN THIS WEEK, the flag chip, the price mark) and step 3d.1's confidence line. POINTS VS PREDICTION is HTML (no slanted line); R4's line sits under it.
+  Every difference from picture 04, with its reason: `docs/how-it-works.md`, "Step 11.1e".
 
 ### Screen: Players (lean)
 <img src="design/lean-electric/05-players.png" width="300" alt="Players: position filter, value map, four best-value cards">
@@ -241,6 +246,8 @@ Each Advanced screen opens with "‹ Advanced", a label ("ADVANCED · PLAYER"), 
    Then "1 match in 10 lands below the floor, 1 in 10 above the ceiling."
 3. **THIS SEASON SO FAR:** one tile per played gameweek (good for a haul, `FAINT` for 1 to 5, dashed for no minutes), the gameweek under it. "Hauled in 9 of 13 weeks", "= 14 in 20" at the right,
    and "More often than the 7 in 20 the forecast gives now." (or "Less often", "The same as").
+- **As built in step 11.1e (5 Dec 2026):** the sentence keeps step 11c's rule (`SAME` = 0.05 points, the step file), not 0.3. The grey count says "plays, under 6": a match with 0 or fewer points is grey too.
+  The search and the chips as on Player; `&player=<id>` in the address, else the newest chip. A double gameweek: one card per match. Differences from picture 15: `docs/how-it-works.md`, "Step 11.1e".
 
 ### Advanced: How the points build up
 <img src="design/lean-electric/16-advanced-build-up.png" width="300" alt="How the points build up: waterfall by part with the season figure at the right, then two bars in one line">
@@ -256,6 +263,8 @@ Each Advanced screen opens with "‹ Advanced", a label ("ADVANCED · PLAYER"), 
    Two bars: "Next match" ("gained 4.91") and "A week this season · 89 in 13" ("gained 6.85"), each split into playing, attack (goals and assists), defence (clean sheets, saves, defending) and bonus.
    Under them the four parts with both numbers ("2.23 · 3.38"; the season figure good when higher, bad when lower), then "Next match · a week this season. Green: he scored more this season. Red: less."
    One sentence: the biggest gap ("Biggest gap: attack, 3.38 a week this season against 2.23 expected next match."). One small line: points lost both ways, and what attack, defence and season mean.
+- **As built in step 11.1e (5 Dec 2026):** the season figure is step 11.1a's sum per part ÷ the weeks with a match. "Defensive actions" is called "Defending" (step 11.1a's word; it fits at 390 px). `other` is its own row when it is not 0 (F47).
+  Under IN ONE LINE: FIXTURE AND FORM, step 5's two tiles and the two-method sentence (step 11c's card had them). Differences from picture 16: `docs/how-it-works.md`, "Step 11.1e".
 
 ### Advanced: Minutes
 <img src="design/lean-electric/17-advanced-minutes.png" width="300" alt="Minutes: 88% chance of 60+, four buckets with chance and points, this season's minutes">
@@ -266,6 +275,8 @@ Each Advanced screen opens with "‹ Advanced", a label ("ADVANCED · PLAYER"), 
    Then "Chance × points, added up" and the expected points ("4.83").
 2. **THIS SEASON:** one bar per gameweek, its height the minutes (0–90), its colour the bucket, the minutes over it, the gameweek under it. The four counts large ("12 full 90").
    One sentence: "Played 60+ in 13 of 13 weeks (100%). The model gives 88% for the next match." One small line: "Minutes in Premier League gameweeks, GW1 to GW13. A flag from FPL caps his chance to play."
+- **As built in step 11.1e (5 Dec 2026):** the page's Minutes word under the chance; "Expected minutes: N." under the card (step 11c's minutes card); a double gameweek: one card per match.
+  The season's minutes come from step 11.1a's read. Differences from picture 17: `docs/how-it-works.md`, "Step 11.1e".
 
 ### Advanced: Points per extra £m
 <img src="design/lean-electric/18-advanced-points-per-extra-m.png" width="300" alt="Points per extra £m: best value six, premiums three, how it is worked out">
@@ -629,6 +640,8 @@ Who is worth the money.
 ## Screen: Player
 One player's past and future. In this order:
 Built in step 11c (4 Dec 2026). Its 18 changes to accept (for example the address `?section=…&player=…`, one set of dots per match in a double gameweek) are in `docs/steps/step-11c-player.md`.
+Step 11.1e (5 Dec 2026) replaced items 3 to 9 with Player lean ("Screen: Player (lean)") and its three Advanced screens; "Top at his position" is gone (lean decision 4). They are kept below as the record of step 11c.
+Still built as described: the address, the back link, the tags of item 2, the hidden player and the unknown link. `app/player_view.py` still gives the numbers.
 1. Back link ("Players" or "Week"). At the right: "Results to GW13 · bonus provisional" when it applies.
 2. **Name** large; tags: "IN THIS WEEK" (lime) when the call buys him, the FPL flag (amber), price change. Second line: position · club · price · "owned by 76%". FPL's news under it, when he has a flag.
 3. **Three tiles:** "So far 89" with "+25 on the model" (lime or magenta) · "GW14 at BRE 4.8 expected" · "GW14–38 112.6, 1st of 569".
