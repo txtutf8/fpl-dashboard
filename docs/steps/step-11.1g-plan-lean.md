@@ -2,7 +2,7 @@
 
 **Result:** Plan answers "where is this going?": a ring with the plan's gain and one row per gameweek. The squad lanes move to an Advanced screen and become bars: one bar per player, his name written once.
 
-**Status:** Planned (5 Dec 2026). After step 11.1f. The last lean electric step. Dashboard only (`app/`): not on the hourly jobs' path.
+**Status:** Built (5 Dec 2026). Done after Plan on Streamlit Cloud (watch list in `docs/steps/README.md`). The last lean electric step. Dashboard only (`app/`): not on the hourly jobs' path.
 
 **Depends on:** step 11f (Plan's views: the switch, the plan in one squad shape, the holders, the played column), 6b and 6b.1 (the plan, chips), 6a.1 (the model team's saved files), 11a (the runs), 1.8 (your team), 11.1b (look, tab bar, Advanced), 11.1d (Week's advice in its lean form). Only their Outputs.
 
@@ -61,13 +61,13 @@ In this file "decision N" is a lean decision (`docs/design.md`, "Lean electric: 
 - R4: not on Plan.
 
 ## Done when
-- [ ] Pictures 06, 21 and 22 next to the screenshots (your team with the fake team ID, the model team's real file, a week with a chip, a Free Hit that returns), with every difference and its reason.
-- [ ] Same numbers: the gain, N of 10, moves, free transfers, hits, captain and chip per week equal step 11f's for the same plans.
-- [ ] The bars: one bar per player per stay; a player who leaves and returns (Free Hit) gets two bars; the name once per bar; the captain line in each week he is captain.
-- [ ] The swipe in Chromium at 390 px: the page does not scroll sideways; the left column and the names stay; the columns snap.
-- [ ] Step 11f's summary card, lanes and rows are gone from Plan; the Advanced index shows the PLAN card. All ten Advanced screens are built.
-- [ ] `docs/design.md`'s status says the lean build is done; the last appendix parts are gone.
-- [ ] `docs/how-it-works.md` (flowchart), `docs/edge-cases.md` and the status table are updated. Step 11f's watch-list row names the new places.
+- [x] Pictures 06, 21 and 22 next to the screenshots (your team with the fake team ID, the model team's real file, a week with a chip, a Free Hit that returns), with every difference and its reason.
+- [x] Same numbers: the gain, N of 10, moves, free transfers, hits, captain and chip per week equal step 11f's for the same plans.
+- [x] The bars: one bar per player per stay; a player who leaves and returns (Free Hit) gets two bars; the name once per bar; the captain line in each week he is captain.
+- [x] The swipe in Chromium at 390 px: the page does not scroll sideways; the left column and the names stay; the columns snap.
+- [x] Step 11f's summary card, lanes and rows are gone from Plan; the Advanced index shows the PLAN card. All ten Advanced screens are built.
+- [x] `docs/design.md`'s status says the lean build is done; the last appendix parts are gone.
+- [x] `docs/how-it-works.md` (flowchart), `docs/edge-cases.md` and the status table are updated. Step 11f's watch-list row names the new places.
 
 ## How to check
 - `python -m pytest -q tests/app`

@@ -3,7 +3,8 @@ decisions only: no real team ID and no real manager's data.
 Step 6b: a file with a plan (`transfers`, `hit`, `plan`) shows its moves; a file of step 6a.1 (`decision()` below: one
 `move`, no plan) still reads.
 Step 11f: the model team is on Plan's lanes (app/plan_view.py; tests/app/test_app_plan.py). The pitch and the strip
-are gone, so their checks here became lane checks."""
+are gone, so their checks here became lane checks. Step 11.1g: the lanes are bars on Advanced · Squad lanes and Plan
+has one row per gameweek (app/plan_lean.py), so the checks read those."""
 
 import json
 import time
@@ -13,7 +14,8 @@ import pandas as pd
 from streamlit.testing.v1 import AppTest
 
 from app import model_team_view as MV
-from app import plan_render as PNR
+from app import plan_lean as PNL
+from app import plan_lean_render as PNLR
 from app import plan_view as PNV
 from app import record_lean as RL
 from app import record_render as RR
@@ -90,20 +92,24 @@ def test_the_hidden_rule_is_the_dashboards_rule():
 
 def test_a_file_of_step_6a1_draws_this_week_only():
     """Step 11f: the pitch is gone. A file of step 6a.1 (one `move`, no plan) draws one week of lanes: today's player
-    (Old Forward) holds the place, the new player arrives in it, and the summary shows the count only."""
+    (Old Forward) holds the place, the new player arrives in it, and the summary shows the count only. Step 11.1g: the
+    arrival is a bar that comes in this week, for Old Forward."""
     d = decision()
     sq = PNV.from_file(d)
     assert [p["player_id"] for p in sq.places] == [1, 3, 4, 5, 6, 8, 9, 10, 11, 16, 14, 2, 12, 15, 7]
-    v = PNV.lanes(sq)
-    assert [c["gameweek"] for c in v["columns"]] == [3] and v["played"] is None
-    row = next(r for g in v["groups"] for r in g["rows"] if r["player_id"] == 16)
-    assert row["name"] == "Old Forward" and row["position"] == "FWD"
-    assert {k: row["cells"][0][k] for k in ("player_id", "name", "kind")} == {"player_id": 13, "name": "Player 13",
-                                                                             "kind": PNV.ARRIVE}
+    v = PNL.lanes(sq)
+    assert [c["gameweek"] for c in v["columns"]] == [3] and v["played"] is None and v["hint"] == ""
+    lane = next(x for g in v["groups"] for x in g["lanes"] if x["player_id"] == 16)
+    assert lane["name"] == "Old Forward" and lane["position"] == "FWD"
+    assert {k: lane["bars"][0][k] for k in ("player_id", "name", "kind", "out")} == {
+        "player_id": 13, "name": "Player 13", "kind": PNL.NOW, "out": "Old Forward"}
     s = PNV.summary(sq)
     assert s["count_only"] and s["better_in"] == 8 and s["gain"] == 2.4 and s["runs"] is None
     assert any("saved before step 6b" in x for x in s["lines"])
-    html = PNR.lanes(v)
+    h = PNL.hero(sq)
+    assert h["title"] == "THE NEXT 6 WEEKS" and h["headline"] == ["1 move.", "No hits."] and h["passes"]  # the
+    #                                                                     move's gain is over 6 gameweeks (step 6a.1)
+    html = PNLR.lanes(v)
     assert "Player &lt;8&gt;" in html and "Player <8>" not in html  # escaped
     assert PNV.from_file(decision(move=False, status=T.HOLD_STATUS)).weeks[0].moves == ()
 
@@ -140,11 +146,11 @@ def test_a_file_with_a_plan():
     assert two["plan"]["followed"]["this_week"] == numbers(2.1, 8, 4)  # rule (b)'s numbers, saved in the file
     old = {**two, "plan": {**two["plan"], "followed": {**two["plan"]["followed"], "this_week": None}}}
     assert MV.move_line(old).startswith("Moves: Out 16 → Player 13, Out 7 → Player 9 (−4). The whole plan gains")
-    v = PNV.lanes(PNV.from_file(two))  # step 11f: the rows under the lanes are the plan's numbers
-    under = {u["label"]: u["values"] for u in v["under"]}
-    assert under["Moves"] == [2, 0, 1, 0, 0, 0] and under["Free"] == [1, 1, 2, 1, 1, 1]
-    assert under["Hit"] == [4, 0, 0, 0, 0, 0] and "Chip" not in under
-    assert v["sentence"] == "Hits: −4 in GW3. Each move beyond the free transfers costs 4 points."
+    sq = PNV.from_file(two)  # step 11f: the rows are the plan's numbers (step 11.1g: one row per gameweek on Plan)
+    rows = PNL.rows(sq)["rows"]
+    assert [len(r["moves"]) for r in rows] == [2, 0, 1, 0, 0, 0] and [r["free"] for r in rows] == [1, 1, 2, 1, 1, 1]
+    assert [r["hit"] for r in rows] == [4, 0, 0, 0, 0, 0] and not any(r["chip"] for r in rows)
+    assert PNV.sentence(sq.weeks) == "Hits: −4 in GW3. Each move beyond the free transfers costs 4 points."
     assert "with a hit 8 of 10, 2.0 points; up to 2 moves a week" in MV.detail_line(two)
     one = plan_decision()
     assert MV.move_line(one) == "Move: Out 16 → Player 13, +3.1 points over 6 gameweeks, better in 8 of 10."
@@ -165,7 +171,8 @@ def test_a_file_with_a_plan():
     first = {**plan_decision(status=T.FIRST_SQUAD, now=()), "free_transfers": None}
     first["plan"]["weeks"][0]["free_transfers"] = None
     assert PNV.summary(PNV.from_file(first))["lines"][0].startswith("First squad: picked fresh for £100m")
-    assert PNV.lanes(PNV.from_file(first))["under"][2]["values"][0] is None  # Free: "–" for a first squad
+    first_row = PNL.rows(PNV.from_file(first))["rows"][0]
+    assert first_row["free"] is None and first_row["free_text"] == "first squad"  # no free transfers to count
     fpl = {**plan_decision(), "numbers": "ep_next"}
     fpl["plan"]["followed"] = {**fpl["plan"]["followed"], "better_in": None, "share": None}
     assert MV.move_line(fpl) == "Move: Out 16 → Player 13, +3.1 points over next gameweek."
@@ -232,7 +239,8 @@ def test_the_tab_without_a_decision(page):
 
 
 def test_the_tab_shows_the_plan_and_the_points(page):
-    """GW2's decision is played (the fake world has GW2's results); GW3's is the plan before its deadline."""
+    """GW2's decision is played (the fake world has GW2's results); GW3's is the plan before its deadline. Step 11.1g:
+    Plan shows the ring and one row; Squad lanes the bars with GW2's points on the left."""
     data = sources.DATA_DIR
     write(data, decision(2, deadline="2026-08-08T10:00:00Z", saved_at="2026-08-08T08:00:00Z", start=2))
     write(data, decision(2, team=T.HOLD, status=T.NO_TRANSFERS, move=False, deadline="2026-08-08T10:00:00Z",
@@ -241,11 +249,17 @@ def test_the_tab_shows_the_plan_and_the_points(page):
     at = run(at_section("plan"))
     time.sleep(0.2)
     html = model_tab(run(at))
-    for text in ("Plan for GW3, fixed at the deadline (Sat 15 Aug, 10:00 UTC).", "Squad lanes · GW3",
-                 "aria-label='GW3 captain: Player 13'", "GW2", "GW2<span>scored</span>"):
+    for text in ("Plan for GW3, fixed at the deadline (Sat 15 Aug, 10:00 UTC).", "THE NEXT 6 WEEKS", "<b>GW3</b>",
+                 "<span class='pn-c'>C</span><b title='Player 13'>", "No moves."):
         assert text in html, text
-    assert "class='lc arrive" not in html  # GW3 holds: no new player
+    assert "class='pn-mc'" not in html  # GW3 holds: no move
     assert "class='pitch'" not in html and "aria-label='Plan'" not in html  # step 11f: no pitch, no strip
+    at.query_params["section"] = "advanced"
+    at.query_params["screen"] = "squad-lanes"
+    lanes = "\n".join(str(e.proto.body) for e in run(at).get("html"))
+    for text in ("<span class='sl-h fx'>GW3 · fixed</span>", "GW2<br>proj · pts", "class='sl-bx"):
+        assert text in lanes, text
+    assert "class='sl-bar now" not in lanes  # GW3 holds: no new player
     # Step 11.1c: the points card moved to Record's row "Model team" (the same numbers: GW2 scored, +0 since GW2).
     assert "Model team: points" not in html
     at = run(at_section("record"))
@@ -257,14 +271,19 @@ def test_the_tab_shows_the_plan_and_the_points(page):
 
 
 def test_the_tab_shows_a_saved_plan(page):
-    """Step 6b: the newest file holds a plan. Step 11f: two arrivals in the lanes, the hit under them."""
+    """Step 6b: the newest file holds a plan. Step 11f: two arrivals, the hit. Step 11.1g: two move chips and the hit
+    on Plan's fixed row; two bars that come in this week on Squad lanes."""
     d = plan_decision(now=((16, 13), (7, 9)), hit=4)
     d["squad"].append({**d["squad"][0], "player_id": 16, "name": "Old Forward"})
     write(sources.DATA_DIR, d)
     at = run(at_section("plan"))
     time.sleep(0.2)
     html = model_tab(run(at))
-    for text in ("Moves: Out 16 → Player 13, Out 7 → Player 9 (−4)", "Squad lanes · GW3–8", "GW3<span>fixed</span>",
-                 "<span class='hit'>−4</span>", "4 points for each move beyond the free ones"):
+    for text in ("Moves: Out 16 → Player 13, Out 7 → Player 9 (−4)", "THE NEXT 6 WEEKS", "<div class='pn-row fx'>",
+                 "<span class='pn-hit'>−4</span>", "4 points for each move beyond the free ones"):
         assert text in html, text
-    assert html.count("class='lc arrive") == 2
+    assert html.split("<div class='pn-row fx'>", 1)[1].split("<div class='pn-row", 1)[0].count("class='pn-mc'") == 2
+    at.query_params["section"] = "advanced"
+    at.query_params["screen"] = "squad-lanes"
+    lanes = "\n".join(str(e.proto.body) for e in run(at).get("html"))
+    assert lanes.count("class='sl-bar now") == 2 and "<b class='sl-hit'>−4</b>" in lanes

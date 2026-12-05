@@ -681,11 +681,11 @@ def test_the_model_team_row_equals_step_6a1s_score_on_hand_made_files(page):
         assert f"<b>{escape(label)}</b> {escape(v)}" in html and escape(sub) in html
     for r in MV.table_rows(RM.by_gameweek(score.rows)):
         assert f"<b>GW{r['gameweek']}</b>" in html and escape(r["captain"]) in html
-    # The points card is gone from Plan.
+    # The points card is gone from Plan (step 11.1g: Plan lean shows the ring and the rows).
     at = run(at_section("plan"))
     time.sleep(0.2)
     plan = "\n".join(str(e.proto.body) for e in run(at).get("html"))
-    assert "Model team: points" not in plan and "Squad lanes" in plan
+    assert "Model team: points" not in plan and "THE NEXT 6 WEEKS" in plan
 
 
 def files(folder) -> dict:

@@ -233,9 +233,10 @@ WEEK_CSS = f"""
 .lb .rg {{ height: 6px; border-radius: 3px; background: {FAINT}; transform: translateY(-50%); z-index: 1; }}
 .slbl {{ display: flex; justify-content: space-between; margin: 2px 4px 0 4px; font-size: 10.5px; color: {MUTED}; }}
 .skey .k.avk {{ width: 0; height: 12px; border-left: 2px solid {MUTED}; }}
-/* Step 11d's ".cap" rule also reached Plan's captain row and Players' captain line: kept for them only, unchanged. */
-.lanes .lv.cap, .vc .cap {{ margin-top: 10px; }}
-/* Risk R18's two lines (Plan's summary and message card; Week lean has its own, .wl-r18). */
+/* Step 11d's ".cap" rule also reached Players' captain line: kept for it only, unchanged (step 11.1g: Plan's lanes
+   are gone). */
+.vc .cap {{ margin-top: 10px; }}
+/* Risk R18's two lines (step 11d's message card; Week lean and Plan lean have their own, .wl-r18). */
 .r18 {{ margin: 12px 0 0 0; padding-top: 8px; border-top: 1px solid {LINE}; }}
 .r18 p {{ margin: 2px 0; font-size: 12.5px; color: {MUTED}; }}
 /* 7. The fold-outs: HTML details, closed at first; the summary is a 44 px tap target. */
@@ -611,17 +612,10 @@ PLAYER_SEARCH_CSS = f"""
 .st-key-{PLAYER_SEARCH_KEY} input, .st-key-{PLAYERS_SEARCH_KEY} input {{ min-height: {TAP}; font-size: 14px; }}
 """
 
-# ---------- step 11f: Plan (app/plan_render.py). Phone first: each lane column is 37 px or more at 390 px ----------
+# ---------- step 11f: Plan's 10 runs as bars from 0 (kept by step 11.1g: the fold-out under Squad lanes' tiles) ----------
 
-LANE_MIN = 37  # px: the narrowest a gameweek column may be at 390 px (the step file)
-LANE_NAME = 56  # px: the narrowest the place's name column may be
-LANE_GAP = 2  # px between columns
-LANE_PAD = 10  # px: the lanes card's side padding (a plain card has 16)
-LANE_COLUMNS = 7  # the played column and 6 gameweeks: plan_view.WEEKS + 1
 PLAN_KEY = "plan_team"  # the switch's widget key: Streamlit gives its box the class st-key-plan_team
 PLAN_CSS = f"""
-/* 1. The summary: the gain large, "ahead in N of 10 runs", the 10 runs as bars from 0 (lime ahead, magenta behind). */
-.plp .pnote.ahead {{ margin: 0 0 6px 0; font-size: 14px; }}
 .rstrip {{ position: relative; display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 4px; height: 64px;
   margin: 4px 0 0 0; }}
 .rstrip .rc {{ position: relative; }}
@@ -630,55 +624,9 @@ PLAN_CSS = f"""
 .rstrip .rc i.dn, .skey .k.rk.dn {{ background: {MAGENTA}; }}
 .rstrip .rz {{ position: absolute; left: -2px; right: -2px; border-top: 1px solid {MUTED}; display: block; z-index: 1; }}
 .rstrip .ra {{ position: absolute; left: -2px; right: -2px; border-top: 1.5px dashed {TEXT}; display: block; z-index: 2; }}
-.plp .pnote.rsc {{ font-size: 11px; margin: 4px 0 0 0; }}
+.pn .pnote.rsc {{ font-size: 11px; margin: 4px 0 0 0; }}
 .skey .k.rk {{ width: 8px; height: 12px; border-radius: 2px; }}
 .skey .k.avg {{ width: 18px; height: 0; border-top: 1.5px dashed {TEXT}; }}
-/* 2. The lanes: one grid per row, the same columns in every row, so nothing scrolls sideways. */
-.card.lanes-card {{ padding-left: {LANE_PAD}px; padding-right: {LANE_PAD}px; }}
-.card.lanes-card > h3, .card.lanes-card > .note, .card.lanes-card > .pnote, .card.lanes-card > .skey {{
-  padding-left: 4px; padding-right: 4px; }}
-.lanes {{ font-family: {BODY}; font-variant-numeric: tabular-nums; margin: 4px 0 6px 0; }}
-.lanes .lrw {{ display: grid; gap: {LANE_GAP}px; align-items: stretch; margin: 0 0 {LANE_GAP}px 0;
-  grid-template-columns: minmax({LANE_NAME}px, 1.6fr) repeat(var(--n), minmax({LANE_MIN}px, 1fr)); }}
-.lanes .lnm {{ min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px;
-  line-height: 28px; padding: 0 2px; color: {TEXT}; }}
-.lanes .lnm.hid {{ color: {MUTED}; }}
-.lanes .lgp {{ font-family: {DISPLAY}; font-weight: 700; font-size: 12px; letter-spacing: 1.5px; color: {MUTED};
-  margin: 8px 0 3px 2px; }}
-.lanes .lh {{ min-width: 0; text-align: center; font-family: {DISPLAY}; font-weight: 700; font-size: 12.5px;
-  line-height: 1.15; color: {MUTED}; border-radius: {R_CELL}; padding: 3px 0; border: 1.5px dashed {FAINT}; }}
-.lanes .lh span {{ display: block; font-family: {BODY}; font-weight: 500; font-size: 9.5px; }}
-.lanes .lh.fx {{ border: 1.5px solid {SLATE}; color: {TEXT}; }}
-.lanes .lh.pl {{ border: 0; }}
-.lanes .lc {{ min-width: 0; text-align: center; border-radius: {R_CELL}; font-family: {DISPLAY}; font-weight: 700;
-  font-size: 13px; line-height: 28px; letter-spacing: 0.3px; overflow: hidden; white-space: nowrap; }}
-.lanes .lc.stay {{ background: {SURFACE_2}; color: {TEXT}; }}
-.lanes .lc.stay.hid {{ color: {MUTED}; }}
-.lanes .lc.arrive {{ background: {LIME}; color: {DARK_TEXT}; }}
-.lanes .lc.after {{ background: {LIME_DIM}; color: {LIME_DIM_TEXT}; }}
-/* The played column: outlined; a lime edge at 6+; dashed and Muted when he did not count (the bench). */
-.lanes .lc.pl {{ background: transparent; color: {TEXT}; border: 1.5px solid {MUTED}; line-height: 25px;
-  font-family: {BODY}; font-weight: 600; font-size: 12px; }}
-.lanes .lc.pl.h {{ border-color: {LIME}; }}
-.lanes .lc.pl.b {{ border-style: dashed; color: {MUTED}; }}
-.lanes .lc.pl.b.h {{ border-color: {LIME}; }}
-.skey .k.lk {{ width: 14px; height: 12px; border-radius: 3px; box-sizing: border-box; }}
-.skey .k.lk.arrive {{ background: {LIME}; }}
-.skey .k.lk.after {{ background: {LIME_DIM}; border: 1px solid {LIME}; }}
-.skey .k.lk.stay {{ background: {SURFACE_2}; border: 1px solid {FAINT}; }}
-.skey .k.lk.pl {{ border: 1.5px solid {MUTED}; }}
-/* 3. The rows under the lanes: Captain (codes), Moves, Free, Hit in magenta, the Chip tag. */
-.lanes .lrw.lun {{ margin: 0; border-top: 1px solid {ROW_LINE}; }}
-.lanes .lrw.lun.first {{ margin-top: 8px; border-top: 1px solid {LINE}; }}
-.lanes .lnm.lul {{ color: {MUTED}; font-size: 11.5px; }}
-.lanes .lv {{ min-width: 0; text-align: center; font-size: 12px; line-height: 28px; color: {TEXT}; white-space: nowrap;
-  overflow: hidden; }}
-.lanes .lv.cap {{ font-family: {DISPLAY}; font-weight: 700; font-size: 13px; }}
-.lanes .lv .hit {{ color: {BAD}; font-weight: 600; }}
-.lanes .lv .chip {{ display: inline-block; background: {AMBER}; color: {DARK_TEXT}; font-family: {DISPLAY}; font-weight: 700;
-  font-size: 11px; line-height: 16px; padding: 0 5px; border-radius: {R_PILL}; letter-spacing: 0.4px; }}
-.plp .psmall {{ margin: 0 2px 18px 2px; }}
-.plp .psmall .pnote.small {{ margin: 4px 0 0 0; }}
 """
 
 # Step 11f: Plan's switch (Your team · Model team): one row, 44 px (decision 1).
@@ -689,6 +637,137 @@ PLAN_SWITCH_CSS = f"""
   background: {SURFACE}; border-color: {LINE}; color: {MUTED}; }}
 .st-key-{PLAN_KEY} button[role="radio"] p {{ font-family: {BODY}; font-weight: 600; font-size: 14px; color: inherit;
   white-space: nowrap; }}
+"""
+
+# ---------- step 11.1g: Plan (lean) and the Advanced screen Squad lanes (app/plan_lean_render.py) ----------
+# Pictures 06, 21 and 22 (docs/design/lean-electric/). Plan: the ring (Week lean's), one row per gameweek, a line.
+# Squad lanes: the weeks scroll sideways inside their own box; the page stays 390 px wide. A week column is 86 px
+# (plan_lean.COLUMN, 64 px or more: the step file); the left column 66 px (plan_lean.LEFT).
+SL_COLUMN = 86  # px: one week's column (plan_lean.COLUMN)
+SL_LEFT = 66  # px: the left column, "GW13 proj · pts" (plan_lean.LEFT)
+SL_WIDE = 700  # px: a screen this wide shows all six weeks, so the swipe hint and the fade go
+PLAN_LEAN_CSS = f"""
+/* Plan: 1. the ring. Week lean's ring and words (.wl-call), with two lines of words. */
+.pn-top {{ font-size: 12px; color: {MUTED}; margin: 0 0 8px 0; line-height: 1.4; }}
+.pn .pn-hero {{ margin: 4px 0 0 0; }}
+.pn-head {{ font-size: 19px; font-weight: 600; line-height: 1.25; margin: 4px 0 0 0; }}
+.pn-head span {{ display: block; }}
+.pn-note {{ font-size: 12.5px; color: {MUTED}; margin: 10px 0 0 0; line-height: 1.4; }}
+/* Plan: the small print under the Advanced row, at Week's small size. */
+.pn .pnote.small {{ font-size: 12px; margin: 6px 2px 0 2px; line-height: 1.4; }}
+/* Plan: 2. one row per gameweek; the fixed week a box with a Violet edge. */
+.pn-rows {{ display: flex; flex-direction: column; gap: 4px; margin: 14px 0 0 0; }}
+.pn-row {{ display: grid; grid-template-columns: 52px minmax(0, 1fr) {TAP}; gap: 8px; align-items: center; min-height: 58px;
+  padding: 0 10px; border-radius: {R_ROW}; border-bottom: 1px solid {ROW_LINE}; box-sizing: border-box; }}
+.pn-row.fx {{ border: 1.5px solid {VIOLET}; background: {SURFACE}; }}
+.pn-gw b {{ display: block; font-family: {DISPLAY}; font-weight: 700; font-size: 18px; line-height: 1.1; }}
+.pn-gw span {{ display: block; font-size: 10px; color: {MUTED}; white-space: nowrap; }}
+.pn-mv {{ display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; }}
+.pn-mc {{ font-size: 12px; font-weight: 600; padding: 4px 7px; border-radius: 7px; background: {SURFACE_2}; white-space: nowrap; }}
+.pn-mc .o, .pn-mc .ar {{ color: {MUTED}; }}
+.pn-mc .ar {{ margin: 0 4px; font-weight: 400; }}
+.pn-mc .i {{ color: {TEXT}; }}
+.pn-mc .i.fx {{ color: {VIOLET}; }}
+.pn-none {{ font-size: 12px; color: {MUTED}; }}
+.pn-hit {{ font-size: 12px; font-weight: 600; color: {BAD}; }}
+.pn-tag, .sl-chip {{ display: inline-block; background: {AMBER}; color: {DARK_TEXT}; font-family: {DISPLAY}; font-weight: 700;
+  font-size: 11px; line-height: 16px; padding: 0 5px; border-radius: {R_PILL}; letter-spacing: 0.4px; }}
+.pn-cap {{ display: flex; flex-direction: column; align-items: flex-end; text-align: right; }}
+.pn-c {{ font-size: 10px; font-weight: 700; background: {TEXT}; color: {DARK_TEXT}; border-radius: 4px; padding: 0 4px;
+  line-height: 14px; }}
+.pn-cap b {{ font-size: 12px; font-weight: 600; margin-top: 2px; }}
+.pn-fixed {{ font-size: 12px; color: {MUTED}; margin: 8px 0 0 0; line-height: 1.4; }}
+/* The lanes screen: the four tiles and the runs' fold-out. */
+.sl-tiles {{ display: flex; gap: 6px; margin: 10px 0 0 0; }}
+.sl-tile {{ flex: 1 1 0; min-width: 0; padding: 8px 10px; border-radius: {R_ROW}; background: {SURFACE};
+  border: 1px solid {LINE}; }}
+.sl-tile b {{ display: block; font-family: {DISPLAY}; font-weight: 700; font-size: 22px; line-height: 1; color: {TEXT}; }}
+.sl-tile b.good {{ color: {GOOD}; }}
+.sl-tile span {{ display: block; font-size: 11px; color: {MUTED}; margin-top: 3px; white-space: nowrap; overflow: hidden;
+  text-overflow: ellipsis; }}
+.pn details.sl-runs {{ margin: 10px 0 0 0; }}
+/* The lanes card: 8 px wider than the page's padding on each side (picture 21). */
+.sl-card {{ margin: 12px -8px 0 -8px; padding: 10px 0 12px 10px; border-radius: {R_CARD}; background: {SURFACE};
+  border: 1px solid {LINE}; overflow: hidden; font-variant-numeric: tabular-nums; }}
+.sl-hint {{ display: flex; justify-content: flex-end; padding: 0 12px 4px 0; margin: 0; font-size: 11px; color: {MUTED}; }}
+.sl-hint span {{ color: {VIOLET}; margin-left: 4px; }}
+.sl-grid {{ display: grid; grid-template-columns: {SL_LEFT}px minmax(0, 1fr); gap: 6px; }}
+.sl-grid.nol {{ grid-template-columns: 40px minmax(0, 1fr); }}
+.sl-lh {{ height: 30px; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; font-size: 9px;
+  line-height: 1.15; color: {MUTED}; text-align: center; }}
+.sl-gl {{ height: 24px; display: flex; align-items: flex-end; font-size: 10px; letter-spacing: 1.2px; color: {MUTED};
+  padding: 0 0 3px 2px; box-sizing: border-box; }}
+.sl-lp {{ height: 34px; display: grid; grid-template-columns: 24px 8px 28px; gap: 3px; align-items: center;
+  align-content: center; }}
+.sl-lp .p {{ font-size: 12px; color: {MUTED}; text-align: right; white-space: nowrap; }}
+.sl-lp .a {{ font-size: 8px; line-height: 1; text-align: center; }}
+.sl-lp .a.up {{ color: {GOOD}; }}
+.sl-lp .a.dn {{ color: {BAD}; }}
+.sl-bx {{ height: 24px; box-sizing: border-box; border-radius: {R_CELL}; border: 1.5px solid {FAINT}; color: {TEXT};
+  font-size: 12px; font-weight: 600; display: flex; align-items: center; justify-content: center; }}
+.sl-bx.h {{ border-color: {LIME}; color: {LIME}; font-weight: 700; }}
+.sl-bx.b {{ border-style: dashed; color: {MUTED}; font-weight: 400; }}
+.sl-bx.b.h {{ color: {LIME}; }}
+.sl-fl {{ height: {TAP}; margin-top: 10px; padding-top: 10px; border-top: 1px solid {LINE}; box-sizing: content-box;
+  font-size: 9px; line-height: 1.15; color: {MUTED}; text-align: center; }}
+/* The weeks: their own sideways box (a tab stop), with snap points on the week headers. */
+.sl-wrap {{ position: relative; min-width: 0; }}
+.sl-scroll {{ overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; -webkit-overflow-scrolling: touch;
+  scrollbar-width: none; padding-right: 12px; }}
+.sl-scroll::-webkit-scrollbar {{ display: none; }}
+.sl-scroll:focus-visible {{ outline: 2px solid {VIOLET}; outline-offset: -2px; border-radius: {R_CELL}; }}
+.sl-in {{ position: relative; width: max(100%, calc(var(--n) * {SL_COLUMN}px)); }}
+.sl-tint {{ position: absolute; top: 0; bottom: 0; left: 0; width: calc(100% / var(--n)); background: {alpha(VIOLET, 0.1)};
+  border-radius: 8px; }}
+.sl-heads, .sl-free {{ position: relative; display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); }}
+.sl-heads {{ height: 30px; align-items: end; }}
+.sl-h {{ scroll-snap-align: start; text-align: center; font-size: 12px; font-weight: 500; color: {MUTED}; padding: 5px 0;
+  margin: 0 2px; border-radius: {R_CELL}; border: 1px dashed {LINE}; white-space: nowrap; }}
+.sl-h.fx {{ background: {VIOLET_FILL}; border-color: {VIOLET_FILL}; color: {TEXT}; font-weight: 700; }}
+.sl-gap {{ height: 24px; }}
+.sl-lane {{ position: relative; height: 34px; }}
+/* A bar: one player's stay. His name sticks to the box's left edge while the weeks move. */
+.sl-bar {{ position: absolute; top: 3px; bottom: 3px; border-radius: 7px; font-size: 12px; font-weight: 500; display: flex;
+  align-items: center; padding: 0 8px; box-sizing: border-box; white-space: nowrap; overflow: clip; color: {TEXT};
+  background: {SURFACE_2}; }}
+.sl-bar.ends {{ background: linear-gradient(90deg, {SURFACE_2} 55%, {alpha(SURFACE_2, 0)} 100%); }}
+.sl-bar.hid {{ color: {MUTED}; }}
+.sl-bar.now {{ background: {LIME}; color: {DARK_TEXT}; font-weight: 700; }}
+.sl-bar.now.ends {{ background: linear-gradient(90deg, {LIME} calc(100% - 24px), {alpha(LIME, 0)} 100%); }}
+.sl-bar.planned {{ background: {LIME_DIM}; color: {LIME_DIM_TEXT}; font-weight: 700; border-left: 3px solid {LIME}; }}
+.sl-bar.planned.ends {{ background: linear-gradient(90deg, {LIME_DIM} 55%, {alpha(LIME_DIM, 0)} 100%); }}
+.sl-bar.c {{ padding-bottom: 7px; }}
+.sl-nm {{ position: sticky; left: 8px; min-width: 0; overflow: hidden; text-overflow: ellipsis; }}
+.sl-nm .for {{ font-weight: 500; opacity: 0.75; }}
+.sl-cap {{ position: absolute; bottom: 2px; height: 4px; border-radius: 2px; background: {VIOLET};
+  outline: 1px solid {INK}; display: block; }}  /* an Ink ring, so the line shows on a lime bar (one glow: no shadow) */
+.sl-free {{ height: {TAP}; margin-top: 10px; padding-top: 10px; border-top: 1px solid {LINE}; box-sizing: content-box; }}
+.sl-fc {{ display: flex; flex-direction: column; align-items: center; gap: 5px; min-width: 0; }}
+.sl-dots {{ display: flex; align-items: center; gap: 3px; height: 12px; }}
+.sl-dots i {{ display: block; width: 6px; height: 6px; border-radius: 50%; box-sizing: border-box;
+  border: 1.5px solid {FAINT}; }}
+.sl-dots i.on {{ background: {LIME}; border-color: {LIME}; }}
+.sl-chip {{ font-size: 9px; line-height: 12px; padding: 0 4px; margin-left: 2px; }}
+.sl-fc .t {{ font-size: 10px; color: {MUTED}; white-space: nowrap; }}
+.sl-hit {{ color: {BAD}; font-weight: 600; }}
+.sl-fade {{ position: absolute; top: 0; right: 0; bottom: 0; width: 28px; pointer-events: none;
+  background: linear-gradient(90deg, {alpha(SURFACE, 0)}, {SURFACE}); }}
+@media (min-width: {SL_WIDE}px) {{ .sl-hint, .sl-fade {{ display: none; }} }}
+/* The key and the lines under the card. */
+.sl-key {{ display: flex; flex-wrap: wrap; gap: 8px 14px; margin: 12px 0 0 0; font-size: 12px; color: {MUTED}; }}
+.sl-key > span {{ display: flex; align-items: center; gap: 6px; }}
+.sl-key .k {{ display: inline-block; flex: none; box-sizing: border-box; }}
+.sl-key .sk {{ width: 18px; height: 12px; border-radius: 4px; }}
+.sl-key .sk.now {{ background: {LIME}; }}
+.sl-key .sk.planned {{ background: {LIME_DIM}; border-left: 3px solid {LIME}; }}
+.sl-key .sk.today {{ background: {SURFACE_2}; border: 1px solid {LINE}; }}
+.sl-key .sk.ends {{ background: linear-gradient(90deg, {SURFACE_2} 40%, {alpha(SURFACE_2, 0)}); border: 1px solid {LINE}; }}
+.sl-key .sk.cap {{ height: 4px; border-radius: 2px; background: {VIOLET}; }}
+.sl-key .sd {{ width: 7px; height: 7px; border-radius: 50%; border: 1.5px solid {FAINT}; }}
+.sl-key .sd.on {{ background: {LIME}; border-color: {LIME}; }}
+.sl-key .sd + .sd {{ margin-left: -3px; }}
+.sl-line {{ font-size: 12px; color: {MUTED}; margin: 10px 0 0 0; line-height: 1.45; }}
+.sl-small {{ font-size: 12px; color: {MUTED}; margin: 6px 0 0 0; line-height: 1.4; }}
 """
 
 # ---------- step 11.1c: Record (lean), Spot check and Back-test by season (app/record_render.py) ----------
@@ -1221,5 +1300,6 @@ h1, h2, h3, h4, .hd {{ font-family: {DISPLAY} !important; font-weight: 700 !impo
 {PLAYER_LEAN_CSS}
 {PLAYERS_LEAN_CSS}
 {PLAN_CSS}
+{PLAN_LEAN_CSS}
 {RECORD_CSS}
 """

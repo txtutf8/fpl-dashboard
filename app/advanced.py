@@ -46,7 +46,7 @@ GROUPS = {
 }
 
 # The 10 screens (the step file's table). Step 11.1c built the two of RECORD; step 11.1d The call: 10 runs;
-# step 11.1e the three of PLAYER.
+# step 11.1e the three of PLAYER; step 11.1f the three of PLAYERS; step 11.1g Squad lanes (all ten built).
 SCREENS = (
     Screen("call-runs", "The call: 10 runs", "the call: 10 runs", "week", "11.1d", built=True),
     Screen("twenty-matches", "20 matches like this one", "20 matches", "player", "11.1e", built=True, player=True),
@@ -55,7 +55,7 @@ SCREENS = (
     Screen("value", "Points per extra £m", "value per £m", "players", "11.1f", built=True),
     Screen("hot-cold", "Hot and cold", "hot and cold", "players", "11.1f", built=True),
     Screen("price-tonight", "Price tonight", "price tonight", "players", "11.1f", built=True),
-    Screen("squad-lanes", "Squad lanes", "squad lanes", "plan", "11.1g"),
+    Screen("squad-lanes", "Squad lanes", "squad lanes", "plan", "11.1g", built=True),
     Screen("spot-check", "Spot check", "spot check", "record", "11.1c", built=True),
     Screen("back-test", "Back-test by season", "back-test by season", "record", "11.1c", built=True),
 )

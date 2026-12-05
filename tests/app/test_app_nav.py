@@ -157,11 +157,9 @@ STEP_TABLE = [("call-runs", "The call: 10 runs", "week", "11.1d"),
               ("back-test", "Back-test by season", "record", "11.1c")]
 
 
-def test_the_registry_lists_the_step_files_10_screens_nine_built():
+def test_the_registry_lists_the_step_files_10_screens_all_built():
     assert [(s.name, s.title, s.card, s.step) for s in ADV.SCREENS] == STEP_TABLE
-    assert [s.name for s in ADV.SCREENS if s.built] == ["call-runs", "twenty-matches", "build-up", "minutes", "value",
-                                                        "hot-cold", "price-tonight", "spot-check",
-                                                        "back-test"]  # steps 11.1c, 11.1d, 11.1e, 11.1f
+    assert [s.name for s in ADV.SCREENS if s.built] == [n for n, _, _, _ in STEP_TABLE]  # steps 11.1c to 11.1g
     assert [s.name for s in ADV.SCREENS if s.player] == ["twenty-matches", "build-up", "minutes"]
     assert list(ADV.GROUPS) == ["week", "player", "players", "plan", "record"]
     assert all(re.fullmatch(r"[a-z0-9-]{1,40}", s.name) for s in ADV.SCREENS)  # nav.address keeps each name
@@ -238,7 +236,11 @@ def test_a_note_on_the_index():
 
 def test_no_row_until_a_screen_of_the_group_is_built():
     for group in ADV.GROUPS:
-        assert (ADV.row(group) == "") == (group not in ("week", "player", "players", "record"))  # steps 11.1c-11.1f
+        assert ADV.row(group) != ""  # steps 11.1c to 11.1g: every group has a built screen
+        assert ADV.row(group, ADV.SCREENS[:0]) == ""  # no built screen: no row
+    assert ADV.row("plan") == ("<a class='adv-row' href='?section=advanced&screen=squad-lanes'><span>Advanced metrics "
+                               "<span class='anames'>· squad lanes</span></span><span class='chev' "
+                               "aria-hidden='true'>›</span></a>")  # step 11.1g
     assert ADV.row("week") == ("<a class='adv-row' href='?section=advanced&screen=call-runs'><span>Advanced metrics "
                                "<span class='anames'>· the call: 10 runs</span></span><span class='chev' "
                                "aria-hidden='true'>›</span></a>")  # one screen: the whole row links to it
@@ -327,12 +329,15 @@ def test_a_built_screen_opens_under_its_frame_with_a_back_link(page, monkeypatch
     assert ADV.TITLE in nav_html(at, "advanced") and "class='back'" not in nav_html(at, "hdr")
 
 
-def test_an_unbuilt_screen_opens_the_index_with_its_step(page):
+def test_the_last_screen_built_opens_its_screen(page):
+    """Step 11.1g built the last screen (Squad lanes): its address opens it, with the back link; no index note. An
+    unbuilt screen's note is checked on a hand-made registry (test_a_note_on_the_index, test_a_card_shows_only...)."""
     at = run(at_section("advanced"))
     follow(at, "?section=advanced&screen=squad-lanes")
-    html = nav_html(at, "advanced")
-    assert "<p class='adv-note' role='status'>Squad lanes comes with step 11.1g.</p>" in html
-    assert "<p class='albl'>RECORD</p>" in html and "class='back'" not in nav_html(at, "hdr")
+    assert "Squad lanes comes with step 11.1g." not in nav_html(at, "advanced")
+    assert "class='back'" in nav_html(at, "hdr")
+    assert any(">Squad lanes<" in str(e.proto.body) for e in at.get("html"))
+    assert ADV.not_built(ADV.find("squad-lanes")) == "Squad lanes comes with step 11.1g."
 
 
 def test_an_unknown_screen_opens_the_index_with_one_line(page):
