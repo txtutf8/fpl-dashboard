@@ -19,7 +19,8 @@ from app import advice_view as AV
 from app import render as R
 from app import sources
 from app import team_view as TV
-from app import week_render as WR
+from app import week_lean as WL
+from app import week_lean_render as WLR
 from app import week_view as WV
 from dataclasses import replace
 
@@ -326,19 +327,18 @@ def test_the_card_says_which_chip_to_play():
                         "after the deadline."
     strip = R.plan_strip(rows, lines=lines)
     assert f"<span class='chip' aria-hidden='true'>{rows[0]['chip']}</span>" in strip and "class='pnote chipnote'" in strip
-    html = WR.call(WV.call(plan, data, mine, None, None), 13)  # step 11d: the chip leads Week's call
-    assert "Play " in html.split("class='callh'>")[1].split("</p>")[0]
-    assert f"<p class='pnote'>{escape(line)}</p>" in html and "k-call" in html
+    assert "Play " in WV.headline(plan, data)  # step 11d's line names the chip
+    html = WLR.cards(WL.cards(plan, data))  # step 11.1d: the chip's own card on Week
+    assert escape(line) in html and WL.cards(plan, data)["chip"]["line"] == line
     used = ending.assign(status="used", used_in=5)
     none = AV.build(replace(mine, chips=used), data, SETTINGS)
     assert AV.chip_line(none, data) == "No chips left to play." and AV.chip_lines(none, data) == []
     assert not AV.chip_plays(none)
 
 
-def test_no_chip_this_week_is_a_muted_line_in_the_call():
+def test_no_chip_this_week_is_no_card_on_week():
+    """Step 11.1d: no chip card; the muted line sits in the fold "How this was worked out" (the page test)."""
     mine, data, _, plan = world()
     line = AV.chip_line(plan, data)
-    assert line.startswith("No chip this week.")
-    html = WR.call(WV.call(plan, data, mine, None, None), 13)
-    assert f"<p class='pnote muted'>{escape(line)}</p>" in html
-    assert html.index("class='callh'") < html.index(escape(line))  # the move leads
+    assert line.startswith("No chip this week.") and not AV.chip_plays(plan)
+    assert WL.cards(plan, data)["chip"] is None and escape(line) not in WLR.cards(WL.cards(plan, data))

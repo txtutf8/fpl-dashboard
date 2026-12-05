@@ -1,9 +1,9 @@
 """Step 11.1d: Week lean (app/week_lean.py, app/week_lean_render.py) and the Advanced screen "The call: 10 runs".
 
 Hand-made squads and the fake team ID only (tests/team/fake_fpl.py): no real team ID anywhere.
-1. Same numbers: step 11d's cards (week_view.py's numbers, drawn by week_render.py) and the lean parts get the same
-   tables and show the same numbers: the gain, N of 10, each swap's gain, the captain's count, last week's points and
-   forecast, the lineup's numbers.
+1. Same numbers: the lean parts show step 11d's numbers (week_view.py) on the same tables: the gain, N of 10, each
+   swap's gain, the captain's count, last week's points and forecast, the lineup's numbers. Commit 1 of the step
+   checked them against step 11d's old cards too, before they were deleted.
 2. Lean decision 7's status words, one test per word (Hold and Check included; edge case E49).
 3. The call: 10 runs: the runs, the margin rows from a hand-made config/optimizer.json, the split bar adds up to the
    gain, the captain's tiles.
@@ -66,39 +66,50 @@ def ring_svg(html: str) -> str:
     return base64.b64decode(data).decode("utf-8")
 
 
-# ---------- 1. same numbers: step 11d's cards and the lean parts, on the same tables ----------
+# ---------- 1. same numbers: step 11d's numbers (week_view.py) on the lean parts ----------
+# Commit 1 of step 11.1d drew step 11d's old cards and the lean parts from the same tables and checked the same
+# numbers on both. Then the old cards were deleted. These tests keep each lean number tied to its source in
+# week_view.py and step 6's plan.
 
-def test_same_numbers_the_ring_is_the_old_calls_runs(moved, held):
-    """The gain and N of 10: the old call's runs (step 11d) and the ring, the call screen's runs card."""
+def shown(v: dict, view: str) -> list[str]:
+    """Each row's number as step 11d's view gives it: the forecast, the points (– before his match), the gap."""
+    if view == "forecast":
+        return [PV.points(r["expected"]) for r in v["rows"]]
+    if view == "result":
+        return [str(r["scored"]) if r["state"] not in (L.NO_MATCH, L.NOT_STARTED) else "–" for r in v["rows"]]
+    return [WV.signed(r["gap"], 0) if r["counted"] else "–" for r in v["rows"]]
+
+
+def test_same_numbers_the_ring_and_the_runs_are_the_deciding_plans(moved, held):
+    """The gain and N of 10: the candidate whose runs decide (step 11d's decision) on the ring and the runs card."""
     for mine, data, plan in ((moved[0], moved[1], moved[3]), held):
-        old = WV.call(plan, data, mine, None, None)
-        old_html = WR.call(old, 13)
+        cand, _ = WV.decision(plan)
         ring = WL.ring(plan, data)
-        assert (ring["n"], ring["gain"]) == (old["runs"]["n"], pytest.approx(old["runs"]["average"]))
-        assert f"{ring['n']} of 10 runs come out ahead" in old_html
-        assert f"{WV.signed(ring['gain'])} pts avg" in old_html
+        assert (ring["n"], ring["gain"]) == (cand.better_in, pytest.approx(cand.gain))
+        assert cand.better_in == RU.above(cand.runs)
         new_html = WLR.call(ring)
         assert f"{ring['n']} of 10</strong> runs come out ahead" in new_html
         assert f">{WV.signed(ring['gain'], 0)}</span>" in new_html
-        assert ring["headline"] == old["headline"]
+        assert ring["headline"] == WV.headline(plan, data)
         card = WL.call_screen(plan, data, mine, None)["runs"]
-        assert card["values"] == sorted(old["runs"]["values"]) and card["n"] == old["runs"]["n"]
-        assert card["average"] == pytest.approx(old["runs"]["average"])
-        assert lime_bars(WLR.runs_card(card)) == old_html.count("class='rb up'") == card["n"]
+        assert card["values"] == sorted(float(x) for x in cand.runs) and card["n"] == cand.better_in
+        assert card["average"] == pytest.approx(cand.gain)
+        assert lime_bars(WLR.runs_card(card)) == card["n"]
 
 
 def test_same_numbers_each_swap(moved):
     """Each swap: the in player's points, the out player's, the gain (step 11d's swaps)."""
     mine, data, _, plan = moved
     old = WV.swaps(plan, data)
-    old_html = WR.swaps(old)
+    gws = [w.gameweek for w in plan.weeks]
     c = WL.cards(plan, data)
     assert [(m["player_id"], m["out_id"]) for m in c["moves"]] == [(r["in_id"], r["out_id"]) for r in old["rows"]]
     new_html = WLR.cards(c)
     for m, r in zip(c["moves"], old["rows"]):
         assert (m["points"], m["out_points"], m["gain"]) == (r["in_pts"], r["out_pts"], r["gain"])
+        assert r["in_pts"] == pytest.approx(WV.projected_sum(data, r["in_id"], gws))
         for text in (PV.points(r["in_pts"]), PV.points(r["out_pts"]), escape(WV.signed(r["gain"]))):
-            assert text in old_html and text in new_html, text
+            assert text in new_html, text
     parts = WL.split(plan, data)["parts"]
     assert {p["label"]: p["value"] for p in parts if p["kind"] == "swap"} == {
         f"{r['in']} for {r['out']}": r["gain"] for r in old["rows"]}
@@ -109,19 +120,19 @@ def test_same_numbers_the_captains_count(moved, share):
     mine, data, _, plan = moved
     p = replace(plan, captain_share=share)
     old = WV.captain(p, data)
-    old_html = WR.captain(old)
     block = WL.captain_block(p, data)
-    assert block["n"] == old["n"] == WL.captain(p, data)["n"]
+    assert block["n"] == old["n"] == WL.captain(p, data)["n"] == p.captain_better_in
     new_html = WLR.captain(block)
-    assert new_html.count("class='cr-t on'") == old_html.count("class='ct on'") == old["n"]
-    assert new_html.count("class='cr-t'") == old_html.count("class='ct'") == 10 - old["n"]
+    assert new_html.count("class='cr-t on'") == old["n"] and new_html.count("class='cr-t'") == 10 - old["n"]
     for x in (old["captain_xpts"], old["vice_xpts"]):
-        assert PV.points(x) in old_html and PV.points(x) in new_html
+        assert PV.points(x) in new_html
+    assert old["captain_xpts"] == pytest.approx(plan.xpts[201])
 
 
 @pytest.mark.parametrize("live", [True, False])
 def test_same_numbers_last_weeks_points_and_forecast(live):
-    """The pill and step 11d's card: the same points and the same comparison (step 4.5.1's numbers)."""
+    """The pill and step 11d's card (kept: a tap on the pill opens it): the same points and the same comparison
+    (step 4.5.1's numbers)."""
     fixtures = None
     if not live:
         import fake_live
@@ -141,18 +152,17 @@ def test_same_numbers_last_weeks_points_and_forecast(live):
 
 
 def test_same_numbers_the_lineup_in_three_views(moved):
-    """The 11's numbers in each view: step 11d's lineup card and the lean rows, on the same view."""
+    """The 11's numbers in each view: step 11d's view rows and the lean rows."""
     mine, data, _, plan = moved
     views = {"forecast": WV.forecast_view(plan, data),
              "result": WV.result_view(plan, data, WV.result_inputs(gw12_live(), gw12_projection(), data), False),
              "season": WV.season_view(plan, data, so_far({201: 12.0, 113: -6.0}))}
     for view, v in views.items():
-        old_html = WR.lineup(v, view, "4-4-2", view)
         new_html = WLR.team(v, view, WL.team_line(v, view), WL.team_notes(v, view, plan, None))
-        assert numbers(old_html) == numbers(new_html) and len(numbers(new_html)) == 11, view
+        assert numbers(new_html) == shown(v, view) and len(numbers(new_html)) == 11, view
     f = views["forecast"]
-    assert f"captain counted {f['times']}: {PV.points(f['total'])}." in WR.lineup(f, "forecast", "", "")
-    assert WL.team_line(f, "forecast")["value"] == PV.points(f["total"])
+    line = WL.team_line(f, "forecast")
+    assert line["value"] == PV.points(f["total"]) and f["times"] in line["label"]
     res = views["result"]
     inside = WL.team_line(res, "result")
     assert f"Inside the range the model gave before the match: {inside['inside']} of {inside['of']}." in res["lines"]
@@ -434,7 +444,8 @@ def test_week_with_a_fake_team(week_page):
                  "class='wl-buy'>BUY", "WHAT&#x27;S BEHIND IT", "Transfers", "Captain", "Flags", "YOUR TEAM",
                  "after the moves", "Expected, captain counted twice", "Advanced metrics", "the call: 10 runs",
                  *map(escape, R18), "Best single moves", "Squad, bank and chips", "How this was worked out",
-                 "Bench, in order", deadline_line(), "2,000 runs per decision", "Call built in"):
+                 "Bench, in order", "No chip this week.", deadline_line(), "2,000 runs per decision",
+                 "Call built in"):
         assert text in page_text, text
     order = [page_text.index(t) for t in ("GW12</span> · <strong", "THE CALL", "class='wl-buy'", "WHAT&#x27;S BEHIND",
                                           "YOUR TEAM", "Expected, captain counted", "Best single moves",

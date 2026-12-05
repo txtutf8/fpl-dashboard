@@ -58,6 +58,11 @@ scoreboard, the key numbers, calibration, bias, reasons, luck, misses, the model
 gameweek so far (step 4.5) and the model team's points (step 6a.1; the card left Plan). Running hot reads step 11a.
 Two Advanced screens: Spot check (3 players, a circle per line; nothing stored, lean decision 6) and Back-test by
 season (R4's line on top). The older notes above name cards and tabs that are gone; they say what each step built.
+Step 11.1d: Week lean (week_lean.py: the numbers and words; week_lean_render.py: the HTML) replaces step 11d's cards:
+the pill (last week's points; a tap opens step 11d's card), the call as a ring (N of 10, the gain), a card per move or
+chip, WHAT'S BEHIND IT (Transfers, Captain, Flags; lean decision 7's words), YOUR TEAM in three views, the Advanced
+row with R18's two lines, the fold-outs and the small print. Advanced: The call: 10 runs (the runs, WHY IT PASSED
+from config/optimizer.json, where the gain comes from, the captain's tiles). week_view.py keeps the numbers' source.
 """
 
 from __future__ import annotations
@@ -527,8 +532,10 @@ def week(bg: sources.Background, status: freshness.Status):
                          live_gw if live else None)
     show(WR.fold("Squad, bank and chips", squad + R.chips_card(mine.chips, mine.free_transfers.for_gameweek)))
     if plan is not None:
+        # Step 11.1d: "No chip this week." moved here; a chip that plays has its own card on Week.
+        chip = "" if AV.chip_plays(plan) else WR.para(AV.chip_line(plan, data), "pnote muted")
         how = (WR.para(AV.move_line(plan, data)) + WR.para(WV.HOW_RUNS) + WR.para(WL.bench_line(plan, data))
-               + WR.para(AV.CHANCE_NOTE, "pnote muted")
+               + WR.para(AV.CHANCE_NOTE, "pnote muted") + chip
                + R.plan_strip(AV.plan_rows(plan, data), lines=AV.chip_lines(plan, data))
                + WR.para(AV.settings_line(plan.advice, data, seconds, plan), "pnote muted"))
         show(WR.fold("How this was worked out", how))

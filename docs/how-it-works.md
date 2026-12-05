@@ -3666,6 +3666,7 @@ Hand-made data only: step 5's fake world (7 players, made for GW13) with a range
 **Result:** Week answers "what do I do before the deadline": the deadline, last week, the call with its 10 runs, flags, your lineup and the plan's next weeks.
 
 The step file is `docs/steps/step-11d-week.md`. The rules come from `docs/design.md`: "Screen: Week", the visual grammar, decisions 2, 3, 6, 8, 9 and 10.
+Step 11.1d (5 Dec 2026) replaced this screen with Week lean ("Step 11.1d", below). The deadline card, the call, the flag strip, the lineup and "After this week" are gone; `app/week_view.py` still gives their numbers.
 Dashboard only (`app/`): no model, job or saved file changed. Risks: R18, R13, R4, R7.
 
 | A move week | A hold | A live gameweek |
@@ -4372,4 +4373,145 @@ Hand-made data only: step 4's fake world, step 5's fake saved data, hand-made ba
 | A number differs from the old tab | The same-numbers tests fail before the merge. | Do not merge. Fix the row. |
 | FPL changes points after it locks a gameweek | The ring's part changes at the next run of the record. | Nothing: the record follows FPL's newest numbers. |
 | The live gameweek's numbers do not load | No provisional part: the gameweek shows "not yet". | Step 4.5's card says why. |
+| A screen fails | The tab bar still shows (step 11.1b). | Report the error to the chat. |
+
+## Step 11.1d: Week lean and The call: 10 runs (5 Dec 2026)
+
+**Result:** Week answers "what do I do this week?": the call as a ring, one card per move, three status rows and your team; the detail moves to Advanced › The call: 10 runs.
+
+The step file is `docs/steps/step-11.1d-week-lean.md`. The rules come from `docs/design.md`: "Screen: Week (lean)", "Advanced: The call: 10 runs", lean decisions 2 and 7, Forecast decisions 3, 6 and 10.
+Dashboard only (`app/`): not on the hourly jobs' path. Risks: R18, R4, R7. Closes nothing.
+Step 11d's deadline card, call, runs, swaps, captain tiles, flag strip, lineup and "After this week" are gone from Week. Every number they showed is on Week lean or on The call: 10 runs, from the same functions.
+
+| Design | Built |
+|---|---|
+| ![Picture 01: Week, your team for the next gameweek](design/lean-electric/01-week.png) | ![Week at 390 px: the pill, the ring, two BUY cards, three rows, your team for GW13](img/step-11.1d-01-week-390.png) |
+| ![Picture 02: Week, the last gameweek's result](design/lean-electric/02-week-gw13-result.png) | ![Week, your team: GW12 result](img/step-11.1d-02-week-gw12-result-390.png) |
+| ![Picture 03: Week, the season so far](design/lean-electric/03-week-season.png) | ![Week, your team: Season, with R4's line](img/step-11.1d-03-week-season-390.png) |
+| ![Picture 14: Advanced, The call: 10 runs](design/lean-electric/14-advanced-the-call-10-runs.png) | ![The call: 10 runs at 390 px: 7 of 10, WHY IT PASSED, the split, the captain](img/step-11.1d-14-advanced-the-call-10-runs-390.png) |
+| (no picture) a hold week | ![Week on a hold: the ring in Faint, Transfers "Hold", no move card](img/step-11.1d-hold-390.png) |
+| (no picture) a hold on The call: 10 runs | ![The call: 10 runs on a hold: WHY IT HOLDS, Failed in bad](img/step-11.1d-hold-the-call-10-runs-390.png) |
+| (no picture) a live gameweek, the pill open | ![Week during a live gameweek: "GW12 so far", the amber card open](img/step-11.1d-live-390.png) |
+| (no picture) the pill open | ![Week with the pill open: step 11d's last week card](img/step-11.1d-pill-open-390.png) |
+
+The images: Chromium at 390 px, 2×, with the app's fonts from Google Fonts (Barlow Condensed, Inter), 5 Dec 2026. The page is 390 px wide in every image (no sideways scroll).
+Hand-made data only: step 6a's pitch world (`tests/app/fake_pitch.py`), GW12's results by hand, a hand-made "expected so far" and the fake team ID (`tests/team/fake_fpl.py`). No real team ID, no call to FPL.
+A hold uses a hand-made settings file with a margin no plan passes. So the names and numbers differ from the pictures' (GW14 to GW19).
+
+### Flow
+```mermaid
+flowchart TD
+    A[Week opens] --> B{Team ID in the app's secrets?}
+    B -- No --> C[Step 11d's two steps to add it, then the small print]
+    B -- Yes --> D[Read your team from FPL: answers cut to the needed fields]
+    D --> E[The pill: last week's points against the forecast<br/>a tap opens step 11d's card]
+    D --> F[The advice: steps 6a to 6b.1, made once per squad and kept]
+    F --> G[The call: a ring of N of 10 and the gain<br/>lime when it passes, Faint on a hold]
+    F --> H[A card per move, or one chip card]
+    F --> I[WHAT'S BEHIND IT: Transfers, Captain, Flags<br/>lean decision 7's words]
+    F --> J[YOUR TEAM: one of three views]
+    J --> K{The view?}
+    K -- GW13 --> L[Expected, floor to ceiling]
+    K -- GW12 result or so far --> M[Scored against expected<br/>step 4.5.1's projection]
+    K -- Season --> N[Scored against expected so far<br/>R4's line]
+    J --> O[Advanced metrics row, then R18's two lines]
+    O --> P[The call: 10 runs]
+    P --> Q[The 10 runs as bars and one sentence]
+    P --> R[WHY IT PASSED or WHY IT HOLDS:<br/>a row per rule of config/optimizer.json, R18's two lines]
+    P --> S[Where the gain comes from:<br/>each swap, then the armband and the rest]
+    P --> T[Captain: ten tiles and a word]
+    O --> U[Three fold-outs, closed, then the small print]
+```
+
+### The parts, in order
+| Part | What it shows | Where it comes from |
+|---|---|---|
+| The pill | "GW12 · 38 pts · 8 above the forecast ›"; live: "GW12 so far · …". A tap opens step 11d's card under it. The points in good when above, bad when below | Step 11d's `team_result` (step 4.5's points, step 4.5.1's forecast for the same players) |
+| The call (main card) | A ring (SVG image) filled to N of 10, the gain in its centre, "pts · 6 GWs"; "THE CALL", step 11d's line, "7 of 10 runs come out ahead". On a hold: "Below the margin, so hold." | Step 11d's `decision` and `headline`; step 11a's runs |
+| Move cards | One card per move: BUY, the gain, initials, the name, "DEF · v CHE", his points over the horizon, "for Back B 17.4". A chip that plays: one card with its line. A Wildcard or Free Hit: its move line in one card | Step 11d's `swaps`; step 6b.1's chip line |
+| WHAT'S BEHIND IT | Transfers (Good, Hold), Captain (Clear, Coin flip, Check), Flags (Check, Covered, None) | Lean decision 7 (`WORDS` in `app/week_lean.py`) |
+| YOUR TEAM | "4-4-2 · after the moves", the three views as a segment control (GW13 · GW12 result · Season), the key, 11 rows of 44 px, one line per view | Step 11d's `forecast_view`, `result_view`, `season_view` |
+| Advanced metrics row | "the call: 10 runs", then R18's two lines | Step 11.1b's row (`app/advanced.py`), step 11d's `r18_lines` |
+| Fold-outs | Best single moves · Squad, bank and chips · How this was worked out (the move line, the runs, the bench in order, the chip line, the plan strip, the settings line) | Steps 6a, 1.8, 6b and 6b.1 (not drawn, keep) |
+| Small print | "GW13 deadline: Sun 6 Dec, 18:10 UTC.", then step 11d's small print ("Call built in N s") | Step 11d's `deadline` and `small_print` |
+| The call: 10 runs (Advanced) | What the runs are; "7 of 10" and the gain; the 10 runs low to high with their values, the average dashed; one sentence; WHY IT PASSED; WHERE THE +20 COMES FROM; CAPTAIN | The same plan as Week; `config/optimizer.json` |
+
+### The rules
+- **Every number keeps its source.** Week lean reads step 11d's functions in `app/week_view.py`; they did not change. The advice's numbers come from steps 6a to 6b.1 and do not change here.
+- **One N.** The ring, "N of 10 runs come out ahead", the lime bars and the Ahead row give the margin's own count (Forecast decision 10, edge case E45).
+- **The status words** follow lean decision 7. Transfers: "Good" when the call passes the margin, "Hold" (muted) when not. Captain: "Clear" at 7 or more of 10, "Coin flip" at 4 to 6, "Check" at 3 or fewer (E49). Flags: "Check" when a flagged player starts, "Covered" when each one is on the bench or sold, "None" when nobody is flagged.
+- **WHY IT PASSED** reads every threshold from `config/optimizer.json`: the share and the gain, with a hit the hit's margin, and the chip's margin. A rule that does not apply says "Not used". A hold says "WHY IT HOLDS".
+- **The split adds up to the gain.** Each swap's gain is step 11d's number. "The armband, and the rest" is the gain minus the swaps, never a guess. A test checks the sum.
+- **R18's two lines** show under the Advanced row on Week and under WHY IT PASSED on The call: 10 runs, in every case with a squad, also in a message card.
+- **R4's line** ("Expected: back-test to GW11 (in-sample), saved forecasts after.") shows under the Season view.
+- **Tap targets** are 44 px or more: the pill, the segments, each team row and each name link. Nothing scrolls sideways at 390 px.
+- **One glow per screen**, on the main card. Nothing moves (no animation). Colours are names from `app/style.py` only. The ring is an SVG image.
+- **The advice is made once per squad** and kept: Week and The call: 10 runs read the same plan.
+
+### Chunks
+| Chunk | What it does | Why it is necessary |
+|---|---|---|
+| Week's numbers (`app/week_lean.py`) | Turns step 11d's numbers into the pill, the ring, the cards, the status rows and words, the team's lines and the call screen's runs, rows, split and captain. No Streamlit here. | One place for the rules; tests read it without a page. |
+| Week's HTML (`app/week_lean_render.py`) | Draws the pill, the ring, the cards, the rows, the team rows, the runs, the margin rows, the split and the tiles. | The look follows the pictures; the numbers stay in one place. |
+| The page (`app/streamlit_app.py`, `app/advanced.py`) | Week shows the lean screen; Advanced marks "The call: 10 runs" as built and shows it from both places. The no-chip line moves into the fold-out. | Lean decision 2; picture 14. |
+| CSS (`app/style.py`) | `WEEK_LEAN_CSS` for the lean parts; step 11d's old rules are deleted. The selected segment keeps its fill under the pointer. | Names only; no colour value outside `app/style.py`. |
+| Same-numbers tests | Commit 1 gave step 11d's cards and the lean parts the same hand-made tables and checked the same numbers. Then the old cards went; the tests now tie each number to `app/week_view.py`. | No number may be lost when the old cards go. |
+| Old content out | Deletes step 11d's cards from `app/week_render.py` and `app/week_view.py`, their CSS and their tests. Keeps last week's card, R18's lines, the messages and the fold-outs. | The build for Week is complete. |
+
+### Differences from the pictures
+The rule wins for data and words; the picture wins for look and spacing (`docs/design.md`, "Pictures, 1:1").
+| Difference | Picture | Built | Why |
+|---|---|---|---|
+| The numbers and names | GW14 to GW19, real names | GW13 to GW18 of the hand-made world | Hand-made data and the fake team ID only (the step file). |
+| The call's line | "2 moves. Captain Haaland." | "Make 2 transfers. Captain Star Mid." | The design says "step 11d's line": its words, unchanged. |
+| YOUR TEAM's label | "after the moves" | "4-4-2 · after the moves"; on a hold "4-4-2" | Step 11d's lineup named the formation. "after the moves" only when there are moves. |
+| Team rows | About 38 px | 44 px | Every tap target is 44 px or more: each name opens the Player page. |
+| The pill and the segments | 40 px and 38 px; the selected segment a rounded pill inside the bar | 44 px; the selected segment fills its cell | The 44 px rule; Streamlit's segment control. |
+| Names | Plain | Underlined links | Step 11c's link look: a name opens the Player page. |
+| Status lines | Cut with "…" | Wrap to a second line | Every word stays readable at 390 px. |
+| A 6+ diamond in the result view | A glow | No glow | One glow per screen, on the main card (step 11.1b). |
+| The initials' circle | `#6A43D9` | `VIOLET_FILL` | Colours only by names from `app/style.py`: the nearest name. |
+| Flags | "Covered" | "Check: Back C 75%, starts" | The hand-made squad starts a flagged player. |
+| Lines under the views | One line | The same line. Step 11d's floor sentence, the season's bench line and the regular starters' line are not on Week | One answer per screen. Each row shows its own floor and ceiling; each player's gap is on Players and on his Player page. |
+| Under R18's lines | Nothing | Three fold-outs, closed, and the small print | "Not drawn, keep" (lean decision 2). |
+| "No chip this week." | Not drawn | In the fold-out "How this was worked out" | A chip that plays gets its own card; no chip needs no card. |
+| Captain tiles | H and S | C and V | Both names start with S: step 11d's rule. |
+| WHY IT PASSED | Three rows | Four: "Whole plan +27.1, 8 of 10 · It must pass too" (a hold: "These moves alone") | Step 6b's rule: this week's moves and the whole plan both pass the margin. |
+| Running hot | One sentence | It adds "Regular starters sit +3 on average." | Step 11d's rule measures against the regular starters; the sentence names the yardstick. |
+| A hold (no picture) | — | The ring in `FAINT`, "Below the margin, so hold.", no move card, Transfers "Hold"; WHY IT HOLDS with "Failed" in bad | Lean decision 7; the margin's own result. |
+| A live gameweek (no picture) | — | "GW12 so far" on the pill and the segment; the pill opens the amber card; the result view draws only finished players | Step 4.5.1's rule. |
+| The live card's key | — | No "FPL's average" in the key | FPL's average moves during a live gameweek, so no tick is drawn. The key named it anyway (step 11d); fixed. |
+
+### Changes to accept
+| Change | Why |
+|---|---|
+| The call's line keeps step 11d's words ("Make 2 transfers."), not the picture's "2 moves.". | The design asks for step 11d's line; one sentence for each case already has tests. |
+| Team rows, the pill and the segments are 44 px, not 38 or 40 px. | The 44 px tap rule. |
+| YOUR TEAM's label names the formation. | Step 11d showed it; it says which 11 the rows show. |
+| "No chip this week." moved into the fold-out "How this was worked out". | Week shows a card only for a chip that plays. |
+| Step 11d's floor sentence, the season's bench line and the regular starters' line are not on Week. | One answer per screen; the numbers stay on the rows, on Players and on the Player page. |
+| The call screen adds a "Whole plan" row (a move) or a "These moves alone" row (a hold). | Step 6b's rule needs both to pass; the reader sees which one failed. |
+| The running-hot sentence adds the regular starters' average. | It says what "hot" is measured against (step 11d's rule, `HOT`). |
+| The live card's key leaves out "FPL's average" (step 11d's card, opened by the pill). | No tick is drawn during a live gameweek. |
+
+### The tests
+Hand-made squads and the fake team ID only. No real team ID, no call to FPL.
+- **Same numbers** (`tests/app/test_app_week_lean.py`): the gain and N of 10 (ring, runs card), each swap's points and gain (cards, split), the captain's count (tiles), last week's points and forecast (pill, card), the 11 numbers in each of the three views.
+  Commit 1 checked step 11d's old cards and the lean parts with the same tables. After the old cards went, the tests check the lean parts against `app/week_view.py`.
+- **Status words:** a test per word: Good and Hold (a move, a saved transfer, a hold, no move fits the bank); Clear, Coin flip and Check at 0, 3, 4, 5, 6, 7 and 8 of 10 (E49); Check, Covered and None for flags.
+- **The call: 10 runs:** the runs and their sentence; the margin rows from a hand-made `config/optimizer.json` (6 of 10 and +1.5; with a hit 9 of 10 and +3.0); a hit and a hold; the split adds up to the gain; the chip's runs and row; running hot at 10 points above the starters, not at 9.9.
+- **R18 and R4:** R18's two lines on Week, on the call screen, in a message card and on a hold or no-move plan; R4's line on the Season view.
+- **Double and blank gameweeks** (D19): "2 matches" under the name; "no match" and 0.0.
+- **The page:** Week with the fake team (the parts in order, step 11d's cards gone, the team ID nowhere); each view; no team ID (two steps and the small print only); the call screen from the Advanced row and from the Advanced tab; the WEEK card on the Advanced index; the advice made once; the live pill.
+- **Changed tests:** `test_app_week.py` checks step 11d's numbers on the lean parts; `test_app_advice.py` reads the chip card and the no-chip line; `test_app_nav.py` (three built screens), `test_app_page.py`, `test_app_sections.py` and `test_app_look.py` (the selected segment) follow the new page.
+- **In Chromium at 390 px, 2×:** Week in its three views, with the pill open, on a hold and during a live gameweek; The call: 10 runs on a move and on a hold. Every page is 390 px wide.
+
+### What can go wrong
+| Problem | How you see it | What to do |
+|---|---|---|
+| The advice takes about 13 s on a cold start | The pill and the header show first; the call says it is working out the call. | Wait. The page updates by itself. |
+| A swap and the rest do not add up to the gain | A test fails before the merge. | Do not merge. Fix the split. |
+| A number differs from step 11d's | The same-numbers tests fail before the merge. | Do not merge. Fix the part. |
+| The settings file does not load | A message card with R18's two lines; the pill, your team and the fold-outs still show. | Fix `config/optimizer.json`. |
+| Your real squad differs from FPL's app | The watch list's check "Week with your team" finds it. | Write the difference in the watch list; tell the chat. |
 | A screen fails | The tab bar still shows (step 11.1b). | Report the error to the chat. |

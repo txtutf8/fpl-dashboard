@@ -254,8 +254,8 @@ ROWS = {"forecast": forecast_rows, "result": result_rows, "season": season_rows}
 
 
 def team(v: dict, view: str, line: dict, small: list[str]) -> str:
-    """The key, the 11 rows on one scale (each row's number is its value), the view's line ("Expected, captain counted twice 51.0")
-    and its small lines (the projection's source; R4 on Season)."""
+    """The key, the 11 rows on one scale (each row's number is its value), the view's line ("Expected, captain
+    counted twice 51.0") and its small lines (the projection's source; R4 on Season)."""
     if v.get("loading"):
         text = PV.LOADING if view == "season" else "This gameweek's results are not read yet."
         return wrap(f"<p class='pnote muted'>{escape(text)}</p>")
