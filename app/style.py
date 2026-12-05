@@ -653,6 +653,8 @@ PLAN_LEAN_CSS = f"""
 .pn-head {{ font-size: 19px; font-weight: 600; line-height: 1.25; margin: 4px 0 0 0; }}
 .pn-head span {{ display: block; }}
 .pn-note {{ font-size: 12.5px; color: {MUTED}; margin: 10px 0 0 0; line-height: 1.4; }}
+/* Plan: the small print under the Advanced row, at Week's small size. */
+.pn .pnote.small {{ font-size: 12px; margin: 6px 2px 0 2px; line-height: 1.4; }}
 /* Plan: 2. one row per gameweek; the fixed week a box with a Violet edge. */
 .pn-rows {{ display: flex; flex-direction: column; gap: 4px; margin: 14px 0 0 0; }}
 .pn-row {{ display: grid; grid-template-columns: 52px minmax(0, 1fr) {TAP}; gap: 8px; align-items: center; min-height: 58px;
@@ -741,7 +743,7 @@ PLAN_LEAN_CSS = f"""
   outline: 1px solid {INK}; display: block; }}  /* an Ink ring, so the line shows on a lime bar (one glow: no shadow) */
 .sl-free {{ height: {TAP}; margin-top: 10px; padding-top: 10px; border-top: 1px solid {LINE}; box-sizing: content-box; }}
 .sl-fc {{ display: flex; flex-direction: column; align-items: center; gap: 5px; min-width: 0; }}
-.sl-dots {{ display: flex; align-items: center; gap: 3px; }}
+.sl-dots {{ display: flex; align-items: center; gap: 3px; height: 12px; }}
 .sl-dots i {{ display: block; width: 6px; height: 6px; border-radius: 50%; box-sizing: border-box;
   border: 1.5px solid {FAINT}; }}
 .sl-dots i.on {{ background: {LIME}; border-color: {LIME}; }}

@@ -210,7 +210,11 @@ def test_plan_lean_shows_the_same_numbers(name):
         assert [w[1] for w in weeks] == [c[1] for c in want], pid
         assert [w[0] for w in weeks] == [c[0] == ARRIVE for c in want], pid
     # the sentences: step 11f's, now under the key of Squad lanes and under the ring of Plan
-    assert PL.lines(sq, v) == [old["sentence"]] + old["moves_lines"]
+    # a Wildcard or Free Hit week keeps step 11f's words and names its moves after them (its bars are one week wide)
+    new = PL.lines(sq, v)
+    assert new[0] == old["sentence"] and len(new) == 1 + len(old["moves_lines"])
+    for line, was in zip(new[1:], old["moves_lines"]):
+        assert line == was if " no hit." not in was else line.startswith(was[:-1] + ": ")
     assert h["lines"] == [x.replace(PL.UNDER_LANES, PL.BELOW) for x in old["lines"]]
     assert h["fixed"] == old["fixed"]
     # the left column: step 11f's played cells
@@ -287,6 +291,15 @@ def test_a_row_per_gameweek_with_codes_captain_chip_and_hit():
     assert "<span class='i' title='Quinn'>QUI</span>" in html
     assert html.count("<span class='pn-none'>no moves</span>") == 3
     assert "<p class='pn-fixed'>Only GW14 is fixed.</p>" in html
+
+
+def test_a_squad_chip_week_names_its_moves_under_the_key():
+    """Step 11f's line gave a Wildcard or Free Hit week's count only; Squad lanes names the moves after it, because
+    the arrivals' bars are one week wide and cut a long name with "…" (the step file's "What can go wrong")."""
+    fh = PL.moves_lines(V.from_file(scenarios()["free_hit"]))
+    assert fh == ["GW14: Free Hit, 3 moves, no hit: Moss → Pike, Ives → Quinn, Cole → Stone.", "GW16: Nash → Reed."]
+    wc = PL.moves_lines(V.from_file(scenarios()["wildcard"]))
+    assert wc == ["GW14: Wildcard, 4 moves, no hit: Moss → Pike, Ives → Quinn, Cole → Stone, Lowe → Tate."]
 
 
 def test_e48_codes_are_unique_on_one_screen():

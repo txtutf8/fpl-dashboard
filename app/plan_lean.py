@@ -95,9 +95,8 @@ def hero(sq: V.Squad) -> dict:
         alt += "."
     return {"title": title, "gain": gain, "centre": centre, "sub": SUB, "n": sq.better_in, "ahead": ahead,
             "passes": ok, "good": ok and gain is not None and gain > 0, "headline": words, "alt": alt,
-            "moves": moves, "hits": hits, "lines": [x.replace(UNDER_LANES, BELOW) for x in s["lines"]], "fixed": s["fixed"],
-            "runs": s["runs"],
-            "count_only": s["count_only"]}
+            "moves": moves, "hits": hits, "lines": [x.replace(UNDER_LANES, BELOW) for x in s["lines"]],
+            "fixed": s["fixed"], "runs": s["runs"], "count_only": s["count_only"]}
 
 
 # ---------- one code map for the screen (E48) ----------
@@ -324,11 +323,24 @@ def left_line(sq: V.Squad, v: dict) -> str:
     return f"{text} {fixed}".strip()
 
 
+def moves_lines(sq: V.Squad, weeks: int = V.WEEKS) -> list[str]:
+    """Step 11f's moves lines in full names. A Wildcard or Free Hit week names its moves too ("GW14: Free Hit, 3 moves,
+    no hit: Moss → Pike, ..."): its bars are one week wide, so a long name is cut with "…" there."""
+    moved = [w for w in sq.weeks[:weeks] if w.moves]
+    out = []
+    for line, w in zip(V.moves_lines(sq, weeks), moved):
+        if w.chip in C.SQUAD_CHIPS:
+            pairs = ", ".join(f"{sq.names.get(o, f'Player {o}')} → {sq.names.get(i, f'Player {i}')}" for o, i in w.moves)
+            line = f"{line[:-1]}: {pairs}."
+        out.append(line)
+    return out
+
+
 def lines(sq: V.Squad, v: dict, weeks: int = V.WEEKS) -> list[str]:
     """The lines under the key: step 11f's sentence (the hits), the moves in full names week by week (the bars show
     one name each), a plan longer than the lanes, a move that finds no place."""
     shown = list(sq.weeks[:weeks])
-    out = [V.sentence(shown)] + V.moves_lines(sq, weeks)
+    out = [V.sentence(shown)] + moves_lines(sq, weeks)
     if v["cut"]:
         out.append(f"The plan runs to GW{v['last']}; the lanes show its first {len(v['columns'])} gameweeks.")
     out += [f"A move names a player who holds no place, so it is not drawn: {x}" for x in v["lost"]]

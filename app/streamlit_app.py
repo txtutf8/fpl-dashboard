@@ -1,7 +1,7 @@
 """Step 5: Dashboard v1. Run: streamlit run app/streamlit_app.py
 
-Two tabs (docs/design.md, "Version 1"): Projections and Track record. The numbers come from steps 2, 3b, 3d and 4
-(see sources.py). Slow tables are made in the background, so a page load does not wait for them.
+Two tabs (Version 1; docs/design.md kept it as an appendix until step 11.1g): Projections and Track record. The
+numbers come from steps 2, 3b, 3d and 4 (see sources.py). Slow tables are made in the background, so a page load does not wait for them.
 Above the tabs: the age of the newest saved data and, when a save is missing or late, a warning (freshness.py, R12).
 At the end of the Track record tab: the spot check, 3 random players to compare with the FPL site (spot_check.py, R7).
 Step 1.9: a mark next to the price from FPL's price forecast, a sort by it, and a card in the Track record tab that
