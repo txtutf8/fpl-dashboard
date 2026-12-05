@@ -1,4 +1,5 @@
-"""Step 5: the numbers of the Track record tab, from step 4's tables. No Streamlit here.
+"""Step 5: the numbers of the Track record tab, from step 4's tables. No Streamlit here. Since step 11.1c the Record
+screen (app/record_lean.py) reads them; the Track record tab is gone.
 
 Every function takes one record's tables (record.tables("live") or record.tables("backtest")), a variant and a
 season ("2026-27", or "all" for all seasons of the record, where step 4 gives it).

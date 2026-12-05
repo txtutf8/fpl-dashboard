@@ -7,9 +7,10 @@ Code sessions cannot open the canvas. Use this file instead.
 **Status (5 Dec 2026):** the lean electric design is decided: one answer per screen, a fifth tab Advanced, and electric colours. See "Lean electric", below, and its pictures in `docs/design/lean-electric/`.
 It wins where it differs from the Forecast sections. Steps 11a to 11f are built in the Forecast look; step 11g (Record) is never built.
 The PM decided its 10 open points and split it into seven steps, 11.1a to 11.1g (5 Dec 2026): see "Lean electric: decisions on the open points", below, and `docs/steps/README.md`.
+Step 11.1c (5 Dec 2026) built Record lean, Spot check and Back-test by season. The appendix's parts "Tab 2: Track record" and the card "Model team: points" are deleted: Record's rows hold their numbers.
 
 **Status (4 Dec 2026):** the Forecast design is decided. Steps 11a to 11f are built: the new data, the look, the header and the four sections, the Player page, Week, Players and Plan.
-Record still shows today's tab, and Plan keeps the model team's points card until step 11g (decision 7). The appendix at the end describes them, as built to 4 Dec 2026.
+Record still showed today's tab, and Plan kept the model team's points card until Record was rebuilt (decision 7; step 11.1c did it, 5 Dec 2026). The appendix at the end describes what is left of today's app.
 Each build step replaces part of the appendix: delete that part in the same pull request.
 The build is seven steps, 11a to 11g, after step 6b.1 (decided 4 Dec 2026). See "Decisions on the open points" and `docs/steps/README.md`.
 
@@ -674,7 +675,7 @@ What happens to your squad.
   Then the sentence: "Hits: −4 in GW17. Each move beyond the free transfers costs 4 points." · "No hits: every move fits inside the free transfers." · "No hits: the Free Hit's moves are free, and every other move fits inside the free transfers." · "No moves: the plan holds every week."
   Then the key sentence, the moves in full names week by week ("GW16: Ives → Quinn, Nash → Reed."), and step 6b.1's chip lines.
 - **Small print:** your team: the chip line and the settings line. The model team: its move line, its chip line, its detail line and the rule line.
-- **The model team's points card** stays at the bottom of the Model team view, unchanged, until step 11g moves it to Record. FPL's numbers team is only on that card.
+- **The model team's points card** stayed at the bottom of the Model team view until Record was rebuilt. Step 11.1c (5 Dec 2026) moved it to Record's row "Model team"; FPL's numbers team is only there.
 
 ## Screen: Record
 "Checking our work". Is the model any good? In this order:
@@ -687,7 +688,10 @@ What happens to your squad.
    Each row: name, position · club, dot (expected so far) and diamond (scored so far) on 0–90, the gap at the right.
    A sentence from the data (example: "Whole defences move together: Brighton's is running hot, Man Utd's cold."), then: "Regular starters average about +6, partly because the model allows for being dropped, so read these gaps against that."
    The average is the mean gap of the same group (600+ minutes), computed each time (+5.9 on 4 Dec 2026). Under it: "Expected so far: the back-test for GW1–12 plus the forecast saved for GW13. Your own players are on Week, under Season so far."
-5. **Luck: goals against xG** (a card): step 4's luck table and its rules (appendix, item 5), in the new look. Its own card (decision 5).
+5. **Luck: goals against xG** (a card): step 4's luck table and its rules, in the new look. Its own card (decision 5).
+   The rules (from the old Track record, 30 Nov 2026): players sorted by how rare the gap is, rarest first; "How rare" is the chance that luck alone gives a gap this big or bigger (not "the chance of pure luck").
+   A note gives both counts ("Of 78 gaps with 2+ xG or 2+ expected assists, luck alone puts about 9 under 10%. Here: 5."). The luck score shows only with 2+ xG (or 2+ expected assists).
+   The note ends: "A big luck score usually does not last. Most players return toward their xG."
 6. **Does the range hold?** (a card): 100 squares, the share inside the range in Slate, the rest outlined magenta; the share large ("93.4%") and "of real scores landed between floor and ceiling. The promise was about 93%." Live and back-test, each labelled.
 7. **Too high or too low?** (a card): one row per projected band (0–2, 2–4, 4–6, 6–8, 8+) with its count; a dot left or right of a centre line (±2 points; "◀ too low", "too high ▶"); the difference at the right.
    A band with fewer than 50 rows: a dashed hollow dot and "too few to read". Then the four positions on the same kind of row (bias by position).
@@ -715,8 +719,8 @@ What happens to your squad.
 | Best single moves, settings line, notes | Week: fold-outs and amber notes |
 | Your team: tiles and tables (bank, value, free transfers, chips, selling prices) | Week: fold-out "Squad, bank and chips"; Plan: the Free row |
 | This gameweek so far (step 4.5) and the projection under the points (step 4.5.1, built 4 Dec 2026) | Week: "This week so far" card and the lineup's result view. Step 4.5.1's words and rules carry over |
-| Model team tab | Record: the card "The model team" (points). Plan: the switch "Your team · Model team" (squad and plan). The tab goes (decision 1). Built in step 11f (4 Dec 2026): the pitch, the card and its move card are gone; the points card stays at the bottom of Plan until step 11g |
-| Track record: Scoreboard, GW so far, key numbers, calibration, bias, why we missed, luck, biggest misses, price forecast, spot check, model comparison | Record, in the order above |
+| Model team tab | Record: the card "The model team" (points). Plan: the switch "Your team · Model team" (squad and plan). The tab goes (decision 1). Built in step 11f (4 Dec 2026): the pitch, the card and its move card are gone; the points card stayed at the bottom of Plan until step 11.1c (5 Dec 2026) moved it to Record's row "Model team" |
+| Track record: Scoreboard, GW so far, key numbers, calibration, bias, why we missed, luck, biggest misses, price forecast, spot check, model comparison | Record, in the order above. Built lean in step 11.1c (5 Dec 2026): the test ring and one row per part; Spot check and Back-test by season on Advanced; the tab is gone |
 
 ## Data the screens need
 | Data | Where it comes from | Status |
@@ -863,20 +867,14 @@ Step 11b (4 Dec 2026): each tab moved, unchanged, into a section: Your team in W
 Step 11d (4 Dec 2026): Week is rebuilt ("Screen: Week", "As built in step 11d"). The Your team parts below are deleted: the tab, its pitch and move card, and step 4.5 and 4.5.1's lines.
 Step 11e (4 Dec 2026): Players is rebuilt ("Screen: Players", "As built in step 11e"). The part "Tab 1: Projections" is deleted.
 Step 11f (4 Dec 2026): Plan is rebuilt ("Screen: Plan", "As built in step 11f"). The part "Pitch view: the model team" is deleted: the pitch, the Model team card, its move card and its strip.
-What Week's fold-outs and the points card still use is in "Week's fold-outs and the model team's points" below.
+What Week's fold-outs and Plan's small print still use is in "Week's fold-outs and the model team's words" below.
+Step 11.1c (5 Dec 2026): Record is rebuilt ("Screen: Record (lean)", `docs/how-it-works.md`, "Step 11.1c"). The parts "Tab 2: Track record" and the card "Model team: points" are deleted.
 The header, the banner and the section bar are in "Navigation and header"; the look is in "The look: Forecast".
 Step 11.1b (5 Dec 2026): the electric look ("The look: electric") replaced the Forecast values, with the same names. The header and the tab bar at the bottom ("Navigation", 5 Dec 2026) replaced the Forecast header and the section bar. The screens keep their layout until their lean step.
 Colour words below (pink, yellow, cyan, purple) are the neon look's. Step 11b replaced them: see "The look: electric" and `app/style.py`.
 
-#### Week's fold-outs and the model team's points (built in steps 6a.1 to 6b.1; the points card on Plan until step 11g)
-Step 11f (4 Dec 2026) deleted the pitch view (`app/pitch.py`) and the Model team card. These parts stay:
-- **Model team: points** (a card, at the bottom of Plan's Model team view): during a live gameweek, "GW14 so far (provisional): Model team 54, No transfers 54, FPL's numbers 47." with a note.
-  Then three tiles (each team's total, "since GWnn"; the other two: "Model team +12 since GW15"), then a table: GW · Model team · No transfers · FPL's numbers · Move · Captain
-  (newest first; "missed deadline" when the decision was carried over; "(vice)" when the vice's points counted twice). A note on how the points are scored.
-  Step 6b.1: a column "Chip" (only once a chip has played) names the model team's chip each gameweek; each tile adds "· chips +13 (TC, BB)": the chips' points inside the total.
-  The note says how chips score: Triple Captain three times; Bench Boost all 15, no substitutions; the Free Hit squad, then the old squad returns; a Wildcard takes no hit.
-  Messages: no decision yet ("The model team has no saved decision yet. It starts at the first deadline after step 6a.1 is merged …") · no scored gameweek ("No gameweek is scored yet …").
-  Phone (390 px): no sideways scroll; the table scrolls inside its box.
+#### Week's fold-outs and the model team's words (built in steps 6a.1 to 6b.1)
+Step 11f (4 Dec 2026) deleted the pitch view (`app/pitch.py`) and the Model team card. Step 11.1c (5 Dec 2026) deleted the card "Model team: points": its numbers are Record's row "Model team". These parts stay:
 - **The model team's words** (Plan's small print since step 11f): the move line ("Move: X → Y, +2.4 points over 6 gameweeks, better in 8 of 10." · "Moves: X → Y, A → B (−4). These moves, then hold, gain … The whole plan gains … It makes 1 move later." ·
   "Save the transfer: the plan makes 2 moves later and gains …" · "Hold: save the transfer. The best move (X → Y) gains 0.8 points …" · "Hold: no move fits the bank." · "First squad: picked fresh for £100m. £0.0m left in the bank." · "No transfers: this team keeps its first squad all season.");
   a Wildcard or Free Hit names its moves ("Free Hit for this gameweek: A → B, … (11 moves, no hit). Your squad returns at the GW15 deadline. …"); a file of step 6a.1 keeps its old line.
@@ -904,48 +902,3 @@ Step 11f (4 Dec 2026) deleted the pitch view (`app/pitch.py`) and the Model team
 - **Messages in place of the advice** (Week and Plan: a plain card with R18's lines): "The advice needs the model's rows, and they did not load. The other tabs say why." ·
   "The optimizer's settings did not load (config/optimizer.json). Details: …" · "The best 11 needs 1 goalkeeper, 3 defenders, 2 midfielders and 1 forward that the player list knows."
 - **"Better in N of 10" as ten tiles** (step 5.2): ten dots, N filled lime, the rest empty, and "N of 10" next to them. One label for screen readers. Since step 11f: Plan's count for a model team file saved before step 11a.
-
-#### Tab 2: Track record
-**GWnn so far (provisional)** card above the Scoreboard, only during a live gameweek (step 4.5, 2 Dec 2026). "6 of 10 matches finished, 312 players counted. 1 match postponed. Read from FPL at 16:40 UTC."
-Four tiles: typical error, average error (ours against FPL's and the season average's), our top 20 (and the best), our captain (and the best). Note: "Provisional. Bonus points can still change.
-The official score comes when FPL locks the gameweek. Only players whose every match has finished count; a match not started or still on is left out, never counted as 0. Not part of the bar." Before the first match ends: the count only. No saved file: "No saved projection for GW14, so there is nothing to score."
-**Scoreboard** card at the very top (step 4.2, 30 Nov 2026). Live first: four tiles (our top 20 against FPL's, the season average's and the best; our captain; typical error; range share),
-the bar's verdict, one row per scored gameweek, and the typical error by real points (did not play; played, 2 or less; 3–4; 5+). Then the back-test, marked "in-sample".
-Step 5.2 (3 Dec 2026): the card has a pink edge (the card of the bar). Under the bar's verdict: **the bar's six gameweeks** (GW13 to GW18) as six boxes, from step 4.2's result per gameweek.
-Pass: lime edge and "pass"; fail: pink edge and "fail"; no data: a dashed faint edge and "no data"; not scored yet: a dashed faint edge and no word.
-The live tiles: ours lime when it beats FPL's (typical error lower; top 20 and captain at least FPL's), pink when it does not; FPL's numbers stay in the text line.
-Before the first live result: "No live gameweek is scored yet."
-If more than one variant is active: a **Model comparison** card below it. One row per variant: role, start gameweek, typical error, average error, bias, top-5 pick quality, and "better than main in X of Y gameweeks" (by typical error). All other cards show `main`.
-Subtitle: "Each projection is saved at the deadline and cannot change later".
-
-1. **Four key numbers:**
-   - Average error per player (points per player per gameweek)
-   - Overall bias (+ = model too high)
-   - Top-10 hit rate (how many of our top 10 were in the real top 10)
-   - Our error compared with FPL's own projection (`ep_next`)
-2. **Calibration chart:** groups by projected points: 0–2, 2–4, 4–6, 6–8, 8+.
-   Two bars per group: average projected (lime) and average actual (faint mark colour). The difference shows above each pair.
-   Text: "Equal bars = well calibrated."
-3. **Bias by position:** GK, DEF, MID, FWD. A bar from a centre line. Purple to the left = too low. Cyan to the right = too high. Text: "Too high by 0.6".
-4. **Why we missed:** one bar per reason with its share of the total error, largest first (step 4.1, 30 Nov 2026; before: one stacked bar of four reasons).
-   - Injury after the deadline: the player had a 75%+ chance at the deadline and played 0 minutes.
-   - Minutes and rotation: 0 minutes, or the appearance points differ most.
-   - Else the part of the points that differs most in the direction of the miss: goals, assists, clean sheets, goals conceded and cards,
-     defensive contributions, bonus, saves. "Other" only for what no part explains (double gameweeks).
-   One colour for all bars: the label names each bar. Nine colours in one stacked bar would give thin slices.
-5. **Luck table:** players sorted by how rare the gap is (rarest first). Columns: goals − xG, assists − expected assists, points − projected points, a luck score for each, and "How rare":
-   the chance that luck alone gives a gap this big or bigger. Not "the chance of pure luck" (30 Nov 2026): 8.8% does not mean "91% skill".
-   With many players, luck alone always makes some gaps rare. A note gives both counts: "Of 78 gaps with 2+ xG or 2+ expected assists, luck alone puts about 9 under 10%. Here: 5."
-   The luck score shows only with 2+ xG (or 2+ expected assists). Below that, one goal gives a big score that means nothing.
-   The note ends: "A big luck score usually does not last. Most players return toward their xG."
-6. **Biggest misses:** the 5 largest errors of the last gameweeks.
-   Each row: GW · player · "projected X, scored Y" · reason · miss (+ cyan = too high, − purple = too low).
-7. **FPL's price forecast** (step 1.9, 1 Dec 2026), before the spot check: how good FPL's own price forecast was.
-   One sentence with the totals: "N nights scored. X of FPL's Y forecast changes happened (Z%). FPL forecast X of the W real changes (V%)."
-   A table of the newest 7 nights: Night · Forecast (▲ rises ▼ falls) · Happened · Real (▲ ▼) · Foreseen. A night that is not scored says why.
-   A table per likelihood (FPL's own, −5 to +5): Players · Happened · Foreseen.
-   The note: a night is FPL's last hour file before 00:00 UK time against the price 3 hours or more after it. Locked players have no forecast change.
-8. **Spot check** (30 Nov 2026, risk R7), at the end: 3 random players to compare with the FPL site once a week.
-   Only players you can pick in FPL, who played this season or are owned by 0.1% or more of managers (step 5.1): a person must find them on the FPL site.
-   Columns: Player (position · club) · Price · Flag (with FPL's news) · Next match · last gameweek's points.
-   A note gives the player list's save time. A button "Pick 3 other players".

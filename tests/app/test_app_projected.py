@@ -315,7 +315,7 @@ def test_a_file_that_does_not_load_says_so_and_the_rest_works(projection_page):
     assert "9 of 11 players&#x27; matches finished. The saved projection did not load. Bench: " in page_text
     assert "broken file" not in page_text and "<span class='sub'>proj –</span>" in page_text
     assert "Starting 11" in page_text
-    record = texts(tap(at, "record"))  # step 11b: the Track record is on Record
-    for text in ("GW12 so far (provisional)", "Scoreboard"):
+    record = texts(tap(at, "record"))  # step 11.1c: Record lean; its first row is this gameweek so far
+    for text in ("GW12 so far", "provisional", "How far off"):
         assert text in record, text
     assert not at.exception

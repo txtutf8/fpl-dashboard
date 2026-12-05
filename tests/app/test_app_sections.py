@@ -13,6 +13,7 @@ import pytest
 from streamlit.testing.v1 import AppTest
 
 from app import nav, sections, sources
+from app import plan_render as PNR
 from app import projections_view as PV
 from app import style as S
 from app import week_render as WR
@@ -23,8 +24,8 @@ from test_app_page import (APP, SECTION_LABELS, at_section, nav_html, page, run,
 SIGN = {"week": "Your team is not set up",  # no team ID in the tests: Week shows how to add one
         "players": "Tap a player to open his page",
         "plan": "The model team has no saved decision yet",  # the fake world saves no model team file
-        "record": "Scoreboard",
-        "advanced": "The Advanced screens come with steps 11.1c to 11.1g."}  # no Advanced screen is built yet
+        "record": "How far off",  # step 11.1c: the first row of Record lean
+        "advanced": "Is our data right? How did past seasons go?"}  # step 11.1c: the RECORD card (two screens built)
 
 TAB = re.compile(r"<a href='(\?section=(\w+))'( aria-current='page')?><img src=\"(data:image/svg\+xml,[^\"]+)\" "
                  r"alt='' aria-hidden='true'>(\w+)</a>")
@@ -201,8 +202,12 @@ def spies(page, monkeypatch):
 
     spy("week", WR, "deadline")  # the deadline card: Week only (the header's pill reads the deadline on every screen)
     spy("players", PV, "table")  # the players' table: Players only
-    spy("plan", sources, "model_team_key")  # the model team's files: Plan only
-    spy("record", sources, "record_key")  # the Track record's tables: Record only (and Week with a live team)
+    # Plan's HTML: Plan only. Step 11.1c: the model team's files (sources.model_team_key) are read by Plan and by
+    # Record's Model team row, so the spy sits on Plan's own module. With no team ID and no model team file, Plan
+    # shows its message; with a file, its summary.
+    spy("plan", PNR, "message")
+    spy("plan", PNR, "summary")
+    spy("record", sources, "record_key")  # the record's tables: Record only (and Week with a live team)
     spy("projections", sources, "projection_data")  # the 15-second projections: Week and Players only
     spy("header", nav, "pill_left")  # the header's pill: every screen
     return calls

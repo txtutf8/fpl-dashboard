@@ -2,7 +2,7 @@
 
 **Result:** Record answers one question, "is the model any good?": the test as a ring, then one row per part of the answer, one open at a time. It replaces step 11g, which is never built.
 
-**Status:** Planned (5 Dec 2026). After step 11.1b. Dashboard only (`app/`): not on the hourly jobs' path.
+**Status:** Built (5 Dec 2026). Done after Record on a phone (watch list). Dashboard only (`app/`): not on the hourly jobs' path. What was built, the differences from the pictures and the changes to accept: `docs/how-it-works.md`, "Step 11.1c".
 
 **Depends on:** step 4 (the record's tables), 4.1 (why we missed), 4.2 (the scoreboard, the bar), 4.5 (this gameweek so far), 6a.1 (the model team's score), 1.9 (the price forecast's score), 11a (expected so far, the starters' average gap), 5 (the spot check), 11.1b (look, tab bar, Advanced). Only their Outputs.
 
@@ -58,15 +58,15 @@ In this file "decision N" is a lean decision (`docs/design.md`, "Lean electric: 
 - R18: not on Record.
 
 ## Done when
-- [ ] Pictures 07 to 12 and 23 next to the screenshots, with every difference and its reason. Hand-made record tables with one scored, one provisional and four future gameweeks.
-- [ ] The status words follow decision 7 (a test per row and per word).
-- [ ] Same numbers: every number of the old Track record (scoreboard, key numbers, calibration, bias, reasons, luck, misses, comparison, price card, spot check) shows on the new screen or on an Advanced screen, equal for the same tables.
-- [ ] One row opens at a time; How far off opens first; the open row survives a rerun (session state).
-- [ ] The model team's row equals step 6a.1's score; the points card is gone from Plan.
-- [ ] Spot check: ticks, "All match", "Something's different", "Pick 3 other players"; nothing written anywhere (a test checks no file changes).
-- [ ] Back-test by season: every past season opens; the R4 line on top.
-- [ ] The Track record tab's old content and the appendix parts are gone; the Advanced index shows the RECORD card with two rows.
-- [ ] `docs/how-it-works.md` (flowchart), `docs/edge-cases.md` and the status table are updated. A watch-list row: Record on a phone after the merge, and after GW14 is scored (two parts of the ring).
+- [x] Pictures 07 to 12 and 23 next to the screenshots, with every difference and its reason. Hand-made record tables with one scored, one provisional and four future gameweeks.
+- [x] The status words follow decision 7 (a test per row and per word).
+- [x] Same numbers: every number of the old Track record (scoreboard, key numbers, calibration, bias, reasons, luck, misses, comparison, price card, spot check) shows on the new screen or on an Advanced screen, equal for the same tables.
+- [x] One row opens at a time; How far off opens first; the open row survives a rerun (session state).
+- [x] The model team's row equals step 6a.1's score; the points card is gone from Plan.
+- [x] Spot check: ticks, "All match", "Something's different", "Pick 3 other players"; nothing written anywhere (a test checks no file changes).
+- [x] Back-test by season: every past season opens; the R4 line on top.
+- [x] The Track record tab's old content and the appendix parts are gone; the Advanced index shows the RECORD card with two rows.
+- [x] `docs/how-it-works.md` (flowchart), `docs/edge-cases.md` and the status table are updated. A watch-list row: Record on a phone after the merge, and after GW14 is scored (two parts of the ring).
 
 ## How to check
 - `python -m pytest -q tests/app tests/record`

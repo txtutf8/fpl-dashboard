@@ -157,9 +157,9 @@ STEP_TABLE = [("call-runs", "The call: 10 runs", "week", "11.1d"),
               ("back-test", "Back-test by season", "record", "11.1c")]
 
 
-def test_the_registry_lists_the_step_files_10_screens_none_built():
+def test_the_registry_lists_the_step_files_10_screens_two_built():
     assert [(s.name, s.title, s.card, s.step) for s in ADV.SCREENS] == STEP_TABLE
-    assert not any(s.built for s in ADV.SCREENS)
+    assert [s.name for s in ADV.SCREENS if s.built] == ["spot-check", "back-test"]  # step 11.1c
     assert [s.name for s in ADV.SCREENS if s.player] == ["twenty-matches", "build-up", "minutes"]
     assert list(ADV.GROUPS) == ["week", "player", "players", "plan", "record"]
     assert all(re.fullmatch(r"[a-z0-9-]{1,40}", s.name) for s in ADV.SCREENS)  # nav.address keeps each name
@@ -189,8 +189,14 @@ def test_find():
 
 # ---------- the index ----------
 
+def none_built():
+    """A hand-made registry with no screen built (the real one has Record's two since step 11.1c)."""
+    from dataclasses import replace
+    return tuple(replace(s, built=False) for s in ADV.SCREENS)
+
+
 def test_the_index_with_no_screen_built():
-    html = ADV.index()
+    html = ADV.index(none_built())
     assert html == ("<div class='adv'><p class='adv-title' role='heading' aria-level='1'>Advanced metrics</p>"
                     "<p class='adv-line'>The detail behind each screen. Same numbers, more charts.</p>"
                     "<p class='adv-note'>The Advanced screens come with steps 11.1c to 11.1g.</p></div>")
@@ -213,7 +219,7 @@ def test_the_index_with_every_screen_built_matches_picture_13():
 
 
 def test_a_card_shows_only_its_built_rows():
-    screens = tuple(s if s.name not in ("minutes", "spot-check") else ADV.all_built((s,))[0] for s in ADV.SCREENS)
+    screens = tuple(s if s.name not in ("minutes", "spot-check") else ADV.all_built((s,))[0] for s in none_built())
     html = ADV.index(screens)
     assert re.findall(r"<p class='albl'>(\w+)</p><span class='acount'>([\w ]+)</span>", html) == [
         ("PLAYER", "1 screen"), ("RECORD", "1 screen")]
@@ -230,7 +236,10 @@ def test_a_note_on_the_index():
 
 def test_no_row_until_a_screen_of_the_group_is_built():
     for group in ADV.GROUPS:
-        assert ADV.row(group) == ""
+        assert (ADV.row(group) == "") == (group != "record")  # step 11.1c built Record's two screens
+    html = ADV.row("record")
+    assert "href='?section=advanced&screen=spot-check'>spot check</a>" in html
+    assert "href='?section=advanced&screen=back-test'>back-test by season</a>" in html
 
 
 def test_a_row_with_one_screen_links_to_it():
@@ -288,12 +297,13 @@ def test_the_advanced_tab_shows_the_index(page):
     at = run(at_section("advanced"))
     assert selected_tab(at) == "advanced"
     html = nav_html(at, "advanced")
-    assert ADV.TITLE in html and ADV.LINE in html and ADV.EMPTY in html
+    assert ADV.TITLE in html and ADV.LINE in html and ADV.EMPTY not in html
+    assert "<p class='albl'>RECORD</p><span class='acount'>2 screens</span>" in html  # step 11.1c
     assert "FPL<span class='dot'>·</span>ORBIT" in nav_html(at, "hdr")  # the index: the name, no back link
 
 
 def test_a_built_screen_opens_under_its_frame_with_a_back_link(page, monkeypatch):
-    """A hand-made registry where every screen is built (the real one has none yet)."""
+    """A hand-made registry where every screen is built (the real one has two: Record's)."""
     monkeypatch.setattr(ADV, "SCREENS", ADV.all_built())
     at = run(at_section("advanced"))
     assert ">Minutes<span class='chev'" in nav_html(at, "advanced")
@@ -313,7 +323,7 @@ def test_an_unbuilt_screen_opens_the_index_with_its_step(page):
     follow(at, "?section=advanced&screen=minutes")
     html = nav_html(at, "advanced")
     assert "<p class='adv-note' role='status'>Minutes comes with step 11.1e.</p>" in html
-    assert ADV.EMPTY in html and "class='back'" not in nav_html(at, "hdr")
+    assert "<p class='albl'>RECORD</p>" in html and "class='back'" not in nav_html(at, "hdr")
 
 
 def test_an_unknown_screen_opens_the_index_with_one_line(page):
@@ -329,7 +339,7 @@ def test_back_to_the_last_tab(page):
     tap(at, "advanced")
     assert selected_tab(at) == "advanced"
     follow(at, "?section=record")  # what Back does
-    assert selected_tab(at) == "record" and "Scoreboard" in texts(at)
+    assert selected_tab(at) == "record" and "How far off" in texts(at)
     assert nav_html(at, "advanced") == ""
 
 

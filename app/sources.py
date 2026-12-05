@@ -7,7 +7,7 @@
 - the saved files' own save times (freshness.py: the header's data age and the warnings, risk R12);
 - step 2 only, for the spot check (risk R7): the newest player list, fixtures, last gameweek's points and who played;
 - step 2's prices (step 1.9): FPL's newest hourly price forecast, for the marks next to the price;
-- step 1.9's score (src.fpl.record.prices): FPL's forecast against the real changes, for the Track record;
+- step 1.9's score (src.fpl.record.prices): FPL's forecast against the real changes, for Record (step 11.1c);
 - step 4.5: the live gameweek (from step 2's deadlines and saved results) and its provisional score
   (src.fpl.record.live) from FPL's live answers (src.fpl.live, read by the page and kept 10 minutes);
 - step 4.5.1: main's saved projection for the live gameweek (step 3d's file, else step 3e's rebuilt file, chosen as
@@ -219,7 +219,7 @@ def deadline_times(data_dir: Path = DATA_DIR) -> dict:
     return {int(a): b for a, b in zip(g["gameweek"], g["deadline_time"])}
 
 
-# ---------- the Track record tab ----------
+# ---------- the record (step 4's tables; Record and Advanced since step 11.1c) ----------
 
 @dataclass
 class RecordData:

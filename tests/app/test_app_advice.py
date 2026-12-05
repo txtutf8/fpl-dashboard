@@ -244,7 +244,7 @@ def test_a_squad_with_no_flagged_player_shows_every_tab(pitch_page):
     assert "Your lineup · " in page_text  # step 11d: Week's lineup still shows
     assert section_labels(at) == SECTION_LABELS  # the tab bar after it is there too
     assert "Starting 11" in page_text  # the squad fold-out comes after the empty flag box
-    assert "Scoreboard" in texts(tap(at, "record"))
+    assert "How far off" in texts(tap(at, "record"))  # step 11.1c: Record's first row
 
 
 def test_the_page_shows_html_only_through_show_in():

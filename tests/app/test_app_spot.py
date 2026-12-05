@@ -3,7 +3,8 @@
 import pandas as pd
 
 import fake_app as fake
-from app import render as R
+from app import record_lean as RL
+from app import record_render as RR
 from app import sources
 from app import spot_check as SC
 
@@ -58,8 +59,8 @@ def test_rows_from_step_2s_tables(tmp_path):
     gw = SC.next_gameweek(d.gameweeks, T("2026-08-14T12:00:00Z"))
     rows = {r["player_id"]: r for r in SC.rows(d.players, d.teams, d.fixtures, gw, d.last_points, [10, 11, 20, 999])}
     assert gw == 3 and set(rows) == {10, 11, 20}  # an unknown player is left out
-    assert rows[10] == {"player_id": 10, "name": "Striker", "position": "FWD", "club": "NEW1", "price": 10.6,
-                        "flag": "No flag", "news": "", "next": "CLU4 (H)", "points": 0}
+    assert rows[10] == {"player_id": 10, "name": "Striker", "position": "FWD", "club": "NEW1",
+                        "club_name": "New Name", "price": 10.6, "flag": "No flag", "news": "", "next": "CLU4 (H)", "points": 0}
     assert rows[11]["flag"] == "Doubtful, 50%" and rows[11]["news"] == "Knock - 50% chance of playing"
     assert rows[20]["next"] == "CLU3 (H)"
     d1 = SC.rows(d.players, d.teams, d.fixtures, gw, {10: 10}, [10])[0]
@@ -67,14 +68,15 @@ def test_rows_from_step_2s_tables(tmp_path):
 
 
 def test_spot_check_card():
-    rows = [{"player_id": 1, "name": "Mid <b>One</b>", "position": "MID", "club": "CHE", "price": 8.0,
-             "flag": "Doubtful, 75%", "news": "Knock <i>x</i>", "next": "ARS (H)", "points": 6},
-            {"player_id": 2, "name": "New", "position": "DEF", "club": "FUL", "price": None,
+    """Step 11.1c: the spot check is an Advanced screen (record_render.spot); the old card is gone."""
+    rows = [{"player_id": 1, "name": "Mid <b>One</b>", "position": "MID", "club": "CHE", "club_name": "Chelsea",
+             "price": 8.0, "flag": "Doubtful, 75%", "news": "Knock <i>x</i>", "next": "ARS (H)", "points": 6},
+            {"player_id": 2, "name": "New", "position": "DEF", "club": "FUL", "club_name": "Fulham", "price": None,
              "flag": "No flag", "news": "", "next": "No match", "points": None}]
-    html = R.spot_check(rows, 13, 12, T("2026-11-30T04:30:00Z"))
-    for text in ("Spot check", "Next match · GW13", "GW12 points", "£8.0m", "Doubtful, 75%", "ARS (H)",
-                 "Mid &lt;b&gt;One&lt;/b&gt;", "Knock &lt;i&gt;x&lt;/i&gt;", "The player list was saved Mon 30 Nov, 04:30 UTC",
-                 "once a week (about 2 minutes)"):
+    html = RR.spot(rows, set(), None, 12, T("2026-11-30T04:30:00Z"), 13)
+    for text in ("This week", "Next match · GW13", "GW12 points", "£8.0m", "Doubtful, 75%", "ARS (H)",
+                 "Mid &lt;b&gt;One&lt;/b&gt;", "Knock &lt;i&gt;x&lt;/i&gt;", "the player list saved Mon 30 Nov, 04:30 UTC"):
         assert text in html, text
     assert "<b>One</b>" not in html
-    assert "No player list is saved." in R.spot_check([], None, None, None)
+    assert "Once a week" in RL.SPOT_LINE
+    assert "No player list is saved." in RR.spot([], set(), None, None, None, None)

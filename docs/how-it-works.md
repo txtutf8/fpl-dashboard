@@ -4228,3 +4228,148 @@ Hand-made data only: step 5's fake world, hand-made deadlines and registries. No
 | The deadlines do not load | No pill in the header. The rest of the page works. | Check step 2's gameweeks table. |
 | A colour fails contrast | The look test fails before the merge. | Fix the value in `app/style.py` and in the design's table. |
 | An old screen looks wrong in the new colours | A screenshot shows it. | Fix the name the screen uses, not the value. |
+
+## Step 11.1c: Record lean, Spot check and Back-test by season (5 Dec 2026)
+
+**Result:** Record answers one question, "is the model any good?": the test as a ring, then one row per part of the answer, one open at a time.
+
+The step file is `docs/steps/step-11.1c-record-lean.md`. The rules come from `docs/design.md`: "Screen: Record (lean)", "Advanced: Spot check", "Advanced: Back-test by season", lean decisions 6, 7, 8 and 10, Forecast decisions 1, 5 and 9.
+Dashboard only (`app/`): not on the hourly jobs' path. Risks: R4, R5, R7, R12. Closes nothing.
+The Track record tab and the card "Model team: points" on Plan are gone. Every number they showed is on Record or on an Advanced screen, from the same tables.
+
+| Design | Built |
+|---|---|
+| ![Picture 07: Record, How far off open](design/lean-electric/07-record.png) | ![Record at 390 px: the ring, then the rows, How far off open](img/step-11.1c-07-record-390.png) |
+| ![Picture 08: Floor to ceiling open](design/lean-electric/08-record-floor-to-ceiling-open.png) | ![Floor to ceiling open: 100 squares](img/step-11.1c-08-record-floor-to-ceiling-open-390.png) |
+| ![Picture 09: Too high or too low open](design/lean-electric/09-record-too-high-or-low-open.png) | ![Too high or too low open: a dot per band](img/step-11.1c-09-record-too-high-or-low-open-390.png) |
+| ![Picture 10: Why we missed open](design/lean-electric/10-record-why-we-missed-open.png) | ![Why we missed open: a Slate bar per reason](img/step-11.1c-10-record-why-we-missed-open-390.png) |
+| ![Picture 11: Biggest misses open](design/lean-electric/11-record-biggest-misses-open.png) | ![Biggest misses open: expected to scored](img/step-11.1c-11-record-biggest-misses-open-390.png) |
+| ![Picture 12: Running hot open](design/lean-electric/12-record-running-hot-open.png) | ![Running hot, running cold open](img/step-11.1c-12-record-running-hot-open-390.png) |
+| ![Picture 23: Advanced, Spot check](design/lean-electric/23-advanced-spot-check.png) | ![Spot check at 390 px, 4 of 15 ticked](img/step-11.1c-23-advanced-spot-check-390.png) |
+| (no picture: decision 10) | ![Back-test by season at 390 px: the R4 line on top](img/step-11.1c-back-test-by-season-390.png) |
+
+The images: Chromium at 390 px, 2×, with the app's fonts from Google Fonts (Barlow Condensed, Inter), 5 Dec 2026. The page is 390 px wide in every image (no sideways scroll).
+Hand-made data only, the same as the step file asks: step 4's fake world (GW1 to GW4 live, two variants, a back-test), a hand-made bar GW4 to GW9 (GW4 scored, GW5 provisional, GW6 to GW9 not yet), step 5's fake saved data,
+hand-made numbers for GW5 so far, hand-made model team files for GW2 and a hand-made "expected so far". No team ID, no call to FPL. So the numbers differ from the pictures' (GW13 to GW18).
+
+### Flow
+```mermaid
+flowchart TD
+    A[Record opens] --> B[The live record: step 4's tables and the bar]
+    B --> C[The ring: one part per gameweek of the bar]
+    C --> D{The bar's own result for the gameweek?}
+    D -- pass --> E[Good part]
+    D -- fail, also no saved or rebuilt file --> F[Bad part]
+    D -- no data --> G[Faint part]
+    D -- not scored yet --> H{Is it the live gameweek?}
+    H -- Yes --> I[The bar's rules on step 4.5's numbers:<br/>provisional pass or fail, at 55%]
+    H -- No --> J[Track part: not yet]
+    C --> K[Rows: title, value line, status word, chevron]
+    K --> L{Open row in session state?}
+    L -- Its row --> M[Draw its chart under it]
+    L -- Other rows --> N[Closed: value line only]
+    M --> O[A tap on a row opens it and closes the open one]
+    O --> L
+    K --> P[Advanced metrics row:<br/>Spot check, Back-test by season]
+    P --> Q[Spot check: 3 players, 5 lines each, nothing stored]
+    P --> R[Back-test by season: R4 line, season choice, the rows for that season]
+    B -. back-test still loading .-> S[Rows that need it say loading;<br/>the ring and live lines show first]
+```
+
+### The parts, in order
+| Part | What it shows | Where it comes from |
+|---|---|---|
+| The test (main card) | A ring in six parts (SVG image), our typical error in the newest scored gameweek in its centre, "THE TEST · GW13–18", "Needs 4 of 6 weeks. 1 passed so far.", the newest gameweek against FPL's, "GW14 is provisional until FPL locks it." | `config/bar.json` and step 4.2's bar result per gameweek; step 4.5 for the live gameweek |
+| "What's behind it" | "Tap a row. One opens at a time." | Lean decision 7 |
+| This gameweek so far | Only during a live gameweek, first: step 4.5's provisional numbers | Step 4.5 (not drawn, keep) |
+| How far off | Ours, the season average's and FPL's typical error (bars). Open: the average error, our top 20 and captain against FPL's and the best (R5), the error by real points, one line per scored live gameweek, the back-test line (R4) | Step 4.2's scoreboard, step 4's key numbers |
+| Floor to ceiling | "93.2% inside; 93% promised" with its row count; open: 100 squares and the back-test line (R4) | Step 3d.1's ranges, step 4.2 |
+| Too high or too low | Open: a dot per projection band on a ±2 points scale, a thin band dashed; the live and the back-test blocks, labelled | Step 4's calibration and bias tables |
+| Why we missed | The top three reasons and their share; open: one Slate bar per reason | Step 4.1 |
+| Biggest misses | The 5 largest misses of the last 3 scored gameweeks: expected → scored, the gap with a sign | Step 4's table |
+| Running hot, running cold | 3 players ahead and 3 behind the model this season; a club with 2+ players in the top 5 names the value line | Step 11a's "expected so far" |
+| Luck, Model team, Model comparison, Price forecast | The old cards in the row shape. Model team: "Model team 49 · FPL's numbers 50 · No transfers 47", three running totals, step 6a.1's table. Comparison: only with 2+ variants | Steps 4, 6a.1, 4.2, 1.9 (not drawn, keep) |
+| Advanced metrics row | "spot check, back-test by season", then R4's line | Step 11.1b's row (`app/advanced.py`) |
+| Spot check (Advanced) | 3 players, 5 lines each, a 44 px circle per line, the count, "All match", "Something's different", "Pick 3 other players" | Step 5's spot check (R7); nothing stored (decision 6) |
+| Back-test by season (Advanced) | The R4 line on top, the season choice, the back-test rows of that season | Step 4's back-test record |
+
+### The rules
+- **Every number keeps its source.** The rows read step 4's tables, as the old cards did. The record's tables do not change.
+- **Live first.** The ring, How far off's value line and Floor to ceiling's value line use the live record. The back-test shows only in open rows and on Back-test by season, each time with its label (R4).
+- **One row opens at a time.** How far off is open first. The open row is kept in session state, so it stays open after a rerun. A tap on the open row closes it.
+- **The ring follows the bar's own result per gameweek:** pass in good, fail in bad, no data in Faint, not yet in Track. A gameweek with results and no saved or rebuilt file is a fail (rule 5).
+- **The live gameweek is provisional:** the bar's own rules on step 4.5's numbers give "provisional pass" or "provisional fail". Its part is at 55%. No finished match gives "not yet".
+- **The status words** follow lean decision 7. One word has one meaning. A word that no rule sets is "Info".
+- **Error rows in Slate**, with a sign and a word (Forecast decision 9). Biggest misses and Running hot use good and bad for scored against expected, with a sign.
+- **The back-test loads for about 3 minutes after a restart.** Its rows say "loading"; the ring and the live lines show first.
+- **The spot check stores nothing** (decision 6). The ticks live in session state only. A test checks that no file changes.
+- **Colours** are names from `app/style.py` only. The ring and the running-total lines are SVG images.
+
+### Chunks
+| Chunk | What it does | Why it is necessary |
+|---|---|---|
+| Record's numbers (`app/record_lean.py`) | Turns step 4's tables into the ring, the rows, their value lines and status words. No Streamlit here. | One place for the rules; tests read it without a page. |
+| Record's HTML (`app/record_render.py`) | Draws the ring, the rows, each open chart, the spot check and the back-test screen. | The look follows the pictures; the numbers stay in one place. |
+| The page (`app/streamlit_app.py`, `app/advanced.py`, `app/spot_check.py`) | Record shows the lean screen; Advanced marks Spot check and Back-test by season as built and shows them. The spot check adds the club's full name ("Man City"). | Lean decisions 8 and 10; picture 23. |
+| CSS (`app/style.py`) | `RECORD_CSS` for the ring, rows and charts; the old Track record rules are deleted. | Names only; no colour value outside `app/style.py`. |
+| Same-numbers tests | Commit 1 gave the old cards and the new rows the same hand-made tables and checked the same numbers. Then the old code went. | No number may be lost when the old tab goes. |
+| Old content out | Deletes the Track record tab's HTML (`app/render.py`), the points card on Plan, the old CSS and the old tests; the design's appendix parts. | The build for Record is complete. |
+
+### Differences from the pictures
+The rule wins for data and words; the picture wins for look and spacing (`docs/design.md`, "Pictures, 1:1").
+| Difference | Picture | Built | Why |
+|---|---|---|---|
+| The numbers | GW13 to GW18, real-looking numbers | GW4 to GW9 of the hand-made data | Hand-made data only (the step file). |
+| The ring's headline | "Beat FPL's numbers in 4 of 6 weeks" | "Needs 4 of 6 weeks. 1 passed so far." | The design's text (lean decision 7). |
+| Provisional words | "provisional until FPL locks it" next to the gameweek | "GW5 is provisional until FPL locks it." as its own line | The line names the gameweek. |
+| The header pill | "GW14 · 1d 3h" | "GW6 · 1d 3h" | Hand-made deadlines. |
+| Bars, squares and arms | `FAINT` squares, `DEEP_SLATE` bars | `SLATE` | Forecast decision 9: error rows in Slate. |
+| The misses' diamond | A glow | No glow | One glow per screen, on the main card (step 11.1b). |
+| Biggest misses | 4 rows | 5 rows, "expected → scored" in the sub line, a gap with 1 decimal | Step 4's rule (5 misses of the last 3 gameweeks): the same numbers as the old card. |
+| Why we missed's value line | "Goals, minutes, clean sheets: 72%" | The same form, from the data ("Goals, clean sheets, minutes: 68%") | Short words, so the line fits; the open chart keeps step 4.1's labels. |
+| Floor to ceiling's value line | "93.2% inside; 93% promised" | The same, with the row count | The design's text asks for it. |
+| How far off, open | Three bars | Three bars, the average error, top 20 and captain, the error by real points, one line per gameweek, the back-test line | "Not drawn, keep" and R5. |
+| Too high or too low, open | The back-test dots | The back-test dots and a live block, each labelled | The old card showed both; the same numbers. |
+| "No data" ring parts | (not drawn) | `FAINT` | The bar's own result; not a pass, not a fail. |
+| Extra rows | Six rows | The live gameweek's row first; Luck, Model team, Comparison, Price forecast after Running hot | "Not drawn, keep": no feature disappears. |
+| A tap on the open row | (not drawn) | It closes the row | The reader can close all rows. |
+| The Advanced metrics row | One screen named, one line | Two screens named, wraps to two lines | Decision 10: Back-test by season is a screen. Each tap target is 44 px. |
+| Spot check: flag line | "none" | "No flag" | The line reads alone. |
+| Spot check: next match | "Next match" | "Next match · GW3" | The gameweek of the hand-made data. |
+| Spot check: "Last check" | A time | Not shown | Decision 6: the spot check stores nothing, so there is no last check. |
+| Spot check: button | Not drawn | "Pick 3 other players" | Step 5's button (the step file). |
+| Model team row | Real totals | 0 for each team | The hand-made GW2 files score 0 on the fake results. |
+
+### Changes to accept
+| Change | Why |
+|---|---|
+| Biggest misses shows 5 rows, not the picture's 4. | Step 4's rule; the same numbers as the old card. |
+| A tap on the open row closes it. | The step file says only "opens its row". Closing lets the reader see the list. |
+| "No data" parts of the ring are `FAINT`. | The bar gives "no data" when a rule has no number. It is not a pass or a fail. |
+| Too high or too low shows a live block next to the back-test dots. | The old card showed the live calibration too; same numbers. |
+| The spot check has no "Last check" line. | Decision 6: nothing stored. |
+| Why we missed's value line uses short words ("clean sheets", "goals conceded"). | The picture's form; step 4.1's long labels stay in the open chart. |
+| The old notes in `app/streamlit_app.py` stay; a new paragraph says the cards are gone. | They say what each step built. |
+
+### The tests
+Hand-made data only: step 4's fake world, step 5's fake saved data, hand-made bars, live numbers and model team files. No real team ID, no call to FPL.
+- **Same numbers** (`tests/app/test_app_record_lean.py`): the scoreboard and key numbers (live, and the back-test for every season), calibration and bias, reasons, luck, misses, the comparison, this gameweek so far, the price card, the spot check and the model team.
+  Commit 1 checked the old cards and the new rows with the same tables. After the old code went, the tests check the new rows against the same numbers.
+- **Status words:** a test per row and per word (Better, Worse, Same; On target, Off; Watch, Fine; Watch, As expected; Info; Ahead, Behind, Level).
+- **The ring:** each part follows the bar's result; a gameweek with no file is a fail; the provisional part uses the bar's rules on step 4.5's numbers, at 55%; no bar or a broken bar; the centre and the newest gameweek.
+- **R4:** How far off's back-test line, Floor to ceiling's back-test line, Too high or too low's label, the line under the Advanced metrics row, and the top line of Back-test by season.
+- **The page:** Record opens on the test and How far off; the open row survives a rerun; one row opens at a time; the back-test says loading first; the model team's row equals step 6a.1's score on hand-made files; the points card is gone from Plan;
+  the spot check writes no file; Back-test by season opens every season; the Advanced index shows the RECORD card with two screens.
+- **Changed tests:** nine test files read the new rows in place of the old cards (`test_app_record.py`, `test_app_look.py`, `test_app_live.py`, `test_app_prices.py`, `test_app_spot.py`, `test_app_model_team.py`, `test_app_page.py`, `test_app_nav.py`, `test_app_plan.py`), and five read "How far off" in place of "Scoreboard" (`test_app_advice.py`, `test_app_player.py`, `test_app_team.py`, `test_app_projected.py`, `test_app_sections.py`).
+  `test_app_sections.py` also moves Plan's spy from the model team's files to Plan's own HTML (`plan_render`): Record's Model team row now reads those files too.
+- **In Chromium at 390 px, 2×:** Record with each of the six drawn rows open, Spot check with 4 ticks, Back-test by season. Every page is 390 px wide.
+- `python -m src.fpl.record.check`: unchanged (this step changes no table).
+
+### What can go wrong
+| Problem | How you see it | What to do |
+|---|---|---|
+| The back-test loads for about 3 minutes after a restart | Its rows say "loading"; the ring and the live lines show first. | Wait. The screen updates by itself. |
+| A number differs from the old tab | The same-numbers tests fail before the merge. | Do not merge. Fix the row. |
+| FPL changes points after it locks a gameweek | The ring's part changes at the next run of the record. | Nothing: the record follows FPL's newest numbers. |
+| The live gameweek's numbers do not load | No provisional part: the gameweek shows "not yet". | Step 4.5's card says why. |
+| A screen fails | The tab bar still shows (step 11.1b). | Report the error to the chat. |

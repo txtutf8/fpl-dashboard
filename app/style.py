@@ -137,11 +137,8 @@ table.fpl .good, .good {{ color: {GOOD}; font-weight: 600; }}
 table.fpl .bad, .bad {{ color: {BAD}; font-weight: 600; }}
 /* Step 1.9's price marks: "look here" in amber; the arrow and the word say which way (rule: colour never alone). */
 table.fpl .sub.good, table.fpl .sub.bad {{ color: {AMBER}; font-weight: 500; }}
-/* Record's error cards (decision 9): a miss either way is an error, so Slate; the sign and a word give the way. */
-table.fpl .slate, .slate {{ color: {SLATE}; font-weight: 600; }}
 table.fpl .muted, .muted {{ color: {MUTED}; }}
 table.fpl td.wrap {{ white-space: normal; min-width: 80px; }}
-table.fpl.spot th {{ white-space: normal; vertical-align: bottom; }}
 """
 
 # ---------- shared notes, step 5.2's ten dots and step 6b's plan strip (Week's fold-out) ----------
@@ -490,6 +487,170 @@ PLAN_SWITCH_CSS = f"""
   white-space: nowrap; }}
 """
 
+# ---------- step 11.1c: Record (lean), Spot check and Back-test by season (app/record_render.py) ----------
+# Sizes from pictures 07 to 12 and 23. The rows sit on Ink; the test on the main card (SURFACE_HERO). Error marks are
+# Slate (decision 9); Biggest misses and Running hot use good and bad for scored against expected, with a sign.
+
+RING = "128px"  # the test's ring (picture 07)
+RECORD_CSS = f"""
+.rc {{ font-family: {BODY}; color: {TEXT}; font-variant-numeric: tabular-nums; }}
+.rc p {{ margin: 0; }}
+.rc-test {{ display: flex; gap: 16px; align-items: center; }}
+.rc-ring {{ position: relative; width: {RING}; height: {RING}; flex: none; }}
+.rc-ring img {{ display: block; width: {RING}; height: {RING}; }}
+.rc-centre {{ position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center;
+  justify-content: center; }}
+.rc-num {{ font-family: {DISPLAY}; font-weight: 700; font-size: 34px; line-height: 1; }}
+.rc-off {{ font-size: 11px; color: {MUTED}; margin-top: 2px; }}
+.rc-words {{ min-width: 0; }}
+.rc-lbl {{ font-family: {DISPLAY}; font-weight: 600; font-size: 13px; letter-spacing: 1.8px; color: {MUTED}; }}
+.rc-head {{ font-size: 19px; font-weight: 600; line-height: 1.25; margin-top: 4px !important; }}
+.rc-vs {{ font-size: 13px; margin-top: 8px !important; }}
+.rc-vs .good {{ color: {GOOD}; }}
+.rc-vs .bad {{ color: {BAD}; }}
+.rc-vs .muted {{ color: {MUTED}; }}
+.rc-small {{ font-size: 11px; color: {MUTED}; margin-top: 2px !important; line-height: 1.4; }}
+.rc-wait {{ margin: 8px 0 0 0 !important; font-size: 12px; }}
+.rc-behind {{ margin: 16px 0 0 0; }}
+.rc-hint {{ font-size: 12px; color: {MUTED}; margin-top: 2px !important; }}
+.rc-rows {{ margin-top: 4px; }}
+.rc-row {{ border-bottom: 1px solid {ROW_LINE}; }}
+.rc-rowbtn {{ width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto 18px; gap: 10px;
+  align-items: center; min-height: 52px; padding: 0; border: 0; background: transparent; color: {TEXT};
+  font: inherit; text-align: left; cursor: pointer; }}
+.rc-t {{ min-width: 0; }}
+.rc-title {{ display: block; font-size: 15px; font-weight: 600; }}
+.rc-val {{ display: block; font-size: 12px; color: {MUTED}; white-space: nowrap; overflow: hidden;
+  text-overflow: ellipsis; }}
+.rc-word {{ display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; white-space: nowrap; }}
+.rc-dot {{ width: 8px; height: 8px; border-radius: 50%; background: currentColor; }}
+.rc-word.good {{ color: {GOOD}; }}
+.rc-word.bad {{ color: {BAD}; }}
+.rc-word.look {{ color: {AMBER}; }}
+.rc-word.muted {{ color: {MUTED}; }}
+.rc-chev {{ color: {MUTED}; font-size: 16px; text-align: right; }}
+.rc-body {{ padding: 2px 0 14px 0; }}
+.rc-cap {{ font-size: 12px; color: {MUTED}; margin-bottom: 8px !important; }}
+.rc-note {{ font-size: 12px; color: {MUTED}; margin-top: 8px !important; line-height: 1.4; }}
+.rc-note.rc-plain {{ color: {TEXT}; }}
+.rc-note.prov {{ border-left: 3px solid {AMBER}; padding-left: 8px; color: {TEXT}; margin: 0 0 8px 0 !important; }}
+.rc-subhd {{ font-family: {DISPLAY}; font-weight: 600; font-size: 12px; letter-spacing: 1.5px; color: {MUTED};
+  text-transform: uppercase; margin: 14px 0 4px 0 !important; }}
+.rc-list {{ list-style: none; margin: 0; padding: 0; font-size: 13px; line-height: 1.4; }}
+.rc-list li {{ padding: 5px 0; border-bottom: 1px solid {ROW_LINE}; overflow-wrap: anywhere; }}
+.rc-list.rc-cols {{ display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 12px; }}
+.rc-subl {{ display: block; font-size: 12px; color: {MUTED}; }}
+.rc-list .good {{ color: {GOOD}; }}
+.rc-list .bad {{ color: {BAD}; }}
+.rc-list .muted {{ color: {MUTED}; }}
+.rc-table {{ font-size: 13px; }}
+.rc-grid {{ display: grid; grid-template-columns: minmax(0, 1fr) 62px 44px 44px 44px; gap: 6px; padding: 5px 0;
+  border-bottom: 1px solid {ROW_LINE}; align-items: baseline; }}
+.rc-grid.rc-g4 {{ grid-template-columns: 76px 62px minmax(0, 1fr) minmax(0, 1fr); }}
+.rc-grid span:not(:first-child) {{ text-align: right; }}
+.rc-grid.rc-ghead {{ color: {MUTED}; font-size: 11px; }}
+/* How far off (picture 07): three bars, 12 px on Track; ours in good, the others in Slate. */
+.rc-ebars {{ display: flex; flex-direction: column; gap: 7px; }}
+.rc-ebar {{ display: grid; grid-template-columns: 104px minmax(0, 1fr) 36px; gap: 8px; align-items: center;
+  font-size: 13px; }}
+.rc-ebar.b {{ font-weight: 600; }}
+.rc-track {{ display: block; height: 12px; border-radius: 4px; background: {TRACK}; }}
+.rc-track > span {{ display: block; height: 100%; border-radius: 4px; }}
+.rc-n {{ text-align: right; }}
+/* Floor to ceiling (picture 08): 100 squares (in: Slate; out: a bad outline), the share large. */
+.rc-floor {{ display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 14px; align-items: center; }}
+.rc-squares {{ display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 2px; }}
+.rc-squares .sq {{ aspect-ratio: 1; border-radius: 2px; background: {SLATE}; }}
+.rc-squares .sq.out {{ background: transparent; box-sizing: border-box; border: 1.5px solid {BAD}; }}
+.rc-big {{ font-size: 13px; line-height: 1.4; }}
+.rc-big span {{ font-family: {DISPLAY}; font-weight: 700; font-size: 30px; }}
+/* Too high or too low (picture 09): a dot on a ±2 scale, the centre line Faint, the arm Slate. */
+.rc-dirs {{ display: flex; justify-content: space-between; font-size: 11px; color: {MUTED}; margin: 0 52px 4px 72px; }}
+.rc-dotrow {{ display: grid; grid-template-columns: 64px minmax(0, 1fr) 44px; gap: 8px; align-items: center;
+  height: 36px; border-bottom: 1px solid {ROW_LINE}; }}
+.rc-dotrow b {{ display: block; font-size: 13px; font-weight: 600; }}
+.rc-dotrow div > span {{ display: block; font-size: 10px; color: {MUTED}; }}
+.rc-axis {{ position: relative; height: 18px; }}
+.rc-axis .mid {{ position: absolute; left: 50%; top: 0; bottom: 0; border-left: 1px solid {FAINT}; }}
+.rc-axis .arm {{ position: absolute; top: 50%; height: 2px; margin-top: -1px; background: {SLATE}; }}
+.rc-axis .dot {{ position: absolute; top: 50%; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%;
+  background: {TEXT}; box-sizing: border-box; }}
+.rc-axis .dot.thin {{ background: transparent; border: 1.5px dashed {MUTED}; }}
+.rc-gap {{ text-align: right; font-size: 13px; font-weight: 600; }}
+/* Why we missed (picture 10): one Slate bar per reason, 9 px. */
+.rc-rbars {{ display: flex; flex-direction: column; gap: 6px; }}
+.rc-rbar {{ display: grid; grid-template-columns: 132px minmax(0, 1fr) 34px; gap: 8px; align-items: center;
+  font-size: 13px; }}
+.rc-rbar .rc-track {{ height: 9px; border-radius: {R_PILL}; }}
+.rc-rbar .rc-track > span {{ border-radius: {R_PILL}; }}
+/* Biggest misses, Running hot (pictures 11, 12): dot (expected) to diamond (scored); the gap in good or bad. */
+.rc-trow {{ display: grid; grid-template-columns: 96px minmax(0, 1fr) 40px; gap: 8px; align-items: center;
+  min-height: 40px; border-bottom: 1px solid {ROW_LINE}; }}
+.rc-who {{ min-width: 0; }}
+.rc-who b {{ display: block; font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden;
+  text-overflow: ellipsis; }}
+.rc-who span {{ display: block; font-size: 10px; color: {MUTED}; }}
+.rc-line {{ position: relative; height: 12px; }}
+.rc-line .base {{ position: absolute; left: 0; right: 0; top: 5px; height: 2px; background: {TRACK}; }}
+.rc-line .arm {{ position: absolute; top: 5px; height: 2px; }}
+.rc-line .e {{ position: absolute; top: 1px; width: 10px; height: 10px; margin-left: -5px; border-radius: 50%;
+  background: {TEXT}; }}
+.rc-line .s {{ position: absolute; top: 1px; width: 10px; height: 10px; margin-left: -5px; transform: rotate(45deg); }}
+.rc-trow .rc-gap {{ font-family: {DISPLAY}; font-weight: 700; font-size: 16px; }}
+.rc-gap.good, .rc-way.good {{ color: {GOOD}; }}
+.rc-gap.bad, .rc-way.bad {{ color: {BAD}; }}
+.rc-gap.muted {{ color: {MUTED}; }}
+.rc-way {{ font-size: 12px; font-weight: 600; margin: 10px 0 2px 0 !important; }}
+.rc-way:first-child {{ margin-top: 0 !important; }}
+/* Luck, the model team: lists that wrap (no sideways scroll at 390 px). */
+.rc-lk {{ display: flex; justify-content: space-between; gap: 8px; }}
+.rc-rare {{ font-size: 12px; color: {MUTED}; white-space: nowrap; }}
+.rc-run {{ position: relative; height: 120px; margin: 4px 0 8px 0; padding-right: 116px; }}
+.rc-run img {{ display: block; width: 100%; height: 120px; }}
+.rc-ends {{ position: absolute; top: 0; right: 0; width: 110px; height: 120px; }}
+.rc-ends span {{ position: absolute; left: 0; font-size: 11px; line-height: 14px; margin-top: -7px; color: {MUTED};
+  white-space: nowrap; }}
+.rc .adv-row {{ margin-top: 10px; }}
+.rc-r4 {{ margin: 8px 0 0 0 !important; font-size: 11px; color: {MUTED}; line-height: 1.4; }}
+/* Spot check (picture 23): the count on the main card, three player cards, a 44 px circle per line. */
+.sc-count {{ margin: 0; padding: 14px 16px; }}
+.sc-top {{ display: flex; justify-content: space-between; align-items: baseline; font-size: 14px; font-weight: 600; }}
+.sc-top b {{ font-family: {DISPLAY}; font-weight: 700; font-size: 26px; line-height: 1; }}
+.sc-bar {{ height: 8px; border-radius: {R_PILL}; background: {TRACK}; margin-top: 10px; overflow: hidden; }}
+.sc-bar span {{ display: block; height: 100%; border-radius: {R_PILL}; background: {GOOD}; }}
+.sc-result {{ display: flex; align-items: center; gap: 8px; margin-top: 12px !important; font-size: 12px;
+  color: {MUTED}; }}
+.sc-mark {{ width: 16px; height: 16px; flex: none; border-radius: 50%; color: {DARK_TEXT}; font-size: 10px;
+  font-weight: 800; display: flex; align-items: center; justify-content: center; }}
+.sc-mark.good {{ background: {GOOD}; }}
+.sc-mark.bad {{ background: {BAD}; }}
+.sc-card {{ margin: 12px 0 0 0; padding: 12px 16px 4px 16px; border-radius: {R_CARD}; background: {SURFACE};
+  border: 1px solid {LINE}; }}
+.sc-who {{ display: flex; align-items: center; gap: 10px; padding-bottom: 4px; }}
+.sc-who b {{ display: block; font-size: 16px; font-weight: 700; }}
+.sc-who div > span {{ display: block; font-size: 11px; color: {MUTED}; }}
+.sc-ini {{ flex: none; width: 34px; height: 34px; border-radius: 50%; background: {SURFACE_2};
+  border: 1.5px solid {VIOLET_FILL}; display: flex; align-items: center; justify-content: center; font-size: 12px;
+  font-weight: 700; color: {TEXT}; }}
+.sc-line {{ display: grid; grid-template-columns: minmax(0, 1fr) auto 44px; gap: 10px; align-items: center;
+  min-height: 46px; border-bottom: 1px solid {ROW_LINE}; }}
+.sc-line:last-child {{ border-bottom: 0; }}
+.sc-lab {{ font-size: 13px; color: {MUTED}; }}
+.sc-val {{ font-size: 15px; font-weight: 600; text-align: right; }}
+.sc-news {{ display: block; font-size: 11px; font-weight: 400; color: {MUTED}; max-width: 180px; }}
+.sc-tick {{ width: {TAP}; height: {TAP}; border: 0; background: transparent; padding: 0; cursor: pointer;
+  display: flex; align-items: center; justify-content: center; }}
+.sc-tick span {{ width: 28px; height: 28px; border-radius: 50%; box-sizing: border-box; border: 2px solid {FAINT};
+  display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 800; color: {DARK_TEXT}; }}
+.sc-tick.on span {{ border-color: {GOOD}; background: {GOOD}; }}
+.sc-acts {{ margin: 14px 0 0 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }}
+.sc-acts button {{ height: 48px; border-radius: {R_ROW}; font: inherit; font-size: 14px; font-weight: 700;
+  cursor: pointer; box-sizing: border-box; }}
+.sc-all {{ background: {GOOD}; color: {DARK_TEXT}; border: 0; }}
+.sc-diff {{ background: transparent; color: {BAD}; border: 1.5px solid {BAD}; }}
+.sc-small {{ padding-top: 10px; }}
+"""
+
 # ---------- step 11e: Players (app/players_render.py). It lives in the tap component's own style scope (a shadow root),
 # so it carries its own card, note and colour classes. Phone first: nothing scrolls sideways at 390 px ----------
 
@@ -717,43 +878,10 @@ h1, h2, h3, h4, .hd {{ font-family: {DISPLAY} !important; font-weight: 700 !impo
    its words stay white, and the minus sign says which way. */
 .tile .bad, .tile .floor {{ color: {TEXT}; }}
 .tile .sub {{ color: {MUTED}; font-size: 11px; }}
-.kpis {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin-bottom: 14px; }}
-.kpi {{ background: {SURFACE}; border: 1px solid {LINE}; border-radius: {R_TILE}; padding: 12px 14px; }}
-.kpi .lbl {{ color: {MUTED}; font-size: 12.5px; }}
-.kpi .val {{ font-family: {DISPLAY}; font-weight: 700; font-size: 26px; line-height: 1.25; color: {TEXT}; }}
-.kpi .sub {{ color: {MUTED}; font-size: 12px; }}
 .bar-track {{ background: {TRACK}; border-radius: 4px; height: 10px; width: 100%; position: relative; }}
-.bar-fill {{ height: 10px; border-radius: 4px; }}
-.legend {{ display: flex; align-items: center; gap: 6px; font-size: 12px; color: {MUTED}; flex-wrap: wrap;
-  font-family: {BODY}; }}
-.legend .sw {{ width: 22px; height: 12px; border-radius: 3px; display: inline-block; }}
 .total {{ display: flex; justify-content: space-between; align-items: baseline; }}
 .total .val {{ font-family: {DISPLAY}; font-weight: 700; font-size: 32px; color: {TEXT}; }}
 .compare {{ background: {SURFACE_2}; border-radius: 12px; padding: 10px 12px; font-size: 13px; }}
-.cal {{ display: flex; gap: 10px; align-items: flex-end; height: 170px; padding-top: 20px; }}
-.cal .grp {{ flex: 1; display: flex; flex-direction: column; align-items: center; height: 100%; justify-content: flex-end; }}
-.cal .pair {{ display: flex; gap: 3px; align-items: flex-end; width: 100%; justify-content: center; flex: 1; }}
-.cal .b {{ width: 40%; max-width: 26px; border-radius: 3px 3px 0 0; }}
-.cal .diff {{ font-size: 11px; color: {MUTED}; height: 16px; }}
-.cal .lbl {{ font-size: 12px; color: {MUTED}; margin-top: 4px; }}
-.diverge {{ display: grid; grid-template-columns: 40px 1fr 116px; gap: 6px; align-items: center; font-size: 13px;
-  margin: 4px 0; }}
-.diverge .axis {{ position: relative; height: 14px; background: {TRACK}; border-radius: 4px; }}
-.diverge .mid {{ position: absolute; left: 50%; top: -3px; bottom: -3px; width: 2px; background: {MUTED}; }}
-.reason {{ display: grid; grid-template-columns: minmax(0, 11.5em) 1fr 3em; gap: 8px; align-items: center;
-  font-size: 13px; margin: 5px 0; }}
-.reason span {{ overflow-wrap: anywhere; }}
-.reason b {{ text-align: right; font-variant-numeric: tabular-nums; }}
-/* Step 5.2: the bar's six gameweeks. Pass: lime edge; fail: magenta edge; no data or not scored yet: a dashed faint
-   edge. The word in each box says which (rule: colour never alone). */
-.gwbar {{ display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; margin: 8px 0 4px 0; }}
-.gwbar .gwb {{ border: 1.5px dashed {FAINT}; border-radius: 10px; padding: 5px 2px; text-align: center; min-width: 0; }}
-.gwbar .gwb b {{ display: block; font-family: {DISPLAY}; font-weight: 700; font-size: 12px; color: {MUTED}; }}
-.gwbar .gwb span {{ display: block; font-size: 11.5px; min-height: 16px; color: {MUTED}; }}
-.gwbar .gwb.pass {{ border: 1.5px solid {GOOD}; }}
-.gwbar .gwb.pass span {{ color: {GOOD}; font-weight: 600; }}
-.gwbar .gwb.fail {{ border: 1.5px solid {BAD}; }}
-.gwbar .gwb.fail span {{ color: {BAD}; font-weight: 600; }}
 /* The amber boxes: the data banner under the header (risk R12) and FPL's flags on your players. */
 .warn {{ background: {AMBER_BOX}; border: 1px solid {AMBER}; border-radius: {R_CARD}; padding: 12px 16px;
   margin: 4px 0 14px 0; color: {TEXT}; font-family: {BODY}; font-size: 14px; }}
@@ -768,4 +896,5 @@ h1, h2, h3, h4, .hd {{ font-family: {DISPLAY} !important; font-weight: 700 !impo
 {PLAYER_CSS}
 {WEEK_CSS}
 {PLAN_CSS}
+{RECORD_CSS}
 """

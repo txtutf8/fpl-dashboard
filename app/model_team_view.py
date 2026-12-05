@@ -10,8 +10,9 @@ module keeps the words around them:
   move line, and the chips' planned weeks; in the score a chip column and each team's chip points. Files without chips
   still read;
 - the rule line (RULES) and the detail line (when and on what it was decided, its settings).
-Under them the card "Model team: points" (src/fpl/record/model_team.py), until step 11g: the three teams' totals, then
-one row per gameweek; during a live gameweek each team's points so far (step 4.5), marked provisional.
+The numbers of the card "Model team: points" (src/fpl/record/model_team.py): the three teams' totals, then one row
+per gameweek; during a live gameweek each team's points so far (step 4.5), marked provisional. Since step 11.1c the
+card is a row on Record (app/record_lean.py, decision 8); before (step 6a.1 to 11f) it sat at the bottom of Plan.
 Before (step 6a.1 to 11e): the newest decision on a pitch (app/pitch.py, deleted in step 11f) with a strip "Plan".
 """
 
