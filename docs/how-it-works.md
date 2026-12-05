@@ -102,6 +102,7 @@ The work is split into standalone steps. See `docs/steps/README.md`. This page e
 - Step 11.1a splits every player's FPL points per gameweek into eight parts, from FPL's own breakdown. Step 11.1e's build-up and Minutes screens draw them.
 - Step 11.1e makes Player one answer: a player card, his next 6 and his points against the prediction. The detail moves to three Advanced screens.
 - Step 11.1f makes Players one answer: the value map, the 4 best values as cards and a lighter list. Value, form and tonight's prices move to three Advanced screens.
+- Step 11.1g makes Plan one answer: a ring with the plan's gain and one row per gameweek. The squad lanes move to Advanced › Squad lanes as bars that swipe. With it the lean build is done.
 
 ## Step 1: data collector (version 1.3)
 
@@ -3922,6 +3923,8 @@ What can go wrong: a reader who picks the sort the filter would give anyway is t
 
 ## Step 11f: Plan (4 Dec 2026)
 
+Since step 11.1g (5 Dec 2026) Plan is the lean screen and the lanes are bars on Advanced › Squad lanes ("Step 11.1g" below). The summary card, the lanes grid of codes and the rows under it are gone; `app/plan_render.py` is deleted. This section is the record of step 11f.
+
 **Result:** Plan shows what happens to the squad over the next 6 gameweeks: one row per squad place, for your team or the model team.
 
 The step file is `docs/steps/step-11f-plan.md`. The rules come from `docs/design.md`: "Screen: Plan", the visual grammar, decisions 1, 2 and 10.
@@ -4829,4 +4832,150 @@ Hand-made data only. No real team ID, no call to FPL.
 | Step 11a's tables load late after a restart | Hot and cold says "Expected so far is loading" for up to a minute. | Wait. The screen fills in by itself. |
 | The advice is not ready | "This week's call is being worked out: its buys and sells come next." Your players show first. | Wait. |
 | A number differs from step 11e's or Record's | The same-numbers tests fail before the merge. | Do not merge. Fix the part. |
+| A screen fails | The tab bar still shows (step 11.1b); a message names the part that failed. | Report the error to the chat. |
+
+## Step 11.1g: Plan lean, with Squad lanes (5 Dec 2026)
+
+**Result:** Plan answers "where is this going?": a ring with the plan's gain and one row per gameweek. The squad lanes move to Advanced › Squad lanes as bars, one per player's stay.
+
+The step file is `docs/steps/step-11.1g-plan-lean.md`. The rules come from `docs/design.md`: "Screen: Plan (lean)", "Advanced: Squad lanes", lean decision 10, Forecast decisions 1 (the switch), 2 (no pitch) and 10 (the runs).
+Dashboard only (`app/`): not on the hourly jobs' path. Risks: R18, R19. Closes nothing.
+Step 11f's summary card, its lanes grid of codes and its rows under the lanes are gone. Every number they showed is on Plan's ring and rows or on Squad lanes, from step 11f's own functions (`app/plan_view.py`).
+With this step all ten Advanced screens are built and the lean build is done. `docs/design.md`'s appendix is gone: its words still in use are under "Words kept from Version 1".
+
+| Design | Built |
+|---|---|
+| ![Picture 06: Plan](design/lean-electric/06-plan.png) | ![Plan at 390 px with the fake team ID: the switch, the ring +27.1, one row per gameweek GW13 to GW18 with TC and BB pills, R18's two lines, the small print](img/step-11.1g-06-plan-390.png) |
+| ![Picture 21: Advanced, Squad lanes](design/lean-electric/21-advanced-squad-lanes.png) | ![Squad lanes at 390 px with the fake team ID: four tiles, the runs fold-out, one bar per player, GW13 fixed, the free moves, the key and the lines](img/step-11.1g-21-advanced-squad-lanes-390.png) |
+| ![Picture 22: Squad lanes, swiped](design/lean-electric/22-advanced-squad-lanes-swiped.png) | ![Squad lanes at 390 px, swiped to the end: GW16 to GW18 in view, the left column and the names still in place](img/step-11.1g-22-advanced-squad-lanes-swiped-390.png) |
+| (no picture) the model team's real GW14 file on Plan | ![Plan at 390 px with the model team's GW14 file: "Played in GW14.", +7.5, 6 of 10 below the margin, TC, FH and BB pills](img/step-11.1g-model-plan-390.png) |
+| (no picture) the model team's real GW14 file on Squad lanes | ![Squad lanes at 390 px with the model team's GW14 file: a first squad, no left column, the chip lines under the key](img/step-11.1g-model-squad-lanes-390.png) |
+| (no picture) a Free Hit this week on Plan | ![Plan at 390 px with a hand-made model team file that plays a Free Hit in GW14: four moves on the fixed row, the ring's line about the squad that returns](img/step-11.1g-free-hit-plan-390.png) |
+| (no picture) a Free Hit that returns, on Squad lanes | ![Squad lanes at 390 px: the Free Hit players hold GW14 only, today's players get a second bar from GW15, the moves line names the Free Hit's moves](img/step-11.1g-free-hit-squad-lanes-390.png) |
+
+The images: Chromium at 390 px, 2×, with the app's fonts from Google Fonts (Barlow Condensed, Inter), 5 Dec 2026. The page is 390 px wide in every image; only the weeks of Squad lanes scroll sideways, inside their card.
+Your team: the pitch world (`tests/app/fake_pitch.py`) with the fake team ID from `tests/team/fake_fpl.py`. No real team ID, no call to FPL. So the names, the numbers and the dates differ from the pictures'.
+The model team: its real file `data/model_team/model/gw14.json` (public data). The Free Hit: a hand-made model team file in step 5's fake world (made-up names, 10 runs).
+
+**The swipe, checked in Chromium at 390 px:** the weeks' box is 290 px wide and holds 528 px of weeks (6 × 86 px and the padding).
+A swipe of 60, 100 or 150 px snaps to 88, 88 and 174 px: a week's header always lands at the box's left edge. A trackpad swipe of 120 px snaps to 88 px.
+Swiped to the end, the left column stays at 19 px from the page's edge, the names of the bars that started earlier stick at 8 px inside the box, and the page's own sideways scroll stays 0 (page width 390 px).
+
+### Flow
+```mermaid
+flowchart TD
+    A[Plan tab] --> B{Team ID set?}
+    B -- Yes --> C[Switch opens on Your team:<br/>Week's advice, the same plan]
+    B -- No --> D[Switch opens on Model team:<br/>its newest saved file]
+    C --> E[Step 11f's squad shape:<br/>places, weeks, names, holders]
+    D --> E
+    E --> F[THE NEXT 6 WEEKS: the ring fills to N of 10,<br/>the gain, moves and hits, the status lines]
+    F --> G[One row per gameweek: free transfers,<br/>moves as codes, captain, chip pill, hit]
+    G --> H[Only GW14 is fixed; Advanced metrics · squad lanes;<br/>R18's two lines with your team; the small print]
+    H -- a tap --> I[Advanced › Squad lanes]
+    I --> J[The switch, four tiles,<br/>the whole plan's 10 runs as a fold-out]
+    J --> K[The lanes card: the left column stays,<br/>the weeks swipe and snap, one bar per stay]
+    K --> L[The free moves: one dot per free transfer]
+    L --> M[The key, the left column's line, the hits sentence,<br/>the moves in full names, the chip lines, R18]
+```
+
+### The parts, in order
+| Part | What it shows | Where it comes from |
+|---|---|---|
+| Switch | Your team · Model team, 44 px. No team ID: it opens on Model team. The choice stays when you open Squad lanes and come back | Forecast decision 1 (step 11f's switch) |
+| THE NEXT 6 WEEKS | A ring (SVG image) that fills to N of 10, in good when the plan passes the margin, else Faint; the gain in its centre ("+27.1", "pts vs holding"); "6 moves." and "No hits." (or "1 hit, −4."); "8 of 10 runs come out ahead". Under it, step 11f's status lines | `plan_view.summary` on step 6b and 6b.1's plan; step 11a's runs |
+| One row per gameweek | "GW14" large and "5 free" under it ("first squad" for a first squad); the moves as chips ("EVA → HAA"; in the fixed week the player who comes in is in Violet); a chip pill (WC, FH, BB, TC); "−4" in bad for a hit; "no moves"; the captain's code under a C badge. The fixed week is a box with a Violet edge | The plan's own weeks; step 11f's codes (E48) |
+| The line and the row | "Only GW14 is fixed. The rest is redrawn after every update." ("… at the model team's next save."); "Advanced metrics · squad lanes"; R18's two lines with your team | Step 11f's line; step 11.1b's row; R18 |
+| Small print | Your team: the chip line and the settings line. Model team: its move line, chip line, detail line and the rule line | Steps 6a.1 to 6b.1 ("Words kept from Version 1" in `docs/design.md`) |
+| Squad lanes: the top | The frame's line names whose squad; the switch; four tiles ("+27.1 vs holding", moves, hits, "8/10 runs ahead"); "The whole plan's 10 runs" as a closed fold-out (step 11f's bars, or the ten tiles for a file saved before step 11a); the model team's when and missed lines | The same numbers as the ring |
+| Squad lanes: the lanes card | One lane per squad place in GK, DEF, MID, FWD. One bar per player per stay: bright good with Ink text for this week's arrival ("Club 1 Def for Back B"); Lime dim with a good left edge for a planned arrival; Surface 2 for today's player; a bar that ends fades out. A Violet line under the bar in each week he is captain. "GW13 · fixed" in Violet fill, its column tinted | Step 11f's holders (`plan_view.holders`) |
+| Squad lanes: the left column | "GW12 proj · pts": the projection saved before that deadline, ▲ or ▼, the points in a box (good edge at 6+, dashed on the bench). "–" for no projection or no points | Step 11f's played column; step 4.5.1's file and rule |
+| Squad lanes: the swipe | 86 px a week; 3 weeks and a part show at 390 px; the columns snap; the right edge fades; "Swipe for GW16–18 ›". The left column and the group labels stay; the names stick to the box's left edge | Pictures 21 and 22 |
+| Squad lanes: free moves | One dot per free transfer (filled: used; hollow: saved) and "2 of 5"; a hit "−4" in bad; a chip's pill; "moves free" for a Wildcard or Free Hit week; "–" for a first squad | The plan's own numbers |
+| Squad lanes: under the card | The key; the left column's line ("Left: what the model projected … Only GW13 is fixed; …"); the hits sentence; the moves in full names; step 6b.1's chip lines; R18's two lines with your team | Step 11f's lines; step 6b.1's chip lines |
+
+### The rules
+- **Every number keeps its source.** The ring, the rows, the tiles, the bars, the free moves and the left column read step 11f's functions on step 6b and 6b.1's plan. None of these changed.
+- **One bar per stay.** A stay is a run of weeks in which one player holds a place. It starts with today's player or with an arrival. A player who leaves and comes back gets a bar for each stay; his name is on each bar once.
+- **The bar's kind:** an arrival in the fixed week is bright good; any later arrival, or a player who is not today's, is a planned bar; today's player is Surface 2. A bar that ends before the last week fades out.
+- **A Free Hit this week** holds its squad for that week only (E47): the Free Hit player's bar is one week long, and today's player gets a second bar from the next week. A Wildcard's arrivals stay. A Free Hit planned later changes no lane (step 11f's rule): its pill shows it.
+- **A long name in a one-week bar** is cut with "…". The full name is in the bar's label and in the moves line under the key. That line names a Wildcard's or Free Hit's moves too.
+- **The left column's arrow** shows only once every match of his has finished (step 4.5.1's rule). In a live gameweek the head reads "proj · so far". No played results (a first squad, or none saved yet): no left column, and step 11f's line says why.
+- **The swipe** is the only sideways scroll on Plan or Squad lanes, inside the card. Each week column is 86 px (the step file asks 64 px or more). From 700 px wide the hint and the fade go.
+- **Codes stay unique on one screen** (E48): one code map for the rows, including a captain or a move that holds no place.
+- **R18:** your team's two lines under Plan's Advanced row and under Squad lanes' key. **R4:** not on Plan or Squad lanes.
+- **Colours** are names from `app/style.py` only. The ring is Week's SVG image. One glow per screen (the hero's).
+
+### Chunks
+| Chunk | What it does | Why it is necessary |
+|---|---|---|
+| Plan's numbers (`app/plan_lean.py`) | Turns step 11f's squad shape into the ring, the rows, the tiles, the bars, the left column, the free moves, the key and the lines. No Streamlit, no HTML. | One place for the rules; tests read it without a page. |
+| Plan's HTML (`app/plan_lean_render.py`) | Draws the ring, the rows, the tiles, the runs' fold-out, the lanes card and the lines under it, with words for screen readers. | The look follows the pictures; the numbers stay in one place. |
+| Step 11f's numbers (`app/plan_view.py`) | Keeps the squad shape, the holders, the codes, the played column and the summary. Deletes the lanes' cells, the rows under them and the summary's words. | The new screens read the same functions. |
+| The page (`app/streamlit_app.py`, `app/advanced.py`) | Plan shows the lean screen; Squad lanes is the tenth Advanced screen and draws its own frame; the switch stays in the session. | Pictures 06, 21 and 22; Forecast decision 1. |
+| CSS (`app/style.py`) | `PLAN_LEAN_CSS`: the ring's words, the rows, the tiles, the bars, the sticky names, the snap, the fade, the free moves and the key. Step 11f's lanes rules are deleted. | Names only; no colour value outside `app/style.py`. |
+| Same-numbers tests | Commit 1 gave step 11f's code and the lean screens the same hand-made plans (7 cases) and recorded the numbers. The tests keep the recorded numbers after the old code went. | No number may be lost when the old cards go. |
+| Old content out | Deletes `app/plan_render.py`, step 11f's summary card, lanes grid, rows under the lanes and the tests that tested only them. | Plan stays one answer; no feature shows twice. |
+| Docs | `docs/design.md`'s last appendix part moves to "Words kept from Version 1"; the status says the lean build is done. | The step file's "Done when". |
+
+### Differences from the pictures
+The rule wins for data and words; the picture wins for look and spacing (`docs/design.md`, "Pictures, 1:1").
+| Difference | Picture | Built | Why |
+|---|---|---|---|
+| The numbers, names and dates | GW14, real names, +32.9 | GW13 fixed (your team), Keeper A, Club 1 Def; +27.1 | Hand-made data only (the step file). The model team's images use its real GW14 file. |
+| The switch on Plan | None on picture 06 | Your team · Model team at the top | Not drawn, keep (Forecast decision 1; the step file). |
+| Chip pills | No chip in the pictures | TC, BB (your team); TC, FH, BB (model team) before the moves | Step 6b.1's chips; the rows show the plan's own chip (R19). |
+| Weeks with no move | Every week has a move | "no moves" in the row | A row must say what the plan does each week. |
+| A first squad | None | "first squad" in place of "5 free"; "–" in the free moves | Step 11f's rule: a first squad has no free transfers. |
+| The ring's status lines | None | Under the ring: a hold with its margin; a Free Hit or Wildcard this week; a first squad | Step 11f's summary lines, kept with the numbers they explain. |
+| The model team's line | None | "Played in GW14." or "Plan for GW14, fixed at the deadline (…)." above the ring | Step 11f's line: when the plan was fixed. |
+| R18 and the small print | None | R18's two lines under the Advanced row (your team), then the chip and settings lines | Not drawn, keep (the step file; R18). |
+| The fixed row's fill | A dark violet value | `SURFACE` with the `VIOLET` edge | The picture's value is not a name in `app/style.py`. |
+| The ring's colour | Lime | Lime when the plan passes, Faint (violet) when it holds | Week lean's rule (decision 10); the model team's GW14 file holds. |
+| The runs fold-out | None on picture 21 | "The whole plan's 10 runs" under the tiles, closed | Not drawn, keep (the step file). |
+| The captain line | A Violet fill line with a dark shadow | A `VIOLET` line with a 1 px `INK` outline | The look test allows one glow per screen; an outline gives the same edge. |
+| The bright bar's fade | About 40 px | 24 px | Ink text on a fading lime bar loses contrast; a short fade keeps the name readable. |
+| The "goes out" swatch | A fade on the card | A fade with a `LINE` edge | Without the edge the swatch is not seen on the card's colour. |
+| A player bought back | Not drawn | His second stay is a planned bar | His return is a planned move (change 2). |
+| The left column with no results | Always there | Gone (40 px head), with step 11f's line | The model team's first squad has no played gameweek. |
+| A Free Hit week | Not drawn | One-week bright bars with "Stone for…", today's players back the next week; "moves free" | E47; the moves line names the moves (change 1). |
+| "–" in the left column | None | "–" and no arrow for a place with no projection or no points | Step 4.5.1's rule. |
+| The hint and the fade at 700 px or more | Not drawn | Hidden | Six weeks fit; nothing to swipe. |
+| The lines under the key | The left column's line | Also the hits sentence, the moves in full names, the chip lines and R18 | Step 11f's lines and step 6b.1's chip lines moved here from under the old lanes. |
+
+### Changes to accept
+| Change | Why |
+|---|---|
+| 1. A Wildcard or Free Hit week names its moves in the line under the key ("GW14: Free Hit, 4 moves, no hit: Moss → Pike, …"). Step 11f gave the count only. | Its bars are one week wide and cut long names; the step file says the full name is in the moves line. |
+| 2. A player bought back gets a second bar, a planned bar. Step 11f showed his return in the plain "today's player" look. | His return is a planned move: one rule for every arrival. |
+| 3. The status lines (hold, Free Hit or Wildcard this week, first squad) sit under Plan's ring only; "the chip line under the lanes gives" reads "the chip line below gives". | Plan has no lanes now; the chip line is in Plan's small print. |
+| 4. Step 6b.1's chip lines moved from under Plan's lanes to under Squad lanes' key. Plan's small print keeps the chip line and the settings line (your team) and the move, chip, detail and rule lines (model team). | Plan stays one answer; the detail goes to Advanced (lean decision 10). |
+| 5. The left column shows the projection saved before the played gameweek's deadline. The arrow only once every match of his has finished; "–" for no projection or no points. | Step 4.5.1's file and rule: the same numbers as Week's pill. |
+| 6. A first squad: "first squad" on its row and "–" in the free moves. A Wildcard or Free Hit week: "moves free", no dot used. | The plan's own numbers: a first squad has no free transfers; a squad chip uses none. |
+| 7. A week with no move says "no moves" on its row. | An empty row reads as missing data. |
+| 8. Each week column is 86 px: 3 whole weeks show at 390 px beside the 66 px left column. From 700 px the hint and the fade go. | Picture 21's size; the step file asks 64 px or more. |
+
+### The tests
+Hand-made plans and the fake team ID only. No real team ID, no call to FPL.
+- **Same numbers** (`tests/app/test_app_plan_lean.py`, 33 test functions, 45 tests): seven plans (a move and a hit, a Free Hit this week, a Wildcard, chips later, bought then sold, bought back, a hold).
+  Commit 1 gave step 11f's summary, lanes and rows and the lean screens the same plans and recorded the numbers: the gain, N of 10, the runs, moves, free transfers, hits, captain, chip, the holders per week, the sentences and the played cells.
+  After the old code went, the tests check the lean screens against the recorded numbers, in the numbers and in the HTML.
+- **The bars:** one bar per stay; a Free Hit player and the returning player get a bar each; a player bought back gets two bars and his name twice; a captain line in each week he is captain; a bar placed by its weeks; hidden players greyed; a move with no place named, not drawn.
+- **The words:** the ring's headline, a hold's faint ring and margin, one move and one hit, a first squad, a plan longer than six weeks, E48's codes, a Free Hit's and a Wildcard's moves named under the key.
+- **The left column:** the projection, the arrow only after the matches finished, the bench, "–"; the line says where the projection comes from (saved, rebuilt, none, failed).
+- **The width:** 3 weeks at 390 px and each column 64 px or more (the arithmetic of the card's paddings).
+- **R18 and R4:** R18's two lines under Plan's Advanced row and under Squad lanes' key (your team), not with the model team; no R4 label on Plan.
+- **The page:** the Advanced index shows the PLAN card and all ten screens are built; Squad lanes with the model team's file (the switch carries back to Plan); Squad lanes with the fake team ID shows R18; no model team file gives step 6a.1's message.
+- **Changed tests:** `test_app_plan.py` keeps step 11f's holders, codes, summary and page tests and checks that the old cards are gone; `test_app_model_team.py`, `test_app_sections.py`, `test_app_nav.py`, `test_app_page.py` and `test_app_record_lean.py` follow the new page.
+- **In Chromium at 390 px, 2×:** the seven images above, and the swipe check (see above).
+
+### What can go wrong
+| Problem | How you see it | What to do |
+|---|---|---|
+| Sticky names break in a browser | The names scroll away with the bars; each bar still carries its name at its start. | Nothing urgent. The screenshot from Chromium is the check; tell the chat which browser. |
+| A long name in a one-week bar | Cut with "…" on the bar. | Read the full name in the moves line under the key or the bar's label. |
+| A Free Hit planned for a later week | Its pill shows on the row; the lanes keep its move as a normal stay (step 11f's rule). | Expected: the plan holds no squad for a later Free Hit. |
+| A number differs from step 11f's | The same-numbers tests fail before the merge. | Do not merge. Fix the part. |
+| The phone scrolls the page sideways | The page moves, not only the weeks. | Do not merge; a padding or the column width changed. |
+| Your team's advice fails | A plain card with the message and R18's lines. The switch still opens the model team. | Tell the chat with the message. |
 | A screen fails | The tab bar still shows (step 11.1b); a message names the part that failed. | Report the error to the chat. |
