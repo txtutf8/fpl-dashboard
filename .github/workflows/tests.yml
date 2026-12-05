@@ -18,4 +18,6 @@ jobs:
           cache: pip
       # app/requirements.txt = requirements.txt + Streamlit (the step 5 tests run the page).
       - run: pip install -r app/requirements.txt -r requirements-dev.txt
-      - run: python -m pytest -q
+      # 5 Dec 2026: on every core. One worker per core (-n auto); each test file stays on one worker (--dist loadfile),
+      # so a file's shared set-up runs once. The suite took 16 to 17 min on one core (#81, #83); limit 25.
+      - run: python -m pytest -q -n auto --dist loadfile
