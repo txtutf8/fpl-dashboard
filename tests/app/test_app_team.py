@@ -194,7 +194,7 @@ def test_fpl_not_answering_shows_the_message_and_the_rest_works(team_page):
     at = run(with_secret())
     assert not at.warning and "FPL did not answer. Try again later." in texts(at)  # step 11d: a plain card
     assert fake_fpl.TEAM_ID not in page_dump(at)
-    assert "Tap a player to open his page" in texts(tap(at, "players")) and "Scoreboard" in texts(tap(at, "record"))
+    assert "Tap a player to open his page" in texts(tap(at, "players")) and "How far off" in texts(tap(at, "record"))
 
 
 def test_an_unknown_id_and_a_bad_id_show_messages_without_the_value(team_page):

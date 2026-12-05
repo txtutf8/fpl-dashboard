@@ -4360,7 +4360,8 @@ Hand-made data only: step 4's fake world, step 5's fake saved data, hand-made ba
 - **R4:** How far off's back-test line, Floor to ceiling's back-test line, Too high or too low's label, the line under the Advanced metrics row, and the top line of Back-test by season.
 - **The page:** Record opens on the test and How far off; the open row survives a rerun; one row opens at a time; the back-test says loading first; the model team's row equals step 6a.1's score on hand-made files; the points card is gone from Plan;
   the spot check writes no file; Back-test by season opens every season; the Advanced index shows the RECORD card with two screens.
-- **Changed tests:** nine test files read the new rows in place of the old cards (`test_app_record.py`, `test_app_look.py`, `test_app_live.py`, `test_app_prices.py`, `test_app_spot.py`, `test_app_model_team.py`, `test_app_page.py`, `test_app_nav.py`, `test_app_plan.py`), and two read "How far off" in place of "Scoreboard".
+- **Changed tests:** nine test files read the new rows in place of the old cards (`test_app_record.py`, `test_app_look.py`, `test_app_live.py`, `test_app_prices.py`, `test_app_spot.py`, `test_app_model_team.py`, `test_app_page.py`, `test_app_nav.py`, `test_app_plan.py`), and five read "How far off" in place of "Scoreboard" (`test_app_advice.py`, `test_app_player.py`, `test_app_team.py`, `test_app_projected.py`, `test_app_sections.py`).
+  `test_app_sections.py` also moves Plan's spy from the model team's files to Plan's own HTML (`plan_render`): Record's Model team row now reads those files too.
 - **In Chromium at 390 px, 2×:** Record with each of the six drawn rows open, Spot check with 4 ticks, Back-test by season. Every page is 390 px wide.
 - `python -m src.fpl.record.check`: unchanged (this step changes no table).
 
