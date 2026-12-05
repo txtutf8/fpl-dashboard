@@ -317,8 +317,9 @@ def test_last_points_come_from_step_2s_saved_results():
 
 
 def test_cell_colours_follow_the_design():
-    """Step 11b: the Forecast's five heat steps: under 2, 2-3, 3-4, 4-5, 5 and more; Ink text from step 4."""
-    assert S.cell_colours(1.99) == (S.HEAT[0], S.TEXT)
+    """Step 11b: five heat steps: under 2, 2-3, 3-4, 4-5, 5 and more; Ink text from step 4.
+    Step 11.1b (the electric table): Muted text on step 1, white on 2 and 3."""
+    assert S.cell_colours(1.99) == (S.HEAT[0], S.MUTED)
     assert S.cell_colours(2.0) == (S.HEAT[1], S.TEXT)
     assert S.cell_colours(3.0) == (S.HEAT[2], S.TEXT)
     assert S.cell_colours(4.0) == (S.HEAT[3], S.DARK_TEXT)

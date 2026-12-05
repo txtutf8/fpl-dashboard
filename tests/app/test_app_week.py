@@ -141,7 +141,7 @@ def test_the_runs_of_a_move_are_these_moves_then_hold(moved):
     assert lime_runs(html) == r["n"] and html.count("class='rr'") == 10
     assert f"{r['n']} of 10 runs come out ahead" in html and f"{WV.signed(decided.gain)} pts avg" in html
     assert c["headline"] == "Make 2 transfers. Captain Star Mid."
-    assert "k-call" in html and S.CARDS["call"][0] == S.LIME
+    assert "k-call" in html and S.CARDS["call"][1] == S.SURFACE_HERO  # step 11.1b: the main card's look
 
 
 def test_the_runs_of_a_hold_are_the_best_plans(held):
