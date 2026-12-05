@@ -222,22 +222,30 @@ def codes(order: list[int], names: dict) -> dict[int, str]:
     return out
 
 
-def results(live: L.Live) -> dict[int, dict]:
-    """One gameweek's points and match state per player, from a saved results file or a live read (step 4.5's form)."""
+def results(live: L.Live, proj=None) -> dict[int, dict]:
+    """One gameweek's points and match state per player, from a saved results file or a live read (step 4.5's form).
+    Step 11.1g: with proj (sources.LiveProjection, main's file saved before that deadline) also "expected", his own
+    projection for the matches FPL lists for him (step 4.5.1's rule, team_view.own_projection); None without a row."""
+    from . import team_view as TV
     states = L.player_states(live).set_index("player_id")["state"] if not live.matches.empty else pd.Series(dtype=str)
+    own = TV.own_projection(proj, live.matches) if proj is not None else pd.Series(dtype="float64")
     out = {}
     for pid, tp in zip(live.players["player_id"], live.players["total_points"]):
         if pd.isna(pid):
             continue
         pid = int(pid)
-        out[pid] = {"points": int(tp) if pd.notna(tp) else 0, "state": str(states.get(pid, L.NO_MATCH))}
+        out[pid] = {"points": int(tp) if pd.notna(tp) else 0, "state": str(states.get(pid, L.NO_MATCH)),
+                    "expected": float(own[pid]) if pid in own.index else None}
     return out
 
 
-def played(gameweek: int, players: dict, counted, live: bool) -> dict:
+def played(gameweek: int, players: dict, counted, live: bool, source: str | None = None, failed: bool = False) -> dict:
     """The played column: one gameweek's points per player (players: results() or Week's result inputs), the players
-    who counted for the team that gameweek (its 11; with Bench Boost all 15), and whether it is still being played."""
-    return {"gameweek": int(gameweek), "players": players, "counted": {int(p) for p in counted}, "live": bool(live)}
+    who counted for the team that gameweek (its 11; with Bench Boost all 15), and whether it is still being played.
+    Step 11.1g: source and failed say where the projection under each place comes from (sources.SAVED, REBUILT, None:
+    no file; failed: the file did not load)."""
+    return {"gameweek": int(gameweek), "players": players, "counted": {int(p) for p in counted}, "live": bool(live),
+            "source": source, "failed": bool(failed)}
 
 
 def counted_of(s: L.TeamSoFar) -> set[int]:
@@ -406,11 +414,12 @@ def ahead_words(s: dict) -> str:
 
 # ---------- the model team: what it played, and the deadlines it missed ----------
 
-def model_played(files: dict, gameweek: int, results_of, live: bool = False) -> dict | None:
+def model_played(files: dict, gameweek: int, results_of, live: bool = False, proj=None) -> dict | None:
     """The played column of the model team: the gameweek before its newest file. results_of: that gameweek's results
     (a saved file, or FPL's live answer when it is being played; step 4.5's form; None: none). live: it is still being
     played ("so far"). None: no results, or the team had no squad then (its first file). The decision that played it
-    is step 6a.1's rule (a missed deadline plays the newest earlier file; after a Free Hit, the squad that returns)."""
+    is step 6a.1's rule (a missed deadline plays the newest earlier file; after a Free Hit, the squad that returns).
+    Step 11.1g: proj, main's projection saved before that deadline (step 4.5.1's file), gives each place's "expected"."""
     from src.fpl.record import model_team as RM
     if results_of is None:
         return None
@@ -418,7 +427,8 @@ def model_played(files: dict, gameweek: int, results_of, live: bool = False) -> 
     if decision is None:
         return None
     s = L.team_so_far(RM.picks(decision), RM.chip_of(decision, source), results_of)
-    return played(gameweek - 1, results(results_of), counted_of(s), live)
+    return played(gameweek - 1, results(results_of, proj), counted_of(s), live,
+                  proj.source if proj is not None else None, bool(proj is not None and proj.failed))
 
 
 def no_played_line(sq: Squad, gameweek: int | None) -> str:
