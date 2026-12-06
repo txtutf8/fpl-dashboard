@@ -49,6 +49,7 @@
 | D3 | Noise off the pitch: protests, owners, staff changes (a director of football), contract talk | 🔴 by decision (5 Dec 2026): not an input | dates from the news; not saved | step 4.3, only if club misses line up with such dates. If it hurts a team, it shows in its xG (B9) |
 
 ## Step 4.3: the residual check (planned 30 Nov 2026)
+- Step file (6 Dec 2026): `docs/steps/step-4.3-what-explains-the-misses.md`. It names one group per driver, and fixes the test rules before the first run.
 - Input: step 3d's back-test (past seasons) and later the live record: each player-match with its real minus projected points, split by part (step 4.1).
 - For each driver marked 🔴 or 🟡: does it explain the misses? Measure the average miss in the driver's group (for example penalty takers) and its chance under pure luck.
 - Output: a ranked list, "driver, extra points per match, chance of pure luck, data we have". Build the top ones as challenger variants.

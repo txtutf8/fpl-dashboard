@@ -32,7 +32,7 @@ Build every block of the dashboard sketch that real data can feed now. Then run 
 | 6.1 | 4.6 | The record, automatic and fair: the bar's captain rule worked out by the code, each trader's bank next to its points, last week's points with FPL's automatic substitutions | Tracking, Dashboard | Record, Week |
 | 6.2 | 6a.2 | A model team for each challenger: every model gets a trader, so models are compared on points won | Model, Tracking | Record |
 | 6.3 | 4.4 | Our own stats: analysis only, no change to main | Tracking | none |
-| 6.4 | 4.3 | What explains the misses: a ranked list of challenger ideas, ready before the bar's verdict (early January 2027). Step file after 4.4 is merged | Tracking | Record |
+| 6.4 | 4.3 | What explains the misses: a ranked list of challenger ideas, ready before the bar's verdict (early January 2027). Step file written 6 Dec 2026 (`docs/steps/step-4.3-what-explains-the-misses.md`) | Tracking | Record |
 | 7 | 9 | Other competitions in a simple form: cup and European matches from ClubElo (free) | Data, Model | Players |
 | 8 | Tuning: challengers, markets (8) | After the bar's verdict (early January 2027). 4.4 and 4.3 are built before it (6 Dec 2026) | Tracking, Model | Record |
 Plan (6 Dec 2026): the lean build is done, and step 6c is not built. The order is 4.6 → 6a.2 → 4.4 → 4.3 → the bar's verdict → challengers; 1.4 before 1 Jul 2027.
