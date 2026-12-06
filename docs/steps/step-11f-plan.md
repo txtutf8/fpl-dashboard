@@ -2,7 +2,7 @@
 
 **Result:** what happens to the squad over the next 6 gameweeks, as lanes: one row per squad place, for your team or the model team.
 
-**Status:** Built (4 Dec 2026). After step 11e. Dashboard only (`app/`): not on the hourly jobs' path. Done after Plan loads on Streamlit Cloud with the model team's real GW14 file (watch list).
+**Status:** Done (6 Dec 2026: Plan checked on a phone; step 11.1g replaced its screens). Built 4 Dec 2026. After step 11e. Dashboard only (`app/`): not on the hourly jobs' path. Done after Plan loads on Streamlit Cloud with the model team's real GW14 file (watch list).
 
 **Depends on:** step 11a (the runs), 11b (look, sections), 6b (the plan), 6b.1 (chips), 6a.1 (the model team's saved files), 1.8 (your team). Only their Outputs.
 

@@ -2,7 +2,7 @@
 
 **Result:** Plan answers "where is this going?": a ring with the plan's gain and one row per gameweek. The squad lanes move to an Advanced screen and become bars: one bar per player, his name written once.
 
-**Status:** Built (5 Dec 2026). Done after Plan on Streamlit Cloud (watch list in `docs/steps/README.md`). The last lean electric step. Dashboard only (`app/`): not on the hourly jobs' path.
+**Status:** Done (6 Dec 2026: Plan opens on Your team, and Advanced › Squad lanes works on a phone). Built 5 Dec 2026. The last lean electric step. Dashboard only (`app/`): not on the hourly jobs' path.
 
 **Depends on:** step 11f (Plan's views: the switch, the plan in one squad shape, the holders, the played column), 6b and 6b.1 (the plan, chips), 6a.1 (the model team's saved files), 11a (the runs), 1.8 (your team), 11.1b (look, tab bar, Advanced), 11.1d (Week's advice in its lean form). Only their Outputs.
 

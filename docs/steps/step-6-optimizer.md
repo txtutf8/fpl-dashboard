@@ -14,8 +14,11 @@
 3. **Decide late.** Plan to GW38, but fix only this gameweek's decisions. Plan again after each data update (news, prices, team news).
 4. **The person's knowledge counts.** Inputs: lock a player (keep), ban a player (never buy), mark a player out, set a chip or a transfer by hand.
    Each override is saved, and the Track record scores it against the model's own choice.
+   Not built (6 Dec 2026, `docs/design.md`, "The finished version"): your team is a view, and news the model cannot see belongs to the model (step 12 or a challenger).
 5. **Risk mode.** Default: the most expected points. Later: "chase rank" and "protect rank" use ownership (effective ownership). The same expected points can give a different captain or differential.
+   Waits (6 Dec 2026) for ownership by rank band: step 1.5 or another source.
 6. **The decision journal.** Save each suggestion (gain, "better in N of 10", confidence) and what was done. The Track record splits "right call, bad luck" from "wrong call".
+   Since 6 Dec 2026: the model teams' saved files are the journal (step 6a.1; one team per model from step 6a.2).
 7. **Season replay as the back-test.** Run the optimizer on each past gameweek with only the data known then. Compare its points with simple rules: no transfers, and FPL's own numbers.
 8. **Say when it does not know.** Stale data, a missing deadline copy or a low-confidence projection shows on the page, never a confident number without a note.
 
