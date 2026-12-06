@@ -14,6 +14,8 @@ The numbers of the card "Model team: points" (src/fpl/record/model_team.py): the
 per gameweek; during a live gameweek each team's points so far (step 4.5), marked provisional. Since step 11.1c the
 card is a row on Record (app/record_lean.py, decision 8); before (step 6a.1 to 11f) it sat at the bottom of Plan.
 Before (step 6a.1 to 11e): the newest decision on a pitch (app/pitch.py, deleted in step 11f) with a strip "Plan".
+Step 6a.2: under main's three teams, one line per challenger's team (challenger_tiles: its points since its start,
+main's model team's points over the same gameweeks, the gap, its bank), and its points in each gameweek's line.
 """
 
 from __future__ import annotations
@@ -182,8 +184,9 @@ def bank_text(bank) -> str:
 def banks_line(banks: dict, newest: dict) -> str:
     """Step 4.6 (risk R21), before any gameweek is scored: "Bank after the newest file: Model team £0.0m (GW14) · ...".
     banks: team -> its bank after its newest file; newest: team -> (gameweek, decision). "" with no bank."""
-    parts = [f"{TEAM_NAMES[t]} {bank_text(banks[t]).removeprefix('Bank ')}"
-             + (f" (GW{newest[t][0]})" if t in newest else "") for t in (T.MODEL, T.FPL, T.HOLD) if t in banks]
+    rivals = sorted(t for t in banks if T.is_challenger(t))  # step 6a.2
+    parts = [f"{T.team_name(t)} {bank_text(banks[t]).removeprefix('Bank ')}"
+             + (f" (GW{newest[t][0]})" if t in newest else "") for t in (T.MODEL, T.FPL, T.HOLD, *rivals) if t in banks]
     return f"Bank after the newest file: {' · '.join(parts)}." if parts else ""
 
 
@@ -209,20 +212,45 @@ def tiles(totals: dict, banks: dict | None = None) -> list[tuple[str, str, str]]
     return out
 
 
-def table_rows(by_gw: pd.DataFrame) -> list[dict]:
-    """One row per gameweek, newest first: GW, the three teams' points, the model team's move and captain."""
+def challenger_tiles(lines: list[dict]) -> list[tuple[str, str, str]]:
+    """Step 6a.2: (label, value, sub-line) per challenger's team (src.fpl.record.model_team.challengers), as main's
+    tiles: "Challenger c1", "112 · Bank £0.3m", "Model team 108 in the same 3 gameweeks · gap +4 · since GW16"."""
     out = []
-    for r in by_gw.itertuples(index=False):
-        cap = r.captain if isinstance(r.captain, str) else "–"
-        if r.vice_used:
+    for c in lines:
+        label = T.team_name(c["team"])
+        bank = bank_text(c["bank"])
+        if not c["gameweeks"]:
+            out.append((label, f"– · {bank}", f"started GW{c['start']}, no gameweek scored yet"
+                        + (f" · stopped after GW{c['stopped']}" if c["stopped"] is not None else "")))
+            continue
+        sub = f"since GW{c['since']}"
+        if c["model"] is not None:
+            sign = "+" if c["diff"] >= 0 else "−"
+            sub = (f"Model team {c['model']} in the same {_gws(c['shared'])} · gap {sign}{abs(c['diff'])} · " + sub)
+        if c["stopped"] is not None:
+            sub += f" · stopped after GW{c['stopped']}"
+        out.append((label, f"{c['points']} · {bank}", sub))
+    return out
+
+
+def table_rows(by_gw: pd.DataFrame) -> list[dict]:
+    """One row per gameweek, newest first: GW, the three teams' points, the model team's move and captain.
+    Step 6a.2: with a challenger's team, "challengers": its points that gameweek (None before its start), and its bank
+    in "banks"."""
+    out = []
+    rivals = [c for c in by_gw.columns if T.is_challenger(c)]
+    for r in by_gw.to_dict("records"):
+        cap = r["captain"] if isinstance(r["captain"], str) else "–"
+        if r["vice_used"]:
             cap += " (vice)"
-        chip = getattr(r, "chip", None)
-        banks = {t: getattr(r, f"bank_{t}", None) for t in T.TEAMS}  # step 4.6
-        out.append({"gameweek": int(r.gameweek),
-                    **{t: (None if pd.isna(getattr(r, t)) else int(getattr(r, t))) for t in T.TEAMS},
-                    "move": r.move or ("missed deadline" if r.source == "missed" else "–"), "captain": cap,
+        chip = r.get("chip")
+        banks = {t: r.get(f"bank_{t}") for t in [*T.TEAMS, *rivals]}  # step 4.6
+        out.append({"gameweek": int(r["gameweek"]),
+                    **{t: (None if pd.isna(r[t]) else int(r[t])) for t in T.TEAMS},
+                    "move": r["move"] or ("missed deadline" if r["source"] == "missed" else "–"), "captain": cap,
                     "chip": C.name(chip) if isinstance(chip, str) and chip else "",
-                    "banks": {t: (None if b is None or pd.isna(b) else float(b)) for t, b in banks.items()}})
+                    "banks": {t: (None if b is None or pd.isna(b) else float(b)) for t, b in banks.items()},
+                    **({"challengers": {t: (None if pd.isna(r[t]) else int(r[t])) for t in rivals}} if rivals else {})})
     return out
 
 

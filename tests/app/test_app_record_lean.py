@@ -323,6 +323,57 @@ def test_step_46_the_banks_show_before_any_gameweek_is_scored():
     assert "Bank after" not in body(L.model_team(RM.Score(score_rows().iloc[0:0], {}, {})))  # no file: no bank
 
 
+# ---------- step 6a.2: a line per challenger's team, under main's teams ----------
+
+def challenger_world(tmp_path, monkeypatch, results=(3, 4)):
+    """Main's model team from GW3 (captain 13), a hand-made challenger c1's team from GW4 (captain 14, bank £0.3m),
+    and a hand-made variants file with c1 active. Player p scores p points in each gameweek of results."""
+    from pathlib import Path
+
+    from src.fpl import load
+    from test_app_model_team import decision as made
+    rows = [{"player_id": p, "gameweek": g, "minutes": 90, "total_points": p} for g in results for p in range(1, 17)]
+    rows = pd.DataFrame(rows, columns=["player_id", "gameweek", "minutes", "total_points"])
+    monkeypatch.setattr(load, "player_gameweeks", lambda as_of=None, data_dir=None: rows)
+    gw4 = {"deadline": "2026-08-22T10:00:00Z", "saved_at": "2026-08-22T08:00:00Z"}
+    write(tmp_path, {**made(3, start=3), "bank": 0.0})
+    write(tmp_path, {**made(4, start=3, **gw4), "bank": 0.0})
+    write(tmp_path, {**made(4, team="model-c1", start=4, **gw4), "captain": 14, "vice": 13, "variant": "c1",
+                     "bank": 0.3})
+    real = json.loads((Path(__file__).resolve().parents[2] / "config" / "variants.json").read_text())
+    main = next(v for v in real["variants"] if v["role"] == "main")
+    c1 = {**main, "name": "c1", "role": "challenger", "start_gameweek": 4, "description": "hand-made challenger",
+          "settings": {**main["settings"], "assists_per_goal": 0.85}}
+    path = tmp_path / "variants.json"
+    path.write_text(json.dumps({"variants": [main, c1]}))
+    return RM.score(tmp_path, path)
+
+
+def test_step_6a2_a_challengers_line_from_a_hand_made_file(tmp_path, monkeypatch):
+    """c1's team scores 98 in GW4 (the 11's 84 points, captain 14 twice); main's model team 97 (captain 13). The open
+    row: a tile under main's, and c1's points in GW4's line. The closed row's value line is unchanged."""
+    row = L.model_team(challenger_world(tmp_path, monkeypatch))
+    assert row.body["challengers"] == [("Challenger c1", "98 · Bank £0.3m",
+                                        "Model team 97 in the same 1 gameweek · gap +1 · since GW4")]
+    assert row.value == "Model team 194" and row.body["tiles"][0][1] == "194 · Bank £0.0m"
+    new = body(row)
+    assert "<b>Challenger c1</b> 98 · Bank £0.3m" in new
+    assert new.index("<b>Model team</b>") < new.index("<b>Challenger c1</b>") < new.index("By gameweek")
+    gw4 = new[new.index("<b>GW4</b>"):new.index("<b>GW3</b>")]
+    gw3 = new[new.index("<b>GW3</b>"):]
+    assert "Model team 97 · No transfers – · FPL&#x27;s numbers – · Challenger c1 98" in gw4
+    assert "Bank after: Model team £0.0m · Challenger c1 £0.3m" in gw4
+    assert "Challenger c1" not in gw3.split("</li>")[0]  # before its start: no line for it
+
+
+def test_step_6a2_a_challengers_line_before_any_gameweek_is_scored(tmp_path, monkeypatch):
+    row = L.model_team(challenger_world(tmp_path, monkeypatch, results=()))
+    assert row.value == "No gameweek is scored yet"
+    assert row.body["challengers"] == [("Challenger c1", "– · Bank £0.3m", "started GW4, no gameweek scored yet")]
+    assert row.body["banks"] == "Bank after the newest file: Model team £0.0m (GW4) · Challenger c1 £0.3m (GW4)."
+    assert "<b>Challenger c1</b> – · Bank £0.3m" in body(row)
+
+
 # ---------- the status words (lean decision 7): a test per row and per word ----------
 
 def test_the_words_and_their_tones():

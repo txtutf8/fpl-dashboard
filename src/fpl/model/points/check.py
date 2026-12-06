@@ -179,16 +179,20 @@ def check_saved(files: pd.DataFrame, data_dir: Path = load.DATA_DIR) -> list[tup
     return out
 
 
-def check_model_team(data_dir: Path = load.DATA_DIR, now: pd.Timestamp | None = None) -> list[tuple[str, str]]:
-    """Step 6a.1: a file per team for each passed deadline since its start, each saved before its deadline."""
+def check_model_team(data_dir: Path = load.DATA_DIR, now: pd.Timestamp | None = None,
+                     variants_file: Path | None = None) -> list[tuple[str, str]]:
+    """Step 6a.1: a file per team for each passed deadline since its start, each saved before its deadline.
+    Step 6a.2: each active challenger's team too, from its variant's start_gameweek (a missed deadline is INFO); a
+    challenger's team that stopped is checked up to its newest file."""
     now = pd.Timestamp.now(tz="UTC") if now is None else now
     gameweeks = load.gameweeks(data_dir=data_dir)
-    found = model_team.coverage(data_dir, gameweeks, now)
+    rivals = {t: v.start_gameweek for t, v in model_team.active_challengers(variants_file).items()}
+    found = model_team.coverage(data_dir, gameweeks, now, rivals)
     if not any(c["files"] or c["error"] for c in found.values()):
         nxt = save.next_deadline(gameweeks, now)
         when = f" before the GW{nxt[0]} deadline ({nxt[1]:%a %d %b %Y %H:%M} UTC)" if nxt else ""
         return [("INFO", f"Model team: no saved decision yet. The save job saves the first{when}.")]
-    out = []
+    out, notes = [], []  # notes (step 6a.2): a challenger's team that stopped, or has no file yet
     for team, c in found.items():
         name = f"Model team ({team})"
         if c["error"]:
@@ -200,12 +204,18 @@ def check_model_team(data_dir: Path = load.DATA_DIR, now: pd.Timestamp | None = 
         if c["missed"]:
             out.append(("INFO", f"{name}: missed {', '.join(f'GW{g}' for g in c['missed'])}. The team kept its last "
                                 "squad, 11 and captain, and gained a free transfer."))
+        if c.get("stopped") is not None:
+            notes.append(("INFO", f"{name}: {model_team.variant_of(team)} is not an active challenger. The team "
+                                  f"stopped after GW{c['stopped']}; its files stay."))
+        elif model_team.is_challenger(team) and not c["files"] and not c["missed"]:
+            notes.append(("INFO", f"{name}: no file yet. Its first is saved before the GW{c['start']} deadline "
+                                  "(its variant's start_gameweek)."))
     if not out:
         start = min(c["start"] for c in found.values() if c["start"] is not None)
         n = sum(len(c["files"]) for c in found.values())
         out.append(("OK", f"Model team: {n} files ({', '.join(t for t, c in found.items() if c['files'])}; from "
                           f"GW{start}), one per passed deadline since the start, each saved before its deadline."))
-    return out
+    return out + notes
 
 
 def check_backtest(bt: pd.DataFrame) -> list[tuple[str, str]]:

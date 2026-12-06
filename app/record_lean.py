@@ -546,6 +546,8 @@ def model_team(score, live_line: str = "", live_note: str = "") -> Row:
     """The model team (Forecast decision 1): "Model team 49 · FPL's numbers 50 · No transfers 47"; "Ahead" or "Behind"
     against FPL's numbers over the gameweeks both have, "Level" when equal. Open: three running totals and step
     6a.1's table. score: src.fpl.record.model_team.Score.
+    Step 6a.2: body["challengers"]: one tile per challenger's team (MV.challenger_tiles), shown under main's tiles; each
+    gameweek's line adds its points. The closed row's value line is unchanged.
     Step 4.6 (risk R21): each team's tile shows its bank after its newest file next to its total ("49 · Bank £0.0m"),
     and each gameweek its banks, so a lead that comes from money left unspent shows. Before the first scored
     gameweek: one line with each team's bank after its newest file."""
@@ -554,6 +556,8 @@ def model_team(score, live_line: str = "", live_note: str = "") -> Row:
 
     from . import model_team_view as MV
     body = {"live_line": live_line, "live_note": live_note, "note": MV.SCORE_NOTE}
+    if score is not None:  # step 6a.2: one line per challenger's team, under main's teams
+        body["challengers"] = MV.challenger_tiles(RM.challengers(score))
     if score is None or score.rows.empty:
         body["empty"] = MV.NO_SCORE if score is not None and score.files.get(T.MODEL) else MV.NO_FILE
         if score is not None:  # step 4.6: the banks show before the first scored gameweek too

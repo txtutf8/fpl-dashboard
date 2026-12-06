@@ -1,0 +1,20 @@
+Next deadline: GW13, Sat 05 Dec 2026 11:00 UTC.
+main: saved projections/main/gw13.csv.gz (160 rows, 23 players, GW13 to GW19).
+Model team (model): saved model_team/model/gw13.json (first squad, bank £7.0m, Bench Boost, captain Dear Mid, free transfers –, plan to GW18: 2 later moves; decided in N s).
+Model team (hold): saved model_team/hold/gw13.json (first squad, bank £7.0m, captain Dear Mid, free transfers –; decided in N s).
+Model team (fpl): saved model_team/fpl/gw13.json (first squad, bank £9.5m, Bench Boost, captain Dear Mid, free transfers –, plan to GW13: 0 later moves; decided in N s).
+Next deadline: GW14, Sat 12 Dec 2026 11:00 UTC.
+main: saved projections/main/gw14.csv.gz (137 rows, 23 players, GW14 to GW19).
+Model team (model): saved model_team/model/gw14.json (move Mid B → Mid D, +23.3, Triple Captain, captain Mid D, free transfers 1, plan to GW19: 4 later moves; decided in N s).
+Model team (hold): saved model_team/hold/gw14.json (no transfers, captain Club 1 Def, free transfers 1; decided in N s).
+Model team (fpl): saved model_team/fpl/gw14.json (hold, Triple Captain, captain Dear Mid, free transfers 1, plan to GW14: 0 later moves; decided in N s).
+Next deadline: GW15, Sat 19 Dec 2026 11:00 UTC.
+main: saved projections/main/gw15.csv.gz (109 rows, 23 players, GW15 to GW19).
+Model team (model): saved model_team/model/gw15.json (hold, captain Mid D, free transfers 1, plan to GW20: 0 later moves; decided in N s).
+Model team (hold): saved model_team/hold/gw15.json (no transfers, captain Striker A, free transfers 2; decided in N s).
+Model team (fpl): saved model_team/fpl/gw15.json (hold, captain Dear Mid, free transfers 2, plan to GW15: 0 later moves; decided in N s).
+Next deadline: GW15, Sat 19 Dec 2026 11:00 UTC.
+main: refreshed projections/main/gw15.csv.gz (109 rows, 23 players, GW15 to GW19).
+Model team (model): refreshed model_team/model/gw15.json (hold, captain Mid D, free transfers 1, plan to GW20: 0 later moves; decided in N s).
+Model team (hold): refreshed model_team/hold/gw15.json (no transfers, captain Striker A, free transfers 2; decided in N s).
+Model team (fpl): refreshed model_team/fpl/gw15.json (hold, captain Dear Mid, free transfers 2, plan to GW15: 0 later moves; decided in N s).

@@ -1,0 +1,823 @@
+{
+  "bank": 8.5,
+  "bench": [
+    207,
+    206,
+    104,
+    106
+  ],
+  "captain": 111,
+  "chip": "3xc",
+  "chip_decision": {
+    "best": {
+      "better_in": 9,
+      "chip": "3xc",
+      "gain": 6.62,
+      "last": true,
+      "passes": true,
+      "runs": [
+        0.0,
+        1.0,
+        2.0,
+        3.0,
+        5.0,
+        7.0,
+        8.0,
+        10.0,
+        12.0,
+        16.0
+      ],
+      "set": 1,
+      "share": 0.9
+    },
+    "captain": 111,
+    "chip": "3xc",
+    "planned": [
+      {
+        "chip": "wildcard",
+        "gameweek": null,
+        "kind": "not planned",
+        "set": 1
+      },
+      {
+        "chip": "freehit",
+        "gameweek": null,
+        "kind": "not planned",
+        "set": 1
+      },
+      {
+        "chip": "3xc",
+        "gameweek": 14,
+        "kind": "now",
+        "set": 1
+      },
+      {
+        "chip": "wildcard",
+        "gameweek": null,
+        "kind": "hold",
+        "set": 2
+      },
+      {
+        "chip": "freehit",
+        "gameweek": null,
+        "kind": "hold",
+        "set": 2
+      },
+      {
+        "chip": "bboost",
+        "gameweek": 16,
+        "kind": "planned",
+        "set": 2
+      },
+      {
+        "chip": "3xc",
+        "gameweek": 17,
+        "kind": "planned",
+        "set": 2
+      }
+    ],
+    "played": {
+      "better_in": 9,
+      "chip": "3xc",
+      "gain": 6.62,
+      "last": true,
+      "passes": true,
+      "runs": [
+        0.0,
+        1.0,
+        2.0,
+        3.0,
+        5.0,
+        7.0,
+        8.0,
+        10.0,
+        12.0,
+        16.0
+      ],
+      "set": 1,
+      "share": 0.9
+    },
+    "returns_to": null,
+    "sets": [
+      {
+        "deadlines_left": 1,
+        "left": 3,
+        "set": 1,
+        "stop": 14
+      }
+    ],
+    "settings": {
+      "chip_min_gain": 2.0,
+      "chip_min_share": 0.7,
+      "wildcard_min_gain": 6.0,
+      "wildcard_min_share": 0.8
+    },
+    "skipped": [
+      15,
+      16,
+      17,
+      18,
+      19
+    ],
+    "status": "play",
+    "values": [
+      {
+        "chip": "3xc",
+        "gameweek": 14,
+        "value": 6.62
+      },
+      {
+        "chip": "freehit",
+        "gameweek": 14,
+        "value": 0.0
+      },
+      {
+        "chip": "wildcard",
+        "gameweek": 14,
+        "value": 2.145
+      },
+      {
+        "chip": "3xc",
+        "gameweek": 15,
+        "value": 6.53
+      },
+      {
+        "chip": "bboost",
+        "gameweek": 15,
+        "value": 0.0
+      },
+      {
+        "chip": "3xc",
+        "gameweek": 16,
+        "value": 6.135
+      },
+      {
+        "chip": "bboost",
+        "gameweek": 16,
+        "value": 11.025
+      },
+      {
+        "chip": "3xc",
+        "gameweek": 17,
+        "value": 7.315
+      },
+      {
+        "chip": "bboost",
+        "gameweek": 17,
+        "value": 11.225
+      },
+      {
+        "chip": "3xc",
+        "gameweek": 18,
+        "value": 5.995
+      },
+      {
+        "chip": "bboost",
+        "gameweek": 18,
+        "value": 8.265
+      },
+      {
+        "chip": "3xc",
+        "gameweek": 19,
+        "value": 6.8
+      },
+      {
+        "chip": "bboost",
+        "gameweek": 19,
+        "value": 5.115
+      }
+    ]
+  },
+  "chips": [
+    {
+      "name": "wildcard",
+      "set": 1,
+      "start": 2,
+      "status": "left",
+      "stop": 14,
+      "used_in": null
+    },
+    {
+      "name": "freehit",
+      "set": 1,
+      "start": 2,
+      "status": "left",
+      "stop": 14,
+      "used_in": null
+    },
+    {
+      "name": "bboost",
+      "set": 1,
+      "start": 1,
+      "status": "used",
+      "stop": 14,
+      "used_in": 13
+    },
+    {
+      "name": "3xc",
+      "set": 1,
+      "start": 1,
+      "status": "used",
+      "stop": 14,
+      "used_in": 14
+    },
+    {
+      "name": "wildcard",
+      "set": 2,
+      "start": 15,
+      "status": "left",
+      "stop": 38,
+      "used_in": null
+    },
+    {
+      "name": "freehit",
+      "set": 2,
+      "start": 15,
+      "status": "left",
+      "stop": 38,
+      "used_in": null
+    },
+    {
+      "name": "bboost",
+      "set": 2,
+      "start": 15,
+      "status": "left",
+      "stop": 38,
+      "used_in": null
+    },
+    {
+      "name": "3xc",
+      "set": 2,
+      "start": 15,
+      "status": "left",
+      "stop": 38,
+      "used_in": null
+    }
+  ],
+  "code_version": "abc1234",
+  "deadline_time": "2026-12-12T11:00:00Z",
+  "expected": 66.7596,
+  "first_squad_swaps": null,
+  "formation": [
+    3,
+    5,
+    2
+  ],
+  "free_transfers": 1,
+  "gameweek": 14,
+  "hit": 0,
+  "horizon": [
+    14,
+    15,
+    16,
+    17,
+    18,
+    19
+  ],
+  "missed": [],
+  "model_clock": "2026-12-12T09:00:00Z",
+  "moves": [
+    {
+      "bank_after": 8.5,
+      "better_in": 7,
+      "gain": 23.09,
+      "in": 111,
+      "in_name": "Mid D",
+      "out": 109,
+      "out_name": "Mid B",
+      "runs": [
+        -31.0,
+        -13.0,
+        -9.0,
+        6.86,
+        15.57,
+        21.0,
+        32.0,
+        40.0,
+        49.43,
+        66.0
+      ],
+      "share": 0.795,
+      "suggested": true
+    },
+    {
+      "bank_after": 7.5,
+      "better_in": 7,
+      "gain": 21.975,
+      "in": 111,
+      "in_name": "Mid D",
+      "out": 110,
+      "out_name": "Mid C",
+      "runs": [
+        -29.0,
+        -10.0,
+        -2.0,
+        6.0,
+        11.71,
+        21.0,
+        33.0,
+        39.0,
+        49.57,
+        67.0
+      ],
+      "share": 0.775
+    },
+    {
+      "bank_after": 9.5,
+      "better_in": 7,
+      "gain": 21.28,
+      "in": 111,
+      "in_name": "Mid D",
+      "out": 108,
+      "out_name": "Mid A",
+      "runs": [
+        -28.0,
+        -12.0,
+        -2.0,
+        7.0,
+        13.0,
+        22.0,
+        34.0,
+        43.0,
+        49.0,
+        66.0
+      ],
+      "share": 0.735
+    }
+  ],
+  "numbers": "xpts",
+  "plan": {
+    "best": {
+      "better_in": 7,
+      "gain": 23.29,
+      "hits": 0,
+      "later": 4,
+      "now": [
+        {
+          "in": 111,
+          "in_name": "Mid D",
+          "out": 109,
+          "out_name": "Mid B"
+        }
+      ],
+      "runs": [
+        -35.0,
+        -16.0,
+        -4.0,
+        7.71,
+        15.0,
+        21.57,
+        34.0,
+        40.43,
+        50.86,
+        70.29
+      ],
+      "share": 0.785,
+      "this_week": {
+        "better_in": 7,
+        "gain": 23.09,
+        "hits": 0,
+        "runs": [
+          -31.0,
+          -13.0,
+          -9.0,
+          6.86,
+          15.57,
+          21.0,
+          32.0,
+          40.0,
+          49.43,
+          66.0
+        ],
+        "share": 0.795
+      }
+    },
+    "followed": {
+      "better_in": 7,
+      "gain": 23.29,
+      "hits": 0,
+      "later": 4,
+      "now": [
+        {
+          "in": 111,
+          "in_name": "Mid D",
+          "out": 109,
+          "out_name": "Mid B"
+        }
+      ],
+      "runs": [
+        -35.0,
+        -16.0,
+        -4.0,
+        7.71,
+        15.0,
+        21.57,
+        34.0,
+        40.43,
+        50.86,
+        70.29
+      ],
+      "share": 0.785,
+      "this_week": {
+        "better_in": 7,
+        "gain": 23.09,
+        "hits": 0,
+        "runs": [
+          -31.0,
+          -13.0,
+          -9.0,
+          6.86,
+          15.57,
+          21.0,
+          32.0,
+          40.0,
+          49.43,
+          66.0
+        ],
+        "share": 0.795
+      }
+    },
+    "passes": true,
+    "plans": 50,
+    "settings": {
+      "beam": 20,
+      "chip_min_gain": 2.0,
+      "chip_min_share": 0.7,
+      "draws": 200,
+      "hit_min_gain": 2.0,
+      "hit_min_share": 0.8,
+      "horizon": 6,
+      "max_moves": 2,
+      "min_gain": 1.0,
+      "min_share": 0.7,
+      "pair_pool": 12,
+      "seed": 20261130,
+      "singles": 30,
+      "wildcard_min_gain": 6.0,
+      "wildcard_min_share": 0.8
+    },
+    "status": "move",
+    "weeks": [
+      {
+        "bank": 8.5,
+        "captain": 111,
+        "captain_name": "Mid D",
+        "chip": "3xc",
+        "expected": 67.025,
+        "fixed": true,
+        "free_transfers": 1,
+        "gameweek": 14,
+        "hit": 0,
+        "moves": [
+          {
+            "in": 111,
+            "in_name": "Mid D",
+            "out": 109,
+            "out_name": "Mid B"
+          }
+        ],
+        "vice": 204
+      },
+      {
+        "bank": 8.5,
+        "captain": 111,
+        "captain_name": "Mid D",
+        "chip": null,
+        "expected": 45.215,
+        "fixed": false,
+        "free_transfers": 1,
+        "gameweek": 15,
+        "hit": 0,
+        "moves": [],
+        "vice": 113
+      },
+      {
+        "bank": 8.5,
+        "captain": 111,
+        "captain_name": "Mid D",
+        "chip": "bboost",
+        "expected": 51.745,
+        "fixed": false,
+        "free_transfers": 2,
+        "gameweek": 16,
+        "hit": 0,
+        "moves": [],
+        "vice": 202
+      },
+      {
+        "bank": 8.5,
+        "captain": 111,
+        "captain_name": "Mid D",
+        "chip": "3xc",
+        "expected": 53.995,
+        "fixed": false,
+        "free_transfers": 3,
+        "gameweek": 17,
+        "hit": 0,
+        "moves": [],
+        "vice": 202
+      },
+      {
+        "bank": 10.5,
+        "captain": 111,
+        "captain_name": "Mid D",
+        "chip": null,
+        "expected": 51.55,
+        "fixed": false,
+        "free_transfers": 4,
+        "gameweek": 18,
+        "hit": 0,
+        "moves": [
+          {
+            "in": 102,
+            "in_name": "Keeper B",
+            "out": 101,
+            "out_name": "Keeper A"
+          },
+          {
+            "in": 205,
+            "in_name": "Back F",
+            "out": 104,
+            "out_name": "Back B"
+          }
+        ],
+        "vice": 202
+      },
+      {
+        "bank": 12.0,
+        "captain": 111,
+        "captain_name": "Mid D",
+        "chip": null,
+        "expected": 51.985,
+        "fixed": false,
+        "free_transfers": 3,
+        "gameweek": 19,
+        "hit": 0,
+        "moves": [
+          {
+            "in": 112,
+            "in_name": "Mid E",
+            "out": 110,
+            "out_name": "Mid C"
+          },
+          {
+            "in": 107,
+            "in_name": "Back E",
+            "out": 205,
+            "out_name": "Back F"
+          }
+        ],
+        "vice": 202
+      }
+    ]
+  },
+  "players_saved_at": "2026-12-01T05:00:00Z",
+  "players_source": "daily",
+  "problem": "",
+  "returns_to": null,
+  "saved_at": "2026-12-12T09:00:00Z",
+  "settings": {
+    "beam": 20,
+    "chip_min_gain": 2.0,
+    "chip_min_share": 0.7,
+    "draws": 200,
+    "hit_min_gain": 2.0,
+    "hit_min_share": 0.8,
+    "horizon": 6,
+    "max_moves": 2,
+    "min_gain": 1.0,
+    "min_share": 0.7,
+    "pair_pool": 12,
+    "seed": 20261130,
+    "singles": 30,
+    "wildcard_min_gain": 6.0,
+    "wildcard_min_share": 0.8
+  },
+  "squad": [
+    {
+      "buy_price": 5.0,
+      "chance": null,
+      "club": 1,
+      "name": "Keeper A",
+      "player_id": 101,
+      "playing": true,
+      "points": 6.2343,
+      "position": "GK",
+      "price": 5.0,
+      "selling_price": 5.0,
+      "status": "a"
+    },
+    {
+      "buy_price": 4.5,
+      "chance": null,
+      "club": 8,
+      "name": "Keeper C",
+      "player_id": 207,
+      "playing": true,
+      "points": 2.8691,
+      "position": "GK",
+      "price": 4.5,
+      "selling_price": 4.5,
+      "status": "a"
+    },
+    {
+      "buy_price": 5.5,
+      "chance": null,
+      "club": 1,
+      "name": "Back A",
+      "player_id": 103,
+      "playing": true,
+      "points": 5.8245,
+      "position": "DEF",
+      "price": 5.5,
+      "selling_price": 5.5,
+      "status": "a"
+    },
+    {
+      "buy_price": 5.0,
+      "chance": null,
+      "club": 3,
+      "name": "Back B",
+      "player_id": 104,
+      "playing": true,
+      "points": 3.0951,
+      "position": "DEF",
+      "price": 5.0,
+      "selling_price": 5.0,
+      "status": "a"
+    },
+    {
+      "buy_price": 4.5,
+      "chance": null,
+      "club": 4,
+      "name": "Back C",
+      "player_id": 105,
+      "playing": true,
+      "points": 5.6542,
+      "position": "DEF",
+      "price": 4.5,
+      "selling_price": 4.5,
+      "status": "a"
+    },
+    {
+      "buy_price": 4.5,
+      "chance": null,
+      "club": 5,
+      "name": "Back D",
+      "player_id": 106,
+      "playing": true,
+      "points": 2.5099,
+      "position": "DEF",
+      "price": 4.5,
+      "selling_price": 4.5,
+      "status": "a"
+    },
+    {
+      "buy_price": 4.0,
+      "chance": null,
+      "club": 1,
+      "name": "Club 1 Def",
+      "player_id": 204,
+      "playing": true,
+      "points": 6.3272,
+      "position": "DEF",
+      "price": 4.0,
+      "selling_price": 4.0,
+      "status": "a"
+    },
+    {
+      "buy_price": 8.0,
+      "chance": null,
+      "club": 2,
+      "name": "Mid A",
+      "player_id": 108,
+      "playing": true,
+      "points": 3.7631,
+      "position": "MID",
+      "price": 8.0,
+      "selling_price": 8.0,
+      "status": "a"
+    },
+    {
+      "buy_price": 6.0,
+      "chance": null,
+      "club": 4,
+      "name": "Mid C",
+      "player_id": 110,
+      "playing": true,
+      "points": 5.9608,
+      "position": "MID",
+      "price": 6.0,
+      "selling_price": 6.0,
+      "status": "a"
+    },
+    {
+      "buy_price": 5.5,
+      "chance": null,
+      "club": 5,
+      "name": "Mid D",
+      "player_id": 111,
+      "playing": true,
+      "points": 6.6457,
+      "position": "MID",
+      "price": 5.5,
+      "selling_price": 5.5,
+      "status": "a"
+    },
+    {
+      "buy_price": 5.0,
+      "chance": null,
+      "club": 8,
+      "name": "Star Mid",
+      "player_id": 201,
+      "playing": true,
+      "points": 5.5258,
+      "position": "MID",
+      "price": 5.0,
+      "selling_price": 5.0,
+      "status": "a"
+    },
+    {
+      "buy_price": 12.0,
+      "chance": null,
+      "club": 7,
+      "name": "Dear Mid",
+      "player_id": 202,
+      "playing": true,
+      "points": 5.869,
+      "position": "MID",
+      "price": 12.0,
+      "selling_price": 12.0,
+      "status": "a"
+    },
+    {
+      "buy_price": 9.0,
+      "chance": null,
+      "club": 6,
+      "name": "Striker A",
+      "player_id": 113,
+      "playing": true,
+      "points": 4.5453,
+      "position": "FWD",
+      "price": 9.0,
+      "selling_price": 9.0,
+      "status": "a"
+    },
+    {
+      "buy_price": 7.0,
+      "chance": null,
+      "club": 8,
+      "name": "Striker B",
+      "player_id": 114,
+      "playing": true,
+      "points": 3.7639,
+      "position": "FWD",
+      "price": 7.0,
+      "selling_price": 7.0,
+      "status": "a"
+    },
+    {
+      "buy_price": 6.0,
+      "chance": null,
+      "club": 3,
+      "name": "Striker D",
+      "player_id": 206,
+      "playing": true,
+      "points": 3.1999,
+      "position": "FWD",
+      "price": 6.0,
+      "selling_price": 6.0,
+      "status": "a"
+    }
+  ],
+  "start_gameweek": 13,
+  "starters": [
+    101,
+    204,
+    103,
+    105,
+    111,
+    110,
+    202,
+    201,
+    108,
+    113,
+    114
+  ],
+  "state_from": 13,
+  "status": "move",
+  "team": "model",
+  "transfers": [
+    {
+      "in": 111,
+      "in_name": "Mid D",
+      "out": 109,
+      "out_name": "Mid B",
+      "price": 5.5,
+      "selling_price": 7.0
+    }
+  ],
+  "transfers_made": 1,
+  "variant": "main",
+  "vice": 204
+}

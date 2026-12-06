@@ -24,6 +24,11 @@ counts too). After a Free Hit: the bank of the squad that returns (`returns_to`)
 During a live gameweek: step 4.5's points so far (src.fpl.live.team_so_far): the 11, the captain twice, no automatic
 substitutions until the end. Provisional.
 
+Step 6a.2: each challenger's team (model-<variant>, src/fpl/optimizer/team.py) is scored as the model team, from its
+start. A team whose variant is no longer an active challenger stopped: it is scored up to its newest file, no further
+(Score.stopped). challengers() gives one line per challenger's team: its points since its start, main's model team's
+points over the same gameweeks, the gap, and its bank. by_gameweek() adds a column per challenger's team.
+
 Written nowhere: computed from the saved decisions and the results, like the Track record.
 Sphere 3 (tracking): it reads the data and the model team's files; it changes neither.
 """
@@ -198,18 +203,37 @@ class Score:
     files: dict = field(default_factory=dict)  # team -> {gameweek: decision} (proven files only)
     newest: dict = field(default_factory=dict)  # team -> (gameweek, decision): the newest file
     banks: dict = field(default_factory=dict)  # step 4.6: team -> its bank (£m) after its newest file (bank_after)
+    stopped: dict = field(default_factory=dict)  # step 6a.2: a challenger's team that stopped -> its newest file's GW
 
 
-def score(data_dir: Path = load.DATA_DIR) -> Score:
-    """Every team's points in every gameweek with a locked results file, from its start."""
-    files = {t: T.decisions(t, data_dir) for t in TEAMS}
+def stopped_teams(data_dir: Path, variants_file: Path | None = None) -> dict[str, int | None]:
+    """Step 6a.2: each challenger's team whose variant is no longer an active challenger -> the gameweek of its newest
+    file (None: no file counts). A config/variants.json that cannot be read stops no team."""
+    try:
+        active = set(T.active_challengers(variants_file))
+    except (OSError, ValueError):
+        return {}
+    out = {}
+    for team in T.challenger_folders(data_dir):
+        if team not in active:
+            files = T.decisions(team, data_dir)
+            out[team] = max(files) if files else None
+    return out
+
+
+def score(data_dir: Path = load.DATA_DIR, variants_file: Path | None = None) -> Score:
+    """Every team's points in every gameweek with a locked results file, from its start.
+    Step 6a.2: each challenger's team too; a team that stopped is scored up to its newest file."""
+    files = {t: T.decisions(t, data_dir) for t in [*TEAMS, *T.challenger_folders(data_dir)]}
+    stopped = stopped_teams(data_dir, variants_file) if len(files) > len(TEAMS) else {}
     results = _results(data_dir) if any(files.values()) else {}
     rows = []
     for team, saved in files.items():
         if not saved:
             continue
         start = min(int(d["start_gameweek"]) for d in saved.values())
-        for g in sorted(x for x in results if x >= start):
+        end = stopped.get(team) or T.LAST_GAMEWEEK
+        for g in sorted(x for x in results if start <= x <= end):
             decision, source = decision_for(saved, g)
             if decision is None:
                 continue
@@ -228,7 +252,30 @@ def score(data_dir: Path = load.DATA_DIR) -> Score:
                          "bank": bank_after(decision)})
     table = pd.DataFrame(rows, columns=ROW_COLUMNS)
     newest = {t: (max(f), f[max(f)]) for t, f in files.items() if f}
-    return Score(table, files, newest, {t: bank_after(d) for t, (_, d) in newest.items()})
+    return Score(table, files, newest, {t: bank_after(d) for t, (_, d) in newest.items()},
+                 {t: g for t, g in stopped.items() if g is not None})
+
+
+def challengers(sc: Score) -> list[dict]:
+    """Step 6a.2: one line per challenger's team with a file, by name: team, variant, start (its first file's
+    start_gameweek), points and gameweeks (its scored gameweeks), model (main's model team's points over the same
+    gameweeks; None when they share none), shared (how many), diff (its points minus main's, over the shared
+    gameweeks), bank (after its newest file), newest (that file's gameweek) and stopped (the gameweek of its last file,
+    or None while it runs)."""
+    rows = sc.rows
+    main = rows[rows["team"] == T.MODEL].set_index("gameweek")["points"]
+    out = []
+    for team in sorted(t for t, f in sc.files.items() if T.is_challenger(t) and f):
+        own = rows[rows["team"] == team].set_index("gameweek")["points"]
+        both = own.index.intersection(main.index)
+        out.append({"team": team, "variant": T.variant_of(team),
+                    "start": min(int(d["start_gameweek"]) for d in sc.files[team].values()),
+                    "points": int(own.sum()), "gameweeks": len(own), "since": int(own.index.min()) if len(own) else None,
+                    "model": int(main[both].sum()) if len(both) else None, "shared": len(both),
+                    "diff": int(own[both].sum() - main[both].sum()) if len(both) else None,
+                    "bank": sc.banks.get(team), "newest": sc.newest[team][0] if team in sc.newest else None,
+                    "stopped": sc.stopped.get(team)})
+    return out
 
 
 def totals(rows: pd.DataFrame) -> dict:
@@ -260,10 +307,17 @@ def by_gameweek(rows: pd.DataFrame) -> pd.DataFrame:
     captain. Step 4.6: each team's bank after the decision that played the gameweek (bank_<team>)."""
     if rows.empty:
         return pd.DataFrame(columns=["gameweek", *TEAMS, "move", "chip", "captain", "source", *BANK_COLUMNS])
+    rivals = sorted(t for t in rows["team"].unique() if T.is_challenger(t))  # step 6a.2: a column per challenger
     pts = rows.pivot(index="gameweek", columns="team", values="points").reindex(columns=list(TEAMS))
     if "bank" in rows:
         banks = rows.pivot(index="gameweek", columns="team", values="bank").reindex(columns=list(TEAMS))
         pts = pts.join(banks.add_prefix("bank_"))
+    if rivals:
+        more = rows[rows["team"].isin(rivals)]
+        pts = pts.join(more.pivot(index="gameweek", columns="team", values="points").reindex(columns=rivals))
+        if "bank" in rows:
+            pts = pts.join(more.pivot(index="gameweek", columns="team", values="bank").reindex(columns=rivals)
+                           .add_prefix("bank_"))
     model = rows[rows["team"] == T.MODEL].set_index("gameweek")
     chip = model["chip"].reindex(pts.index) if "chip" in model else pd.Series(None, index=pts.index, dtype=object)
     out = pts.assign(move=model["move"].reindex(pts.index).fillna(""), chip=chip,

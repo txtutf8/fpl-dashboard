@@ -22,10 +22,15 @@ window of the next deadline. A green run means the change does not break the sav
    and become the deadline copy. The save job's refresh must pass step 5b's sanity rule and write the file.
    Step 6a.1: each team's decision is refreshed too.
 6. The guard: both jobs at deadline + 1 min. The target's frozen files must not change, and no capture is added.
-   Step 6a.1: the model team's files for the target are frozen too.
+   Step 6a.1: the model team's files for the target are frozen too. Step 6a.2: every team's, challengers' included.
    The collector still writes the hour's price file: prices are not frozen at a deadline.
 In each part the model's clock is the job's clock: the save job fixes it itself (step 3e.1), and each saved meta must
 record it (model_clock). No test patch sets it, so the dry run tests the job's own way.
+
+Step 6a.2: each active challenger's team (data/model_team/model-<variant>/) is checked like the model team in parts 4
+and 5, with its variant's name in the file and its start_from. The real config has no challenger today. To measure the
+save time with hand-made challengers (copies of main with one changed setting, starting at the target):
+    DRY_RUN_CHALLENGERS=1 python -m pytest -q -s tests/test_dry_run.py -k challengers   (1 to 3)
 
 Run it alone, with its report:  python -m pytest -q -s tests/test_dry_run.py
 """
@@ -36,6 +41,7 @@ import copy as copying
 import gzip
 import hashlib
 import json
+import os
 import shutil
 import socket
 import time
@@ -260,7 +266,8 @@ def frozen_files(data_dir: Path, gameweek: int) -> list[Path]:
     out = list((Path(data_dir) / "deadlines" / f"gw{gameweek:02d}").rglob("*"))
     out += list((Path(data_dir) / "projections").glob(f"*/gw{gameweek:02d}.*"))
     out += [model_team.file_path(t, gameweek, data_dir) for t in model_team.TEAMS]
-    return out
+    out += list((Path(data_dir) / model_team.FOLDER).glob(f"{model_team.CHALLENGER}*/gw{gameweek:02d}.json"))  # 6a.2
+    return sorted(set(out))
 
 
 # ---------- step 6a.1's rules for a saved decision ----------
@@ -423,6 +430,7 @@ def dry_run(work: Path, source: Path = REAL_DATA, today: datetime | None = None,
     lines.append(f"FPL's answers: replayed from {fpl.source.name}'s deadline copy (saved {at_text(fpl.saved_at)}), "
                  "with the gameweek flags of each clock. No network.")
     active = [v for v in variants.active(variants_file) if v.start_gameweek <= gameweek]
+    teams = [*model_team.TEAMS, *(model_team.challenger_team(v.name) for v in active if v.role == "challenger")]
     if not active:
         lines.append(f"INFO: no active variant saves GW{gameweek}. The save job is tested only for its guard.")
     me = version.code_version()
@@ -530,22 +538,29 @@ def dry_run(work: Path, source: Path = REAL_DATA, today: datetime | None = None,
                 f" ({' '.join(notes)})" if notes else "") + "; " + team_files(part, when, kind, out, stamp)
 
         def team_files(part: str, when: datetime, kind: str, out: list[str], stamp: str) -> str:
-            """Step 6a.1: each team reported the save or refresh, and its file keeps FPL's rules and the job's meta."""
+            """Step 6a.1: each team reported the save or refresh, and its file keeps FPL's rules and the job's meta.
+            Step 6a.2: each active challenger's team too, with its variant's name and its start_from."""
             done = []
-            for t in model_team.TEAMS:
+            for t in teams:
                 path = model_team.file_path(t, gameweek, data)
                 said = f"Model team ({t}): {kind} {model_team.FOLDER}/{t}/{path.name}"
                 if not any(line.startswith(said) for line in out) or not path.exists():
                     fail(part, when, f"the model team ({t}) did not report '{kind}' for GW{gameweek}. "
                                      f"The job said: {' '.join(out)}")
                 d = json.loads(path.read_text(encoding="utf-8"))
-                found = team_problems(d, gameweek, {"saved_at": stamp, "code_version": me, "model_clock": stamp})
-                found += plan_problems(d, t, gameweek)
-                if t != model_team.HOLD and "chips" not in d:  # step 6b.1: the deadline copy lists FPL's chips
+                want = {"saved_at": stamp, "code_version": me, "model_clock": stamp}
+                if model_team.is_challenger(t):  # step 6a.2: its own variant, and where it started from
+                    want.update({"team": t, "variant": model_team.variant_of(t)})
+                found = team_problems(d, gameweek, want)
+                if model_team.is_challenger(t) and (d.get("start_from") or {}).get("team") != model_team.MODEL:
+                    found.append(f"start_from is {d.get('start_from')!r}, not main's model team")
+                kind_of = model_team.kind(t)
+                found += plan_problems(d, kind_of, gameweek)
+                if kind_of != model_team.HOLD and "chips" not in d:  # step 6b.1: the deadline copy lists FPL's chips
                     found.append("no chips in the file")
-                bad, n_runs = runs_problems(d, t)  # step 11a: the 10 runs next to each share
+                bad, n_runs = runs_problems(d, kind_of)  # step 11a: the 10 runs next to each share
                 found += bad
-                if t == model_team.MODEL and not n_runs:
+                if kind_of == model_team.MODEL and not n_runs:
                     found.append("no runs in the file")
                 if found:
                     fail(part, when, f"the model team's {t}/{path.name} breaks FPL's rules: {'; '.join(found)}.")
@@ -566,7 +581,7 @@ def dry_run(work: Path, source: Path = REAL_DATA, today: datetime | None = None,
         for v in active:
             for path in save.file_paths(v.name, gameweek, data):
                 path.unlink(missing_ok=True)
-        for t in model_team.TEAMS:
+        for t in teams:
             model_team.file_path(t, gameweek, data).unlink(missing_ok=True)
         lines.append(f"Part 4, save job at {at_text(when)} ({offset_text(FIRST)}), first save: "
                      f"{save_job('part 4, the first save', when, 'saved')}.")
@@ -614,6 +629,32 @@ def test_the_dry_run_passes_on_the_real_data(tmp_path, capsys):
     assert report.blocked == []
     assert report.asked and set(report.asked) <= {"bootstrap-static", "fixtures"}
     assert stat_print(REAL_DATA) == real_before, "The dry run changed the real data/."
+
+
+CHALLENGERS = os.environ.get("DRY_RUN_CHALLENGERS", "")
+
+
+@pytest.mark.skipif(CHALLENGERS not in ("1", "2", "3"), reason="opt-in: DRY_RUN_CHALLENGERS=1, 2 or 3 (step 6a.2's "
+                    "timing with hand-made challengers)")
+def test_the_dry_run_with_hand_made_challengers(tmp_path, capsys):
+    """Step 6a.2: the real data with today's main and 1 to 3 hand-made challengers (main's settings, one changed:
+    assists per goal). Each challenger's team starts from main's model team's state at the target deadline. Prints the
+    time; config/variants.json is not changed."""
+    real = json.loads(variants.VARIANTS_FILE.read_text(encoding="utf-8"))
+    main = next(v for v in real["variants"] if v["role"] == "main" and v["active"])
+    extra = [{**main, "name": f"try-{n}", "role": "challenger", "start_gameweek": 1,
+              "description": f"hand-made challenger {n} (step 6a.2's timing)",
+              "settings": {**main["settings"], "assists_per_goal": round(main["settings"]["assists_per_goal"] + d, 2)}}
+             for n, d in zip(range(1, int(CHALLENGERS) + 1), (-0.05, 0.05, -0.1))]
+    path = tmp_path / "variants.json"
+    path.write_text(json.dumps({"variants": [main, *extra]}), encoding="utf-8")
+    report = dry_run(tmp_path, variants_file=path)
+    with capsys.disabled():
+        print(f"\nStep 6a.2 dry run with {CHALLENGERS} hand-made challenger(s):\n  " + "\n  ".join(report.lines))
+    data = tmp_path / "data"
+    for c in extra:
+        d = json.loads(model_team.file_path(model_team.challenger_team(c["name"]), report.gameweek, data).read_text())
+        assert d["variant"] == c["name"] and d["start_from"]["team"] == model_team.MODEL
 
 
 def test_the_dry_run_fails_when_the_engine_raises(tmp_path, monkeypatch):

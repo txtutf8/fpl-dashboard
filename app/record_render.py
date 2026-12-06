@@ -510,19 +510,24 @@ def body_model(r: L.Row) -> str:
     b = r.body
     live = (f"<p class='rc-note prov'><b>{escape(b['live_line'])}</b> {escape(b['live_note'])}</p>"
             if b.get("live_line") else "")
+    rivals = "".join(f"<li><b>{escape(a)}</b> {escape(v)} <span class='rc-subl'>{escape(s)}</span></li>"
+                     for a, v, s in b.get("challengers") or [])  # step 6a.2: under main's teams
     if "empty" in b:
-        return live + _line(escape(b["empty"])) + (_line(escape(b["banks"])) if b.get("banks") else "")
+        return (live + _line(escape(b["empty"])) + (_line(escape(b["banks"])) if b.get("banks") else "")
+                + (f"<ul class='rc-list'>{rivals}</ul>" if rivals else ""))
     tiles = "".join(f"<li><b>{escape(a)}</b> {escape(v)} <span class='rc-subl'>{escape(s)}</span></li>"
-                    for a, v, s in b["tiles"])
+                    for a, v, s in b["tiles"]) + rivals
     chips = any(x.get("chip") for x in b["table"])
     weeks = []
     for x in b["table"]:
-        pts = " · ".join(f"{escape(T.TEAM_NAMES[t])} {num(x[t], 0)}" for t in T.TEAMS)
+        scored = {**{t: x[t] for t in T.TEAMS}, **(x.get("challengers") or {})}
+        pts = " · ".join(f"{escape(T.team_name(t))} {num(p, 0)}" for t, p in scored.items()
+                         if t in T.TEAMS or p is not None)
         chip = f" · chip {escape(x['chip'] or '–')}" if chips else ""
         banks = x.get("banks") or {}
         bank = (f"<span class='rc-subl'>Bank after: " + " · ".join(
-            f"{escape(T.TEAM_NAMES[t])} {MV.bank_text(banks[t]).removeprefix('Bank ')}" for t in T.TEAMS
-            if t in banks and x.get(t) is not None) + "</span>") if any(v is not None for v in banks.values()) else ""
+            f"{escape(T.team_name(t))} {MV.bank_text(banks[t]).removeprefix('Bank ')}" for t in scored
+            if t in banks and scored[t] is not None) + "</span>") if any(v is not None for v in banks.values()) else ""
         weeks.append(f"<li><b>GW{x['gameweek']}</b> {pts}<span class='rc-subl'>Move: {escape(x['move'])} · "
                      f"captain {escape(x['captain'])}{chip}</span>{bank}</li>")
     return (live + running_lines(b["lines"], T.TEAM_NAMES) + f"<ul class='rc-list'>{tiles}</ul>"

@@ -34,6 +34,12 @@ window rule as the projections (save, refresh in the last 3 hours, frozen after 
 guard at write time. A refresh waits when main's refresh failed the sanity rule in this run. The projections never wait
 for the model team: its part runs last, and a failure there is a PROBLEM line, not a crash.
 Step 6b.1: the model team plays chips. FPL's chip windows come from the deadline copy (step 2's load.chips).
+Step 6a.2: a model team for each challenger. Each active variant with role "challenger" gets its own team,
+model-<variant> (data/model_team/model-<variant>/gwNN.json), decided after main's three teams, in the same run, with the
+same inputs and the same model clock, on its own engine settings (team.run_challengers). The same window rule, from its
+variant's start_gameweek. A refresh waits when its own variant's refresh failed the sanity rule in this run. A folder of
+a challenger that is no longer active gets one line: the team stopped, its files stay. With only main active, nothing
+of this runs: the job writes the same files and lines as before.
 
 Dry run (step 3e, the merge check), on a copy of data/ with the clock inside a deadline window:
     python -m src.fpl.model.points.save --now 2026-12-01T17:00Z --data-dir <a copy of data/>
@@ -227,6 +233,27 @@ def _team_plans(gameweek: int, now: datetime, deadline: pd.Timestamp, data_dir: 
     return {t: model_team.plan(t, gameweek, opt, data_dir, rule) for t in model_team.TEAMS}, opt, []
 
 
+def _challenger_plans(active: list, gameweek: int, now: datetime, deadline: pd.Timestamp, data_dir: Path, opt
+                      ) -> dict[str, tuple[str, object]]:
+    """Step 6a.2: team -> (plan, its Variant or None) for each active challenger's team: "starts" before its variant's
+    start_gameweek (or the optimizer's start_gameweek, if later), else the projections' window rule. A challenger's
+    folder whose variant is not an active challenger: "stopped"."""
+    if opt is None:
+        return {}
+    out = {}
+    for v in active:
+        if v.role != "challenger":
+            continue
+        team = model_team.challenger_team(v.name)
+        start = max(v.start_gameweek, opt.start_gameweek or 0)
+        what = "starts" if gameweek < start else decide(now, deadline, model_team.file_path(team, gameweek,
+                                                                                             data_dir).exists())
+        out[team] = (what, v)
+    for team in model_team.challenger_folders(data_dir):
+        out.setdefault(team, ("stopped", None))
+    return out
+
+
 def _run(now: datetime, fixed_at: pd.Timestamp, data_dir: Path, variants_file: Path | None, clock, make_inputs,
          optimizer_file: Path | None = None) -> list[str]:
     found = next_deadline(load.gameweeks(data_dir=data_dir), now)
@@ -245,9 +272,12 @@ def _run(now: datetime, fixed_at: pd.Timestamp, data_dir: Path, variants_file: P
         elif plans[v.name] == "keep":
             lines.append(f"{v.name}: a copy exists. It is refreshed in the last 3 hours.")
     team_plans, opt, problems = _team_plans(gameweek, now, deadline, data_dir, optimizer_file)
-    team_todo = [t for t, what in team_plans.items() if what in ("save", "refresh")]
+    rivals = _challenger_plans(active, gameweek, now, deadline, data_dir, opt)  # step 6a.2
+    team_todo = [t for t, what in [*team_plans.items(), *((t, w) for t, (w, _) in rivals.items())]
+                 if what in ("save", "refresh")]
     if not todo and not team_todo:
-        return lines + problems + model_team.run(team_plans, None, data_dir, {}, clock)
+        return lines + problems + model_team.run(team_plans, None, data_dir, {}, clock) + \
+            model_team.run_challengers({t: w for t, (w, _) in rivals.items()}, {}, data_dir, {}, clock)
     inputs = make_inputs(None, data_dir)  # None = now: everything saved so far
     if inputs.made_for != gameweek:
         raise ValueError(f"The inputs are for GW{inputs.made_for}, the next deadline is GW{gameweek}.")
@@ -278,13 +308,14 @@ def _run(now: datetime, fixed_at: pd.Timestamp, data_dir: Path, variants_file: P
                      f"{csv_path.name} ({len(table):,} rows, {table['player_id'].nunique()} players, "
                      f"GW{table['target_gameweek'].min()} to GW{table['target_gameweek'].max()}).")
     return lines + problems + _model_team(team_plans, opt, refused, gameweek, deadline, inputs, data_dir, fixed_at,
-                                          clock, variants_file)
+                                          clock, variants_file, rivals)
 
 
 def _model_team(team_plans: dict[str, str], opt, refused: set, gameweek: int, deadline: pd.Timestamp,
-                inputs: engine.Inputs, data_dir: Path, fixed_at: pd.Timestamp, clock, variants_file: Path | None
-                ) -> list[str]:
-    """Step 6a.1: the three teams' decisions, on main's projections, from this run's inputs and model clock."""
+                inputs: engine.Inputs, data_dir: Path, fixed_at: pd.Timestamp, clock, variants_file: Path | None,
+                rivals: dict | None = None) -> list[str]:
+    """Step 6a.1: the three teams' decisions, on main's projections, from this run's inputs and model clock.
+    Step 6a.2: then each challenger's team (rivals: team -> (plan, Variant)), on its variant's engine settings."""
     if not team_plans:
         return []
     main = next((v for v in variants.active(variants_file) if v.role == "main"), None)
@@ -299,7 +330,15 @@ def _model_team(team_plans: dict[str, str], opt, refused: set, gameweek: int, de
     windows = load.chips(None, data_dir)  # step 6b.1: FPL's chip windows from the deadline copy
     world = model_team.World(gameweek, deadline, inputs.players, inputs.rows, main.settings, opt, main.name, windows)
     meta = {"code_version": code_version(), "model_clock": model_clock.text(fixed_at)}
-    return lines + model_team.run(team_plans, world, data_dir, meta, clock)
+    lines += model_team.run(team_plans, world, data_dir, meta, clock)
+    if not rivals:
+        return lines
+    # Step 6a.2: each challenger's team. Its variant's refresh failed the sanity rule: the saved decision stays (R2).
+    plans = {t: ("held" if what == "refresh" and v is not None and v.name in refused else what)
+             for t, (what, v) in rivals.items()}
+    worlds = {t: model_team.World(gameweek, deadline, inputs.players, inputs.rows, v.settings, opt, v.name, windows)
+              for t, (_, v) in rivals.items() if plans[t] in ("save", "refresh")}
+    return lines + model_team.run_challengers(plans, worlds, data_dir, meta, clock)
 
 
 def parse_now(text: str) -> datetime:

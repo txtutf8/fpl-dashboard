@@ -42,6 +42,24 @@ FPL's rules (FPL's settings in the GW13 deadline copy, game_config.rules and ele
 (1 + max_extra_free_transfers 4), a 50% sell-on fee on a price rise (transfers_sell_on_fee 0.5).
 Money counts in FPL's unit, £0.1m, as whole numbers.
 
+Step 6a.2 (docs/steps/step-6a.2-model-team-per-variant.md, 6 Dec 2026): a model team for each challenger.
+- Each active variant with role "challenger" in config/variants.json gets its own team, model-<variant>
+  (data/model_team/model-<variant>/gwNN.json). It plays as the model team (the same optimizer and settings, the same
+  window, frozen after the deadline), on the variant's own projections: its World holds the variant's engine settings,
+  so its numbers and its draws are the variant's. Its file is the model team's, with "variant": "<name>" (main's model
+  team writes "variant": "main") and start_from (below).
+- Start: at the first deadline it decides (from its variant's start_gameweek), from main's model team's state there:
+  state_at() on main's files (squad, buy prices, bank, free transfers, chips played; after a Free Hit, the squad that
+  returns). Main's decision at that same deadline does not count: one start for both. Main has no state there: a fresh
+  £100m squad on the variant's numbers, as main's first squad.
+- start_from (every file of a challenger's team): {"team": "model", "gameweek": main's file it started from (None for
+  a fresh squad), "chips_played": main's chips before the start}. state_at() adds those chips to the team's own, so a
+  chip main used before the start stays used.
+- Each later deadline: the team's own newest file, as main's (a missed deadline adds a free transfer). No-transfers and
+  FPL's-numbers teams stay main's only (rule 7). A variant that stops being an active challenger stops its team; its
+  files stay.
+- Main's three teams are unchanged: with only main active the save job writes the same files as before (a test).
+
 Sphere 2 (model and optimizer): it reads the model's rows and its own files, and changes none of them. It imports
 nothing from the tracking or the dashboard, and it never reads FPL (tests/test_spheres.py).
 """
@@ -79,6 +97,7 @@ SELL_ON_FEE = 0.5  # FPL's transfers_sell_on_fee
 HIDDEN_STATUS = "u"  # FPL hides these players: they cannot be bought (app/selectable.py has the same rule; a test)
 EPS = 1e-9
 NUMBERS = {MODEL: "xpts", HOLD: "xpts", FPL: "ep_next"}  # whose numbers each team uses
+CHALLENGER = "model-"  # step 6a.2: a challenger's team is model-<variant> (variant names: a-z, 0-9 and hyphens)
 
 FIRST_SQUAD, MOVE, HOLD_STATUS, NO_MOVE, NO_TRANSFERS = "first squad", "move", "hold", "no move", "no transfers"
 
@@ -100,6 +119,44 @@ def pounds(tenths: int | None) -> float | None:
 
 def _iso(when) -> str:
     return pd.Timestamp(when).tz_convert("UTC").strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+# ---------- step 6a.2: the challengers' teams ----------
+
+def challenger_team(variant: str) -> str:
+    """The team (and its folder) of a challenger variant: model-<variant>."""
+    return f"{CHALLENGER}{variant}"
+
+
+def is_challenger(team: str) -> bool:
+    return str(team).startswith(CHALLENGER)
+
+
+def variant_of(team: str) -> str | None:
+    """The variant of a challenger's team; None for main's three teams."""
+    return str(team)[len(CHALLENGER):] if is_challenger(team) else None
+
+
+def kind(team: str) -> str:
+    """How a team plays: a challenger's team plays as the model team."""
+    return MODEL if is_challenger(team) else team
+
+
+def team_name(team: str) -> str:
+    """"Model team", "No transfers", "FPL's numbers", or "Challenger <variant>"."""
+    return TEAM_NAMES.get(team) or f"Challenger {variant_of(team)}"
+
+
+def challenger_folders(data_dir: Path) -> list[str]:
+    """Every challenger team with a folder in data/model_team/, active or not."""
+    folder = Path(data_dir) / FOLDER
+    return sorted(p.name for p in folder.iterdir() if p.is_dir() and is_challenger(p.name)) if folder.is_dir() else []
+
+
+def active_challengers(variants_file: Path | None = None) -> dict[str, object]:
+    """team -> its Variant, for each active variant with role "challenger" in config/variants.json."""
+    from src.fpl.model.points import variants
+    return {challenger_team(v.name): v for v in variants.active(variants_file) if v.role == "challenger"}
 
 
 # ---------- files ----------
@@ -190,6 +247,13 @@ def played_chips(files: dict[int, dict], before: int) -> list[tuple[str, int]]:
     return sorted((str(d["chip"]), int(g)) for g, d in files.items() if g < before and d.get("chip"))
 
 
+def inherited_chips(decision: dict | None) -> list[tuple[str, int]]:
+    """Step 6a.2: the chips main's model team played before a challenger's team started from its state (the file's
+    start_from). Main's files have none."""
+    start = (decision or {}).get("start_from") or {}
+    return [(str(c), int(g)) for c, g in start.get("chips_played") or []]
+
+
 def state_at(files: dict[int, dict], gameweek: int) -> State | None:
     """The state at a deadline from the team's newest file before it. None: no file (a fresh start).
     Step 6b.1: after a Free Hit the squad, buy prices and bank of `returns_to` come back. After a Wildcard or a Free Hit
@@ -208,7 +272,19 @@ def state_at(files: dict[int, dict], gameweek: int) -> State | None:
     else:
         free = next_free(last.get("free_transfers"), int(last.get("transfers_made") or 0), 1 + len(missed))
     return State(ids, buy, int(round(float(source["bank"]) * 10)), free, int(last["start_gameweek"]), last_gw, missed,
-                 last, played_chips(files, gameweek))
+                 last, sorted(played_chips(files, gameweek) + inherited_chips(last)))
+
+
+def start_state(main_files: dict[int, dict], gameweek: int) -> tuple[State | None, dict]:
+    """Step 6a.2: a challenger's team at its first deadline: main's model team's state there (state_at on main's files:
+    squad, buy prices, bank, free transfers, chips played; after a Free Hit, the squad that returns), with this
+    deadline as its start. (None, ...): main has no state there, so the team starts with a fresh squad.
+    Also the file's start_from: {"team": "model", "gameweek": main's file, "chips_played": [[chip, gameweek], ...]}."""
+    state = state_at(main_files, gameweek)
+    if state is None:
+        return None, {"team": MODEL, "gameweek": None, "chips_played": []}
+    return replace(state, start_gameweek=gameweek), {"team": MODEL, "gameweek": state.state_from,
+                                                      "chips_played": [[c, g] for c, g in state.played]}
 
 
 def first_squad_state(model_files: dict[int, dict], gameweek: int) -> State | None:
@@ -479,10 +555,12 @@ def chip_dict(ch: C.Chips | None) -> dict | None:
 
 
 def decide(team: str, state: State | None, world: World, first: tuple[list[int], int] | None = None,
-           model_chip: str | None = None) -> dict:
+           model_chip: str | None = None, start_from: dict | None = None) -> dict:
     """One team's decision at the deadline, as the file's content (without saved_at, code_version and model_clock).
     state: from state_at() (None: a fresh start). first: the model team's fresh squad of this run, for the
-    no-transfers team's start. model_chip (step 6b.1): the model team's chip this week, for FPL's numbers team."""
+    no-transfers team's start. model_chip (step 6b.1): the model team's chip this week, for FPL's numbers team.
+    Step 6a.2: a challenger's team (model-<variant>) plays as the model team; start_from goes into its file."""
+    team_id, team = team, kind(team)  # the file's team, and how it plays
     numbers = NUMBERS[team]
     g = world.gameweek
     moves, problem, plan, selling = [], "", None, {}
@@ -589,7 +667,7 @@ def decide(team: str, state: State | None, world: World, first: tuple[list[int],
         else {"horizon": 1})
     hit = plan.hit if plan is not None and made_moves and chip not in C.SQUAD_CHIPS else 0
     out = {
-        "team": team, "gameweek": g, "deadline_time": _iso(world.deadline), "start_gameweek": start,
+        "team": team_id, "gameweek": g, "deadline_time": _iso(world.deadline), "start_gameweek": start,
         "status": status, "problem": problem, "numbers": numbers,
         "variant": world.variant if numbers == "xpts" else None,
         "horizon": world.horizon if team == MODEL or state is None and numbers == "xpts" else [g],
@@ -607,6 +685,8 @@ def decide(team: str, state: State | None, world: World, first: tuple[list[int],
                     if team != HOLD else [], "chip_decision": chip_dict(decision) if team == MODEL else (
                         {"follows": MODEL, "model_chip": model_chip} if team == FPL else None),
                     "returns_to": returns_to})
+    if start_from is not None:  # step 6a.2: a challenger's team; main's files have no such field
+        out["start_from"] = start_from
     return out
 
 
@@ -675,6 +755,54 @@ def run(plans: dict[str, str], world: World | None, data_dir: Path, meta: dict, 
     return lines
 
 
+def run_challengers(plans: dict[str, str], worlds: dict[str, World], data_dir: Path, meta: dict, clock) -> list[str]:
+    """Step 6a.2: decide and write each challenger's team with plan "save" or "refresh", on its own World (its
+    variant's engine settings). Other plans give one line each: "starts" (before its variant's start_gameweek), "wait",
+    "keep", "held" (its variant's refresh failed the sanity rule: the saved decision stays) and "stopped" (its variant
+    is no longer an active challenger: its files stay). A team that cannot decide gives a PROBLEM line; the others go
+    on. Main's model team's files give a new team its start (start_state); they are read once."""
+    lines, main_files = [], None
+    for team, what in plans.items():
+        label, variant = f"Model team ({team})", variant_of(team)
+        if what == "starts":
+            lines.append(f"{label}: starts later (the start_gameweek of {variant} in config/variants.json). "
+                         "Nothing to save.")
+        elif what == "wait":
+            lines.append(f"{label}: more than 24 hours to go. Nothing to save.")
+        elif what == "keep":
+            lines.append(f"{label}: a decision exists. It is refreshed in the last 3 hours.")
+        elif what == "held":
+            lines.append(f"{label}: {variant}'s refresh failed the sanity check, so the saved decision stays.")
+        elif what == "stopped":
+            lines.append(f"{label}: {variant} is not an active challenger. The team stopped; its files stay.")
+        if what not in ("save", "refresh") or team not in worlds:
+            continue
+        world, started = worlds[team], time.monotonic()
+        try:
+            state = state_at(decisions(team, data_dir), world.gameweek)
+            if state is None:  # its first deadline (or a refresh of it): main's model team's state at this deadline
+                main_files = decisions(MODEL, data_dir) if main_files is None else main_files
+                state, start_from = start_state(main_files, world.gameweek)
+            else:
+                start_from = (state.last or {}).get("start_from")
+            payload = decide(team, state, world, start_from=start_from)
+        except Exception as err:  # noqa: BLE001 - one team's failure is a PROBLEM line, the rest goes on
+            lines.append(f"PROBLEM: model team ({team}): no decision for GW{world.gameweek}: "
+                         f"{type(err).__name__}: {err}.")
+            continue
+        path = file_path(team, world.gameweek, data_dir)
+        if not write({**payload, **meta}, path, world.deadline, clock):
+            lines.append(f"{label}: the deadline passed during the run. Nothing written (frozen).")
+            continue
+        start = start_from or {}
+        came = (f"from main's GW{start['gameweek']} state" if start.get("gameweek") is not None else "fresh") \
+            if payload["start_gameweek"] == world.gameweek else ""
+        lines.append(f"{label}: {'saved' if what == 'save' else 'refreshed'} {FOLDER}/{team}/{path.name} "
+                     f"({summary(payload)}{', started ' + came if came else ''}; on {variant}'s projections; "
+                     f"decided in {time.monotonic() - started:.0f} s).")
+    return lines
+
+
 def summary(d: dict) -> str:
     """One line about a decision, for the job's report."""
     cap = next((p["name"] for p in d["squad"] if p["player_id"] == d["captain"]), d["captain"])
@@ -702,13 +830,19 @@ def summary(d: dict) -> str:
 
 # ---------- the check: a file for each passed deadline ----------
 
-def coverage(data_dir: Path, gameweeks: pd.DataFrame, now: pd.Timestamp) -> dict[str, dict]:
+def coverage(data_dir: Path, gameweeks: pd.DataFrame, now: pd.Timestamp, challengers: dict[str, int] | None = None
+             ) -> dict[str, dict]:
     """Per team: start (its first file's start_gameweek), files, missed (passed deadlines since the start with no
-    proven file), not_proven (files saved at or after their deadline) and error (a file that cannot be read)."""
+    proven file), not_proven (files saved at or after their deadline) and error (a file that cannot be read).
+    Step 6a.2: challengers: team -> its variant's start_gameweek, for each active challenger; each gets the same entry,
+    with its start from that gameweek (also before its first file). A challenger's folder that is not in it: its team
+    stopped, so only the deadlines up to its newest file count ("stopped": that gameweek)."""
     out = {}
     passed = gameweeks.dropna(subset=["deadline_time"])
     passed = sorted(int(g) for g in passed.loc[passed["deadline_time"] <= now, "gameweek"])
-    for team in TEAMS:
+    active = dict(challengers or {})
+    stopped = [t for t in challenger_folders(data_dir) if t not in active]
+    for team in [*TEAMS, *sorted(active), *stopped]:
         try:
             files = read_files(team, data_dir)
         except ValueError as err:
@@ -716,8 +850,13 @@ def coverage(data_dir: Path, gameweeks: pd.DataFrame, now: pd.Timestamp) -> dict
             continue
         good = {g for g, d in files.items() if proven(d)}
         starts = [int(d["start_gameweek"]) for d in files.values() if d.get("start_gameweek") is not None]
+        if team in active:
+            starts.append(int(active[team]))
         start = min(starts) if starts else None
-        missed = [g for g in passed if start is not None and start <= g <= LAST_GAMEWEEK and g not in good]
+        end = max(files) if team in stopped and files else LAST_GAMEWEEK
+        missed = [g for g in passed if start is not None and start <= g <= end and g not in good]
         out[team] = {"start": start, "files": sorted(files), "missed": missed,
                      "not_proven": sorted(set(files) - good), "error": None}
+        if is_challenger(team):
+            out[team]["stopped"] = max(files) if team in stopped and files else None
     return out
