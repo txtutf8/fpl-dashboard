@@ -58,9 +58,11 @@ class Record:
 
 
 def build(rows: pd.DataFrame, kind: str, main: str, stats: dict, variant_names: list[str],
-          info: dict | None = None, bar: dict | None = None, missing=()) -> dict[str, pd.DataFrame]:
+          info: dict | None = None, bar: dict | None = None, missing=(),
+          missing_captains: dict | None = None) -> dict[str, pd.DataFrame]:
     """The thirteen tables of one record from its scored rows: step 4's eight and step 4.2's five.
-    missing (step 3e, live only): (record, variant, season, gameweek) with results but no file: a fail in the bar."""
+    missing (step 3e, live only): (record, variant, season, gameweek) with results but no file: a fail in the bar.
+    missing_captains (step 4.6, live only): (season, gameweek) -> FPL's captain there, for the captain total rule."""
     if len(rows) and set(rows["record"]) != {kind}:
         raise ValueError(f"The {kind} record got rows of another record: {sorted(set(rows['record']))}.")
     err = _metrics.errors(rows)
@@ -73,7 +75,7 @@ def build(rows: pd.DataFrame, kind: str, main: str, stats: dict, variant_names: 
         "bias_by_position": _metrics.bias_by_position(err),
         "biggest_misses": _metrics.biggest_misses(err),
         "luck": _luck.table(err, stats, kind, variant_names, info),
-        **_scoreboard.build(rows, err, bar, missing),
+        **_scoreboard.build(rows, err, bar, missing, missing_captains),
     }
 
 
@@ -93,8 +95,11 @@ def live_record(data_dir: Path = load.DATA_DIR, variants_file: Path | None = Non
     stats = {season: pg} if len(pg) else {}
     info = {k: v for k, v in _rows.player_info(data_dir, past_seasons=False).items() if k == season}
     missing = [("live", v, season, g) for v, g in notes.missing]
-    return Record("live", rows, build(rows, "live", main, stats, names, info, bar, missing), notes, main, stats, bar,
-                  problems)
+    captains = {}  # step 4.6: FPL's captain where we have no file (our captain counts 0 there)
+    if bar is not None and bar.get("total_rules") and missing:
+        captains = {(season, g): c for g, c in _rows.fpl_captains({g for _, g in notes.missing}, data_dir, pg).items()}
+    return Record("live", rows, build(rows, "live", main, stats, names, info, bar, missing, captains), notes, main,
+                  stats, bar, problems)
 
 
 def backtest_record(data_dir: Path = load.DATA_DIR, variants_file: Path | None = None,

@@ -194,10 +194,11 @@ def test_the_totals_and_the_table():
     assert tiles == [("Model team", "110", "since GW2"), ("No transfers", "98", "Model team +12 since GW2"),
                      ("FPL's numbers", "55", "Model team −5 since GW3")]
     table = MV.table_rows(RM.by_gameweek(rows))
+    none = {"banks": {t: None for t in T.TEAMS}}  # step 4.6: rows made before it have no bank
     assert table == [{"gameweek": 3, "model": 50, "hold": 50, "fpl": 55, "move": "missed deadline",
-                      "captain": "C (vice)", "chip": ""},
+                      "captain": "C (vice)", "chip": "", **none},
                      {"gameweek": 2, "model": 60, "hold": 48, "fpl": None, "move": "A → B", "captain": "B",
-                      "chip": ""}]  # step 6b.1: rows of files without chips
+                      "chip": "", **none}]  # step 6b.1: rows of files without chips
     # Step 11.1c: the points card moved to Record's row "Model team" (record_lean.model_team).
     row = RL.model_team(RM.Score(rows, {T.MODEL: {2: {}, 3: {}}}, {}))
     html = RR.body_model(row)

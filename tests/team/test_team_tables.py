@@ -68,12 +68,27 @@ def test_cleaned_answers_hold_no_id_rank_or_points():
     from src.fpl import team
     kept = team.fetch(fake.TEAM_ID, get=fake.season())
     frames = [kept.history, kept.chips_played, kept.picks, kept.transfers, kept.settings.chips,
-              *kept.price_history.values()]
+              *kept.price_history.values(), kept.automatic_subs]  # step 4.6: FPL's rows hold the team ID
     allowed = set(tables.HISTORY_COLUMNS + tables.CHIP_COLUMNS + tables.PICK_COLUMNS + tables.TRANSFER_COLUMNS
-                  + tables.PRICE_COLUMNS + tables.WINDOW_COLUMNS)
+                  + tables.PRICE_COLUMNS + tables.WINDOW_COLUMNS + tables.SUB_COLUMNS)
+    assert len(kept.automatic_subs) == 1
     for f in frames:
         assert set(f.columns) <= allowed, f.columns
         assert not f.isin([int(fake.TEAM_ID), fake.TEAM_ID]).any().any()
     text = pickle.dumps(kept)
     for private in (fake.TEAM_ID.encode(), b"rank", b"total_points", b"entry"):
         assert private not in text, private
+
+
+def test_automatic_subs_keep_the_two_players_only():
+    """Step 4.6: FPL's automatic substitutions keep who went off and who came on. The team ID and the gameweek go."""
+    answer = fake.picks(fake.SQUAD, fake.CAPTAIN, fake.VICE, 11, subs=[(101, 112), (104, 113)])
+    assert {"entry", "event"} <= set(answer["automatic_subs"][0])  # FPL's rows hold them
+    s = tables.automatic_subs(answer)
+    assert list(s.columns) == tables.SUB_COLUMNS == ["player_out", "player_in"]
+    assert s.values.tolist() == [[101, 112], [104, 113]]  # FPL's order
+    assert fake.TEAM_ID not in s.to_csv()
+    assert tables.automatic_subs(fake.picks(fake.SQUAD, fake.CAPTAIN, fake.VICE, 11)).empty  # none made
+    assert tables.automatic_subs({}).empty and tables.automatic_subs(None).empty
+    broken = {"automatic_subs": [{"element_out": 101}, "text", {"element_in": 112, "element_out": 103}]}
+    assert tables.automatic_subs(broken).values.tolist() == [[103, 112]]  # a row with a player missing goes

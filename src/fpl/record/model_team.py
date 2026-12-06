@@ -18,6 +18,9 @@ results file (data/gameweeks/gwNN.json.gz, step 2's player_gameweeks):
    (`returns_to`). Wildcard: no hit that week (the file's hit is 0). A chip's points: the points with the chip minus
    the same file without it (a Free Hit: minus the squad that returns). Files without chips still read.
 Per gameweek and in total. The model team against the other two, over the gameweeks both have.
+Step 4.6 (risk R21): each team's bank, so a lead that comes from money left unspent shows. Per gameweek: the bank after
+the decision that played it (bank_after). Score.banks: the bank after each team's newest file (a file not scored yet
+counts too). After a Free Hit: the bank of the squad that returns (`returns_to`), not the Free Hit squad's.
 During a live gameweek: step 4.5's points so far (src.fpl.live.team_so_far): the 11, the captain twice, no automatic
 substitutions until the end. Provisional.
 
@@ -43,7 +46,7 @@ NAMES = T.TEAM_NAMES
 SAVED, MISSED = "saved", "missed"
 ROW_COLUMNS = ["team", "gameweek", "source", "decided_in", "points", "bench_points", "captain", "captain_name",
                "doubled", "doubled_name", "vice_used", "subs", "move", "move_gain", "status", "hit", "chip",
-               "chip_points"]
+               "chip_points", "bank"]
 
 
 @dataclass
@@ -134,6 +137,14 @@ def returned(decision: dict) -> dict:
             "chip": None, "hit": 0}
 
 
+def bank_after(decision: dict) -> float | None:
+    """Step 4.6: the team's bank (£m) after a decision: its `bank` (after this week's moves); after a Free Hit, the
+    bank of the squad that returns (`returns_to`). None: the file has no bank."""
+    back = decision.get("returns_to") if decision.get("chip") == C.FREE_HIT else None
+    value = (back or decision).get("bank")
+    return None if value is None else round(float(value), 1)
+
+
 def chip_of(decision: dict, source: str) -> str | None:
     """The chip a saved decision plays in its own gameweek (step 6b.1); a missed deadline plays none."""
     return decision.get("chip") if source == SAVED else None
@@ -186,6 +197,7 @@ class Score:
     rows: pd.DataFrame  # ROW_COLUMNS: one row per team per scored gameweek
     files: dict = field(default_factory=dict)  # team -> {gameweek: decision} (proven files only)
     newest: dict = field(default_factory=dict)  # team -> (gameweek, decision): the newest file
+    banks: dict = field(default_factory=dict)  # step 4.6: team -> its bank (£m) after its newest file (bank_after)
 
 
 def score(data_dir: Path = load.DATA_DIR) -> Score:
@@ -212,10 +224,11 @@ def score(data_dir: Path = load.DATA_DIR) -> Score:
                          "subs": "; ".join(f"{_name(decision, a)} → {_name(decision, b)}" for a, b in p.subs),
                          "move": move, "move_gain": gain, "status": decision.get("status", "") if source == SAVED
                          else MISSED, "hit": p.hit, "chip": chip,
-                         "chip_points": chip_points(decision, source, minutes, points, p)})
+                         "chip_points": chip_points(decision, source, minutes, points, p),
+                         "bank": bank_after(decision)})
     table = pd.DataFrame(rows, columns=ROW_COLUMNS)
     newest = {t: (max(f), f[max(f)]) for t, f in files.items() if f}
-    return Score(table, files, newest)
+    return Score(table, files, newest, {t: bank_after(d) for t, (_, d) in newest.items()})
 
 
 def totals(rows: pd.DataFrame) -> dict:
@@ -239,12 +252,18 @@ def totals(rows: pd.DataFrame) -> dict:
     return out
 
 
+BANK_COLUMNS = [f"bank_{t}" for t in TEAMS]  # step 4.6: by_gameweek's bank per team
+
+
 def by_gameweek(rows: pd.DataFrame) -> pd.DataFrame:
     """One row per gameweek, newest first: each team's points, and the model team's move, chip (step 6b.1) and
-    captain."""
+    captain. Step 4.6: each team's bank after the decision that played the gameweek (bank_<team>)."""
     if rows.empty:
-        return pd.DataFrame(columns=["gameweek", *TEAMS, "move", "chip", "captain", "source"])
+        return pd.DataFrame(columns=["gameweek", *TEAMS, "move", "chip", "captain", "source", *BANK_COLUMNS])
     pts = rows.pivot(index="gameweek", columns="team", values="points").reindex(columns=list(TEAMS))
+    if "bank" in rows:
+        banks = rows.pivot(index="gameweek", columns="team", values="bank").reindex(columns=list(TEAMS))
+        pts = pts.join(banks.add_prefix("bank_"))
     model = rows[rows["team"] == T.MODEL].set_index("gameweek")
     chip = model["chip"].reindex(pts.index) if "chip" in model else pd.Series(None, index=pts.index, dtype=object)
     out = pts.assign(move=model["move"].reindex(pts.index).fillna(""), chip=chip,
@@ -272,3 +291,80 @@ def so_far(live: _live.Live, data_dir: Path = load.DATA_DIR) -> dict:
         if decision is not None:
             out[team] = (_live.team_so_far(picks(decision), chip_of(decision, source), live), source)
     return out
+
+
+# ---------- step 4.6: your team in a finished gameweek, as FPL counts it ----------
+
+FPL_SUBS, RULE_SUBS = "fpl", "rule"  # where the substitutions came from
+
+
+@dataclass
+class Final:
+    """Your team's finished gameweek (step 4.6): step 4.5's TeamSoFar with FPL's own count, and what changed."""
+    team: _live.TeamSoFar  # rows: the final 11 count (15 with Bench Boost); the doubled player x2 (x3)
+    subs: list[tuple[int, int]]  # (out, in), in the order made
+    source: str  # FPL_SUBS (FPL's automatic_subs), RULE_SUBS (auto_subs on the saved results) or "" (none made)
+    captain: int | None  # the captain at the deadline
+    doubled: int | None  # whose points count twice (three times): the captain, else the vice, else None
+    vice_used: bool
+
+
+def final_team(picks: pd.DataFrame, chip: str | None, results: _live.Live, fpl_subs: pd.DataFrame | None,
+               positions: dict[int, str]) -> Final:
+    """Step 4.6: your points in a finished gameweek (FPL has checked it), as the FPL app counts them.
+    picks: step 1.8's picks at the deadline (player_id, slot, starting, captain, vice_captain). results: the gameweek's
+    saved results in step 4.5's form (app/sources.saved_results). fpl_subs: FPL's automatic_subs (player_out,
+    player_in; step 1.8's cut). positions: player_id -> GK, DEF, MID or FWD (for the fallback's formation rule).
+    1. The 11: FPL's own substitutions. A pair is made when its starter is still in the 11 and its bench player is not
+       (so a picks answer that already shows the swap is not swapped back). FPL gives none and a starter played 0
+       minutes: auto_subs (FPL's rule: bench order, keeper for keeper, a valid formation) on the saved results.
+       Bench Boost: all 15 count, with no substitutions.
+    2. The multipliers: the captain twice (three times with Triple Captain) if he played; else the vice, if he is in
+       the final 11 and played; else no one.
+    Step 4.5.1's projection follows the same rows: a substitute's projection replaces the starter's."""
+    base = _live.team_so_far(picks, chip, results)
+    mins = results.players.dropna(subset=["player_id"])
+    mins = dict(zip(mins["player_id"].astype("int64"), mins["minutes"].fillna(0).astype("int64")))
+
+    def did(p):
+        return mins.get(int(p), 0) > 0
+
+    order = picks.sort_values("slot")
+    starters = [int(p) for p in order.loc[order["starting"].astype(bool), "player_id"]]
+    bench = [int(p) for p in order.loc[~order["starting"].astype(bool), "player_id"]]
+    subs, source = [], ""
+    if chip == _live.BENCH_BOOST:
+        eleven = starters + bench
+    else:
+        eleven = list(starters)
+        given = [] if fpl_subs is None else [(int(o), int(i)) for o, i in
+                                             zip(fpl_subs["player_out"], fpl_subs["player_in"])]
+        if given:
+            source = FPL_SUBS
+            for out, came in given:
+                if out in eleven and came in bench and came not in eleven:
+                    eleven = [came if p == out else p for p in eleven]
+                    subs.append((out, came))
+        elif any(not did(p) for p in starters):
+            eleven, subs = auto_subs(starters, bench, positions, did)
+            source = RULE_SUBS if subs else ""
+    def marked(column: str) -> int | None:
+        if column not in order:
+            return None
+        return next((int(p) for p, c in zip(order["player_id"], order[column]) if bool(c)), None)
+
+    captain, vice = marked("captain"), marked("vice_captain")
+    doubled = next((p for p in (captain, vice) if p is not None and p in eleven and did(p)), None)
+    times = 3 if chip == _live.TRIPLE_CAPTAIN else 2
+    rows = base.rows.copy()
+    counts = rows["player_id"].astype("int64").isin(eleven)
+    mult = [times if int(p) == doubled else (1 if c else 0) for p, c in zip(rows["player_id"], counts)]
+    rows = rows.assign(counts=counts.to_numpy(), multiplier=mult)
+    rows["counted_points"] = rows["points"].astype("int64") * rows["multiplier"].astype("int64")
+    counting = rows[rows["counts"]]
+    team = _live.TeamSoFar(
+        gameweek=base.gameweek, chip=chip, points=int(counting["counted_points"].sum()),
+        bench_points=int(rows.loc[~rows["counts"], "points"].sum()), players=len(counting),
+        done=int(counting["state"].isin([_live.FINISHED, _live.NO_MATCH]).sum()), rows=rows,
+        fetched_at=base.fetched_at)
+    return Final(team, subs, source, captain, doubled, doubled is not None and doubled != captain)

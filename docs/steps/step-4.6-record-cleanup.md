@@ -2,7 +2,8 @@
 
 **Result:** three small fixes, so the record reads right with no check by hand. The bar's captain rule is worked out by the code, each trader's bank shows next to its points, and last week's points include FPL's automatic substitutions.
 
-**Status:** Planned (6 Dec 2026). The first step after the lean build. Not on the hourly jobs' path: `src/fpl/record/`, `src/fpl/team/`, `config/bar.json` and `app/` only.
+**Status:** Built (6 Dec 2026). The first step after the lean build. Not on the hourly jobs' path: `src/fpl/record/`, `src/fpl/team/`, `config/bar.json` and `app/` only.
+Done after Week's last week matches the FPL app (watch list, "Last week against the FPL app (step 4.6)"). Eleven changes to accept: `docs/how-it-works.md`, "Step 4.6".
 
 **Depends on:** step 4.2 (the scoreboard's captain table, `config/bar.json`), step 6a.1 (`src.fpl.record.model_team`: the score and `auto_subs`), step 1.8 (your picks, read live), step 4.5.1 (the projection under the points), step 11.1c (Record lean: the ring, the Model team row), step 11.1d (Week lean: the pill and its "Last week" card). Only their Outputs.
 
@@ -44,17 +45,19 @@
 - The note "does not apply FPL's automatic substitutions" goes from the card when the subs are applied.
 
 ## Done when
-- [ ] `config/bar.json` holds `total_rules` exactly as above; `_total_rule_checked_by_hand` is gone.
-- [ ] Tests (hand-made tables): the verdict for a pass, a fail, an open bar, a gameweek with no file, and a tie on the captain total (a tie passes: "at least").
-- [ ] The step 4 check on real data prints the captain total line (GW13: ours 16, FPL's 20, 1 of 6 gameweeks) and an OPEN verdict.
-- [ ] Record shows the captain line under the ring, and each team's bank on the Model team row. A test checks both, and a test checks that the bank equals the newest file's.
-- [ ] Week's last week: a test with a hand-made finished gameweek where a starter played 0 minutes gives FPL's total, once from FPL's `automatic_subs` and once from the fallback rule. Fake FPL answers only (`tests/team/fake_fpl.py`); no real team ID.
-- [ ] Screenshots at 390 px: Record's ring with the captain line, the Model team row open, Week's "Last week" card with a substitution.
-- [ ] `docs/how-it-works.md` has a "Step 4.6" section; the status table and `CLAUDE.md` are updated. All tests pass (`-n auto --dist loadfile`).
+- [x] `config/bar.json` holds `total_rules` exactly as above; `_total_rule_checked_by_hand` is gone.
+- [x] Tests (hand-made tables): the verdict for a pass, a fail, an open bar, a gameweek with no file, and a tie on the captain total (a tie passes: "at least").
+- [x] The step 4 check on real data prints the captain total line (GW13: ours 16, FPL's 20, 1 of 6 gameweeks) and an OPEN verdict.
+- [x] Record shows the captain line under the ring, and each team's bank on the Model team row. A test checks both, and a test checks that the bank equals the newest file's.
+- [x] Week's last week: a test with a hand-made finished gameweek where a starter played 0 minutes gives FPL's total, once from FPL's `automatic_subs` and once from the fallback rule. Fake FPL answers only (`tests/team/fake_fpl.py`); no real team ID.
+- [x] Screenshots at 390 px: Record's ring with the captain line, the Model team row open, Week's "Last week" card with a substitution.
+- [x] `docs/how-it-works.md` has a "Step 4.6" section; the status table and `CLAUDE.md` are updated. All tests pass (`-n auto --dist loadfile`).
+- [ ] Week's "Last week" equals the FPL app's points after a finished gameweek with a substitution (watch list, "Last week against the FPL app (step 4.6)").
 
 ## How to check
 - `python -m src.fpl.record.check`: the captain total line and the verdict.
 - `python -m src.fpl.model.points.check`: one bank line per model team.
+  Built: the bank lines are in the step 4 check, `python -m src.fpl.record.check` (change to accept 1: the step 3d check is on the hourly jobs' path, and sphere 2 cannot import sphere 3's score).
 - After the next finished gameweek: Week's "Last week" against the FPL app (watch list, "Your team against the FPL app").
 
 ## What can go wrong, and how it shows

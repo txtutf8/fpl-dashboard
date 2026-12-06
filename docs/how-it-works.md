@@ -103,6 +103,7 @@ The work is split into standalone steps. See `docs/steps/README.md`. This page e
 - Step 11.1e makes Player one answer: a player card, his next 6 and his points against the prediction. The detail moves to three Advanced screens.
 - Step 11.1f makes Players one answer: the value map, the 4 best values as cards and a lighter list. Value, form and tonight's prices move to three Advanced screens.
 - Step 11.1g makes Plan one answer: a ring with the plan's gain and one row per gameweek. The squad lanes move to Advanced › Squad lanes as bars that swipe. With it the lean build is done.
+- Step 4.6 makes the record run by itself. The code works out the bar's captain total. Each model team's bank shows next to its points. Last week's points include FPL's automatic substitutions.
 
 ## Step 1: data collector (version 1.3)
 
@@ -1514,6 +1515,7 @@ flowchart TD
 
 Step 4.2 gives each scored gameweek four measures: ranges, the error by outcome band, top-20 picks and the captain.
 With a bar (`config/bar.json`), it also gives pass or fail. GW13 is the first live gameweek: the first clean test (risk R4).
+Since step 4.6 (6 Dec 2026) the bar's captain total rule is data (`total_rules`) and the code works it out: see "Step 4.6".
 
 | Part | File | What it does |
 |---|---|---|
@@ -3722,6 +3724,7 @@ The hold is made by raising every margin to 1,000 points. No real team, manager 
   When the decision's gain differs from the swaps' sum by half a point or more, the sentence says why: only the 11 who play count, the captain twice, and the hit.
 - **Last week's forecast (decision 6):** step 4.5.1's own functions, so the card and step 4.5.1's line give the same numbers (a test). The players who count and whose matches have finished, on both sides.
   Your points have no automatic substitutions: FPL's total can be higher. The card says so.
+  Changed by step 4.6 (6 Dec 2026): a finished gameweek counts FPL's automatic substitutions and the vice-captain's rule, and the card names them. A live gameweek is unchanged.
 - **FPL's average** is "provisional" until FPL marks the gameweek finished and checked. During a live gameweek no average shows (it moves; the saved file is a day old).
 - **Lime and magenta (decision 9):** your points against the forecast, by whole points: lime above, magenta below, white when equal.
 - **The lineup's views** redraw from the kept advice. A tap never runs the optimizer again. A double gameweek: the sum, "2 matches", no range. A blank: 0, "no match".
@@ -3790,7 +3793,7 @@ Hand-made data only: step 6a's squad world (`tests/app/fake_pitch.py`), step 4.5
 | FPL does not answer | A plain card "Your team did not load…" or "GW14 so far: FPL did not answer." | Try again later. |
 | The runs and the words disagree | A test fails. | Fix before the merge. |
 | A sentence claims more than the data shows | Each sentence has a rule above, and a test. | Tell the chat; the rule changes, not the words alone. |
-| Your points differ from the FPL app | FPL's automatic substitutions added bench points. | Expected: the card says so. |
+| Your points differ from the FPL app | FPL's automatic substitutions added bench points. | Expected: the card says so. Since step 4.6 a finished gameweek counts them: a difference there is a problem (see step 4.6). |
 
 ## Step 11e: Players (4 Dec 2026)
 
@@ -4979,3 +4982,108 @@ Hand-made plans and the fake team ID only. No real team ID, no call to FPL.
 | The phone scrolls the page sideways | The page moves, not only the weeks. | Do not merge; a padding or the column width changed. |
 | Your team's advice fails | A plain card with the message and R18's lines. The switch still opens the model team. | Tell the chat with the message. |
 | A screen fails | The tab bar still shows (step 11.1b); a message names the part that failed. | Report the error to the chat. |
+
+## Step 4.6: the record, automatic and fair (6 Dec 2026)
+
+**Result:** the record now runs with no check by hand. The code works out the bar's captain total, each model team's bank shows next to its points, and last week's points equal FPL's.
+
+The step file is `docs/steps/step-4.6-record-cleanup.md`. The decision is in `docs/design.md`, "The finished version" (6 Dec 2026).
+Not on the hourly jobs' path: `src/fpl/record/`, `src/fpl/team/`, `config/bar.json` and `app/` only. Risks: R4, R5 (the bar), R21 (the banks), R7 (your team against the FPL app), R22 (changes to accept). Closes nothing.
+
+| What | Image |
+|---|---|
+| Record's ring with the captain line (real data, 6 Dec 2026) | ![Record at 390 px: the ring, "GW13: ahead, 1.81 vs FPL's 2.18", then "Captain total: behind, 16 vs FPL's 20 after 1 of 6 weeks. The test: open."](img/step-4.6-record-ring-390.png) |
+| The Model team row open (real data: no gameweek scored yet) | ![Record at 390 px, the Model team row open: GW14 so far, "No gameweek is scored yet", then "Bank after the newest file: Model team £0.0m (GW14) · FPL's numbers £12.6m (GW14) · No transfers £0.0m (GW14)."](img/step-4.6-record-model-team-open-390.png) |
+| The Model team row open, with scored gameweeks (hand-made rows) | ![Record at 390 px, the Model team row open with hand-made rows: "Model team 110 · Bank £0.0m", "FPL's numbers 55 · Bank £12.6m", and a "Bank after" line under each gameweek](img/step-4.6-record-model-team-scored-390.png) |
+| Week's Last week card with substitutions (the pitch world, the fake team ID) | ![Week at 390 px, the pill opened: "Last week · GW12", 40 points, "FPL's automatic substitutions: Mid E came on for Back B, Striker C came on for Striker A.", "Captain Striker A played 0 minutes: the vice-captain Mid A counted instead.", "Bench: 2 points, not counted."](img/step-4.6-week-last-week-subs-390.png) |
+
+The images: Chromium at 390 px, 2×. Record: the repo's data, no team ID. Week: the pitch world (`tests/app/fake_pitch.py`) with the fake team ID from `tests/team/fake_fpl.py`, GW12 finished, Back B and the captain with 0 minutes. No real team ID, no call to FPL.
+The scored Model team row: the hand-made rows of `tests/app/test_app_record_lean.py` (`score_rows`).
+
+### Flow
+```mermaid
+flowchart TD
+    A[config/bar.json:<br/>rules per gameweek + total_rules] --> B[Step 4.2's captain table:<br/>ours and FPL's captain, points x 2]
+    M[A gameweek with results<br/>and no saved or rebuilt file] --> C[Ours 0; FPL's captain from<br/>FPL's ep_next on all players]
+    B --> D[The captain total<br/>over GW13 to GW18]
+    C --> D
+    D --> E{Gameweeks left?}
+    E -- Yes --> F[The total rule: open]
+    E -- No --> G[The total rule: pass or fail<br/>a tie passes]
+    F --> H[The verdict: PASS needs 4 passed weeks<br/>and every total rule; FAIL when it cannot pass]
+    G --> H
+    H --> I[Record: one line under the ring<br/>The step 4 check: INFO lines]
+    J[Model team files] --> K[The bank after the newest file<br/>after a Free Hit: the bank that returns]
+    K --> L[Record's Model team row and<br/>the step 4 check: one bank per team]
+    N[FPL's picks answer] --> O[Step 1.8 keeps automatic_subs:<br/>player_out, player_in only]
+    O --> P{Finished gameweek?}
+    P -- No, live --> Q[Step 4.5's count, as before:<br/>no substitutions yet]
+    P -- Yes --> R{FPL lists substitutions?}
+    R -- Yes --> S[FPL's own pairs]
+    R -- No, and a starter played 0 minutes --> T[FPL's rule on the saved results:<br/>bench order, keeper for keeper, formation]
+    S --> U[Captain x2, else the vice x2<br/>Triple Captain x3; Bench Boost all 15]
+    T --> U
+    U --> V[Week's pill and Last week card;<br/>step 4.5.1's forecast follows the same 11]
+```
+
+### Chunks
+| Chunk | What it does | Why it is necessary |
+|---|---|---|
+| 1. The total rule as data (`config/bar.json`) | Adds `total_rules` with the captain total, exactly as the step file gives it. Adds `changed_on` and one line in `_about`. Removes `_total_rule_checked_by_hand`. | The rule is the one of 30 Nov 2026. Only the check by hand goes. |
+| 2. The total rule in the code (`src/fpl/record/scoreboard.py`) | Checks `total_rules` (a known measure, the bar's gameweeks, unique names). Sums ours and FPL's captain points over the bar's gameweeks. A rule is open while gameweeks are left. The verdict needs the weeks and every total rule. | Step 4.2 tested only the per-gameweek rules. The verdict in early January must not wait for a person. |
+| 3. A gameweek with no file (`src/fpl/record/rows.py`, `__init__.py`) | Our captain counts 0. FPL's captain: the player with the highest `ep_next` among all players with results that gameweek, his real points × 2. | The captain table has no row for a gameweek with no file. The step file counts ours as 0. |
+| 4. The check's lines (`src/fpl/record/check.py`) | One INFO line per total rule and the rule's result in the verdict line. One INFO line per model team with its bank. | The step file's "How to check". |
+| 5. Record's ring (`app/record_lean.py`, `app/record_render.py`, `app/record_view.py`) | One line under the ring: "Captain total: behind, 16 vs FPL's 20 after 1 of 6 weeks. The test: open." The headline names a fail on the captain total. | The step file: the ring's own words and colours, no new card. |
+| 6. The banks (`src/fpl/record/model_team.py`) | The score gives each team's bank after its newest file (`bank_after`): the file's `bank`, after a Free Hit the bank that returns. Each scored row keeps its file's bank. | Risk R21: a lead from money left unspent says little about the projections. |
+| 7. The banks on Record (`app/model_team_view.py`, `app/record_lean.py`, `app/record_render.py`) | The open Model team row: "110 · Bank £0.0m" in each team's tile, "Bank after: …" under each gameweek, and one bank line before the first scored gameweek. | The step file: the bank next to each team's total, and per gameweek. |
+| 8. FPL's substitutions (`src/fpl/team/tables.py`, `read.py`) | Step 1.8 keeps `automatic_subs` from the last gameweek's picks answer: `player_out` and `player_in` only. The team ID and the gameweek of each row go at once. | The source of truth for FPL's own count. Nothing else is kept (the user's rule). |
+| 9. Your final 11 (`src/fpl/record/model_team.py`: `final_team`) | For a finished gameweek: FPL's pairs, else FPL's rule (step 6a.1's `auto_subs`) when a starter played 0 minutes. Then the captain, the vice or no one counts twice (three times with Triple Captain). Bench Boost: all 15. | One rule for your team and the model team. Sphere 3 holds the score; sphere 1 (`src/fpl/live/`) is unchanged. |
+| 10. Week's card (`app/week_view.py`, `app/week_render.py`, `app/streamlit_app.py`) | The pill and the Last week card use the final 11. The card names each substitution and its source, the vice-captain line and the Triple Captain words. The old "this page does not" note goes. | The step file: the number equals the FPL app's. |
+| 11. Docs | This section, the status table, the watch list, edge cases E50 to E54, `docs/design.md`'s Record and Week notes, `CLAUDE.md`. | The project's rules. |
+
+### The rules
+- **Our captain and FPL's captain** keep step 4.2's meaning: the real points × 2 of the number 1 of each ranking (main's file, FPL's `ep_next`). Not the model team's captain.
+- **The captain total** is the sum over the bar's gameweeks with results. "At least FPL's": a tie passes. While gameweeks are left, the rule is open.
+- **The verdict:** PASS when 4 of the 6 gameweeks pass and every total rule passes. FAIL when too few weeks can still pass, or a total rule fails (or has no data) after GW18. Else OPEN.
+- **A gameweek with no file** fails in the per-gameweek rules (step 3e) and counts our captain as 0.
+- **The bank** is the newest file's own `bank` (after a Free Hit: `returns_to`'s bank). The page rounds to £0.1m. A file with no bank shows "Bank –".
+- **FPL's pairs** count only when the starter is still in the 11 and the bench player is on the bench. So a picks answer that already shows the swap is not swapped back.
+- **FPL's rule** (no pairs from FPL): each bench player who played, in bench order, replaces the first starter with 0 minutes he can replace. Keeper for keeper; the 11 keeps 1 GK, 3–5 DEF, 2–5 MID and 1–3 FWD.
+- **Twice:** the captain if he is in the final 11 and played; else the vice, if he is in the final 11 and played; else no one. Triple Captain: three times, the same rule. Bench Boost: all 15, no substitution.
+- **A live gameweek** keeps step 4.5's count and its note: FPL makes the substitutions only at the end.
+
+### Changes to accept
+| Change | Why |
+|---|---|
+| 1. The bank lines are in the step 4 check (`python -m src.fpl.record.check`), not in the step 3d check (`python -m src.fpl.model.points.check`). | The step 3d check is in `src/fpl/model/`, on the hourly jobs' path, and the step's paths exclude it. Sphere 2 cannot import sphere 3's score (`tests/test_spheres.py`). |
+| 2. The bar can no longer PASS before GW18 is scored. | The captain total is open while gameweeks are left. Four passed weeks alone keep the bar open. A FAIL can still come early. |
+| 3. FPL's captain in a gameweek with no file comes from FPL's `ep_next` on all players with results that gameweek. Too few FPL numbers (step 4's share): no data, and the total fails at the end. | The captain table has no row there. Ours is 0 by the step file; FPL's must be real, or the rule favours us. |
+| 4. The bank shows in the open Model team row (tiles and gameweeks), not in the closed row's value line. | The value line is one line; at 390 px it is cut already ("Model team 110 · FPL's numbers 55 · No tra…"). |
+| 5. Before the first scored gameweek, the open row shows one line: "Bank after the newest file: Model team £0.0m (GW14) · …". | On 6 Dec 2026 no gameweek is scored, so the tiles do not show. R21's bank must show now. |
+| 6. FPL's pairs are made only where they fit (the starter in the 11, the bench player on the bench). | Not known: whether FPL's picks answer after the gameweek shows the 11 before or after the swap. This rule gives the same 11 in both cases. |
+| 7. The vice counts twice only if he is in the final 11 and played. | In FPL the vice is always a starter, so the result is the same. The rule keeps a bench player from counting. |
+| 8. The ring's line: "Captain total: ahead/behind/level, 16 vs FPL's 20 after 1 of 6 weeks. The test: open/passed/failed." | The ring's own words (lean decision 7) and colours: good, bad, `MUTED`. |
+| 9. A new headline: "Failed on the captain total: N of 6 weeks passed." | When 4 weeks pass and the total fails, "Failed: 4 of 6 weeks passed." would not say why. |
+| 10. The card's bench line in a finished gameweek: "Bench: N points, not counted." (no line at 0). The card names the source: "FPL's automatic substitutions: …" or "Automatic substitutions by FPL's rule (FPL listed none): …". | The substitutions are in the points now. The source line shows when our rule, not FPL's list, made the swap (risk R7). |
+| 11. Triple Captain's words: "the vice-captain counted three times" when the vice was used; "the bonus is lost" when no one played. | FPL's help text (E39). |
+
+### The tests
+Hand-made tables and fake FPL answers only. No real team ID, no call to FPL. 42 new test functions.
+- **The total rule** (`tests/record/test_record_scoreboard.py`, 13): the real bar file; an open bar (16 against 20); pass; fail on the total with every week passed; four weeks alone stay open; an early fail; a tie passes; a gameweek with no file (70 against 68 passes, 72 fails); no FPL captain gives no data and a fail; a bar without total rules; broken total rules; the check's lines; FPL's captain in a gameweek with no file.
+- **The banks** (`tests/record/test_record_model_team.py`, 4; `tests/app/test_app_record_lean.py`, 5): the bank equals the newest file's; a file with no results yet; after a Free Hit, the bank that returns; one check line per team; the tiles and the gameweeks' lines; the bank before any scored gameweek; the ring's line on hand-made and real-shaped scoreboards.
+- **Your final 11** (`tests/record/test_record_final_team.py`, 15 functions, 17 tests): no change when everyone played; FPL's list; the rule gives the same total with no list; FPL's list wins over the rule; a bench player with 0 minutes is skipped; the formation rule; keeper for keeper; two substitutions in bench order; the vice twice; no one twice; Triple Captain to the vice; Bench Boost; a swap already shown; the rows follow the 11; pairs FPL cannot mean.
+- **Week** (`tests/app/test_app_week.py`, 3 functions, 5 tests): a finished GW12 with Back B and the captain at 0 minutes gives FPL's total, 40, once from FPL's `automatic_subs` and once from the rule; step 4.5's count gives 34; the forecast follows the same 11 (36.0 against 30.0); the words; the page shows 40, the substitutions and the vice line, and never the team ID.
+- **Step 1.8** (`tests/team/`, 2, and the privacy test): `automatic_subs` keeps two columns, drops the team ID and the gameweek; the fetch keeps the last gameweek's pairs, also after a Free Hit; the privacy test checks the new table.
+- **The whole suite:** `python -m pytest -q -n auto --dist loadfile`.
+- **Real data** (`python -m src.fpl.record.check`, 6 Dec 2026): "Captain total, GW13 to GW18 (live, main): ours 16, FPL's 20 after 1 of 6 gameweeks. Rule "Captain total at least FPL's": OPEN."
+  The verdict: "OPEN. 1 of 4 needed passes, 1 gameweeks scored, 5 left; Captain total at least FPL's: open." Banks: Model team £0.0m, No transfers £0.0m, FPL's numbers £12.6m (GW14). The exit code stays 1 from the known R6 line (DEF low range), as before.
+
+### What can go wrong
+| Problem | How you see it | What to do |
+|---|---|---|
+| FPL's picks answer has no `automatic_subs` for a finished gameweek | The card says "Automatic substitutions by FPL's rule (FPL listed none)". The total can differ from the FPL app's if FPL's rule differs from ours. | Compare with the FPL app (watch list). Tell the chat with the gameweek. |
+| FPL's picks show the 11 after the swap | Nothing: a pair that already shows is not made again (a test). | None. |
+| Your points differ from the FPL app after a finished gameweek | The pill and the card show a number the app does not. | Tell the chat with the gameweek and both numbers (R7). |
+| A gameweek of the bar has no file and FPL's numbers are missing for it | The check's total line says "no data"; after GW18 the verdict is FAIL. | Expected by the rule. The chat decides. |
+| A model team file with no `bank` | "Bank –" on the row; the check says "no bank in the file". | Tell the chat: the save job wrote a file without it. |
+| `config/bar.json` gets a broken total rule | The check prints a PROBLEM line that names it; Record's ring shows no bar. | Fix the file in the chat. |

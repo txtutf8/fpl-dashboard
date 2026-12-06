@@ -79,6 +79,7 @@ def test_card(r: dict) -> str:
               f"{num(v['ours'], 2)} vs FPL's {num(v['fpl'], 2)}</p>")
     elif v is not None:
         vs = f"<p class='rc-vs'>GW{v['gameweek']}: {num(v['ours'], 2)}; no FPL number</p>"
+    totals = "".join(total_text(x) for x in r.get("totals", []))  # step 4.6
     lines = "".join(f"<p class='rc-small'>{escape(x)}</p>" for x in r["lines"])
     alt = escape(r["alt"] or "The test")
     return (f"<section class='hero rc-test' aria-label='The test'>"
@@ -86,7 +87,19 @@ def test_card(r: dict) -> str:
             f"width='128' height='128'><div class='rc-centre'><span class='rc-num'>{centre}</span>"
             f"<span class='rc-off'>{sub}</span></div></div>"
             f"<div class='rc-words'><p class='rc-lbl'>{escape(r['label'])}</p>"
-            f"<p class='rc-head'>{escape(r['headline'])}</p>{vs}{lines}</div></section>")
+            f"<p class='rc-head'>{escape(r['headline'])}</p>{vs}{totals}{lines}</div></section>")
+
+
+def total_text(x: dict) -> str:
+    """Step 4.6: "Captain total: behind, 16 vs FPL's 20 after 1 of 6 weeks. The test: open." (the vs line's form)."""
+    cls = {"ahead": "good", "behind": "bad"}.get(x["word"], "muted")
+    how = (f"<strong class='{cls}'>{escape(x['word'])}</strong>, {_int(x['ours'])} vs {escape(x['against'])} "
+           f"{_int(x['benchmark'])}" if x["word"] else f"{_int(x['ours'])}; no {escape(x['against'])} number")
+    verdict = (f" The test: <strong class='{TONE_CLASS[x['verdict_tone']]}'>{escape(x['verdict'])}</strong>."
+               if x["verdict"] else "")
+    weeks = "week" if x["of"] == 1 else "weeks"
+    return (f"<p class='rc-vs rc-total'>{escape(x['label'])}: {how} after {x['weeks']} of {x['of']} {weeks}."
+            f"{verdict}</p>")
 
 
 # ---------- 2. the rows ----------
@@ -492,11 +505,13 @@ def running_lines(lines: dict, names: dict) -> str:
 
 def body_model(r: L.Row) -> str:
     from src.fpl.optimizer import team as T
+
+    from . import model_team_view as MV
     b = r.body
     live = (f"<p class='rc-note prov'><b>{escape(b['live_line'])}</b> {escape(b['live_note'])}</p>"
             if b.get("live_line") else "")
     if "empty" in b:
-        return live + _line(escape(b["empty"]))
+        return live + _line(escape(b["empty"])) + (_line(escape(b["banks"])) if b.get("banks") else "")
     tiles = "".join(f"<li><b>{escape(a)}</b> {escape(v)} <span class='rc-subl'>{escape(s)}</span></li>"
                     for a, v, s in b["tiles"])
     chips = any(x.get("chip") for x in b["table"])
@@ -504,8 +519,12 @@ def body_model(r: L.Row) -> str:
     for x in b["table"]:
         pts = " · ".join(f"{escape(T.TEAM_NAMES[t])} {num(x[t], 0)}" for t in T.TEAMS)
         chip = f" · chip {escape(x['chip'] or '–')}" if chips else ""
+        banks = x.get("banks") or {}
+        bank = (f"<span class='rc-subl'>Bank after: " + " · ".join(
+            f"{escape(T.TEAM_NAMES[t])} {MV.bank_text(banks[t]).removeprefix('Bank ')}" for t in T.TEAMS
+            if t in banks and x.get(t) is not None) + "</span>") if any(v is not None for v in banks.values()) else ""
         weeks.append(f"<li><b>GW{x['gameweek']}</b> {pts}<span class='rc-subl'>Move: {escape(x['move'])} · "
-                     f"captain {escape(x['captain'])}{chip}</span></li>")
+                     f"captain {escape(x['captain'])}{chip}</span>{bank}</li>")
     return (live + running_lines(b["lines"], T.TEAM_NAMES) + f"<ul class='rc-list'>{tiles}</ul>"
             + _sub("By gameweek") + f"<ul class='rc-list rc-weeks'>{''.join(weeks)}</ul>" + _line(escape(b["note"])))
 

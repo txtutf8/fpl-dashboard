@@ -32,6 +32,7 @@ from src.fpl.optimizer import plan as PL  # noqa: E402
 from src.fpl.optimizer import runs as RU  # noqa: E402
 from src.fpl.record import so_far as SF  # noqa: E402
 from test_app_advice import REAL_FETCH, SETTINGS, pitch_page, with_secret, world  # noqa: E402,F401
+from src.fpl.record import model_team as RM  # noqa: E402
 from test_app_page import APP, page, run, texts  # noqa: E402,F401  (page: the step 5 fixture)
 from test_app_projected import DONE_POINTS, DONE_PROJECTION, projected  # noqa: E402
 from test_app_team import page_dump  # noqa: E402
@@ -294,12 +295,15 @@ def test_a_double_and_a_blank_gameweek(moved):
     assert (blank["matches"], blank["expected"], blank["second"], blank["low"]) == (0, 0.0, "MID · no match", None)
 
 
-def gw12_live(finished: bool = True) -> L.Live:
-    """GW12's results for the pitch world: club c plays club c + 1 (c odd). Points by hand."""
+def gw12_live(finished: bool = True, off: dict | None = None) -> L.Live:
+    """GW12's results for the pitch world: club c plays club c + 1 (c odd). Points by hand.
+    off (step 4.6): players with 0 minutes and these points (else everyone played 90 minutes)."""
     club = dict(zip(fake_pitch.players()["player_id"].astype(int), fake_pitch.players()["team_id"].astype(int)))
     points = {109: 12, 105: 8, 201: 3, 204: 1, 113: 9}
+    off = off or {}
     fid = {c: 1200 + (c if c % 2 else c - 1) for c in range(1, 9)}
-    elements = [fake_live.element(pid, [fid[c]] if c != 6 else [], minutes=90, total_points=points.get(pid, 2))
+    elements = [fake_live.element(pid, [fid[c]] if c != 6 else [], minutes=0 if pid in off else 90,
+                                  total_points=off.get(pid, points.get(pid, 2)))
                 for pid, c in club.items()]  # club 6 has no match (Back E, Striker A)
     fixtures = [fake_live.fixture(1200 + c, 12, c, c + 1, "locked" if finished or c < 5 else "not started")
                 for c in (1, 3, 5, 7)]
@@ -418,3 +422,82 @@ def test_the_advice_is_made_once_per_state(week_page, monkeypatch):
     at.button_group(key=S.LINEUP_KEY).set_value("season")
     run(at)
     assert len(calls) == 1
+
+
+# ---------- step 4.6: last week as FPL counts it (automatic substitutions, the vice-captain) ----------
+
+TEAM_ID = fake_pitch.fake_fpl.TEAM_ID  # the fake one: FPL has no team with this ID
+VALID_SLOTS = [101, 103, 104, 105, 106, 108, 109, 110, 111, 113, 114, 102, 107, 112, 115]  # a 4-4-2; bench keeper first
+OFF = {104: 0, 107: 0, 113: 0}  # Back B did not play; club 6 has no match (Back E on the bench, the captain Striker A)
+FPL_LIST = [(104, 112), (113, 115)]  # FPL's automatic substitutions: Mid E for Back B, Striker C for Striker A
+# FPL's total by hand: the 11 after the substitutions (Keeper A 2, Back A 2, Back C 8, Back D 2, Mid B 12, Mid C 2,
+# Mid D 2, Striker B 2, Mid E 2, Striker C 2) and the vice-captain Mid A twice (2 x 2), as the captain did not play.
+FPL_TOTAL = 2 + 2 + 8 + 2 + 12 + 2 + 2 + 2 + 2 + 2 + 2 * 2
+SUBS_WORDS = "Mid E came on for Back B, Striker C came on for Striker A."
+
+
+def fpl_with(subs) -> fake_pitch.fake_fpl.FakeFPL:
+    """The pitch world's FPL answers with a valid 11 at the GW12 deadline and FPL's automatic substitutions."""
+    fpl = fake_pitch.fpl()
+    fpl.answers[fake_pitch.fake_fpl.ENTRY + "event/12/picks/"] = fake_pitch.fake_fpl.picks(
+        VALID_SLOTS, fake_pitch.CAPTAIN, fake_pitch.VICE, 12, subs=subs)
+    return fpl
+
+
+@pytest.mark.parametrize("subs", [FPL_LIST, []], ids=["fpls-list", "fpls-rule"])
+def test_step_46_last_week_counts_fpls_automatic_substitutions(moved, subs):
+    """A finished gameweek where a starter played 0 minutes gives FPL's total: once from FPL's automatic_subs, once
+    from the fallback rule (FPL's answer lists none). Step 4.5.1's projection follows the same 11."""
+    _, data, _, _ = moved
+    answers = REAL_FETCH(TEAM_ID, get=fpl_with(subs))
+    assert answers.automatic_subs.values.tolist() == [list(x) for x in subs]
+    now = gw12_live(off=OFF)
+    final = RM.final_team(answers.picks, answers.active_chip, now, answers.automatic_subs, WV.positions_of(data))
+    assert final.team.points == FPL_TOTAL == 40 and final.subs == FPL_LIST
+    assert final.source == (RM.FPL_SUBS if subs else RM.RULE_SUBS) and final.vice_used and final.doubled == 108
+    before = L.team_so_far(answers.picks, answers.active_chip, now)
+    assert before.points == FPL_TOTAL - 2 - 2 - 2 == 34  # step 4.5's count: Back B's 0, no one on, no vice
+    p = TV.projected(final.team, now.matches, gw12_projection())
+    q = TV.projected(before, now.matches, gw12_projection())
+    # 3.0 each: before, 10 starters (Striker A has no match, so no projection); after, the final 11
+    # (all with a match), and the vice Mid A twice
+    assert q.total == pytest.approx(10 * 3.0) and p.total == pytest.approx(12 * 3.0)
+    r = WV.team_result(final.team, p, WV.names_of(data), live=False, average=(48, True), final=final)
+    assert r["points"] == r["compare"]["points"] == FPL_TOTAL
+    assert r["subs"] == (f"FPL's automatic substitutions: {SUBS_WORDS}" if subs else
+                         f"Automatic substitutions by FPL's rule (FPL listed none): {SUBS_WORDS}")
+    assert r["captain"] == "Captain Striker A played 0 minutes: the vice-captain Mid A counted instead."
+    assert r["bench"] == "Bench: 2 points, not counted."  # Keeper B; Back B, Back E and Striker A scored 0
+    html = WR.result(r)
+    assert escape(r["subs"]) in html and escape(r["captain"]) in html and "this page does not" not in html
+
+
+def test_step_46_no_one_doubled_and_triple_captain_words(moved):
+    _, data, _, _ = moved
+    answers = REAL_FETCH(TEAM_ID, get=fpl_with([]))
+    now = gw12_live(off={**OFF, 108: 0})  # the vice did not play either
+    final = RM.final_team(answers.picks, answers.active_chip, now, answers.automatic_subs, WV.positions_of(data))
+    p = TV.projected(final.team, now.matches, gw12_projection())
+    r = WV.team_result(final.team, p, WV.names_of(data), live=False, final=final)
+    assert final.doubled is None and r["captain"] == ("The captain and the vice-captain played 0 minutes: no one "
+                                                       "counted twice.")
+    tc = RM.final_team(answers.picks, L.TRIPLE_CAPTAIN, gw12_live(off=OFF), None, WV.positions_of(data))
+    r = WV.team_result(tc.team, p, WV.names_of(data), live=False, final=tc)
+    assert r["chip"] == "Triple Captain: the vice-captain counted three times." and tc.team.points == FPL_TOTAL + 2
+    tc0 = RM.final_team(answers.picks, L.TRIPLE_CAPTAIN, now, None, WV.positions_of(data))
+    r = WV.team_result(tc0.team, p, WV.names_of(data), live=False, final=tc0)
+    assert r["chip"] == "Triple Captain: the bonus is lost." and r["captain"] == ""
+
+
+@pytest.mark.parametrize("subs", [FPL_LIST, []], ids=["fpls-list", "fpls-rule"])
+def test_step_46_the_page_shows_fpls_total_and_the_substitutions(week_page, monkeypatch, subs):
+    week_page["fpl"] = fpl_with(subs)
+    monkeypatch.setattr(sources, "saved_results", lambda gw, *a, **k: gw12_live(off=OFF) if gw == 12 else None)
+    at = run(with_secret())
+    assert not at.exception, at.exception
+    page_text = texts(at)
+    assert "Last week · GW12" in page_text and f">{FPL_TOTAL}</b>" in page_text
+    assert escape(SUBS_WORDS) in page_text and "the vice-captain Mid A counted instead" in page_text
+    assert ("FPL&#x27;s automatic substitutions:" in page_text) == bool(subs)
+    assert "this page does not" not in page_text
+    assert TEAM_ID not in page_dump(at)

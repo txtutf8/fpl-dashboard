@@ -79,7 +79,7 @@ def result(r: dict | None, message: str = "") -> str:
     elif r["message"]:
         parts.append(para(r["message"], "pnote muted"))
     parts.append(para(W.scorer_words(r["top"])))
-    for text in (r["chip"], r["bench"]):
+    for text in (r.get("subs", ""), r.get("captain", ""), r["chip"], r["bench"]):  # step 4.6: the subs first
         parts.append(para(text, "pnote muted"))
     tags = []
     if live:

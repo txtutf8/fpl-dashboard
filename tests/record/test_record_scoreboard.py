@@ -265,6 +265,132 @@ def test_bar_status_from_the_tables():
     assert SB.build(pd.DataFrame(), err, None)["bar_status"].empty
 
 
+# ---------- step 4.6: the bar's total rule (the captain total) and the verdict ----------
+
+TOTAL = {"name": "Captain total at least FPL's", "measure": "captain", "against": "fpl", "test": "matches_or_beats",
+         "over": "first_gameweek to last_gameweek"}
+BAR_46 = {**BAR, "total_rules": [TOTAL]}
+
+
+def week(gw, passes=True, ours=6.0, fpl=6.0):
+    """One gameweek of the bar. passes: every per-gameweek rule passes (else the typical-error rule fails).
+    Our captain scores ours (player 1), FPL's scores fpl (player 25). A failing week ranks like FPL: both captains are
+    player 25 (fpl)."""
+    actual = [ours] + [10.0] * 19 + [0.0] * 4 + [fpl]
+    return gameweek(gw=gw, actual=actual, **({} if passes else {"projected": [float(i) for i in range(25)]}))
+
+
+def verdict(weeks, bar=BAR_46, missing=(), captains=None):
+    """(the total rule's row, the bar's row) of hand-made gameweeks."""
+    err = pd.concat(weeks, ignore_index=True)
+    miss = [("live", "main", "2026-27", g) for g in missing]
+    bs = SB.build(pd.DataFrame(), err, bar, miss, captains)["bar_status"]
+    totals = SB.totals_of(bs, "main")
+    return (totals.iloc[0] if len(totals) else None), bs[bs["rule"] == "bar"].iloc[0]
+
+
+def test_the_real_bar_file_holds_the_total_rule_as_the_step_file_gives_it():
+    bar, problems = SB.load_bar()
+    assert problems == [] and bar["total_rules"] == [TOTAL]
+    assert "_total_rule_checked_by_hand" not in bar and bar["changed_on"] == "2026-12-06"
+    assert bar["decided_on"] == "2026-11-30"  # the rule's meaning is the rule of 30 Nov 2026
+    assert "6 Dec 2026 (step 4.6): the captain total rule is read from total_rules" in bar["_about"]
+
+
+def test_an_open_bar_shows_the_captain_totals_so_far():
+    total, bar = verdict([week(13, True, ours=8, fpl=10)])  # 16 against 20: GW13's real numbers
+    assert (total["ours"], total["benchmark"], total["result"]) == (16, 20, "open")
+    assert (total["gameweeks_scored"], total["gameweeks_left"]) == (1, 5)
+    assert bar["result"] == "open"
+
+
+def test_the_bar_passes_with_4_weeks_and_the_captain_total():
+    weeks = [week(13, True, 10, 4), week(14, True), week(15, False, fpl=3), week(16, True), week(17, False),
+             week(18, True)]
+    total, bar = verdict(weeks)
+    assert total["ours"] == 20 + 12 + 6 + 12 + 12 + 12 and total["benchmark"] == 8 + 12 + 6 + 12 + 12 + 12
+    assert (total["result"], bar["result"], bar["gameweeks_passed"]) == ("pass", "pass", 4)
+
+
+def test_the_bar_fails_on_the_captain_total_even_when_every_week_passes():
+    total, bar = verdict([week(g, True, ours=4, fpl=5) for g in range(13, 19)])
+    assert (total["ours"], total["benchmark"]) == (48, 60)
+    assert (total["result"], bar["gameweeks_passed"], bar["result"]) == ("fail", 6, "fail")
+
+
+def test_four_passed_weeks_alone_keep_the_bar_open_until_the_captain_total_is_known():
+    total, bar = verdict([week(g, True) for g in range(13, 17)])  # 4 of 4 needed: before step 4.6 a pass
+    assert (total["result"], bar["gameweeks_passed"], bar["result"]) == ("open", 4, "open")
+
+
+def test_the_bar_fails_once_too_few_weeks_can_pass_while_the_captain_total_is_open():
+    total, bar = verdict([week(13, False), week(14, False), week(15, False, ours=9)])
+    assert (total["result"], bar["result"]) == ("open", "fail")
+
+
+def test_a_tie_on_the_captain_total_passes():
+    total, bar = verdict([week(g, True, ours=5, fpl=5) for g in range(13, 19)])
+    assert total["ours"] == total["benchmark"] == 60
+    assert (total["result"], bar["result"]) == ("pass", "pass")  # "at least": a tie passes
+
+
+def test_a_gameweek_with_no_file_counts_our_captain_0_and_fpls_real_captain():
+    weeks = [week(g, True, ours=7, fpl=5) for g in (13, 14, 16, 17, 18)]  # GW15: results, no saved or rebuilt file
+    total, bar = verdict(weeks, missing=[15], captains={("2026-27", 15): {"fpl": 18.0}})
+    assert (total["ours"], total["benchmark"]) == (5 * 14, 5 * 10 + 18)  # 70 against 68: ours 0 in GW15
+    assert (total["gameweeks_scored"], total["gameweeks_left"], total["result"]) == (6, 0, "pass")
+    assert (bar["gameweeks_passed"], bar["result"]) == (5, "pass")
+    total, bar = verdict(weeks, missing=[15], captains={("2026-27", 15): {"fpl": 22.0}})
+    assert (total["benchmark"], total["result"], bar["result"]) == (72, "fail", "fail")  # the gap does not help
+
+
+def test_a_week_with_no_fpl_captain_gives_no_data_and_the_bar_fails_at_the_end():
+    weeks = [week(g, True, ours=7, fpl=5) for g in (13, 14, 16, 17, 18)]
+    total, bar = verdict(weeks, missing=[15], captains={})  # FPL's number for GW15 not saved
+    assert pd.isna(total["benchmark"]) and (total["result"], bar["result"]) == ("no data", "fail")
+
+
+def test_a_bar_without_total_rules_keeps_step_4_2s_verdict():
+    total, bar = verdict([week(g, True) for g in range(13, 17)], bar=BAR)
+    assert total is None and bar["result"] == "pass"
+
+
+@pytest.mark.parametrize("change, words", [
+    ({"total_rules": {"name": "x"}}, "total_rules must be a list"),
+    ({"total_rules": [{**TOTAL, "measure": "rmse"}]}, "total rule 1: measure must be one of captain"),
+    ({"total_rules": [{**TOTAL, "against": "ours"}]}, "total rule 1: against"),
+    ({"total_rules": [{**TOTAL, "test": "wins"}]}, "total rule 1: test"),
+    ({"total_rules": [{**TOTAL, "over": "GW13 to GW18"}]}, "total rule 1: over"),
+    ({"total_rules": [{**TOTAL, "name": BAR["rules"][0]["name"]}]}, "own name"),
+    ({"total_rules": [TOTAL], "changed_on": "today"}, "changed_on"),
+])
+def test_a_broken_total_rule_names_the_problem(change, words):
+    problems = SB.bar_problems({**BAR, **change})
+    assert problems and any(words in p for p in problems), problems
+
+
+def test_the_captain_total_line_and_the_verdict_line():
+    row = pd.Series({"measure": "captain", "against": "fpl", "ours": 16.0, "benchmark": 20.0, "gameweeks_scored": 1,
+                     "rule": TOTAL["name"], "result": "open"})
+    line = check.total_line(row, BAR_46, "main", set())
+    assert line.startswith("Captain total, GW13 to GW18 (live, main): ours 16, FPL's 20 after 1 of 6 gameweeks.")
+    assert "OPEN" in line
+    line = check.total_line(row, BAR_46, "main", {15, 3})
+    assert "No saved or rebuilt file in GW15: our captain counts 0 there." in line
+
+
+def test_fpls_captain_in_a_gameweek_with_no_file(monkeypatch):
+    from src.fpl.model.points import backtest
+    from src.fpl.record import rows as R
+    pg = pd.DataFrame({"player_id": [1, 2, 3, 4], "gameweek": [15, 15, 15, 16], "total_points": [3, 9, 6, 2]})
+    ep = {1: 7.0, 2: 7.0, 3: 2.0, 4: 1.0}  # players 1 and 2 tie: the lower ID (step 4's sort)
+    monkeypatch.setattr(backtest, "fpl_projection", lambda season, rows, data_dir: pd.DataFrame(
+        {"fpl": rows["player_id"].map(ep).to_numpy(float)}, index=rows.index))
+    assert R.fpl_captains([15], pg=pg) == {15: {"fpl": 6.0}}
+    ep.update({1: np.nan, 2: np.nan, 3: np.nan})  # fewer than half have FPL's number: no data
+    assert np.isnan(R.fpl_captains([15], pg=pg)[15]["fpl"])
+
+
 # ---------- the records and the check (fake world) ----------
 
 @pytest.fixture

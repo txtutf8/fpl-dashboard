@@ -502,11 +502,16 @@ def last_result(team_id: str, answers: T.Answers, mine: T.Team, data: sources.Pr
             return None, None, ""
         free_hit = mine.free_hit == gw
         picks, chip = fpl_free_hit_picks(team_id, gw) if free_hit else (answers.picks, answers.active_chip)
-        s = L.team_so_far(picks, chip, now)
+        final = None
+        if live:  # FPL makes the automatic substitutions at the end: none yet (step 4.5)
+            s = L.team_so_far(picks, chip, now)
+        else:  # step 4.6: a finished gameweek counts as FPL counts it
+            final = RM.final_team(picks, chip, now, getattr(answers, "automatic_subs", None), WV.positions_of(data))
+            s = final.team
         proj = live_projection(gw)
         p = TV.projected(s, now.matches, proj)
         average = None if live else sources.average_score(gw)
-        return (WV.team_result(s, p, WV.names_of(data), live, average), WV.result_inputs(now, proj, data),
+        return (WV.team_result(s, p, WV.names_of(data), live, average, final), WV.result_inputs(now, proj, data),
                 "")
     except L.LiveError as exc:
         return None, None, f"GW{gw} so far: {exc.message}"

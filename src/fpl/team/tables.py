@@ -2,6 +2,8 @@
 
 Each answer is cut to the fields the step needs as soon as it arrives. Rank, points, the team ID (each transfer row
 holds it) and every other field go. So nothing kept in memory names you or ranks you.
+Step 4.6: from the picks answer also FPL's automatic substitutions (automatic_subs: element_out and element_in only;
+each row there holds the team ID, "entry", and the gameweek: both go).
 Prices stay in FPL's unit, £0.1m (whole numbers), so the selling price rounds exactly. compute.py turns them into £m.
 """
 
@@ -23,6 +25,7 @@ DEFAULT_CHIPS = (("wildcard", 2, 19), ("freehit", 2, 19), ("bboost", 1, 19), ("3
 HISTORY_COLUMNS = ["gameweek", "bank", "transfers", "transfers_cost"]
 CHIP_COLUMNS = ["name", "gameweek"]
 PICK_COLUMNS = ["player_id", "slot", "starting", "captain", "vice_captain"]
+SUB_COLUMNS = ["player_out", "player_in"]  # step 4.6: FPL's automatic substitutions, in FPL's order
 TRANSFER_COLUMNS = ["gameweek", "time", "player_in", "cost_in"]
 PRICE_COLUMNS = ["gameweek", "price"]
 WINDOW_COLUMNS = ["name", "start", "stop"]
@@ -50,6 +53,9 @@ class Answers:
     transfers: pd.DataFrame  # TRANSFER_COLUMNS
     price_history: dict = field(default_factory=dict)  # player_id -> PRICE_COLUMNS (first-squad players only)
     fetched_at: pd.Timestamp | None = None
+    # Step 4.6: FPL's automatic substitutions in the last gameweek (SUB_COLUMNS). Empty until FPL makes them, at the end
+    # of the gameweek. After a Free Hit at the last deadline: the Free Hit squad's (the squad that played).
+    automatic_subs: pd.DataFrame = field(default_factory=lambda: pd.DataFrame(columns=SUB_COLUMNS))
 
 
 def _frame(rows: list[dict], columns: list[str]) -> pd.DataFrame:
@@ -100,6 +106,16 @@ def picks(answer: dict) -> tuple[pd.DataFrame, str | None]:
             for p in (answer or {}).get("picks") or [] if p.get("element") is not None]
     chip = (answer or {}).get("active_chip")
     return _frame(rows, PICK_COLUMNS).sort_values("slot").reset_index(drop=True), (str(chip) if chip else None)
+
+
+def automatic_subs(answer: dict) -> pd.DataFrame:
+    """entry/{id}/event/{gw}/picks/, "automatic_subs" (step 4.6): each substitution FPL made at the end of the
+    gameweek, in FPL's order: the starter who went off (element_out) and the bench player who came on (element_in).
+    The row's team ID ("entry") and gameweek go."""
+    rows = [{"player_out": _int(a.get("element_out")), "player_in": _int(a.get("element_in"))}
+            for a in (answer or {}).get("automatic_subs") or []
+            if isinstance(a, dict) and a.get("element_out") is not None and a.get("element_in") is not None]
+    return _frame(rows, SUB_COLUMNS)
 
 
 def transfers(answer: list) -> pd.DataFrame:

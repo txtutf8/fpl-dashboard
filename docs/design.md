@@ -199,6 +199,8 @@ flowchart LR
 1. **The test** (`SURFACE_HERO`): a ring in six parts, one per gameweek of the bar (GW13 to GW18): good for a pass, at 55% while provisional; bad for a fail; empty (`TRACK`) for not yet.
    Its centre: our typical error in the newest gameweek ("1.83", "off per player"). Beside it: "THE TEST · GW13–18", "Needs 4 of 6 weeks. 1 passed so far." (lean decision 7), "GW13: ahead, 1.83 vs FPL's 2.21" ("ahead" in good), and "provisional until FPL locks it" while it is.
    After GW18: "Passed in N of 6 weeks." or "Failed: N of 6 weeks passed." A week passes on every rule of `config/bar.json`, not only FPL's numbers.
+   Step 4.6 (6 Dec 2026): one more line under the ring for the bar's total rule: "Captain total: behind, 16 vs FPL's 20 after 1 of 6 weeks. The test: open." ("ahead" in good, "behind" in bad, "level" in `MUTED`; the verdict word in good, bad or `MUTED`).
+   The headline reads "Failed on the captain total: N of 6 weeks passed." when the weeks pass and the total fails. The bar cannot pass before GW18 is scored: the total is open until then.
 2. **What's behind it**, "Tap a row. One opens at a time." Each row: a title, a value line, a status word, a chevron. **A tap opens the row's chart under it and closes the open one.** "How far off" is open at first.
 
    | Row | Value line | Status word (rule) | Open (picture) |
@@ -212,6 +214,8 @@ flowchart LR
 
 3. **Advanced metrics · spot check, back-test by season**, then one line: "Too high or too low and the back-test lines: tuned on the back-test, so flattering." (R4)
 - Not drawn, keep: a row for the model team (decision 1: "Model team 49 · FPL's numbers 50 · No transfers 47", "Ahead" or "Behind" against FPL's numbers) and a row for luck (decision 5's card).
+  Step 4.6 (risk R21): the open Model team row shows each team's bank after its newest file next to its total ("110 · Bank £0.0m"), and each gameweek's banks ("Bank after: Model team £0.0m · …").
+  Before the first scored gameweek: one line, "Bank after the newest file: Model team £0.0m (GW14) · FPL's numbers £12.6m (GW14) · No transfers £0.0m (GW14)." The closed value line does not change: it is one line at 390 px.
   Model comparison (more than one variant) and this gameweek so far (live, first) add a row each. Same row shape.
   In How far off, open: the average error as a line (the easy number to read, 30 Nov 2026); our top 20 and captain against FPL's and the best (R5); the error by real points (step 4.2's four bands); one line per scored live gameweek.
   The price forecast's score was a row ("Price forecast") until step 11.1f moved it into "Price tonight" (lean decision 10; built 5 Dec 2026).
@@ -608,6 +612,8 @@ Still built as described: the last week card (a tap on the pill opens it), the f
 - **Deadline:** "GW13 DEADLINE", the time left large in lime ("1d 3h"), then "left · Sun 13 Dec, 11:00 GMT", and the bar of the time gone. No deadline left: "No deadline is left this season."
 - **Last week · GW12:** your points large: lime when the whole points beat the forecast, magenta when they fell short, white when equal. "points, 4 more than the forecast".
   Your points count as step 4.5 counts them: no automatic substitutions (FPL's total can be higher). The forecast is step 4.5.1's, for the same players.
+  Changed by step 4.6 (6 Dec 2026): a finished gameweek counts as FPL counts it. FPL's automatic substitutions (its own list, else FPL's rule on the saved results), the vice ×2 when the captain played 0 minutes.
+  The card names them ("FPL's automatic substitutions: X came on for Y."; "Captain A played 0 minutes: the vice-captain B counted instead."); the bench line reads "Bench: N points, not counted." The forecast follows the same 11. A live gameweek is unchanged.
   The scale line: the average (a tick), the forecast (dot), you (diamond), with "avg 48 · forecast 34.7 · you 39". "Most points: X 12, Y (captain, ×2: 18)." The bench points, the chip.
   The average gets "(provisional)" and an amber note until FPL marks the gameweek finished and its data checked (the saved season file holds both flags).
   A Free Hit at that deadline: the Free Hit squad counts (step 4.5's rule). Your last deadline with no results yet: no card. FPL down (live): "GW14 so far: FPL did not answer. Try again later." in the card.

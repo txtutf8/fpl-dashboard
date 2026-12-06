@@ -11,6 +11,11 @@
 5. bar_status: each rule of the bar (config/bar.json, written by the chat) per gameweek, and the totals.
    Step 3e: a live gameweek with results but no saved file and no scored rebuilt file ("missing") counts as a fail:
    rule MISSING_RULE fails, and so does the gameweek. So a gap cannot keep the bar open, or lift a total.
+   Step 4.6: the bar's total rules (total_rules: the captain total over the bar's gameweeks, at least FPL's). Each is
+   one row (gameweek empty, measure set): the sums so far, and pass or fail once every gameweek of the bar has results
+   (open before). A missing gameweek: our captain counts 0, FPL's counts its real points (missing_captains).
+   The verdict (rule "bar"): pass when gameweeks_needed gameweeks pass and every total rule passes; fail when it can
+   no longer pass; open before that.
 top_end's per-gameweek rows also hold source ("saved" or "rebuilt") and data_age_hours (step 3e), for the page.
 
 The pool (step 4's rule for FPL's number): in a gameweek where at least half of the rows have FPL's number, the rows
@@ -59,6 +64,9 @@ MEASURES = {
                                    "best": "best_points"}),
 }
 TESTS = ("beats", "matches_or_beats")
+# Step 4.6: a total rule sums a measure over the bar's gameweeks. Points add up; an error or an average does not.
+TOTAL_MEASURES = ("captain",)
+OVER = "first_gameweek to last_gameweek"  # the only span a total rule has: the bar's own gameweeks
 PASS, FAIL, NO_DATA, OPEN = "pass", "fail", "no data", "open"
 MISSING_RULE = "No saved or rebuilt file"  # step 3e: a missing gameweek fails the bar
 
@@ -325,19 +333,41 @@ def bar_problems(bar) -> list[str]:
     if len(set(names)) != len(rules):
         out.append("each rule needs its own name")
     for i, r in enumerate(rules, 1):
-        if not isinstance(r, dict) or not isinstance(r.get("name"), str):
-            out.append(f"rule {i}: needs a name")
-            continue
-        m = MEASURES.get(r.get("measure"))
-        if m is None:
-            out.append(f"rule {i}: measure must be one of {', '.join(MEASURES)}")
-        elif r.get("against") not in set(m[2]) - {"ours"}:
-            out.append(f"rule {i}: against must be one of {', '.join(k for k in m[2] if k != 'ours')}")
-        if r.get("test") not in TESTS:
-            out.append(f"rule {i}: test must be one of {', '.join(TESTS)}")
-        margin = r.get("margin", 0)
-        if not isinstance(margin, (int, float)) or isinstance(margin, bool) or margin < 0:
-            out.append(f"rule {i}: margin must be a number of 0 or more")
+        out += _rule_problems(r, f"rule {i}", MEASURES)
+    if "changed_on" in bar:  # step 4.6
+        try:
+            date.fromisoformat(str(bar.get("changed_on")))
+        except ValueError:
+            out.append("changed_on must be a date (YYYY-MM-DD)")
+    totals = bar.get("total_rules", [])  # step 4.6: optional; a bar without it has per-gameweek rules only
+    if not isinstance(totals, list):
+        out.append("total_rules must be a list")
+        return out
+    for i, r in enumerate(totals, 1):
+        out += _rule_problems(r, f"total rule {i}", {m: MEASURES[m] for m in TOTAL_MEASURES})
+        if isinstance(r, dict) and r.get("over") != OVER:
+            out.append(f"total rule {i}: over must be \"{OVER}\"")
+    names += [r.get("name") for r in totals if isinstance(r, dict)]
+    if len(set(names)) != len(names) and "each rule needs its own name" not in out:
+        out.append("each rule needs its own name")
+    return out
+
+
+def _rule_problems(r, label: str, measures: dict) -> list[str]:
+    """What is wrong with one rule: its name, measure, benchmark, test and margin."""
+    if not isinstance(r, dict) or not isinstance(r.get("name"), str):
+        return [f"{label}: needs a name"]
+    out = []
+    m = measures.get(r.get("measure"))
+    if m is None:
+        out.append(f"{label}: measure must be one of {', '.join(measures)}")
+    elif r.get("against") not in set(m[2]) - {"ours"}:
+        out.append(f"{label}: against must be one of {', '.join(k for k in m[2] if k != 'ours')}")
+    if r.get("test") not in TESTS:
+        out.append(f"{label}: test must be one of {', '.join(TESTS)}")
+    margin = r.get("margin", 0)
+    if not isinstance(margin, (int, float)) or isinstance(margin, bool) or margin < 0:
+        out.append(f"{label}: margin must be a number of 0 or more")
     return out
 
 
@@ -360,12 +390,14 @@ def gameweek_result(results: list[str]) -> str:
     return NO_DATA if NO_DATA in results else PASS
 
 
-def bar_status(tables: dict, bar: dict | None, missing=()) -> pd.DataFrame:
+def bar_status(tables: dict, bar: dict | None, missing=(), missing_captains: dict | None = None) -> pd.DataFrame:
     """Each rule per gameweek (rule = the rule's name), the gameweek's result (rule "gameweek"), and two kinds of
     total: rule "bar" for the bar's season and gameweeks (pass, fail or open: not decided yet), and rule "season" for
     each season (all its gameweeks; no result: a reference, for example the in-sample back-test).
+    Step 4.6: one row per total rule of the bar (rule = its name, gameweek empty, measure set): see total_rule.
     missing (step 3e): (record, variant, season, gameweek) with results but no file: rule MISSING_RULE and the
-    gameweek fail."""
+    gameweek fail. missing_captains (step 4.6): (season, gameweek) -> {"fpl": FPL's captain's real points x 2} for
+    those gameweeks (rows.fpl_captains); our captain counts 0 there."""
     if bar is None:
         return frame("bar_status", [], COLUMNS["bar_status"])
     te = tables["top_end"]
@@ -403,7 +435,13 @@ def bar_status(tables: dict, bar: dict | None, missing=()) -> pd.DataFrame:
         out.append({"record": record, "variant": variant, "season": season, "gameweek": None, "rule": "season",
                     "gameweeks_scored": len(scored), "gameweeks_passed": int((scored["result"] == PASS).sum())})
         if season == bar["season"]:
-            out.append(bar_total(bar, g, record, variant, season))
+            window = g[(g["gameweek"] >= bar["first_gameweek"]) & (g["gameweek"] <= bar["last_gameweek"])]
+            gone = {int(x) for x in window["gameweek"]} - {int(k.gameweek) for k in per.itertuples(index=False)
+                                                           if (k.record, k.variant, k.season) == (record, variant, season)}
+            totals = [total_rule(rule, bar, tables, (record, variant, season), sorted(int(x) for x in window["gameweek"]),
+                                 gone, missing_captains or {}) for rule in bar.get("total_rules", [])]
+            out += totals
+            out.append(bar_total(bar, g, record, variant, season, [t["result"] for t in totals]))
     return frame("bar_status", out, COLUMNS["bar_status"])
 
 
@@ -412,21 +450,66 @@ def _value(row, column: str) -> float:
     return np.nan if v is None or pd.isna(v) else float(v)
 
 
-def bar_total(bar: dict, gw: pd.DataFrame, record: str, variant: str, season: str) -> dict:
+def total_rule(rule: dict, bar: dict, tables: dict, key: tuple, gameweeks: list[int], missing: set[int],
+               missing_captains: dict) -> dict:
+    """Step 4.6: one total rule over the bar's gameweeks with results so far (gameweeks: scored and missing).
+    ours and benchmark: the sums of step 4.2's per-gameweek values (the captain: real points x 2 of each ranking's
+    number 1). A missing gameweek: ours 0, the benchmark from missing_captains (none there: no data).
+    result: open while a gameweek of the bar has no results; then the rule's test on the sums (rule_result):
+    pass, fail, or no data when a gameweek has no benchmark (FPL's number not saved)."""
+    record, variant, season = key
+    table, _, cols = MEASURES[rule["measure"]]
+    t = tables[table]
+    t = t[(t["record"] == record) & (t["variant"] == variant) & (t["season"] == season) & t["gameweek"].notna()]
+    values = t.set_index(t["gameweek"].astype(int))
+    ours = bench = 0.0
+    for g in gameweeks:
+        if g in missing:
+            ours_g, bench_g = 0.0, (missing_captains.get((season, g)) or {}).get(rule["against"], np.nan)
+        else:
+            row = values.loc[g] if g in values.index else None
+            ours_g, bench_g = _value(row, cols["ours"]), _value(row, cols[rule["against"]])
+        ours += ours_g
+        bench += np.nan if bench_g is None else bench_g
+    left = (bar["last_gameweek"] - bar["first_gameweek"] + 1) - len(gameweeks)
+    result = OPEN if left > 0 else rule_result(rule, ours, bench)
+    return {"record": record, "variant": variant, "season": season, "gameweek": None, "rule": rule["name"],
+            "measure": rule["measure"], "against": rule["against"], "ours": ours, "benchmark": bench, "result": result,
+            "gameweeks_scored": len(gameweeks), "gameweeks_left": left}
+
+
+def totals_of(bs: pd.DataFrame, variant: str | None = None) -> pd.DataFrame:
+    """Step 4.6: the total rules' rows of a bar_status table (gameweek empty, measure set), of one variant or all."""
+    if bs.empty or "measure" not in bs:
+        return bs.iloc[0:0]
+    t = bs[bs["gameweek"].isna() & bs["measure"].notna()]
+    return t if variant is None else t[t["variant"] == variant]
+
+
+def bar_total(bar: dict, gw: pd.DataFrame, record: str, variant: str, season: str, totals=()) -> dict:
     """The bar's verdict over its gameweeks. A gameweek with no data counts as scored, not passed.
-    pass: enough gameweeks passed. fail: even if every gameweek left passes, too few. open: not decided yet."""
+    totals (step 4.6): the total rules' results (pass, fail, no data, or open while gameweeks are left).
+    pass: enough gameweeks passed and every total rule passes. fail: even if every gameweek left passes, too few; or a
+    total rule fails, or has no data at the end. open: not decided yet."""
     first, last, need = bar["first_gameweek"], bar["last_gameweek"], bar["gameweeks_needed"]
     g = gw[(gw["gameweek"] >= first) & (gw["gameweek"] <= last)]
     passed = int((g["result"] == PASS).sum())
     left = (last - first + 1) - len(g)
-    result = PASS if passed >= need else (FAIL if passed + left < need else OPEN)
+    weeks = PASS if passed >= need else (FAIL if passed + left < need else OPEN)
+    if weeks == FAIL or any(t in (FAIL, NO_DATA) for t in totals):
+        result = FAIL
+    elif weeks == PASS and all(t == PASS for t in totals):
+        result = PASS
+    else:
+        result = OPEN
     return {"record": record, "variant": variant, "season": season, "gameweek": None, "rule": "bar",
             "result": result, "gameweeks_scored": len(g), "gameweeks_passed": passed, "gameweeks_needed": need,
             "gameweeks_left": left}
 
 
-def build(rows: pd.DataFrame, err: pd.DataFrame, bar: dict | None = None, missing=()) -> dict[str, pd.DataFrame]:
-    """The five scoreboard tables of one record. missing: see bar_status (step 3e)."""
+def build(rows: pd.DataFrame, err: pd.DataFrame, bar: dict | None = None, missing=(),
+          missing_captains: dict | None = None) -> dict[str, pd.DataFrame]:
+    """The five scoreboard tables of one record. missing and missing_captains: see bar_status (steps 3e and 4.6)."""
     t = {"ranges": ranges(rows), "outcome_bands": outcome_bands(err), "top_end": top_end(err), "captain": captain(err)}
-    t["bar_status"] = bar_status(t, bar, missing)
+    t["bar_status"] = bar_status(t, bar, missing, missing_captains)
     return t
