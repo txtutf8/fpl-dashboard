@@ -484,6 +484,15 @@ def check_banks(sc: model_team.Score) -> list[tuple[str, str]]:
         pts = f"{t['points']} points in {t['gameweeks']} scored gameweeks" if t else "no gameweek scored yet"
         out.append(("INFO", f"Model team ({team}, {model_team.NAMES[team]}): {money} after its newest file (GW{gw}); "
                             f"{pts}."))
+    for c in model_team.challengers(sc):  # step 6a.2: one line per challenger's team, against main's model team
+        money = "no bank in the file" if c["bank"] is None else f"bank £{c['bank']:.1f}m"
+        pts = (f"{c['points']} points in {c['gameweeks']} scored gameweeks since GW{c['since']}"
+               if c["gameweeks"] else "no gameweek scored yet")
+        vs = (f"; main's model team {c['model']} in the same {c['shared']} gameweeks, gap "
+              f"{'+' if c['diff'] >= 0 else '−'}{abs(c['diff'])}" if c["model"] is not None else "")
+        end = f"; stopped after GW{c['stopped']}" if c["stopped"] is not None else ""
+        out.append(("INFO", f"Model team ({c['team']}, challenger {c['variant']}, started GW{c['start']}): {money} after "
+                            f"its newest file (GW{c['newest']}); {pts}{vs}{end}."))
     return out or [("INFO", "Model team banks (step 4.6): no model team file yet.")]
 
 

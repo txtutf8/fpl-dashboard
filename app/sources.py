@@ -364,9 +364,10 @@ def average_score(gameweek: int, data_dir: Path | None = None) -> tuple[int | No
 # ---------- step 6a.1: the model team ----------
 
 def model_team_key(data_dir: Path | None = None) -> str:
-    """Changes with a new decision or new results."""
+    """Changes with a new decision or new results. Step 6a.2: and with config/variants.json (a challenger that stops
+    is scored only up to its newest file)."""
     data_dir = DATA_DIR if data_dir is None else Path(data_dir)
-    return f"model_team-{fingerprint([data_dir / 'model_team', data_dir / 'gameweeks'])}"
+    return f"model_team-{fingerprint([data_dir / 'model_team', data_dir / 'gameweeks', VARIANTS_FILE])}"
 
 
 def model_team_data(data_dir: Path | None = None):

@@ -2,7 +2,8 @@
 
 **Result:** each active challenger variant gets its own model team. The same optimizer trades it on the challenger's own projections, saves it before each deadline, and scores it like main's. Record compares the teams on points won.
 
-**Status:** Planned (6 Dec 2026). On the hourly jobs' path (the save job and `src/fpl/optimizer/`): the dry run is its main test. No workflow change is planned, so no real run by hand is due; if a workflow file changes, one real run follows the merge.
+**Status:** Built (6 Dec 2026). On the hourly jobs' path (the save job and `src/fpl/optimizer/`): the dry run is its main test. No workflow file changed, so no real run by hand is due.
+Done after the first real challenger's first file (watch list). How it works, the changes to accept and the tests: `docs/how-it-works.md`, "Step 6a.2".
 
 **Depends on:** step 3d (the variants in `config/variants.json` and their projection files), step 3e.1 (one model clock), step 6a.1 (`src/fpl/optimizer/team.py`, the model team), steps 6b and 6b.1 (the plan and the chips), step 11a (the 10 runs), step 4 (results), step 4.6 (each team's bank on Record), step 11.1c (Record's Model team row). Only their Outputs.
 
@@ -34,12 +35,13 @@
 - Limits: the save job's 15 minutes; the dry run's 120 seconds with the real config (one variant today). Estimate the time with 3 challengers, the most allowed. If 3 would pass 120 seconds in the dry run, say so in the pull request; do not cut the draws.
 
 ## Done when
-- [ ] Tests with a hand-made second variant: the challenger's team starts from main's model team's state at its start deadline; it decides on its own projections; it is refreshed in the window and frozen after the deadline; a missed deadline adds a free transfer; an inactive variant's team stops and keeps its files.
-- [ ] A test: a challenger that starts at a deadline after main's Free Hit starts from the squad that returns.
-- [ ] A test: with only `main` active (today's config), the save job writes the same files as before, byte for byte (`model`, `hold`, `fpl`).
-- [ ] The dry run passes with the real config. The pull request gives the save time with one hand-made challenger and the estimate for three.
-- [ ] Record's Model team row shows a challenger team's line from a hand-made file. A test checks the numbers.
-- [ ] `docs/how-it-works.md` has a "Step 6a.2" section; `CLAUDE.md` (the model team paragraph, the job path if it changes) and the status table are updated. All tests pass (`-n auto --dist loadfile`).
+- [x] Tests with a hand-made second variant: the challenger's team starts from main's model team's state at its start deadline; it decides on its own projections; it is refreshed in the window and frozen after the deadline; a missed deadline adds a free transfer; an inactive variant's team stops and keeps its files.
+- [x] A test: a challenger that starts at a deadline after main's Free Hit starts from the squad that returns.
+- [x] A test: with only `main` active (today's config), the save job writes the same files as before, byte for byte (`model`, `hold`, `fpl`). The report lines too (`tests/model/points/golden_main_teams/`, written by the code before this step).
+- [x] The dry run passes with the real config. The pull request gives the save time with one hand-made challenger and the estimate for three.
+  Measured (4 cores): the real config 35 s; 1 hand-made challenger 55 s; 3 hand-made challengers 99 s (measured, not estimated; limit 120 s). Each challenger's team: about 4 s per save run.
+- [x] Record's Model team row shows a challenger team's line from a hand-made file. A test checks the numbers (98 against 97, gap +1).
+- [x] `docs/how-it-works.md` has a "Step 6a.2" section; `CLAUDE.md` (the model team paragraph, the job path if it changes) and the status table are updated. All tests pass (`-n auto --dist loadfile`).
 
 ## How to check
 - `python -m src.fpl.model.points.check`: the model team lines include each active challenger's team.
@@ -60,3 +62,4 @@
 - A challenger starts after main has played a chip in that set: it starts with the chips main has left.
 - A challenger's projections must hold every player of main's team at the start. Today a variant changes only the engine's settings, so every variant uses the same player list (`docs/steps/README.md`, "Testing a change"). A test keeps this true.
 - Two challengers start at the same deadline: both start from the same main state.
+- Built 6 Dec 2026: E55 to E62 in group E (a chip main used, after main's Free Hit, main's decision at the same deadline, two challengers, the same player list, a fresh squad, a stopped variant, a missed start deadline).

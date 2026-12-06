@@ -30,7 +30,7 @@ flowchart TD
     M --> S[Save job: frozen file before each deadline]
     M --> R[Rebuild: only when a save is missing]
     M --> O[Optimizer: this week, step 6a;<br/>transfer plan, step 6b; chips, step 6b.1;<br/>10 runs per decision, step 11a]
-    S --> MT[Model team: three teams' decisions,<br/>frozen before each deadline, step 6a.1]
+    S --> MT[Model team: three teams' decisions,<br/>frozen before each deadline, step 6a.1;<br/>one team per challenger, step 6a.2]
     O --> MT
     subgraph S2[2. Model and optimizer]
         V
@@ -104,6 +104,7 @@ The work is split into standalone steps. See `docs/steps/README.md`. This page e
 - Step 11.1f makes Players one answer: the value map, the 4 best values as cards and a lighter list. Value, form and tonight's prices move to three Advanced screens.
 - Step 11.1g makes Plan one answer: a ring with the plan's gain and one row per gameweek. The squad lanes move to Advanced › Squad lanes as bars that swipe. With it the lean build is done.
 - Step 4.6 makes the record run by itself. The code works out the bar's captain total. Each model team's bank shows next to its points. Last week's points include FPL's automatic substitutions.
+- Step 6a.2 gives each challenger its own model team. It starts from main's model team and trades on the challenger's own projections. Record compares it with main's model team on points won.
 
 ## Step 1: data collector (version 1.3)
 
@@ -5087,3 +5088,130 @@ Hand-made tables and fake FPL answers only. No real team ID, no call to FPL. 42 
 | A gameweek of the bar has no file and FPL's numbers are missing for it | The check's total line says "no data"; after GW18 the verdict is FAIL. | Expected by the rule. The chat decides. |
 | A model team file with no `bank` | "Bank –" on the row; the check says "no bank in the file". | Tell the chat: the save job wrote a file without it. |
 | `config/bar.json` gets a broken total rule | The check prints a PROBLEM line that names it; Record's ring shows no bar. | Fix the file in the chat. |
+
+## Step 6a.2: a model team for each challenger (6 Dec 2026)
+
+**Result:** each active challenger now gets its own model team. It trades on the challenger's own projections, and Record compares it with main's model team on points won.
+
+The step file is `docs/steps/step-6a.2-model-team-per-variant.md`. The decision is in `docs/design.md`, "The finished version" (decision 3, 6 Dec 2026).
+**On the hourly jobs' path:** the change touches the save job (`src/fpl/model/points/save.py`) and `src/fpl/optimizer/team.py`. The dry run is its main test. No workflow or collector change, so no real run by hand is due.
+Risks: R2 (the sanity hold, per variant), R9 (a longer save, only in deadline windows), R21 (a challenger against main's model team), R22 (changes to accept). Closes nothing.
+
+**Today nothing changes.** `config/variants.json` has one active variant, `main`. With only main active the save job writes the same files and the same lines as before, byte for byte (a test).
+The first real challenger file comes when the first challenger goes live (watch list).
+
+| What | Image |
+|---|---|
+| Record's Model team row, open, with a hand-made challenger (the hand-made files of `tests/app/test_app_record_lean.py`) | ![Record at 390 px, the Model team row open: "Model team 194 · Bank £0.0m", then "Challenger c1 98 · Bank £0.3m" with "Model team 97 in the same 1 gameweek · gap +1 · since GW4". Under By gameweek, GW4's line ends "Challenger c1 98" and "Bank after: Model team £0.0m · Challenger c1 £0.3m"; GW3's line has no challenger.](img/step-6a.2-record-model-team-challenger-390.png) |
+
+The image: Chromium at 390 px, 2×, the Record row's own HTML and CSS. Hand-made files only: no real team ID, no call to FPL.
+
+### Flow
+```mermaid
+flowchart TD
+    A[The save job, in a deadline window] --> B[Projections for every active variant<br/>as before]
+    B --> C[Main's three teams decide:<br/>model, hold, fpl, as before]
+    C --> D{An active challenger?}
+    D -- No --> E[Done: the same files<br/>and lines as before]
+    D -- Yes --> F{Before its variant's<br/>start_gameweek?}
+    F -- Yes --> G[One line: starts later]
+    F -- No --> H{Its variant's refresh failed<br/>the sanity rule in this run?}
+    H -- Yes --> I[One line: the saved decision stays]
+    H -- No --> J{Its own files before<br/>this deadline?}
+    J -- Yes --> K[State from its own newest file:<br/>a missed deadline adds a free transfer]
+    J -- No --> L[State from main's model team's newest file<br/>before this deadline; after a Free Hit,<br/>the squad that returns]
+    L --> M{Main has a file there?}
+    M -- No --> N[A fresh £100m squad<br/>on the challenger's numbers]
+    M -- Yes --> O[Main's squad, buy prices, bank,<br/>free transfers and chips left]
+    K --> P[The same optimizer and settings,<br/>the run's model clock and inputs,<br/>the variant's own engine settings]
+    N --> P
+    O --> P
+    P --> Q[data/model_team/model-variant/gwNN.json<br/>with variant and start_from]
+    R[A challenger's folder whose variant<br/>is no longer an active challenger] --> S[One line: the team stopped;<br/>its files stay]
+    Q --> T[The score: from its start,<br/>up to its newest file if it stopped]
+    T --> U[Record's open Model team row: its points,<br/>main's model team in the same gameweeks, the gap, the bank]
+    T --> V[The step 4 check: one INFO line per challenger]
+    Q --> W[The step 3d check: a file per deadline<br/>since its variant's start, or missed]
+```
+
+### Chunks
+| Chunk | What it does | Why it is necessary |
+|---|---|---|
+| 1. Names and folders (`src/fpl/optimizer/team.py`) | A challenger's team is `model-<variant>`, in `data/model_team/model-<variant>/`. It plays as the model team. Its page name is "Challenger <variant>". | Rule 2 of the step file. One name gives the folder, the file's `team` and the page's label. |
+| 2. The start (`team.py`: `start_state`) | At its first deadline the team takes main's model team's state: main's newest file before this deadline. After a Free Hit, the squad that returns. No main file: a fresh £100m squad. | Rule 3: one start for both teams, so the gap comes from the models' decisions. |
+| 3. Chips main used (`team.py`: `start_from`, `inherited_chips`) | The file's `start_from` keeps main's played chips. Every later file carries it, and the state adds them to the team's own. | A team's state reads chips from its own files. Without this, a challenger could play a chip main had used. |
+| 4. The decision (`team.py`: `run_challengers`) | Each challenger's team decides after main's three, in the same run. Same optimizer, settings, model clock and inputs; its variant's engine settings. A failure is a PROBLEM line; the other teams go on. | Rule 4. One model run gives every variant the same player list, so main's squad is always there. |
+| 5. The save job (`src/fpl/model/points/save.py`) | Plans each challenger's team: starts later, save, keep, refresh or frozen, by the projections' window rule. A refused refresh of its variant holds its team only. | Rules 4 to 6 and R2. With only main active, nothing of this runs. |
+| 6. The end (`save.py`, `team.py`) | A challenger's folder whose variant is no longer an active challenger gets one line: "The team stopped; its files stay." No new file. | Rule 6: dropped or promoted, the team stops. Its files stay frozen. |
+| 7. The step 3d check (`src/fpl/model/points/check.py`, `team.py`: `coverage`) | Each active challenger's team: a file per passed deadline since its variant's start, or "missed" (INFO). A stopped team: checked up to its newest file. | The step file's "Score and show". |
+| 8. The score (`src/fpl/record/model_team.py`) | Scores each challenger's team as main's, from its start. A stopped team up to its newest file. `challengers()` gives one line per team: its points, main's model team's in the same gameweeks, the gap, the bank. | Rule 7: a challenger is compared with main's model team, not the FPL-numbers team (R21). |
+| 9. The step 4 check (`src/fpl/record/check.py`) | One INFO line per challenger's team: bank, points since its start, main's model team in the same gameweeks, the gap. | The record without the page. |
+| 10. Record (`app/model_team_view.py`, `app/record_lean.py`, `app/record_render.py`, `app/sources.py`) | The open Model team row: one line per challenger under main's teams; its points and bank in each gameweek's line. The cache key adds `config/variants.json`. | The step file: only Record's Model team row changes. |
+| 11. The dry run (`tests/test_dry_run.py`) | Checks every active challenger's team like the model team: frozen files, its `variant`, its `start_from`. An opt-in run adds 1 to 3 hand-made challengers. | The dry run is the main test of the save. The real config has no challenger. |
+| 12. Docs | This section, the step file, the status table, the watch list, edge cases E55 to E62, `docs/design.md`'s Record note, `CLAUDE.md`. | The project's rules. |
+
+### The rules
+- **Which variants:** every active variant with `"role": "challenger"` in `config/variants.json`. Main keeps its three teams and folders.
+- **The start deadline:** the variant's `start_gameweek`, or `config/optimizer.json`'s `start_gameweek` if that is later. Before it: "starts later".
+- **The start state:** main's model team's newest file before the start deadline, read as main reads it (`state_at`). Main's own decision at the same deadline does not count. So a refresh of the start deadline starts from the same state.
+- **After the start:** the team's own files only, as main's (a missed deadline keeps the squad and adds a free transfer, 5 at most).
+- **Chips:** main's chips played before the start stay used. The file's `start_from.chips_played` lists them.
+- **Inputs:** one model run per save. Every variant gets the same players and rows; only the engine's settings differ. The team's draws use them.
+- **The window:** the projections' rule: a first save up to 24 hours before the deadline, refreshes in the last 3 hours, frozen after it.
+- **The sanity hold (R2):** a variant's refused refresh holds that variant's team only. Main's refused refresh holds main's three teams only.
+- **The end:** a folder whose variant is not an active challenger stops. A promoted challenger stops too; main's three teams go on from their own state.
+- **The score:** from the team's first file, to GW38, or to its newest file if it stopped. The gap compares only the gameweeks both teams have a score.
+
+### The file
+A challenger's file is main's model team's file, with three differences:
+- `team`: `model-<variant>`; `variant`: the challenger's name.
+- `start_from`: `{"team": "model", "gameweek": 13, "chips_played": [["wildcard", 13]]}`. The gameweek of main's file it started from (null for a fresh squad) and main's chips played before it. Every later file carries the same value.
+- `start_gameweek`: the first deadline the team decided, as main's.
+
+### Time
+Measured on this machine (4 cores), the dry run on a copy of the real data (GW15's window):
+| Config | Dry run | Each challenger's team |
+|---|---|---|
+| Today's (main only) | 35 s | – |
+| Main + 1 hand-made challenger | 55 s | about 4 s per save run (a save and a refresh) |
+| Main + 3 hand-made challengers | 99 s | about 4 s per save run each |
+
+Each challenger adds about 20 s to the dry run: about 8 s for its team (two save runs) and about 13 s for its projections, which the save job made before this step too.
+The real save job adds about 4 s per challenger's team per run in a window. The job's limit is 15 minutes.
+With 3 challengers the dry run takes 99 s against its 120 s limit. A slower machine could pass it. When the third challenger goes live, check the dry run's time first (see "What can go wrong").
+The opt-in run: `DRY_RUN_CHALLENGERS=3 python -m pytest -q -s tests/test_dry_run.py -k challengers` (1 to 3). It does not run in CI, and it does not change `config/variants.json`.
+
+### Changes to accept
+| Change | Why |
+|---|---|
+| 1. A challenger's file adds `start_from` (main's gameweek and chips played). Main's files do not change. | A team's state reads chips from its own files. A challenger that starts late needs main's chips to stay used (E55). |
+| 2. The file's `team` is `model-<variant>`, not `model`. | The folder, the file and the page use one name. The code reads its kind (model) from the name. |
+| 3. The start deadline is the later of the variant's `start_gameweek` and the optimizer's `start_gameweek`. | Main's teams start at the optimizer's `start_gameweek`. A challenger cannot start from a state main does not have yet. |
+| 4. The step 3d check counts a challenger's team from its variant's `start_gameweek`; a missed start deadline is "missed" (INFO). Its file's `start_gameweek` is the first deadline it decided. | The check must show a missed start. The file keeps main's meaning of `start_gameweek`. |
+| 5. A stopped team is scored up to its newest file only: no "missed" rows after it. A folder whose variant is not in `config/variants.json` counts as stopped. | Rule 6: its files stay, and the team does not play on. A missed row after the end would score a team that does not exist. |
+| 6. Challenger lines show only in the open Model team row. The closed value line and the running chart stay main's three teams. | The value line is one line at 390 px (step 4.6, change 4). The step file: only the open row shows them. |
+| 7. The step 4 check adds one INFO line per challenger's team. The step 3d check adds a note for a stopped team or a team with no file yet. | The record is readable without the page. |
+| 8. The app's model team cache key adds `config/variants.json`. | A new or stopped challenger changes the score. The old key was the files only. |
+| 9. The dry run checks the challengers of the real config. A run with hand-made challengers is opt-in (`DRY_RUN_CHALLENGERS`), not in CI. | The step file: measure with hand-made challengers, and do not add one to `config/variants.json`. CI tests the real config. |
+
+### The tests
+Hand-made worlds only. No real team ID, no real manager's data. `config/variants.json` is not touched: each test writes its own variants file. 39 new test functions and one opt-in dry run.
+- **Main alone, byte for byte** (`tests/model/points/test_points_save_challengers.py`): the save job runs over three deadlines (first squads, a move, two chips, a refresh) in step 6a's engine world (`fake_save_world.py`).
+  Main's 9 files and the report lines equal `golden_main_teams/`, written by the code before this step (commit 0161792). With two challengers active, main's files are the same bytes too.
+- **The save job** (same file, 12): starts later, then starts from main's GW13 state; decides on its own projections; refreshed and frozen; a missed deadline; an inactive and a promoted variant stop; a refused refresh holds only its variant's teams, both ways; every world has main's inputs and its own settings; the lines outside the window.
+- **The team** (`tests/optimizer/test_optimizer_challengers.py`, 18): names and folders; the start from main's state; main's decision at the same deadline does not count; its own projections; a fresh squad; after main's Free Hit; a chip main used stays used; two challengers start the same; a missed deadline; refresh and frozen; the other plans' lines; a failed team; main writes no `start_from`; coverage, active and stopped; every player of main's team is in the world; the step 3d check's lines.
+- **The score** (`tests/record/test_record_challengers.py`, 7): scored from its start; one line against main's model team over the same gameweeks; a stopped team; the per-gameweek columns; no challenger, no new column; the step 4 check's line; a team with no scored gameweek.
+- **Record** (`tests/app/test_app_record_lean.py`, 2): the challenger's line and GW4's line from hand-made files (98 against 97, gap +1); the line before any gameweek is scored.
+- **The dry run** (`tests/test_dry_run.py`): passes with the real config (35 s). Opt-in with 1 and 3 hand-made challengers: passes, each team's file names its variant and starts from main's model team.
+- **The whole suite:** `python -m pytest -q -n auto --dist loadfile`.
+- **Real data:** the step 3d check still prints "OK: Model team: 3 files (model, hold, fpl; from GW14), one per passed deadline since the start, each saved before its deadline."
+
+### What can go wrong
+| Problem | How you see it | What to do |
+|---|---|---|
+| The dry run passes 120 s with 3 challengers | The tests fail: "The dry run took N s. The limit is 120 s." The save job's log shows "decided in N s" per team. | Tell the chat. Do not cut the draws (the step file). The chat decides on the limit. |
+| A challenger's team fails to decide | A PROBLEM line "Model team (model-<variant>): …"; the run is red. Main's teams and the other challengers are saved. | Tell the chat with the line. |
+| A challenger starts when main's model team has no file | The file's `start_from` has `"gameweek": null`: a fresh squad. | Expected (E60). The gap then also holds the first squads' difference. |
+| A variant's name changes | A new folder starts; the old one stops. | Never change a running variant (`CLAUDE.md`): a new name is a new team. |
+| A variant that changes the player list | Main's squad can hold a player the challenger's world does not know. A PROBLEM line for its team, or a squad player with no points. | A variant changes only the engine's settings today. Such a variant needs its own rule first (E59). |
+| The save job misses the start deadline | The step 3d check: "Model team (model-<variant>): missed GWnn" (INFO). The team starts at the next deadline, from main's state there. | Check why the save job did not run (Actions). |
