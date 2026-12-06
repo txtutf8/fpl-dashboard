@@ -13,6 +13,7 @@ Step 11.1e (5 Dec 2026) built Player lean and its three Advanced screens: 20 mat
 Step 11.1f (5 Dec 2026) built Players lean and its three Advanced screens: Points per extra £m, Hot and cold and Price tonight. Record's row "Price forecast" moved into Price tonight (lean decision 10). "Screen: Players" (step 11e) now names the parts that are gone; what is built is under "Screen: Players (lean)" and in `docs/how-it-works.md`, "Step 11.1f".
 Step 11.1g (5 Dec 2026) built Plan lean and Squad lanes. **The lean build is done:** the five tabs are lean and all ten Advanced screens are built. "Screen: Plan" (step 11f) now names the parts that are gone; what is built is under "Screen: Plan (lean)", "Advanced: Squad lanes" and in `docs/how-it-works.md`, "Step 11.1g".
 The appendix is gone. Its last part, the words that Week's fold-outs and Plan's small print still use, is now the section "Words kept from Version 1".
+**Status (6 Dec 2026):** the finished version: every desk in place before the quant work. See "The finished version (decided 6 Dec 2026)", below.
 
 **Status (4 Dec 2026):** the Forecast design is decided. Steps 11a to 11f are built: the new data, the look, the header and the four sections, the Player page, Week, Players and Plan.
 Record still showed today's tab, and Plan kept the model team's points card until Record was rebuilt (decision 7; step 11.1c did it, 5 Dec 2026). An appendix described what was left of today's app.
@@ -857,7 +858,7 @@ The build steps are 11a to 11g (`docs/steps/README.md`). A step file names the d
    - The app works after every step. Step 11b puts today's tabs into the new sections (Week: Your team; Players: Projections; Plan: Model team; Record: Track record). Each later step replaces one section.
    - Each step deletes the code and the appendix part that it replaces, in the same pull request.
    - 6b.1 comes first: it has a deadline, and it changes the optimizer and the same tabs. Steps 11d and 11f show its chips: the chip in "The call", the Chip row on Plan.
-   - 6c comes after 11g and uses the new screens: overrides on the Player page, the risk mode in Week's "How this was worked out", the decision journal on Record.
+   - 6c comes after 11g and uses the new screens: overrides on the Player page, the risk mode in Week's "How this was worked out", the decision journal on Record. (6 Dec 2026: 6c is not built; see "The finished version".)
    - Reason: every step changes the same page file (`app/streamlit_app.py`), so two sessions at once conflict. Player (11c) comes before Week because it uses every mark of the grammar: it proves the drawings first.
 8. **Streamlit fit.**
    - **Sections:** only the open section's code runs (today `st.tabs` runs all four). The page address holds the section and the player, so a link opens the right screen and the back link works.
@@ -891,14 +892,39 @@ The build steps are 11a to 11g (`docs/steps/README.md`). A step file names the d
     - Deep slate (1.97:1 on Surface) is for the value map's background dots only: decoration, hidden from screen readers. The list holds every player. A past range uses Faint mark.
     - Words: a grey outcome dot is "he plays and scores under 6", not "1 to 5 points". A player who plays can score 0 or less (cards, goals conceded).
 
+## The finished version (decided 6 Dec 2026)
+The project works like a small quant firm. Each desk has one job, and the record runs by itself.
+| Desk | Job | In this repo |
+|---|---|---|
+| Data desk | Collects and cleans every input, and never edits a saved file | Sphere 1: the collector, the loader, `data/` |
+| Quants | Build the model and try to make it better | Sphere 2: main and up to 3 challengers (`config/variants.json`) |
+| Traders | Use a model to pick teams, and record every win and loss | The optimizer and the model teams (sphere 2 decides, sphere 3 scores) |
+| Analysts | Show the data at a high level, with the details one tap away | The dashboard: one answer per screen, the details on Advanced |
+
+Decisions:
+1. **Your team is a view.** Week and Plan show what the model thinks of your team. Next season the model team is your team.
+   Reason: the advice is tested by the model team, which runs by itself; your own picks are not part of the record.
+2. **Step 6c is not built.**
+   - The decision journal: the model teams' record is the journal. It saves every call before the deadline, with its gain and "better in N of 10", and real points score it.
+   - Overrides (lock, ban, mark out): not needed. Your team is a view (decision 1). A "mark out" is news the model cannot see, so it belongs to the quants: team news (step 12) or a challenger.
+   - Risk mode: waits for ownership by rank band (step 1.5 or another source). Overall ownership is too weak a stand-in.
+   Reason: the finished version needs every desk in place, not every idea. 6c's jobs are done by the model teams or wait for data.
+3. **Every model gets a trader (step 6a.2).** Each challenger gets its own model team, so models are compared on points won, not only on their error.
+   Reason: next season's model is chosen by how its team does.
+4. **The record must be complete before the bar's verdict** (early January 2027): the captain rule worked out by the code and each trader's bank shown (step 4.6), and steps 4.4 and 4.3 built, so their output is there when GW18 is scored.
+5. **The FPL-numbers team keeps its money (risk R21).** Points are the goal, and money in the bank can still buy players later. Step 4.6 shows each team's bank next to its points, so a lead that comes from money left unspent shows.
+6. **Changes to accept (risk R22).** Each pull request lists its changes to accept. The chat's review flags any it disagrees with. The owner's "merge #N" then accepts the rest; the chat writes "accepted at the merge" in the pull request.
+
+Order: step 4.6 → 6a.2 → 4.4 → 4.3 (its step file after 4.4 is merged) → the bar's verdict → challengers. Step 1.4 (season folders) before 1 Jul 2027.
+
 ## Design for being wrong (30 Nov 2026)
 No model is perfect. Every screen follows these rules. The Forecast design shows each of them (4 Dec 2026).
 1. **A range and a confidence label on every number** (step 3d.1). Example: "6.2, range 2–11, high". Low confidence names its reason: new signing, back from an absence, rotation. Forecast: range bars, outcome dots, the confidence line.
 2. **A margin on every move** (step 6). Show "better in N of 10 simulations". If the gain is inside the error, the advice is "hold". Forecast: the 10 runs.
 3. **Decide late.** The plan runs to GW38, but only this gameweek's move is fixed. The plan is made again after each update. Forecast: Plan's solid and dashed headers.
-4. **Overrides.** Lock, ban or mark a player out. The Track record scores each override against the model.
-5. **Risk mode.** Expected points (default), chase rank or protect rank (uses ownership).
-6. **Decision journal.** Each move with its gain and how sure it was, then the result: "right call, bad luck" or "wrong call".
+4. **Overrides.** Lock, ban or mark a player out. The Track record scores each override against the model. Not built (6 Dec 2026): see "The finished version", decision 2.
+5. **Risk mode.** Expected points (default), chase rank or protect rank (uses ownership). Waits for ownership by rank band (6 Dec 2026).
+6. **Decision journal.** Each move with its gain and how sure it was, then the result: "right call, bad luck" or "wrong call". Since 6 Dec 2026: the model teams' record is the journal.
 7. **Say when it does not know.** Data age on every page. Stale data or a missing deadline copy shows a warning, not a confident number. Forecast: the header dot and the amber banner.
 
 ## Later: top managers (step 1.5, 30 Nov 2026)
