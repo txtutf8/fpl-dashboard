@@ -216,6 +216,8 @@ flowchart LR
 - Not drawn, keep: a row for the model team (decision 1: "Model team 49 · FPL's numbers 50 · No transfers 47", "Ahead" or "Behind" against FPL's numbers) and a row for luck (decision 5's card).
   Step 4.6 (risk R21): the open Model team row shows each team's bank after its newest file next to its total ("110 · Bank £0.0m"), and each gameweek's banks ("Bank after: Model team £0.0m · …").
   Before the first scored gameweek: one line, "Bank after the newest file: Model team £0.0m (GW14) · FPL's numbers £12.6m (GW14) · No transfers £0.0m (GW14)." The closed value line does not change: it is one line at 390 px.
+  Step 6a.2 (6 Dec 2026): the open row adds one line per challenger's team under main's teams: "Challenger c1 98 · Bank £0.3m", then "Model team 97 in the same 1 gameweek · gap +1 · since GW4".
+  Each gameweek's line adds its points from its start ("Challenger c1 98") and its bank. The closed value line and the running chart stay main's three teams.
   Model comparison (more than one variant) and this gameweek so far (live, first) add a row each. Same row shape.
   In How far off, open: the average error as a line (the easy number to read, 30 Nov 2026); our top 20 and captain against FPL's and the best (R5); the error by real points (step 4.2's four bands); one line per scored live gameweek.
   The price forecast's score was a row ("Price forecast") until step 11.1f moved it into "Price tonight" (lean decision 10; built 5 Dec 2026).
