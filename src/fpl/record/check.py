@@ -22,6 +22,10 @@ The step's rules (docs/steps/step-4-record.md, "Done when"):
   top 20; the expected-share table matches the simulation; the live ranges hold their expected share; the bar
   (config/bar.json) is valid, and its pass or fail per gameweek prints as INFO (a decision for the chat, not a fault).
   The back-test is marked in-sample (risk R4).
+- Step 4.6: the bar's total rules (the captain total over GW13 to GW18, at least FPL's) print one INFO line each, and
+  the bar's verdict line names their results. Pass or fail stays INFO (step 4.2's rule). One INFO line per model team
+  with its bank after its newest file (risk R21). The step file put this line in the step 3d check; it is here, because
+  the step 3d check is in src/fpl/model/ (the hourly jobs' path) and sphere 2 may not import sphere 3's score.
 - Step 1.9 (FPL's price forecast): the totals print as INFO. After 4 weeks of nights, the chat decides from them
   whether we need our own price rule.
 - Step 11a (expected so far): the count line prints as INFO. Scored so far must equal FPL's total_points (the next
@@ -40,7 +44,8 @@ import pandas as pd
 
 from src.fpl import accepted, load
 
-from . import Record, backtest_record, examples, live_record, luck, metrics, parts, prices, scoreboard, shares, so_far
+from . import (Record, backtest_record, examples, live_record, luck, metrics, model_team, parts, prices, scoreboard,
+               shares, so_far)
 from .metrics import REASONS, TABLES
 
 LIVE_GAP = 0.10  # live and back-test: a gap in average error above 0.10 points per player-gameweek is a PROBLEM
@@ -402,6 +407,24 @@ def source_text(source, age) -> str:
     return "rebuilt" if age is None or pd.isna(age) else f"rebuilt, data {age:.0f} h old"
 
 
+TOTAL_WORDS = {"captain": "Captain total"}  # step 4.6: a total rule's measure in words
+AGAINST_WORDS = {"fpl": "FPL's", "season_average": "the season average's", "best": "the best"}
+
+
+def total_line(r, bar: dict, variant: str, missing: set[int]) -> str:
+    """Step 4.6: "Captain total, GW13 to GW18 (live, main): ours 16, FPL's 20 after 1 of 6 gameweeks. ..." """
+    first, last = bar["first_gameweek"], bar["last_gameweek"]
+    weeks = last - first + 1
+    what = TOTAL_WORDS.get(r.measure, r.measure)
+    bench = "no data" if pd.isna(r.benchmark) else f"{r.benchmark:g}"
+    gone = sorted(g for g in missing if first <= g <= last)
+    note = (f" No saved or rebuilt file in {', '.join(f'GW{g}' for g in gone)}: our captain counts 0 there."
+            if gone else "")
+    return (f"{what}, GW{first} to GW{last} (live, {variant}): ours {r.ours:g}, "
+            f"{AGAINST_WORDS.get(r.against, r.against)} {bench} after {int(r.gameweeks_scored)} of {weeks} gameweeks. "
+            f"Rule \"{r.rule}\": {r.result.upper()}.{note}")
+
+
 def check_bar(live: Record, bt: Record) -> list[tuple[str, str]]:
     """The bar (config/bar.json). A broken file is a PROBLEM. Pass or fail is INFO: it is a decision for the chat
     (docs/plan.md), not a fault of the system, and it must never be hidden in config/accepted.json."""
@@ -425,11 +448,16 @@ def check_bar(live: Record, bt: Record) -> list[tuple[str, str]]:
                             f"{', ' + how if how else ''}): {r.result.upper()}. "
                             f"{_bar_rules(bs, live, live.main, int(r.gameweek))}."))
     total = main[main["rule"] == "bar"]
+    totals = scoreboard.totals_of(main)
+    missing = set(main.loc[main["rule"] == scoreboard.MISSING_RULE, "gameweek"].dropna().astype(int))
+    for r in totals.itertuples():  # step 4.6: one line per total rule
+        out.append(("INFO", total_line(r, bar, live.main, missing)))
     if len(total):
         t = total.iloc[0]
+        rules = "".join(f"; {r.rule}: {r.result}" for r in totals.itertuples())
         out.append(("INFO", f"Bar, {window} (live, {live.main}): {t.result.upper()}. {int(t.gameweeks_passed)} of "
                             f"{int(t.gameweeks_needed)} needed passes, {int(t.gameweeks_scored)} gameweeks scored, "
-                            f"{int(t.gameweeks_left)} left. On a fail: {bar.get('on_fail', 'see docs/plan.md')}"))
+                            f"{int(t.gameweeks_left)} left{rules}. On a fail: {bar.get('on_fail', 'see docs/plan.md')}"))
     else:
         out.append(("INFO", f"Bar, {window} (live): no scored gameweek of the bar yet."))
     bb = bt.tables["bar_status"]
@@ -439,6 +467,24 @@ def check_bar(live: Record, bt: Record) -> list[tuple[str, str]]:
         out.append(("INFO", f"Bar rules on the back-test (in-sample, {bt.main}): a gameweek passes every rule in "
                             f"{text} (gameweeks with FPL's number)."))
     return out
+
+
+def check_banks(sc: model_team.Score) -> list[tuple[str, str]]:
+    """Step 4.6 (risk R21): one INFO line per model team with its bank after its newest file, and its points so far.
+    INFO: the money left is a fact to read next to the points, not a fault."""
+    out = []
+    totals = model_team.totals(sc.rows)["teams"] if len(sc.rows) else {}
+    for team in model_team.TEAMS:
+        if team not in sc.newest:
+            continue
+        gw, _ = sc.newest[team]
+        bank = sc.banks.get(team)
+        money = "no bank in the file" if bank is None else f"bank £{bank:.1f}m"
+        t = totals.get(team)
+        pts = f"{t['points']} points in {t['gameweeks']} scored gameweeks" if t else "no gameweek scored yet"
+        out.append(("INFO", f"Model team ({team}, {model_team.NAMES[team]}): {money} after its newest file (GW{gw}); "
+                            f"{pts}."))
+    return out or [("INFO", "Model team banks (step 4.6): no model team file yet.")]
 
 
 # ---------- the run ----------
@@ -589,6 +635,11 @@ def run_checks(data_dir: Path = load.DATA_DIR, variants_file: Path | None = None
         res += check_parts(pp, data_dir)
     except Exception as err:  # noqa: BLE001 - one line, the other checks still run
         res.append(("PROBLEM", f"Season points by part (step 11.1a): it does not run: {type(err).__name__}: {err}"))
+    try:  # step 4.6: each trader's bank (risk R21)
+        report["model_team"] = mt = model_team.score(data_dir)
+        res += check_banks(mt)
+    except Exception as err:  # noqa: BLE001 - one line, the other checks still run
+        res.append(("PROBLEM", f"Model team banks (step 4.6): the score does not run: {type(err).__name__}: {err}"))
     report["prices"] = sc = prices.score(data_dir)
     res += check_prices(sc)
     return report

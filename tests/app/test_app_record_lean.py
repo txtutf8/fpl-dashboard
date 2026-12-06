@@ -284,6 +284,45 @@ def test_same_numbers_model_team():
     assert empty.value == "No gameweek is scored yet" and escape(MV.NO_FILE) in body(empty)
 
 
+def test_step_46_each_teams_bank_next_to_its_total_and_per_gameweek():
+    """Risk R21: the bank after each team's newest file next to its total; the open row gives the bank per gameweek."""
+    rows = score_rows().assign(bank=[0.5, 0.0, 0.0, 0.0, 12.6])
+    score = RM.Score(rows, {T.MODEL: {2: {}, 3: {}}}, {}, {T.MODEL: 0.0, T.HOLD: 0.0, T.FPL: 12.6})
+    row = L.model_team(score)
+    assert row.body["tiles"][0][:2] == ("Model team", "110 · Bank £0.0m")
+    assert row.body["tiles"][2][:2] == ("FPL's numbers", "55 · Bank £12.6m")
+    new = body(row)
+    assert "Model team</b> 110 · Bank £0.0m" in new and "FPL&#x27;s numbers</b> 55 · Bank £12.6m" in new
+    assert "Bank after: Model team £0.0m · No transfers £0.0m · FPL&#x27;s numbers £12.6m" in new  # GW3
+    assert "Bank after: Model team £0.5m · No transfers £0.0m<" in new  # GW2: FPL's numbers had no file yet
+    assert row.value == "Model team 110 · FPL's numbers 55 · No transfers 98"  # the value line is unchanged
+
+
+def test_step_46_the_bank_on_the_row_is_the_newest_files(tmp_path, monkeypatch):
+    """The bank on the row is the newest file's own `bank`, read by step 6a.1's score."""
+    from src.fpl import load
+    from test_app_model_team import decision as made
+    rows = [{"player_id": p, "gameweek": 3, "minutes": 90, "total_points": 2} for p in range(1, 17)]
+    monkeypatch.setattr(load, "player_gameweeks", lambda as_of=None, data_dir=None: pd.DataFrame(rows))
+    write(tmp_path, {**made(3, start=3), "bank": 1.7})
+    write(tmp_path, {**made(4, deadline="2026-08-22T10:00:00Z", saved_at="2026-08-22T08:00:00Z", start=3),
+                     "bank": 0.9})
+    score = RM.score(tmp_path)
+    tiles = L.model_team(score).body["tiles"]
+    assert tiles[0][1].endswith("Bank £0.9m") and score.newest[T.MODEL][1]["bank"] == 0.9
+
+
+def test_step_46_the_banks_show_before_any_gameweek_is_scored():
+    """Before the first scored gameweek (GW14 on 6 Dec 2026), the open row still names each team's bank."""
+    score = RM.Score(score_rows().iloc[0:0], {T.MODEL: {14: {}}}, {t: (14, {}) for t in T.TEAMS},
+                     {T.MODEL: 0.0, T.HOLD: 0.0, T.FPL: 12.6})
+    row = L.model_team(score)
+    assert row.value == "No gameweek is scored yet"
+    line = "Bank after the newest file: Model team £0.0m (GW14) · FPL's numbers £12.6m (GW14) · No transfers £0.0m (GW14)."
+    assert row.body["banks"] == line and escape(line) in body(row) and escape(MV.NO_SCORE) in body(row)
+    assert "Bank after" not in body(L.model_team(RM.Score(score_rows().iloc[0:0], {}, {})))  # no file: no bank
+
+
 # ---------- the status words (lean decision 7): a test per row and per word ----------
 
 def test_the_words_and_their_tones():
@@ -382,6 +421,54 @@ def test_the_ring_follows_the_bars_own_result_per_gameweek():
     assert RR.part_colour("pass") == (S.GOOD, 1) and RR.part_colour("fail") == (S.BAD, 1)
     assert RR.part_colour("no data") == (S.FAINT, 1) and RR.part_colour("not yet") == (S.TRACK, 1)
     assert RR.part_colour("provisional pass") == (S.GOOD, 0.55) and RR.part_colour("provisional fail") == (S.BAD, 0.55)
+
+
+def total_rows(results: dict, ours: float, fpl: float, verdict: str, total: str = "open", missing=()) -> dict:
+    """bar_rows plus step 4.6's two rows: the captain total rule and the bar's verdict."""
+    t = bar_rows(results, missing)
+    left = 6 - len(results) - len(missing)
+    extra = pd.DataFrame([
+        {"record": "live", "variant": "main", "season": "2026-27", "gameweek": None, "rule": "Captain total at least "
+         "FPL's", "measure": "captain", "against": "fpl", "ours": ours, "benchmark": fpl, "result": total,
+         "gameweeks_scored": len(results) + len(missing), "gameweeks_left": left},
+        {"record": "live", "variant": "main", "season": "2026-27", "gameweek": None, "rule": "bar", "result": verdict,
+         "gameweeks_scored": len(results), "gameweeks_passed": sum(r == "pass" for r in results.values()),
+         "gameweeks_needed": 4, "gameweeks_left": left}])
+    t["bar_status"] = pd.concat([t["bar_status"], extra], ignore_index=True)
+    return t
+
+
+def test_step_46_the_captain_total_and_the_verdict_under_the_ring():
+    bar = dict(BAR, first_gameweek=13, last_gameweek=18)
+    r = L.ring(total_rows({13: "pass"}, 16.0, 20.0, "open"), "main", bar)  # GW13's real numbers
+    assert r["totals"] == [{"label": "Captain total", "word": "behind", "ours": 16.0, "against": "FPL's",
+                            "benchmark": 20.0, "weeks": 1, "of": 6, "verdict": "open", "verdict_tone": L.MUTED}]
+    html = RR.test_card(r)
+    assert ("Captain total: <strong class='bad'>behind</strong>, 16 vs FPL&#x27;s 20 after 1 of 6 weeks. "
+            "The test: <strong class='muted'>open</strong>.") in html
+    six = {g: "pass" for g in range(13, 17)} | {17: "fail", 18: "fail"}
+    ok = L.ring(total_rows(six, 98.0, 98.0, "pass", "pass"), "main", bar)
+    assert ok["headline"] == "Passed in 4 of 6 weeks." and ok["totals"][0]["word"] == "level"  # a tie passes
+    assert "The test: <strong class='good'>passed</strong>." in RR.test_card(ok)
+    low = L.ring(total_rows(six, 90.0, 98.0, "fail", "fail"), "main", bar)
+    assert low["headline"] == "Failed on the captain total: 4 of 6 weeks passed."
+    assert "<strong class='bad'>behind</strong>, 90 vs FPL&#x27;s 98" in RR.test_card(low)
+    assert "The test: <strong class='bad'>failed</strong>." in RR.test_card(low)
+    # Without a total rule (a bar file before step 4.6): no line.
+    assert L.ring(bar_rows({13: "pass"}), "main", bar)["totals"] == []
+
+
+def test_step_46_the_ring_line_on_a_real_scoreboard():
+    """Step 4.2's tables with a bar that has the total rule: the ring's line gives the scoreboard's own sums."""
+    import sys
+    sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parents[1] / "record"))
+    from test_record_scoreboard import BAR_46, week
+    from src.fpl.record import scoreboard as SB
+    err = pd.concat([week(13, True, ours=8, fpl=10)], ignore_index=True)
+    t = SB.build(pd.DataFrame(), err, BAR_46)
+    r = L.ring({**t, "top_end": t["top_end"], "outcome_bands": t["outcome_bands"]}, "main", BAR_46)
+    x = r["totals"][0]
+    assert (x["ours"], x["benchmark"], x["weeks"], x["word"], x["verdict"]) == (16, 20, 1, "behind", "open")
 
 
 def test_a_gameweek_with_no_saved_or_rebuilt_file_fails_in_the_ring():

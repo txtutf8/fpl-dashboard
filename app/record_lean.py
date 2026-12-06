@@ -7,6 +7,9 @@ pictures 07 to 12 in docs/design/lean-electric/. The step file: docs/steps/step-
    per gameweek (step 4.2): pass, fail, no data; "provisional" for the gameweek being played (step 4.5's numbers, the
    same rules), at 55%; "not yet" for the rest. A gameweek with results and no saved or rebuilt file fails (rule 5).
    The centre: our typical error in the newest scored gameweek.
+   Step 4.6: one line under the ring per total rule of the bar (the captain total so far against FPL's, in the ring's
+   own words: ahead, behind, level) and the bar's verdict word (open, passed, failed). After the bar's last gameweek
+   the headline follows the verdict, so a captain total below FPL's fails the test.
 2. What's behind it: one row per part of the answer. Each row has a title, a value line and a status word (lean
    decision 7). One row opens at a time; How far off opens first.
 Every number comes from an old card's own function (app/record_view.py, step 4's tables, step 4.2's scoreboard,
@@ -170,7 +173,7 @@ def ring(t: dict, variant: str, bar: dict | None, problems: list | None = None, 
     newest = scored_gameweeks(t, variant)
     top = newest.iloc[0] if len(newest) else None
     out = {"label": "THE TEST", "parts": [], "centre": _f(top["rmse"]) if top is not None else None,
-           "versus": None, "headline": "", "lines": [], "alt": ""}
+           "versus": None, "headline": "", "lines": [], "alt": "", "totals": []}
     if top is not None:
         ours, fpl = _f(top["rmse"]), _f(top["rmse_fpl"])
         word = {"Better": "ahead", "Worse": "behind", "Same": "level"}.get(word_how_far(ours, fpl))
@@ -199,8 +202,12 @@ def ring(t: dict, variant: str, bar: dict | None, problems: list | None = None, 
         out["parts"].append({"gameweek": g, "state": state})
     passed = sum(1 for p in out["parts"] if p["state"] == PASS)
     decided = sum(1 for p in out["parts"] if p["state"] in (PASS, FAIL, NO_DATA))
+    verdict = (RV.bar_total(t, variant) or {}).get("result")  # step 4.6: the bar's verdict, the total rules in it
+    out["totals"] = [total_line(x, weeks, verdict) for x in RV.bar_totals(t, variant)]
     if decided == weeks:  # after the bar's last gameweek (lean decision 7)
-        out["headline"] = (f"Passed in {passed} of {weeks} weeks." if passed >= need
+        ok = verdict == PASS if verdict in (PASS, FAIL) else passed >= need
+        out["headline"] = (f"Passed in {passed} of {weeks} weeks." if ok
+                           else f"Failed on the captain total: {passed} of {weeks} weeks passed." if passed >= need
                            else f"Failed: {passed} of {weeks} weeks passed.")
     else:
         out["headline"] = f"Needs {need} of {weeks} weeks. {passed} passed so far."
@@ -212,6 +219,24 @@ def ring(t: dict, variant: str, bar: dict | None, problems: list | None = None, 
     out["alt"] = (f"The test, GW{first} to GW{last}: "
                   + ", ".join(f"GW{p['gameweek']} {words.get(p['state'], p['state'])}" for p in out["parts"]) + ".")
     return out
+
+
+TOTAL_LABELS = {"captain": "Captain total"}  # step 4.6: a total rule's measure, in words
+AGAINST = {"fpl": "FPL's", "season_average": "the season average's", "best": "the best"}
+VERDICT_WORDS = {PASS: ("passed", GOOD), FAIL: ("failed", BAD), "open": ("open", MUTED)}
+
+
+def total_line(x: dict, weeks: int, verdict: str | None) -> dict:
+    """Step 4.6: one total rule under the ring: "Captain total: behind, 16 vs FPL's 20 after 1 of 6 weeks. The test:
+    open." The comparison in the ring's own words (ahead, behind, level: more points is ahead); the verdict word is
+    the bar's (open, passed, failed)."""
+    ours, bench = _f(x.get("ours")), _f(x.get("benchmark"))
+    word = None if ours is None or bench is None else ("level" if ours == bench else
+                                                        "ahead" if ours > bench else "behind")
+    v, tone = VERDICT_WORDS.get(verdict, (None, MUTED))
+    return {"label": TOTAL_LABELS.get(x.get("measure"), str(x.get("rule"))), "word": word, "ours": ours,
+            "against": AGAINST.get(x.get("against"), str(x.get("against"))), "benchmark": bench,
+            "weeks": int(x.get("gameweeks_scored") or 0), "of": weeks, "verdict": v, "verdict_tone": tone}
 
 
 # ---------- 2. the rows ----------
@@ -520,7 +545,10 @@ def luck(t: dict, variant: str, season: str | None = None) -> Row:
 def model_team(score, live_line: str = "", live_note: str = "") -> Row:
     """The model team (Forecast decision 1): "Model team 49 · FPL's numbers 50 · No transfers 47"; "Ahead" or "Behind"
     against FPL's numbers over the gameweeks both have, "Level" when equal. Open: three running totals and step
-    6a.1's table. score: src.fpl.record.model_team.Score."""
+    6a.1's table. score: src.fpl.record.model_team.Score.
+    Step 4.6 (risk R21): each team's tile shows its bank after its newest file next to its total ("49 · Bank £0.0m"),
+    and each gameweek its banks, so a lead that comes from money left unspent shows. Before the first scored
+    gameweek: one line with each team's bank after its newest file."""
     from src.fpl.optimizer import team as T
     from src.fpl.record import model_team as RM
 
@@ -528,12 +556,15 @@ def model_team(score, live_line: str = "", live_note: str = "") -> Row:
     body = {"live_line": live_line, "live_note": live_note, "note": MV.SCORE_NOTE}
     if score is None or score.rows.empty:
         body["empty"] = MV.NO_SCORE if score is not None and score.files.get(T.MODEL) else MV.NO_FILE
+        if score is not None:  # step 4.6: the banks show before the first scored gameweek too
+            body["banks"] = MV.banks_line(getattr(score, "banks", {}) or {}, score.newest)
         return Row(MODEL, TITLES[MODEL], "No gameweek is scored yet", INFO, body)
     totals = RM.totals(score.rows)
     order = (T.MODEL, T.FPL, T.HOLD)
     value = " · ".join(f"{MV.TEAM_NAMES[t]} {totals['teams'][t]['points']}" for t in order if t in totals["teams"])
     vs = totals["vs"].get(T.FPL)
-    body.update(tiles=MV.tiles(totals), table=MV.table_rows(RM.by_gameweek(score.rows)), lines=running_totals(score.rows))
+    body.update(tiles=MV.tiles(totals, getattr(score, "banks", {}) or {}),
+                table=MV.table_rows(RM.by_gameweek(score.rows)), lines=running_totals(score.rows))
     return Row(MODEL, TITLES[MODEL], value, word_model_team(vs["diff"] if vs else None), body)
 
 

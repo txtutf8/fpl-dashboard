@@ -26,6 +26,7 @@ from src.fpl import live as L
 from src.fpl.optimizer import chips as C
 from src.fpl.optimizer import plan as PL
 from src.fpl.optimizer import runs as RU
+from src.fpl.record import model_team as RM
 
 from . import advice_view as AV
 from . import player_view as PV
@@ -140,13 +141,41 @@ def scorer_words(top: list[dict]) -> str:
     return f"Most points: {', '.join(parts)}."
 
 
-def team_result(s: L.TeamSoFar, p: TV.Projected, names: dict, live: bool, average: tuple | None = None) -> dict:
+def positions_of(data) -> dict[int, str]:
+    """Step 4.6: player_id -> GK, DEF, MID or FWD (step 2's newest list), for FPL's formation rule."""
+    p = data.players.dropna(subset=["player_id"])
+    return {int(i): str(x) for i, x in zip(p["player_id"], p["position"]) if pd.notna(x)}
+
+
+def subs_words(final, names: dict) -> tuple[str, str]:
+    """Step 4.6: (the substitutions line, the captain line) of a finished gameweek. final: record.model_team.Final."""
+    def name(pid):
+        return names.get(int(pid), f"Player {int(pid)}")
+
+    subs = ""
+    if final.subs:
+        made = ", ".join(f"{name(b)} came on for {name(a)}" for a, b in final.subs)
+        subs = (f"FPL's automatic substitutions: {made}." if final.source == RM.FPL_SUBS else
+                f"Automatic substitutions by FPL's rule (FPL listed none): {made}.")
+    captain = ""
+    if final.vice_used:
+        captain = (f"Captain {name(final.captain)} played 0 minutes: the vice-captain {name(final.doubled)} "
+                   "counted instead.")
+    elif final.doubled is None and final.captain is not None:
+        captain = "The captain and the vice-captain played 0 minutes: no one counted twice."
+    return subs, captain
+
+
+def team_result(s: L.TeamSoFar, p: TV.Projected, names: dict, live: bool, average: tuple | None = None,
+                final=None) -> dict:
     """The card "Last week · GWnn" (a finished gameweek, live False) or "This week so far · GWnn" (live True).
     The numbers are step 4.5.1's (decision 6): s from src.fpl.live.team_so_far, p from team_view.projected, so the
     card and step 4.5.1's line agree for the same inputs. compare: the players who count whose every match has
     finished (or who have no match), on both sides: their points (p.points) and their forecast (p.total). None
     before the first of them finishes, or with no file. average: (FPL's average manager's points, final), only for
-    a finished gameweek."""
+    a finished gameweek.
+    final (step 4.6, a finished gameweek): src.fpl.record.model_team.final_team's result; s is then its team (FPL's
+    automatic substitutions and the vice-captain's rule applied), and the card names the substitutions."""
     compare, message = None, ""
     if p.failed:
         message = "The saved projection did not load."
@@ -162,18 +191,27 @@ def team_result(s: L.TeamSoFar, p: TV.Projected, names: dict, live: bool, averag
     if live:
         avg = None  # FPL's average moves during the gameweek; the saved season file is a day old
     bench = ""
+    subs, captain = subs_words(final, names) if final is not None and not live else ("", "")
     if s.chip == L.BENCH_BOOST:
         bench = "Bench Boost: the bench counted."
     elif live:
         bench = (f"Bench: {plural(s.bench_points, 'point')} so far, not added: FPL makes automatic substitutions "
                  "only at the end.")
+    elif final is not None:  # step 4.6: the substitutions are in the points
+        bench = f"Bench: {plural(s.bench_points, 'point')}, not counted." if s.bench_points else ""
     elif s.bench_points:
         bench = (f"Bench: {plural(s.bench_points, 'point')}, not counted here. FPL's automatic substitutions can "
                  "add some of them; this page does not.")
-    chip = "Triple Captain: the captain counted three times." if s.chip == L.TRIPLE_CAPTAIN else ""
+    chip = ""
+    if s.chip == L.TRIPLE_CAPTAIN:
+        chip = ("Triple Captain: the vice-captain counted three times." if final is not None and final.vice_used
+                else "Triple Captain: the bonus is lost." if final is not None and final.doubled is None
+                else "Triple Captain: the captain counted three times.")
+        captain = captain if not (final is not None and final.doubled is None) else ""
     return {"gameweek": s.gameweek, "live": live, "points": s.points, "players": s.players, "done": s.done,
             "compare": compare, "message": message, "average": avg, "average_final": bool(avg_final),
-            "top": top_scorers(s, names), "bench": bench, "chip": chip, "fetched_at": s.fetched_at, "s": s, "p": p}
+            "top": top_scorers(s, names), "bench": bench, "chip": chip, "subs": subs, "captain": captain,
+            "fetched_at": s.fetched_at, "s": s, "p": p}
 
 
 def result_words(r: dict) -> str:

@@ -301,3 +301,46 @@ def test_the_points_so_far_pass_the_chip(tmp_path, monkeypatch):
     live.gameweek = 15
     RM.so_far(live, tmp_path)
     assert seen == ["bboost", None]
+
+
+# ---------- step 4.6: each trader's bank (risk R21) ----------
+
+def test_the_bank_equals_the_newest_files_bank(season):
+    write(season, {**decision(14), "bank": 2.3})
+    write(season, {**decision(16), "bank": 0.4})  # GW15 is missed: the GW14 file plays, with its bank
+    write(season, {**decision(14, team=T.FPL), "bank": 12.9})
+    s = RM.score(season)
+    assert s.banks == {T.MODEL: 0.4, T.FPL: 12.9}
+    assert all(s.banks[t] == s.newest[t][1]["bank"] for t in s.banks)  # the newest file's own number
+    assert s.rows[s.rows["team"] == T.MODEL].set_index("gameweek")["bank"].to_dict() == {14: 2.3, 15: 2.3, 16: 0.4}
+    g = RM.by_gameweek(s.rows).set_index("gameweek")
+    assert (g.loc[14, "bank_fpl"], g.loc[16, "bank_fpl"], g.loc[16, "bank_model"]) == (12.9, 12.9, 0.4)
+
+
+def test_the_bank_counts_a_file_with_no_results_yet(season):
+    """The newest file can be for a gameweek with no results yet (saved before its deadline): its bank counts."""
+    write(season, {**decision(14), "bank": 1.0})
+    write(season, {**decision(17), "bank": 0.2})
+    s = RM.score(season)
+    assert s.banks[T.MODEL] == 0.2 and int(s.rows["gameweek"].max()) == 16
+
+
+def test_after_a_free_hit_the_bank_is_the_bank_that_returns(season):
+    write(season, {**decision(14), "chip": "freehit", "returns_to": BACK, "hit": 0, "bank": 3.1})
+    s = RM.score(season)
+    assert s.banks[T.MODEL] == BACK["bank"] == 0.5  # not the Free Hit squad's 3.1
+    assert s.rows.set_index("gameweek")["bank"].to_dict() == {14: 0.5, 15: 0.5, 16: 0.5}
+    assert RM.bank_after({"bank": 3.1, "chip": "wildcard", "returns_to": None}) == 3.1
+    assert RM.bank_after({"squad": []}) is None  # a file with no bank
+
+
+def test_the_check_prints_one_bank_line_per_team(season):
+    from src.fpl.record import check
+    write(season, {**decision(14), "bank": 0.0})
+    write(season, {**decision(14, team=T.FPL), "bank": 12.6})
+    lines = check.check_banks(RM.score(season))
+    assert [s for s, _ in lines] == ["INFO", "INFO"]
+    assert "Model team (model, Model team): bank £0.0m after its newest file (GW14)" in lines[0][1]
+    assert "Model team (fpl, FPL's numbers): bank £12.6m after its newest file (GW14)" in lines[1][1]
+    assert check.check_banks(RM.Score(pd.DataFrame(columns=RM.ROW_COLUMNS))) == [
+        ("INFO", "Model team banks (step 4.6): no model team file yet.")]

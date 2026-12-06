@@ -174,8 +174,22 @@ def detail_line(decision: dict) -> str:
     return text
 
 
-def tiles(totals: dict) -> list[tuple[str, str, str]]:
-    """(label, value, sub-line) per team: total points, and the model team against the other two."""
+def bank_text(bank) -> str:
+    """Step 4.6: "Bank £12.6m"; "Bank –" when the file has none."""
+    return "Bank –" if bank is None or pd.isna(bank) else f"Bank £{float(bank):.1f}m"
+
+
+def banks_line(banks: dict, newest: dict) -> str:
+    """Step 4.6 (risk R21), before any gameweek is scored: "Bank after the newest file: Model team £0.0m (GW14) · ...".
+    banks: team -> its bank after its newest file; newest: team -> (gameweek, decision). "" with no bank."""
+    parts = [f"{TEAM_NAMES[t]} {bank_text(banks[t]).removeprefix('Bank ')}"
+             + (f" (GW{newest[t][0]})" if t in newest else "") for t in (T.MODEL, T.FPL, T.HOLD) if t in banks]
+    return f"Bank after the newest file: {' · '.join(parts)}." if parts else ""
+
+
+def tiles(totals: dict, banks: dict | None = None) -> list[tuple[str, str, str]]:
+    """(label, value, sub-line) per team: total points, and the model team against the other two.
+    banks (step 4.6, risk R21): team -> its bank after its newest file, shown next to its total."""
     out = []
     for team in T.TEAMS:
         t = totals["teams"].get(team)
@@ -190,7 +204,8 @@ def tiles(totals: dict) -> list[tuple[str, str, str]]:
             pts = int(t.get("chip_points") or 0)
             sub += (f" · chips {'+' if pts >= 0 else '−'}{abs(pts)} "
                     f"({', '.join(C.tag(c) for c in t['chips'])})")
-        out.append((TEAM_NAMES[team], f"{t['points']}", sub))
+        value = f"{t['points']}" + (f" · {bank_text(banks[team])}" if banks and team in banks else "")
+        out.append((TEAM_NAMES[team], value, sub))
     return out
 
 
@@ -202,10 +217,12 @@ def table_rows(by_gw: pd.DataFrame) -> list[dict]:
         if r.vice_used:
             cap += " (vice)"
         chip = getattr(r, "chip", None)
+        banks = {t: getattr(r, f"bank_{t}", None) for t in T.TEAMS}  # step 4.6
         out.append({"gameweek": int(r.gameweek),
                     **{t: (None if pd.isna(getattr(r, t)) else int(getattr(r, t))) for t in T.TEAMS},
                     "move": r.move or ("missed deadline" if r.source == "missed" else "–"), "captain": cap,
-                    "chip": C.name(chip) if isinstance(chip, str) and chip else ""})
+                    "chip": C.name(chip) if isinstance(chip, str) and chip else "",
+                    "banks": {t: (None if b is None or pd.isna(b) else float(b)) for t, b in banks.items()}})
     return out
 
 

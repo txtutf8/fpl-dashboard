@@ -47,9 +47,13 @@ def history(rows: list[tuple[int, int, int, int]], chips: list[tuple[str, int]])
             "chips": [{"name": n, "time": f"2026-10-{gw:02d}T10:00:00Z", "event": gw} for n, gw in chips]}
 
 
-def picks(slots: list[int], captain: int, vice: int, gameweek: int, chip: str | None = None) -> dict:
-    """entry/{id}/event/{gw}/picks/. slots: the 15 player IDs in FPL's order (1–11 start, 12–15 the bench)."""
-    return {"active_chip": chip, "automatic_subs": [],
+def picks(slots: list[int], captain: int, vice: int, gameweek: int, chip: str | None = None,
+          subs: list[tuple[int, int]] = ()) -> dict:
+    """entry/{id}/event/{gw}/picks/. slots: the 15 player IDs in FPL's order (1–11 start, 12–15 the bench).
+    subs (step 4.6): FPL's automatic substitutions, (out, in). Each row holds the team ID ("entry"), as FPL's rows do."""
+    return {"active_chip": chip,
+            "automatic_subs": [{"entry": int(TEAM_ID), "element_in": i, "element_out": o, "event": gameweek}
+                               for o, i in subs],
             "entry_history": {"event": gameweek, "points": 61, "total_points": 700, "rank": 222222, "rank_sort": 222222,
                               "overall_rank": 333333, "percentile_rank": 5, "overall_rank_percentage": "3.1",
                               "bank": 5, "value": 1010, "event_transfers": 0, "event_transfers_cost": 0,
@@ -94,6 +98,7 @@ class FakeFPL:
 SQUAD = list(range(101, 116))  # GW11's squad: 101 GK, 102–111 outfield, bench 112 (GK), 113, 114, 115
 CAPTAIN, VICE = 107, 108
 FREE_HIT_SQUAD = list(range(120, 135))
+FREE_HIT_SUBS = [(123, 131)]  # step 4.6: FPL's automatic substitution in GW12 (the Free Hit squad played)
 # (gameweek, bank £0.1m, transfers, FPL's cost). Free transfers by hand: after GW3 (first) 1; GW4 1 made -> 1;
 # GW5 1 made -> 1; GW6 1 made -> 1; GW7 0 -> 2; GW8 Wildcard keeps 2 (no new one); GW9 -> 3; GW10 -> 4;
 # GW11 5 made with 4 free: cost 4 -> 1; GW12 Free Hit keeps 1. So 1 for GW13.
@@ -125,8 +130,8 @@ def season() -> FakeFPL:
     answers = {
         "bootstrap-static/": bootstrap(),
         ENTRY + "history/": history(HISTORY_ROWS, CHIPS_PLAYED),
-        ENTRY + "event/12/picks/": picks(FREE_HIT_SQUAD, 125, 126, 12, chip="freehit"),
-        ENTRY + "event/11/picks/": picks(SQUAD, CAPTAIN, VICE, 11),
+        ENTRY + "event/12/picks/": picks(FREE_HIT_SQUAD, 125, 126, 12, chip="freehit", subs=FREE_HIT_SUBS),
+        ENTRY + "event/11/picks/": picks(SQUAD, CAPTAIN, VICE, 11, subs=[(101, 112)]),
         ENTRY + "transfers/": TRANSFERS,
         **{f"element-summary/{pid}/": summary(pid, prices) for pid, prices in FIRST_SQUAD.items()},
     }

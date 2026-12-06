@@ -295,6 +295,30 @@ def live_rows(data_dir: Path = load.DATA_DIR, variant_list: list | None = None, 
     return _finish(rows), notes
 
 
+def fpl_captains(gameweeks, data_dir: Path = load.DATA_DIR, pg: pd.DataFrame | None = None) -> dict[int, dict]:
+    """Step 4.6: FPL's captain in gameweeks with results but no file of ours (the bar's captain total rule).
+    gameweek -> {"fpl": real points x 2 of the number 1 of FPL's projection before the deadline}. The pool: every
+    player with a result that gameweek (no projection of ours to join), with FPL's number where at least half have
+    one (step 4's rule); ties: the lower player ID (step 4's sort). No FPL number saved: NaN (the rule has no data)."""
+    from .metrics import MIN_FPL_SHARE  # metrics imports this module
+    pg = load.player_gameweeks(data_dir=data_dir) if pg is None else pg
+    pg = pg.dropna(subset=["player_id", "gameweek"]).astype({"player_id": "int64", "gameweek": "int64"})
+    out = {}
+    for g in sorted({int(x) for x in gameweeks}):
+        r = pg[pg["gameweek"] == g][["player_id", "gameweek", "total_points"]].reset_index(drop=True)
+        if r.empty:
+            out[g] = {"fpl": np.nan}
+            continue
+        r["fpl"] = backtest.fpl_projection(None, r[["player_id", "gameweek"]], data_dir)["fpl"].to_numpy(float)
+        has = r["fpl"].notna()
+        if has.mean() < MIN_FPL_SHARE:
+            out[g] = {"fpl": np.nan}
+            continue
+        top = r[has].sort_values(["fpl", "player_id"], ascending=[False, True]).iloc[0]
+        out[g] = {"fpl": float(top["total_points"]) * 2}
+    return out
+
+
 # ---------- back-test: step 3d's back-test, one set of rows per active variant ----------
 
 def player_info(data_dir: Path = load.DATA_DIR, past_seasons: bool = True) -> dict[str, pd.DataFrame]:

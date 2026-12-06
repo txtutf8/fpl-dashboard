@@ -312,6 +312,13 @@ def bar_gameweeks(tables: dict, variant: str, bar: dict | None) -> dict[int, str
     return {int(g): str(r) for g, r in zip(b["gameweek"], b["result"]) if pd.notna(r)}
 
 
+def bar_totals(tables: dict, variant: str) -> list[dict]:
+    """Step 4.6: the bar's total rules (the captain total over its gameweeks), one dict per rule: ours, benchmark,
+    against, result, gameweeks_scored, gameweeks_left. Empty without a bar, or before its season."""
+    from src.fpl.record.scoreboard import totals_of
+    return [r for r in totals_of(tables["bar_status"], variant).to_dict("records")]
+
+
 def bar_total(tables: dict, variant: str) -> dict | None:
     """The bar's verdict over its gameweeks (rule "bar"), or None without a bar or before its season."""
     bs = tables["bar_status"]

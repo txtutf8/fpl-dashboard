@@ -3,7 +3,8 @@
 The endpoints (public, no login):
 - bootstrap-static/: game_settings (transfers_sell_on_fee, max_extra_free_transfers) and chips (the two sets).
 - entry/{id}/history/: per gameweek bank, transfers and their cost; the chips you played.
-- entry/{id}/event/{gw}/picks/: the 15 players at a deadline, captain, bench order, the chip played.
+- entry/{id}/event/{gw}/picks/: the 15 players at a deadline, captain, bench order, the chip played, and (step 4.6)
+  FPL's automatic substitutions in that gameweek.
 - entry/{id}/transfers/: each player bought, his cost and the gameweek (the buy prices).
 - element-summary/{player}/: a player's price per gameweek (the buy price of a player in your first squad).
 Never entry/{id}/ (your name, team name, region and rank) and never my-team/{id}/ (it needs your password).
@@ -89,7 +90,9 @@ def fetch(team_id: str, get=get_json, now: pd.Timestamp | None = None) -> tables
         return tables.Answers(settings, history, played, None, None, None, pd.DataFrame(columns=tables.PICK_COLUMNS),
                               pd.DataFrame(columns=tables.TRANSFER_COLUMNS), {}, fetched_at)
     last = int(history["gameweek"].max())
-    picks, chip = tables.picks(get(f"{entry}event/{last}/picks/", NO_ANSWER))
+    answer = get(f"{entry}event/{last}/picks/", NO_ANSWER)
+    picks, chip = tables.picks(answer)
+    subs = tables.automatic_subs(answer)  # step 4.6: the last gameweek's, also after a Free Hit (that squad played)
     squad_gameweek = last
     if chip == compute.FREE_HIT and last > int(history["gameweek"].min()):
         squad_gameweek = last - 1
@@ -101,4 +104,4 @@ def fetch(team_id: str, get=get_json, now: pd.Timestamp | None = None) -> tables
         answers = list(pool.map(lambda pid: get(f"element-summary/{pid}/", NO_ANSWER), first_squad))
     price_history = {pid: tables.prices(a) for pid, a in zip(first_squad, answers)}
     return tables.Answers(settings, history, played, last, chip, squad_gameweek, picks, transfers, price_history,
-                          fetched_at)
+                          fetched_at, subs)

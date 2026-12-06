@@ -49,6 +49,18 @@ def test_fetch_reads_the_squad_before_a_free_hit_and_only_the_first_squads_price
         f"element-summary/{p}/" for p in fake.FIRST_SQUAD)
 
 
+def test_fetch_keeps_the_last_gameweeks_automatic_subs_also_after_a_free_hit():
+    """Step 4.6: FPL's automatic substitutions of the last gameweek. After a Free Hit they are the Free Hit squad's
+    (that squad played), not the ones of the squad that comes back (GW11's answer has another)."""
+    a = team.fetch(fake.TEAM_ID, get=fake.season())
+    assert a.automatic_subs.values.tolist() == [list(x) for x in fake.FREE_HIT_SUBS]
+    plain = team.fetch(fake.TEAM_ID, get=fake.page_world())
+    assert plain.automatic_subs.empty and list(plain.automatic_subs.columns) == team.SUB_COLUMNS
+    start = fake.season()
+    start.answers[fake.ENTRY + "history/"] = fake.history([], [])
+    assert team.fetch(fake.TEAM_ID, get=start).automatic_subs.empty  # no gameweek yet
+
+
 def test_fetch_never_asks_for_your_name_rank_or_password():
     """entry/{id}/ holds your name, team name, region and rank; my-team/{id}/ needs your password."""
     fpl = fake.page_world()
