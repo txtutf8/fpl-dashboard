@@ -2,7 +2,10 @@
 
 **Result:** five new stats per player, made from the match data we already save. Step 4.3 tests each one against the model's misses.
 
-**Status:** Planned (30 Nov 2026). Build after step 1.6 and before step 4.3.
+**Status:** Built (6 Dec 2026). Not on the hourly jobs' path: `src/fpl/stats/` and `tests/stats/` only. No model change, no dashboard change.
+Real data: the check says "all checks OK" in 15.2 s for 5 seasons. Deserved points predict the next match better than real points in every season (typical error 2.436 against 2.486, 35,688 matches).
+The club defence factor's weights: half-life 8 club matches, k 16, chosen on 2025/26 and tested on 2026/27 (`src/fpl/stats/defence_weights.json`).
+What was built, the rules chosen and the 12 changes to accept: `docs/how-it-works.md`, "Step 4.4: our own stats".
 
 **Depends on:** step 2 (`player_gameweeks`, `fixtures`, `players`) and step 3a (team ratings). Only their Outputs, as their files describe them.
 
@@ -54,11 +57,12 @@ Past seasons too (step 2b's tables), so step 4.3 can test on 4 seasons.
 - `tests/stats/`: tests with hand-made matches.
 
 ## Done when
-- [ ] The five tables exist for this season and the 4 past seasons. Tests prove each rule with hand-made matches.
-- [ ] Deserved points: per season, the sum of xG is close to the sum of real goals (a check of FPL's xG). The check prints both.
-- [ ] Deserved points: in the back-test, deserved points of earlier matches predict next-match points at least as well as real points of earlier matches. The check prints both errors.
-- [ ] No look-ahead: adding later matches does not change a stat for an earlier deadline. A test proves it.
-- [ ] All tests pass. `python -m src.fpl.stats.check` reports "all checks OK".
+- [x] The five tables exist for this season and the 4 past seasons. Tests prove each rule with hand-made matches (`tests/stats/`, 82 tests).
+  The club defence factor is empty for 2022/23 to 2024/25: FPL saved no CBIT, recoveries or tackles before 2025/26. The check says so per season; nothing is filled in.
+- [x] Deserved points: per season, the sum of xG against the sum of real goals. The check prints both. "Close" = within 3 standard errors of luck (the square root of the xG; rule set 6 Dec 2026). Real data: −0.2% to −11.8%, all within.
+- [x] Deserved points: in the back-test, deserved points of earlier matches predict next-match points better than real points of earlier matches, on the typical error (RMSE), in all 5 seasons. The check prints both errors, the average error and the bias.
+- [x] No look-ahead: adding later matches does not change a stat for an earlier deadline. Tests prove it (this season and a past season, hand-made). The check runs the same test on real data: 0 of 505,541 values differ.
+- [x] All tests pass (`-n auto --dist loadfile`). `python -m src.fpl.stats.check` reports "all checks OK".
 
 ## How to check
 `python -m src.fpl.stats.check`. Lines:

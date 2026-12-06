@@ -44,7 +44,9 @@ flowchart TD
     R --> T
     D --> T
     T --> B[Scoreboard against the bar]
-    B --> W[Why we missed, steps 4.3 and 4.4]
+    B --> W[Why we missed, step 4.3]
+    D --> ST[Our own stats, step 4.4:<br/>five tables, never saved]
+    ST --> W
     W -. challenger ideas .-> V
     MT --> MS[Model team's points, step 6a.1]
     D --> MS
@@ -57,6 +59,7 @@ flowchart TD
         MS
         SF
         SP
+        ST
     end
     S1 --> APP[Dashboard: shows all three]
     S2 --> APP
@@ -105,6 +108,7 @@ The work is split into standalone steps. See `docs/steps/README.md`. This page e
 - Step 11.1g makes Plan one answer: a ring with the plan's gain and one row per gameweek. The squad lanes move to Advanced › Squad lanes as bars that swipe. With it the lean build is done.
 - Step 4.6 makes the record run by itself. The code works out the bar's captain total. Each model team's bank shows next to its points. Last week's points include FPL's automatic substitutions.
 - Step 6a.2 gives each challenger its own model team. It starts from main's model team and trades on the challenger's own projections. Record compares it with main's model team on points won.
+- Step 4.4 makes five stats per player from the saved match data: deserved points, a club defence factor, threat trend, with or without a teammate, early substitutions. Step 4.3 tests them.
 
 ## Step 1: data collector (version 1.3)
 
@@ -5215,3 +5219,161 @@ Hand-made worlds only. No real team ID, no real manager's data. `config/variants
 | A variant's name changes | A new folder starts; the old one stops. | Never change a running variant (`CLAUDE.md`): a new name is a new team. |
 | A variant that changes the player list | Main's squad can hold a player the challenger's world does not know. A PROBLEM line for its team, or a squad player with no points. | A variant changes only the engine's settings today. Such a variant needs its own rule first (E59). |
 | The save job misses the start deadline | The step 3d check: "Model team (model-<variant>): missed GWnn" (INFO). The team starts at the next deadline, from main's state there. | Check why the save job did not run (Actions). |
+
+## Step 4.4: our own stats (6 Dec 2026)
+
+**Result:** five new stats per player, from the match data we already save, for this season and the 4 past seasons. Step 4.3 tests each one against the model's misses.
+
+The step file is `docs/steps/step-4.4-own-stats.md`. The code is `src/fpl/stats/` (sphere 3, tracking). Nothing is saved: each table is made when asked.
+**Not on the hourly jobs' path.** No model change, no dashboard change, no workflow change. The model and the save job import nothing from `src/fpl/stats/` (a test).
+Risks: R7 (an outside check: FPL's settings give FPL's own points in 115,240 of 115,240 rows), R22 (step 4.4 is built), R4 (the defence weights are tuned on 2025/26 and tested on 2026/27). Closes nothing.
+
+### Flow
+```mermaid
+flowchart TD
+    A[Step 2's tables with as_of:<br/>this season] --> R[Read: one row per player<br/>per gameweek, before as_of]
+    B[Step 2b's tables with as_of:<br/>4 past seasons] --> R
+    F[Saved source files: threat and creativity,<br/>only for the rows the tables hold] --> R
+    R --> J[Join the match: fixture, opponent,<br/>score, kickoff. A double gameweek<br/>stays one row]
+    J --> C[Current club: the newest player list<br/>at as_of; else his newest match with minutes]
+    S[FPL's scoring settings:<br/>the newest deadline copy at as_of] --> M
+    C --> M[1. match_stats: deserved points]
+    C --> D[2. club_defence_factor]
+    WF[defence_weights.json:<br/>half-life 8, k 16] --> D
+    C --> T[3. player_trends]
+    C --> W[4. with_without]
+    C --> E[5. early_subs]
+    M --> X[Step 4.3: do they explain the misses?]
+    D --> X
+    T --> X
+    W --> X
+    E --> X
+    M --> BT[Back-test: the next match,<br/>deserved against real points]
+    D --> G[Grid: half-life x k on 2025/26;<br/>the tune writes the weights]
+    G --> WF
+    BT --> CH[The check:<br/>python -m src.fpl.stats.check]
+    G --> CH
+    L[Look-ahead test: full data against<br/>a copy without the later matches] --> CH
+```
+
+### Chunks
+| Chunk | What it does | Why it is necessary |
+|---|---|---|
+| 1. The reader (`source.py`) | Reads one season at `as_of` through step 2's or step 2b's tables. Adds the match, the opponent, the score, the current club and the defensive actions. | Rule 2 of the spheres: data only through those tables, with `as_of`. One read feeds all five tables. |
+| 2. Threat and creativity (`source.py`) | Takes them from the saved source files, only for the rows the tables hold at `as_of`. The minutes must agree. | Step 2's and step 2b's tables have no threat or creativity. Stat 3 needs them. |
+| 3. Scoring rules (`rules.py`) | Reads FPL's own scoring settings from a deadline copy. Four rules from FPL's rules text are named in the code. | The step file: FPL's settings, not step 3d's code. A test proves no import of the model. |
+| 4. Deserved points (`rules.py`) | Real points without bonus, with goals, assists, clean sheets and goals conceded replaced by their expected values. | Stat 1. It takes the luck out of each match. |
+| 5. The four other tables (`tables.py`) | The club defence factor, the threat and creativity trend, with or without a key teammate, early substitutions. | Stats 2 to 5 of the step file. |
+| 6. The back-tests (`backtest.py`) | Next match: deserved against real points. The defence grid: every half-life and shrinkage pair, and no factor. | The step file's "Done when", and the rule "choose the weights in the back-test". |
+| 7. The weights (`tune.py`, `defence_weights.json`) | Runs the grid on 2025/26, picks the lowest typical error, tests the pick on 2026/27 and writes both. | The step file: "record them". The check runs the grid again and compares. |
+| 8. The check (`check.py`) | One line per rule: scoring, rows, fields, goals, next match, defence, trends, with or without, early subs, look-ahead, run time. | The step file's "How to check". It ends with step 4.1's accepted lines. |
+| 9. Tests (`tests/stats/`) | 82 tests with hand-made matches and a hand-made data folder (`fake_stats.py`). | The step file: tests prove each rule. No real data, no team ID. |
+| 10. Docs | This section, the step file, the status table, 10 edge cases, `CLAUDE.md`. | The project's rules. |
+
+### The rules
+- **Rows.** One row per player per gameweek with a match. A double gameweek stays one row (both matches summed): the stats that need one match leave it out.
+- **When a row is known.** Step 2's rule: a gameweek's stats from the next deadline. Step 2b's rule for past seasons: a deadline is 90 minutes before the gameweek's first kickoff.
+- **Current club.** The newest player list saved at `as_of`. With no list (this season before 28 Nov 2026), the club of his newest match with minutes.
+- **1. Deserved points.** Real points without bonus, then four parts change from real to expected:
+  - goals: xG × FPL's goal points for his position;
+  - assists: xA × the season's FPL assists per xA (known at `as_of`) × 3;
+  - clean sheet (60+ minutes): the Poisson chance of 0 goals with his xG conceded × FPL's clean-sheet points;
+  - goals conceded (keeper, defender): the expected deduction, per 2 goals, with his xG conceded.
+  - Appearance, saves, defensive points, cards, own goals and penalties stay real. The bonus stays in its own column.
+- **2. Club defence factor.** For each match: the defensive actions of the outfield players who faced the club (CBIT for defenders, CBIRT for midfielders and forwards).
+  - The expected actions: their minutes × the league's actions per minute at their position.
+  - Per club: weighted actions ÷ weighted expected actions. A match counts 0.5 to the power of (newer club matches ÷ 8).
+  - Shrinkage: (weight × raw factor + 16) ÷ (weight + 16). So a club with few matches stays near 1.0.
+- **3. Threat and creativity trend.** His matches of 30+ minutes at his current club. Per 90 minutes: the last 5 and the season. The ratio is last 5 ÷ season. Empty with fewer than 5 matches.
+- **4. With or without.** Key teammates: the club's top 3 by xG this season (a tie goes to the lower player ID). His on-pitch share = his xG ÷ (team xG × his minutes ÷ 90).
+  - "Without": the teammate played 0 minutes or was not at the club. The shift = (without − with) × n ÷ (n + 5), n = matches without.
+- **5. Early substitutions.** His starts in single matches with a known score and no red card. The share of starts under 60 minutes, split by the final margin: won by 2+, other.
+  - Shrinkage toward his position's share: (early offs + 5 × the position's share) ÷ (starts + 5).
+- **Missing fields are not filled in.** 2022/23: xG, xA, xGC and starts begin at GW16. 2022/23 to 2024/25: no CBIT, recoveries or tackles, so no defensive actions and no club defence factor.
+
+### The results on real data (6 Dec 2026)
+Deserved goals against real goals (the check, "Deserved points (goals)"). SE = the luck alone: the square root of the xG.
+| Season | Real goals | Deserved goals (xG) | Real against deserved | In SE |
+|---|---|---|---|---|
+| 2022/23 (from GW16) | 668 | 731.5 | −8.7% | −2.3 |
+| 2023/24 | 1,196 | 1,198.5 | −0.2% | −0.1 |
+| 2024/25 | 1,081 | 1,100.7 | −1.8% | −0.6 |
+| 2025/26 | 1,005 | 1,068.3 | −5.9% | −1.9 |
+| 2026/27 (GW1–13) | 343 | 388.7 | −11.8% | −2.3 |
+
+FPL's xG is above the real goals in every season. Each gap is within 3 SE, so the check says OK (edge case F58).
+
+The next match (the check, "Deserved points (next match)"): the average of his earlier matches (at least 3, with minutes) predicts his next match's real points without bonus.
+| Season | Matches | Typical error: deserved | Typical error: real |
+|---|---|---|---|
+| 2022/23 | 4,586 | 2.416 | 2.484 |
+| 2023/24 | 9,079 | 2.485 | 2.524 |
+| 2024/25 | 9,664 | 2.347 | 2.394 |
+| 2025/26 | 9,659 | 2.468 | 2.511 |
+| 2026/27 | 2,700 | 2.499 | 2.598 |
+| All | 35,688 | 2.436 | 2.486 |
+
+Deserved points are better in every season on the typical error. The average error is a little worse (1.823 against 1.818), and the bias is +0.070 (real points: −0.036).
+
+### The club defence factor's weights, and the back-test that chose them
+For each gameweek from GW2: the factors and the league rates from the earlier matches only. Each club-match predicts its opponents' actions with their real minutes. The error is real minus predicted actions.
+Typical error on 2025/26 (720 club-matches). Rows: the half-life in club matches. Columns: k, the shrinkage in club matches. No factor: 14.9412.
+| Half-life | k 0 | 1 | 2 | 4 | 8 | 16 | 32 | 64 |
+|---|---|---|---|---|---|---|---|---|
+| none | 15.5199 | 15.2246 | 15.1183 | 15.0198 | 14.9415 | 14.8929 | 14.8768 | 14.8850 |
+| 4 | 15.6894 | 15.2747 | 15.1109 | 14.9694 | 14.8875 | 14.8686 | 14.8838 | 14.9050 |
+| **8** | 15.5451 | 15.2097 | 15.0837 | 14.9704 | 14.8942 | **14.8666** | 14.8751 | 14.8962 |
+| 16 | 15.5107 | 15.1997 | 15.0860 | 14.9826 | 14.9073 | 14.8716 | 14.8717 | 14.8899 |
+| 32 | 15.5089 | 15.2066 | 15.0971 | 14.9968 | 14.9205 | 14.8790 | 14.8723 | 14.8868 |
+
+- **Chosen:** half-life 8, k 16 (the lowest typical error). Recorded in `src/fpl/stats/defence_weights.json` on 6 Dec 2026, with the whole grid.
+- **The test the choice never saw:** 2026/27, 240 club-matches: 14.6900 against 14.7569 with no factor.
+- **How big:** the factor lowers the error by 0.5% on both seasons. Strong shrinkage wins: the club differences are small (2026/27: 0.976 to 1.051).
+- 2022/23 to 2024/25 have no defensive actions, so 2025/26 is the only season to tune on. Step 4.3 decides if the factor is worth a challenger.
+
+### Time
+Measured on this machine (4 cores), on the real data:
+| Task | Time |
+|---|---|
+| The check (5 seasons, both back-tests, the look-ahead test) | 15.2 s |
+| One season: read and all five tables | 1.3 s (2026/27), 2.0 s (2025/26) |
+| `match_stats()` alone, this season | 0.9 s |
+| The tune (`python -m src.fpl.stats.tune`) | about 6 s |
+| The tests in `tests/stats/` (82) | about 20 s on one core |
+
+### Changes to accept
+| Change | Why |
+|---|---|
+| 1. A double gameweek is one row per player, not one row per match. The stats that need one match leave it out (3,304 past rows; none this season). | Step 2's and step 2b's tables hold one row per player per gameweek. Rule 2 of the spheres: read only through them. |
+| 2. Threat and creativity come from the saved source files (results files, `merged_gw.csv.gz`), only for the rows the tables hold at `as_of`. | The tables have no threat or creativity. Step 11.1a reads FPL's breakdown from the results files in the same way. Minutes must agree: 0 rows differ. |
+| 3. No team ratings (step 3a). | Deserved points need FPL's own xG conceded only. The step file listed step 3a as a dependency. |
+| 4. "Close" (xG against goals) = within 3 standard errors of luck. The rule was set on 6 Dec 2026, after seeing the data. | The step file gives no number. A 10% rule would flag 2026/27 (−11.8%), which luck alone explains (−2.3 SE). |
+| 5. "At least as well" is judged on the typical error (RMSE), with real points without bonus as the target. The average error is a little worse. | The project's rule (30 Nov 2026): the typical error decides; most players score 0 or 1. The check prints all three numbers. |
+| 6. The defence factor compares actions with the league's rate per position and minute, not a plain average per 90. | A club whose opponents field more defenders is not "forcing" more. The step file's average per 90 does not see the positions. |
+| 7. With or without: k = 5 matches. Early substitutions: k = 5 starts. Not tuned. | The step file gives no number. Step 4.3 tunes them if a challenger uses the stat. |
+| 8. Early substitutions use FPL's `starts`, single matches with a known score, and no red card. | A red card is not a substitution. 2022/23 has `starts` from GW16 only (the check says so). |
+| 9. Current club: the newest player list at `as_of`; with no list, his newest match with minutes. A row with no proven club stays without one. Position and player code come from every saved list, with no time limit. | No list is saved before 28 Nov 2026. Step 2 cannot prove a summer mover's club in a 0-minute row: no guess (F57). FPL fixes position and code for a season; step 3c reads them the same way. |
+| 10. The look-ahead test of a past season keeps the test gameweek's player-list columns. Its match stats are blank. | Step 2b's rule: the player list (club, position, price) is known at the deadline. Without it, the test reported a false leak (a January mover). |
+| 11. Extra columns. `match_stats` adds the inputs of the five stats (position, opponent, starts, goals, xG, assists, xA, xGC, threat, creativity). The other tables add club, position and counts. | Step 4.3 needs the inputs. The step file's columns are all there. |
+| 12. Past seasons use this season's scoring settings (the 2025/26 rules). | FPL's settings for past seasons are not saved. The check proves they give FPL's own points in every row of every season (E63). |
+
+### The tests
+Hand-made matches and a hand-made data folder only: no real data, no real team ID, no network. 82 tests in four files.
+- **Rules** (`test_stats_rules.py`, 27): deserved points by hand (a lucky forward, a defender's clean sheet and assist, under 60 minutes, a keeper's goal, the bonus, a double gameweek, missing xG); FPL's points from the settings; the settings from the newest copy at `as_of`; no import of model or record code.
+- **Tables** (`test_stats_tables.py`, 18): the defence factor by hand (shrinkage, decay; keepers, 0 minutes and double gameweeks left out); trends; key teammates and their ties; with or without by hand; early substitutions by hand.
+- **Reading and look-ahead** (`test_stats_read.py`, 23): the join, the double gameweek, the current club before and after a list, no list at all, a row with no proven club, `as_of` hides later gameweeks, a past season reads like this season.
+  No look-ahead: the five tables from a folder with later matches equal those from a folder without them, for this season and a past season. The back-tests use only what each deadline knew: a recount with the tables at each deadline. The tune writes its file.
+- **The check** (`test_stats_check.py`, 14): clean on the hand-made folder; each rule can say PROBLEM (wrong settings, a broken join, xG far above goals, worse predictions, a changed or missing weights file, a table that ignores `as_of`); the copy leaves `data/` alone.
+- **The whole suite:** `python -m pytest -q -n auto --dist loadfile`: all pass.
+- **Real data:** `python -m src.fpl.stats.check`: "all checks OK" (6 Dec 2026).
+
+### What can go wrong
+| Problem | How you see it | What to do |
+|---|---|---|
+| FPL changes a scoring rule | The check: "Scoring rules … differ in N rows". | Find the rule. Deserved points use the wrong real values until it is fixed. |
+| No deadline copy holds FPL's settings | The check: "Scoring rules: no deadline copy holds FPL's scoring settings". Deserved points are empty. | Step 1 saves a copy in each deadline window. Check the collector. |
+| The defence grid picks another pair after new data | The check: PROBLEM "The grid now picks …". | Run `python -m src.fpl.stats.tune` and record why in the pull request. |
+| Low minutes inflate the with-or-without shares | Very large shifts in the check's list (Carvalho: 0.67 xG in 1 minute, a share of 8.1). | Expected (edge case B8). Step 4.3 weights by minutes before a challenger uses the stat. |
+| The final margin hides the score at the substitution | A player who came off at 0–0 counts as "won by 2+" after two late goals. | A known weakness (edge case B9). The check prints it on every run. |
+| A later match changes an earlier stat | The check: PROBLEM "A later match changes an earlier stat". | A look-ahead fault. Do not use the stats until it is fixed. |
+| A new season's files change form | Rows with no threat or creativity, or minutes that differ: PROBLEM "Source rows". | Fix the join before step 4.3 reads the stats. |

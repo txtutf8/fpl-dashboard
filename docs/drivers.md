@@ -56,6 +56,8 @@
 - Cheap: no new data source for the first pass.
 - Live cases to include (5 Dec 2026): Man Utd's gap (edge cases A9, C2, C7) and the other clubs in C7. Use xG, not points, to tell a real fall from bad luck.
 - Also tests step 4.4's stats (`docs/steps/step-4.4-own-stats.md`): the club defence factor (C2), the threat trend (B6), with or without a teammate (A4, B3), early substitutions (A6).
+  Built 6 Dec 2026 (`src/fpl/stats/`; read them with `as_of` = the deadline). Deserved points (B7, B8) predict the next match better than real points in all 5 seasons.
+  Two weaknesses to handle first (edge cases B8 and B9): with or without has extreme shares at low minutes; early substitutions use the final margin.
 
 ## Step 1.6: set-piece takers in the daily file (built 30 Nov 2026; step file: `docs/steps/step-1.6-set-pieces.md`)
 - The daily players file and step 2's `players` table have `penalties_order`, `corners_and_indirect_freekicks_order` and `direct_freekicks_order`.

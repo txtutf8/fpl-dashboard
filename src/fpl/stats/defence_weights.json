@@ -1,0 +1,286 @@
+{
+ "about": "Step 4.4: the club defence factor's weights. Made by python -m src.fpl.stats.tune. half_life: a match counts 0.5 ** (newer matches of the club / half_life); null = every match counts 1. k: shrinkage toward 1.0, in club matches. Chosen by the lowest typical error (RMSE) on the tuning season; the test season never took part in the choice. See src/fpl/stats/backtest.py.",
+ "made_on": "2026-12-06",
+ "tuning_season": "2025-26",
+ "first_gameweek": 2,
+ "grid": {
+  "half_life": [
+   null,
+   4.0,
+   8.0,
+   16.0,
+   32.0
+  ],
+  "k": [
+   0.0,
+   1.0,
+   2.0,
+   4.0,
+   8.0,
+   16.0,
+   32.0,
+   64.0
+  ]
+ },
+ "chosen": {
+  "half_life": 8.0,
+  "k": 16.0
+ },
+ "tuning": {
+  "club_matches": 720,
+  "rmse": 14.8666,
+  "mae": 11.835,
+  "rmse_no_factor": 14.9412,
+  "mae_no_factor": 11.8501
+ },
+ "results": [
+  {
+   "half_life": null,
+   "k": 0.0,
+   "rmse": 15.5199,
+   "mae": 12.2692
+  },
+  {
+   "half_life": null,
+   "k": 1.0,
+   "rmse": 15.2246,
+   "mae": 12.0695
+  },
+  {
+   "half_life": null,
+   "k": 2.0,
+   "rmse": 15.1183,
+   "mae": 11.996
+  },
+  {
+   "half_life": null,
+   "k": 4.0,
+   "rmse": 15.0198,
+   "mae": 11.9235
+  },
+  {
+   "half_life": null,
+   "k": 8.0,
+   "rmse": 14.9415,
+   "mae": 11.8584
+  },
+  {
+   "half_life": null,
+   "k": 16.0,
+   "rmse": 14.8929,
+   "mae": 11.8178
+  },
+  {
+   "half_life": null,
+   "k": 32.0,
+   "rmse": 14.8768,
+   "mae": 11.8075
+  },
+  {
+   "half_life": null,
+   "k": 64.0,
+   "rmse": 14.885,
+   "mae": 11.816
+  },
+  {
+   "half_life": 4.0,
+   "k": 0.0,
+   "rmse": 15.6894,
+   "mae": 12.5328
+  },
+  {
+   "half_life": 4.0,
+   "k": 1.0,
+   "rmse": 15.2747,
+   "mae": 12.2074
+  },
+  {
+   "half_life": 4.0,
+   "k": 2.0,
+   "rmse": 15.1109,
+   "mae": 12.075
+  },
+  {
+   "half_life": 4.0,
+   "k": 4.0,
+   "rmse": 14.9694,
+   "mae": 11.9454
+  },
+  {
+   "half_life": 4.0,
+   "k": 8.0,
+   "rmse": 14.8875,
+   "mae": 11.8615
+  },
+  {
+   "half_life": 4.0,
+   "k": 16.0,
+   "rmse": 14.8686,
+   "mae": 11.8381
+  },
+  {
+   "half_life": 4.0,
+   "k": 32.0,
+   "rmse": 14.8838,
+   "mae": 11.8343
+  },
+  {
+   "half_life": 4.0,
+   "k": 64.0,
+   "rmse": 14.905,
+   "mae": 11.8376
+  },
+  {
+   "half_life": 8.0,
+   "k": 0.0,
+   "rmse": 15.5451,
+   "mae": 12.3704
+  },
+  {
+   "half_life": 8.0,
+   "k": 1.0,
+   "rmse": 15.2097,
+   "mae": 12.1226
+  },
+  {
+   "half_life": 8.0,
+   "k": 2.0,
+   "rmse": 15.0837,
+   "mae": 12.0255
+  },
+  {
+   "half_life": 8.0,
+   "k": 4.0,
+   "rmse": 14.9704,
+   "mae": 11.9316
+  },
+  {
+   "half_life": 8.0,
+   "k": 8.0,
+   "rmse": 14.8942,
+   "mae": 11.8627
+  },
+  {
+   "half_life": 8.0,
+   "k": 16.0,
+   "rmse": 14.8666,
+   "mae": 11.835
+  },
+  {
+   "half_life": 8.0,
+   "k": 32.0,
+   "rmse": 14.8751,
+   "mae": 11.8293
+  },
+  {
+   "half_life": 8.0,
+   "k": 64.0,
+   "rmse": 14.8962,
+   "mae": 11.8322
+  },
+  {
+   "half_life": 16.0,
+   "k": 0.0,
+   "rmse": 15.5107,
+   "mae": 12.3034
+  },
+  {
+   "half_life": 16.0,
+   "k": 1.0,
+   "rmse": 15.1997,
+   "mae": 12.0854
+  },
+  {
+   "half_life": 16.0,
+   "k": 2.0,
+   "rmse": 15.086,
+   "mae": 12.0051
+  },
+  {
+   "half_life": 16.0,
+   "k": 4.0,
+   "rmse": 14.9826,
+   "mae": 11.9221
+  },
+  {
+   "half_life": 16.0,
+   "k": 8.0,
+   "rmse": 14.9073,
+   "mae": 11.8565
+  },
+  {
+   "half_life": 16.0,
+   "k": 16.0,
+   "rmse": 14.8716,
+   "mae": 11.8275
+  },
+  {
+   "half_life": 16.0,
+   "k": 32.0,
+   "rmse": 14.8717,
+   "mae": 11.8221
+  },
+  {
+   "half_life": 16.0,
+   "k": 64.0,
+   "rmse": 14.8899,
+   "mae": 11.8262
+  },
+  {
+   "half_life": 32.0,
+   "k": 0.0,
+   "rmse": 15.5089,
+   "mae": 12.2795
+  },
+  {
+   "half_life": 32.0,
+   "k": 1.0,
+   "rmse": 15.2066,
+   "mae": 12.0727
+  },
+  {
+   "half_life": 32.0,
+   "k": 2.0,
+   "rmse": 15.0971,
+   "mae": 11.9969
+  },
+  {
+   "half_life": 32.0,
+   "k": 4.0,
+   "rmse": 14.9968,
+   "mae": 11.9202
+  },
+  {
+   "half_life": 32.0,
+   "k": 8.0,
+   "rmse": 14.9205,
+   "mae": 11.8555
+  },
+  {
+   "half_life": 32.0,
+   "k": 16.0,
+   "rmse": 14.879,
+   "mae": 11.8214
+  },
+  {
+   "half_life": 32.0,
+   "k": 32.0,
+   "rmse": 14.8723,
+   "mae": 11.8156
+  },
+  {
+   "half_life": 32.0,
+   "k": 64.0,
+   "rmse": 14.8868,
+   "mae": 11.822
+  }
+ ],
+ "test": {
+  "season": "2026-27",
+  "club_matches": 240,
+  "rmse": 14.69,
+  "mae": 11.4072,
+  "rmse_no_factor": 14.7569,
+  "mae_no_factor": 11.4939
+ }
+}
