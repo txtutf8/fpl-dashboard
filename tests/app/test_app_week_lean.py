@@ -30,6 +30,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import fake_pitch  # noqa: E402
 from app import advanced as ADV  # noqa: E402
+from app import freshness  # noqa: E402
 from app import advice_view as AV  # noqa: E402
 from app import player_view as PV  # noqa: E402
 from app import style as S  # noqa: E402
@@ -433,8 +434,10 @@ def test_r18s_lines_on_week_and_on_the_call_screen_in_every_case_with_a_squad(mo
 # ---------- 5. the page ----------
 
 def deadline_line() -> str:
-    """The small print's first line for the page's clock (the real clock: GW12 or GW13 of DEADLINES, or none left)."""
-    return WL.deadline_line(WV.deadline(DEADLINES, pd.Timestamp.now(tz="UTC")))
+    """The small print's first line for the page's own clock. The page fixture fixes `freshness.utc_now` (step 5's
+    fake clock), so read it there. Fixed 6 Dec 2026: this helper read the real clock, and the test failed from
+    DEADLINES' GW12 time (6 Dec 2026, 11:00 UTC) on, while the page still showed GW12."""
+    return WL.deadline_line(WV.deadline(DEADLINES, freshness.utc_now()))
 
 
 def test_week_with_a_fake_team(week_page):
