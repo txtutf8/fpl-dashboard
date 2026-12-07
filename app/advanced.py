@@ -3,7 +3,7 @@
 The index: the title "Advanced metrics", its line, then one card per screen group (WEEK, PLAYER, PLAYERS, PLAN, RECORD)
 with one row per Advanced screen. A row shows only when its screen is built; a card shows only when it has a row.
 With no screen built: "The Advanced screens come with steps 11.1c to 11.1g."
-The registry below lists the 10 screens. The step that builds a screen sets built=True and gives the page its view
+The registry below lists the 11 screens (step 4.3 added the eleventh). The step that builds a screen sets built=True and gives the page its view
 (app/streamlit_app.py, ADVANCED_VIEWS); a test checks that the two agree.
 Two shared parts for the later steps: the "Advanced metrics" row at the end of a screen (row) and the frame of an
 Advanced screen (frame: the label "ADVANCED · PLAYER", the title, one or two lines; the header holds "‹ Advanced").
@@ -47,6 +47,7 @@ GROUPS = {
 
 # The 10 screens (the step file's table). Step 11.1c built the two of RECORD; step 11.1d The call: 10 runs;
 # step 11.1e the three of PLAYER; step 11.1f the three of PLAYERS; step 11.1g Squad lanes (all ten built).
+# Step 4.3 added an eleventh under RECORD: What explains the misses.
 SCREENS = (
     Screen("call-runs", "The call: 10 runs", "the call: 10 runs", "week", "11.1d", built=True),
     Screen("twenty-matches", "20 matches like this one", "20 matches", "player", "11.1e", built=True, player=True),
@@ -58,6 +59,7 @@ SCREENS = (
     Screen("squad-lanes", "Squad lanes", "squad lanes", "plan", "11.1g", built=True),
     Screen("spot-check", "Spot check", "spot check", "record", "11.1c", built=True),
     Screen("back-test", "Back-test by season", "back-test by season", "record", "11.1c", built=True),
+    Screen("misses", "What explains the misses", "what explains the misses", "record", "4.3", built=True),
 )
 
 

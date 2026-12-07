@@ -2,8 +2,10 @@
 
 **Result:** one ranked list of challenger ideas. Each row is a driver that the model does not use, or a group of players that the model misses. Each row gives its size, its chance of pure luck and its sign this season.
 
-**Status:** Planned (step file 6 Dec 2026). Build after step 4.4 (built 6 Dec 2026, #92). Ready before the bar's verdict (the GW18 results, about 31 Dec 2026).
-Not on the hourly jobs' path: `src/fpl/record/` and `app/` only.
+**Status:** Built (7 Dec 2026). Not on the hourly jobs' path: `src/fpl/record/drivers.py` and `app/` only. No model change.
+Real data: the check says "all checks OK" in 157 s (limit 300 s). 24 rows, each with a verdict: 3 worth a challenger (B4 penalty taker, D1 bonus, K5 backup keepers), 15 not shown, 2 too few, 4 needs data.
+The test rules below are unchanged. Two of them cannot work as written on our data; both stay, and the pull request says why (`docs/how-it-works.md`, "Step 4.3", changes 1 and 2).
+What was built, the readings of the group rules and the changes to accept: `docs/how-it-works.md`, "Step 4.3: what explains the misses".
 
 **Depends on:** step 4 and step 4.1 (the record's rows and the gap per part), step 4.2 (the bar, the top end), step 4.4 (`src.fpl.stats`), step 2 and step 2b (the tables, with `as_of`),
 step 1.6 (the set-piece orders), step 3a's back-test (`src.fpl.model.teams.backtest`: each match's expected goals, made at its deadline), step 11.1c (Record's Advanced row). Only their Outputs, as their files describe them.
@@ -114,15 +116,16 @@ A new module, `src/fpl/record/drivers.py` (sphere 3). Each function takes `as_of
 - `tests/record/`: hand-made rows only. No real team ID anywhere.
 
 ## Done when
-- [ ] Each group in chunk 2 has its rule in `groups`. A test per group with hand-made matches: a later match does not change the group (no look-ahead). The hindsight rows are marked.
-- [ ] The test rules on hand-made misses: an effect of +1 point in a group of 500 matches is "worth a challenger"; a group with no effect is "not shown";
+- [x] Each group in chunk 2 has its rule in `groups`. A test per group with hand-made matches: a later match does not change the group (no look-ahead). The hindsight rows are marked.
+      (`tests/record/test_record_drivers.py`: B4, B5, A6, A7, B6, B3, C2, B7, D1, B9 and K1 to K5. Each test also proves that a read at a later deadline does change the group.)
+- [x] The test rules on hand-made misses: an effect of +1 point in a group of 500 matches is "worth a challenger"; a group with no effect is "not shown";
       one player repeated 100 times counts as one cluster, not 100; a group with 150 matches is "too few".
-- [ ] Real data: every row of chunk 2's table is in the list, each with a verdict. The check prints the list, the top 5 with their numbers, and the run time.
-- [ ] Club level: the 20 clubs of this season. The check prints Man Utd's row.
-- [ ] The bar's lost gameweeks: a test with a hand-made failed gameweek gives the 20 players and the reason counts. On real data, "No gameweek lost so far" while the bar has none.
-- [ ] Advanced › What explains the misses: a screenshot at 390 px, 2×. R4's line has a test.
-- [ ] `docs/how-it-works.md` has a "Step 4.3" section. `docs/drivers.md` gets each driver's result and status. The status table and `CLAUDE.md` are updated.
-- [ ] All tests pass (`-n auto --dist loadfile`). The check runs in under 5 minutes.
+- [x] Real data: every row of chunk 2's table is in the list, each with a verdict. The check prints the list, the top 5 with their numbers, and the run time (157 s).
+- [x] Club level: the 20 clubs of this season. The check prints Man Utd's row (13 matches, miss −13.70 a match, xG gap −0.55; last 6: −18.05 and −0.96).
+- [x] The bar's lost gameweeks: a test with a hand-made failed gameweek gives the 20 players and the reason counts. On real data, "No gameweek lost so far" while the bar has none.
+- [x] Advanced › What explains the misses: a screenshot at 390 px, 2× (`docs/img/step-4.3-misses-*-390.png`). R4's line has a test.
+- [x] `docs/how-it-works.md` has a "Step 4.3" section. `docs/drivers.md` gets each driver's result and status. The status table and `CLAUDE.md` are updated.
+- [x] All tests pass (`-n auto --dist loadfile`). The check runs in under 5 minutes (157 s).
 
 ## How to check
 `python -m src.fpl.record.drivers`. Its lines:

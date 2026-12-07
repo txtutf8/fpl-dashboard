@@ -933,6 +933,23 @@ RECORD_CSS = f"""
 .sc-small {{ padding-top: 10px; }}
 """
 
+# ---------- step 4.3: Advanced › What explains the misses (app/misses_view.py) ----------
+# Record's classes (rc-) for the rows and lists; a row is an HTML details, so a tap opens it with no reload.
+MISSES_CSS = f"""
+.mx-row > summary {{ list-style: none; }}
+.mx-row > summary::-webkit-details-marker {{ display: none; }}
+.mx-sum {{ grid-template-columns: minmax(0, 1fr) 18px; min-height: {TAP}; padding: 8px 0; }}
+.mx-sub {{ display: block; margin-top: 3px; font-size: 12px; color: {MUTED}; line-height: 1.5; }}
+.mx-sub .rc-word {{ font-size: 12px; margin-right: 6px; }}
+.mx-row[open] .rc-chev {{ display: inline-block; transform: rotate(180deg); }}
+.mx-head {{ margin: 10px 0 0 0 !important; }}
+.mx-folds {{ margin: 16px 0 0 0; }}
+.mx-cgrid {{ grid-template-columns: minmax(0, 1fr) 48px 48px 48px 44px; font-size: 13px; }}
+/* st.html gives lists Streamlit's indent; the screen's lists start at the edge, as on Record. */
+.mx .rc-list {{ margin: 0 !important; padding: 0 !important; }}
+.mx .rc-list li {{ margin: 0 !important; }}
+"""
+
 # ---------- step 11.1f: Players (lean) and its three Advanced screens (app/players_lean_render.py) ----------
 # Sizes from pictures 05, 18, 19 and 20 in docs/design/lean-electric/. Every part sits in a nav box (plain HTML in the
 # page), so these are page classes; every link sets the address in the app.
@@ -1302,4 +1319,5 @@ h1, h2, h3, h4, .hd {{ font-family: {DISPLAY} !important; font-weight: 700 !impo
 {PLAN_CSS}
 {PLAN_LEAN_CSS}
 {RECORD_CSS}
+{MISSES_CSS}
 """

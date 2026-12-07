@@ -866,9 +866,10 @@ def test_back_test_by_season_opens_every_season(page):
         assert "data-tap='bt:how-far-off' aria-expanded='true'" in html and "Average error" in html
 
 
-def test_the_advanced_index_shows_the_record_card_with_two_rows(page):
+def test_the_advanced_index_shows_the_record_card_with_three_rows(page):
     at = run(at_section("advanced"))
     html = component_html(at, "advanced")
-    assert "<p class='albl'>RECORD</p><span class='acount'>2 screens</span>" in html
+    assert "<p class='albl'>RECORD</p><span class='acount'>3 screens</span>" in html  # step 4.3 added one
     assert "href='?section=advanced&screen=spot-check'>Spot check" in html
     assert "href='?section=advanced&screen=back-test'>Back-test by season" in html
+    assert "href='?section=advanced&screen=misses'>What explains the misses" in html
