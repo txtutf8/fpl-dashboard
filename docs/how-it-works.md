@@ -109,6 +109,7 @@ The work is split into standalone steps. See `docs/steps/README.md`. This page e
 - Step 4.6 makes the record run by itself. The code works out the bar's captain total. Each model team's bank shows next to its points. Last week's points include FPL's automatic substitutions.
 - Step 6a.2 gives each challenger its own model team. It starts from main's model team and trades on the challenger's own projections. Record compares it with main's model team on points won.
 - Step 4.4 makes five stats per player from the saved match data: deserved points, a club defence factor, threat trend, with or without a teammate, early substitutions. Step 4.3 tests them.
+- Step 4.3 tests 19 ideas against the model's misses with rules fixed before the first run. One ranked list shows which ideas are worth a challenger (Advanced › What explains the misses).
 
 ## Step 1: data collector (version 1.3)
 
@@ -5377,3 +5378,192 @@ Hand-made matches and a hand-made data folder only: no real data, no real team I
 | The final margin hides the score at the substitution | A player who came off at 0–0 counts as "won by 2+" after two late goals. | A known weakness (edge case B9). The check prints it on every run. |
 | A later match changes an earlier stat | The check: PROBLEM "A later match changes an earlier stat". | A look-ahead fault. Do not use the stats until it is fixed. |
 | A new season's files change form | Rows with no threat or creativity, or minutes that differ: PROBLEM "Source rows". | Fix the join before step 4.3 reads the stats. |
+
+## Step 4.3: what explains the misses (7 Dec 2026)
+
+**Result:** one ranked list of 24 rows (19 ideas; 5 have a top and a bottom end). 3 rows are worth a challenger: penalty takers, bonus, backup keepers.
+
+The step file is `docs/steps/step-4.3-what-explains-the-misses.md`. The code is `src/fpl/record/drivers.py` (sphere 3, tracking) and one Advanced screen in `app/`. Nothing is saved.
+**Not on the hourly jobs' path.** No model change, no workflow change. The model and the save job import nothing from it (step 3e's test).
+Risks: R4 (the back-test rows are in-sample: the check and the screen say so), R5 (K1, the top end, is a row), R6 (K3 and K4 are rows), R7 (the rules were fixed before the first run), R22 (one step, no change to main). Closes nothing.
+
+### Flow
+```mermaid
+flowchart TD
+    BT[Step 3d's back-test:<br/>2023/24 to this season's GW12] --> R[The misses: main's rows,<br/>miss = real - projected,<br/>one gap per part]
+    LV[Step 4's live record: from GW13] --> R
+    R --> G[The groups: 15 ideas with data,<br/>each rule at its deadline]
+    D[Each deadline: step 4.4's stats,<br/>step 3a's goal scale,<br/>the newest player list and orders] --> G
+    TB[Step 3a's back-test:<br/>expected goals per match] --> G
+    TB --> CL[Clubs: points miss and xG gap<br/>per club and match]
+    R --> CL
+    CL --> G
+    G --> T[The test, fixed before the first run:<br/>mean, clustered SE, luck,<br/>seasons, size, gain, top end]
+    R --> T
+    T --> V{Verdict}
+    V --> W[Worth a challenger]
+    V --> N[Not shown]
+    V --> F[Too few: under 200 matches]
+    V --> ND[Needs data: A3, A4, A5, D3]
+    LV --> BL[The bar's lost gameweeks:<br/>20 players and the reason counts]
+    W --> L[The list: worth first,<br/>then the gain, largest first]
+    N --> L
+    F --> L
+    ND --> L
+    L --> CH[The check:<br/>python -m src.fpl.record.drivers]
+    CL --> CH
+    BL --> CH
+    LA[Look-ahead: the groups again from a<br/>read at a later deadline] --> CH
+    L --> APP[Advanced › What explains the misses]
+    CL --> APP
+    BL --> APP
+```
+
+### Chunks
+| Chunk | What it does | Why it is necessary |
+|---|---|---|
+| 1. The misses (`read`, `record_rows`) | Reads main's rows of both records. Each row gets its miss, a gap per part, its club, opponent and the match's expected goals. | The step file's input. The two records never mix: each per-season number keeps them apart. |
+| 2. What each deadline knew (`_read_deadlines`) | Per gameweek: step 4.4's read at the deadline, step 3a's goal scale, the newest player list and the set-piece orders. | Each group's rule must use only data known at the deadline. |
+| 3. The groups (`groups`, `members`) | One rule per idea (chunk 2 of the step file). Rows of double gameweeks leave the one-match groups. | The step file's 15 ideas with data. The 4 ideas without data get no rows. |
+| 4. The test (`evaluate`, `verdict`, `table`) | The mean miss, its clustered standard error, the chance of luck, the seasons, the size, the gain, the top end. Then the verdict and the order. | Chunk 3. The rules are constants at the top of the file, as the step file fixed them. |
+| 5. Clubs (`clubs`, `club_match_table`) | This season's 20 clubs: points miss and xG gap per match, over the season and the last 6. | Chunk 4 (driver B9). B9's group reads the same table. |
+| 6. The bar's lost gameweeks (`bar_losses`) | For each gameweek that fails a bar rule: the 20 players where FPL beat us most, and the reason counts. | Chunk 5. The bar's rule: on a fail, step 4.3 finds the cause. |
+| 7. The check (`python -m src.fpl.record.drivers`) | Prints the rows, the groups, the list, the top 5, the clubs, the bar, two look-ahead tests and the run time. | The step file's "How to check". |
+| 8. The screen (`app/misses_view.py`, `app/sources.py`, `app/streamlit_app.py`, `app/advanced.py`, `app/style.py`) | Advanced › What explains the misses, under Record. Made in the background, kept until the data change. | Chunk 6. The list must show in the app when GW18 is scored. |
+| 9. Tests (`tests/record/test_record_drivers.py`, `tests/record/fake_drivers.py`, `tests/app/test_app_misses.py`) | 47 tests on hand-made rows and matches, 11 on the screen. | The step file's "Done when". No real data, no team ID. |
+| 10. Docs | This section, the step file, `docs/drivers.md`, six edge cases, the status table, `docs/design.md`, `CLAUDE.md`. | The project's rules. |
+
+### The rules
+**The misses.** Main's rows only. Back-test: step 3d's back-test, 2023/24 to this season's GW12 (in-sample, R4). Live: step 4's live record, from GW13.
+- Miss = real points − projected points (+ = he scored more). Step 4's split gives the parts: minutes, finishing, assists, bonus. Step 4.1's gaps give the defensive part.
+- Each idea is tested on its part (a two-part idea: the sum of both gaps). The list also gives the mean of the total miss.
+
+**The groups, as built.** Each rule reads only what its deadline knew. The words in brackets are the readings of the step file's rules, written before the first run.
+| ID | The rule as built |
+|---|---|
+| B4 | The first player in FPL's penalty order at his club who is not flagged out. Two players with the same first place: both count. |
+| B5 | The same, in the corner order or the direct free-kick order. |
+| A6 | His club's win chance is 70% or more (Poisson on step 3a's expected goals), and his early-substitution share in matches won by 2+ is in the top 10% (step 4.4). One group: both must be true. |
+| A7 | 4 yellow cards before the match in GW1 to GW19, or 9 in GW20 to GW32 (step 2's results before the deadline). |
+| B6 | Step 4.4's threat or creativity ratio (last 5 ÷ season): 1.5 or more (top), 0.67 or less (bottom). |
+| B3 | A key teammate (step 4.4: his club's top 3 by xG) is flagged out at the deadline. Top: his xG and xA share rises without him; bottom: it falls. Every match without needs 30+ minutes, and 3+ such matches. |
+| C2 | The opponent is one of the 5 clubs with the highest (top) or lowest (bottom) club defence factor at the deadline (step 4.4). Outfield players, 2025/26 on. |
+| B7 | Deserved minus real points (both without bonus) over his last 6 matches with minutes. xG and xG conceded are first multiplied by step 3a's goal scale at the deadline. Top and bottom 10%. |
+| D1 | The row's own chance of a goal or an assist (Poisson), or for a keeper or defender also a clean sheet: 1 − (1 − p) × (1 − clean sheet). Top 10% of the gameweek's rows. |
+| B9 | His club's last 6 matches before the deadline (all 6 needed). Top: the points miss and the xG gap per match are both above 0 (rising). Bottom: both below 0 (falling). |
+| K1 | Projected 5 points or more. |
+| K2 | A forward with the confidence label medium. |
+| K3 | His chance of 60+ minutes is 40% to under 50%. |
+| K4 | A defender with the confidence label low. |
+| K5 | A keeper who is not his club's first keeper (the highest chance to play; a tie goes to the lower player ID). |
+| A3, A4, A5, D3 | No rows: needs data (steps 9 and 12; manager changes are not saved). D3 is not an input (5 Dec 2026). |
+- **Flagged out:** FPL's chance of playing next round is 0%, or empty with status i, s, u or n (step 3b's rule). Past seasons have no flags.
+- **Set-piece orders.** This season: the newest player list at the deadline that has orders, with its flags. GW1 to GW12 had no such list (the first one is GW13's, 1 Dec 2026), so they use that first list, with no flags, marked "with hindsight". Past seasons: FPL's order at the season's end (step 2b's file), with hindsight.
+- **One match per row.** A6, A7, C2, D1, B9, K3 and K5 use gameweeks with one match only. The check counts the rows left out (0 on real data).
+- **A guard.** Step 4.4's rows with a kickoff at or after the deadline are left out of each deadline's read. On real data it changes nothing.
+
+**The test (the step file's rules, unchanged).**
+- The standard error is clustered by player and season: the square root of G ÷ (G − 1) × the sum of each cluster's squared residual sum ÷ n². With fewer than 2 clusters there is no standard error, and the row is not shown.
+- The chance of pure luck: two-sided, normal, from the mean and its standard error.
+- Matches per season = 38 × the group's matches ÷ the gameweeks of the seasons where the group has rows. Points per season = the mean miss × matches per season.
+- The gain: the typical error of all rows, and of the group, with and without the group's mean total miss. An upper limit.
+- The top end: the group's share of each gameweek's top 20 projected, and its mean miss there.
+- **Worth a challenger:** luck under 1%, the same sign in at least 3 past seasons, and this season not the opposite sign when it has 100+ matches.
+  A row with hindsight also needs this season's rows without hindsight (GW13 on) to have the same sign.
+- **Too few:** under 200 matches in all seasons together. **Needs data:** no data yet. **Not shown:** every other row.
+- **The order:** worth a challenger first; then the gain on all rows, largest first; the ideas that need data last.
+
+### The results on real data (7 Dec 2026)
+Rows: back-test 2023/24 27,759; 2024/25 26,555; 2025/26 28,929; 2026/27 GW1–12 7,892; live 2026/27 GW13 675. Hindsight rows: 6,058 (B4 and B5).
+The mean miss is per match, in the idea's part. Luck = the chance of pure luck. Same sign = past seasons (of 3) with the sign of the mean.
+| Row | Verdict | Matches | Mean miss | Luck | Same sign | Points a season | This season (matches) |
+|---|---|---|---|---|---|---|---|
+| B4 Penalty taker (finishing; hindsight) | **worth a challenger** | 2,448 | +0.173 | 0.18% | 3 | +127 | back-test +0.304, live +0.335 (259) |
+| D1 Bonus (bonus) | **worth a challenger** | 9,237 | +0.052 | under 0.01% | 3 | +144 | +0.045, +0.042 (861) |
+| K5 Backup keepers (minutes) | **worth a challenger** | 7,801 | −0.014 | 0.35% | 3 | −32 | −0.054, −0.058 (688) |
+| B5 Corners and free kicks (assists; hindsight) | not shown | 3,654 | +0.037 | 8.8% | 3 | +41 | −0.031, +0.031 (337) |
+| K1 The top end (total) | not shown | 423 | +0.539 | 3.4% | 2 | +68 | +0.154, −1.535 (32) |
+| B6 Less threat or creativity | not shown | 9,113 | −0.033 | 3.4% | 2 | | |
+| K2 Rotation forwards | not shown | 1,372 | +0.213 | 1.5% | 3 | | |
+| K4 Low-confidence defenders | not shown | 7,357 | −0.058 | 1.1% | 3 | | |
+| C2 The opponent forces defence: most | not shown | 7,970 | +0.014 | 0.35% | 1 | | |
+| A6 Game state | not shown | 267 | −0.012 | 78% | 2 | | |
+| K3 The minutes group 40–50% | not shown | 3,231 | −0.005 | 75% | 2 | | |
+| B3 A key teammate is out (both ends) | too few | 21 and 15 | | | 0 | | |
+The other rows (A7, B7, B9, the other ends of B6 and C2) are not shown, with luck from 2.1% to 60%. The check prints every row.
+- **B4:** penalty takers score 0.17 points a match more than projected from goals. The model has no penalty-taker input. The sign holds in every season, and live (+0.335 in GW13, no hindsight).
+- **D1:** players with the best chance of a return get 0.05 bonus points a match more than projected. A likely cause (`docs/drivers.md`): the bonus is per 90 minutes, not tied to the match's chance of a return.
+- **K5:** backup keepers score 0.014 points a match less than projected from minutes: small, but in every season. Step 3b.2 named a candidate fix: scale all keepers together.
+- **K1, K2, K4 (R5, R6):** each is close (luck 1.1% to 3.4%) but not under 1%, or not the same sign in 3 seasons. K1 has only 32 rows this season.
+- **C2:** luck 0.35%, but only 2025/26 has defensive data. It cannot reach 3 past seasons (change 2).
+- **Clubs:** 20 clubs. Man Utd: 13 matches, miss −13.70 a match, xG gap −0.55; last 6: −18.05 and −0.96. The xG gap falls with the points: a real fall, not only bad luck (edge cases A9, C7).
+  Nott'm Forest: miss −7.52 with an xG gap of +0.30: points below the xG, so mostly luck.
+- **The bar:** no gameweek lost so far (GW13 is the only scored live gameweek).
+- **Look-ahead:** this season GW1 to GW12, read at the GW13 deadline: 0 of 9,276 rows differ. 2025/26 GW1 to GW19, read at the GW20 deadline: 0 of 18,720 rows differ.
+
+### The screen
+Advanced › What explains the misses (`?section=advanced&screen=misses`), under Record. Record's Advanced row and the Advanced index list it (Record: 3 screens).
+- The frame: "ADVANCED · RECORD", the title, and R4's line under it: "Past seasons: tuned on these, so flattering." (a test).
+- "Built in N s. Made when the screen opens; kept until the data change." The first open builds the list in the background (about 2.5 to 3 minutes); the page updates by itself every 5 s.
+- The headline ("3 of 24 ideas are worth a challenger."), one line on how to read a miss, then THE LIST: one row per idea and end, in the list's order.
+  Each row: the ID and name, the verdict word (Worth a challenger in `AMBER`, "look here"; the others muted), points a season, the chance of luck, and this season's mean (matches).
+- A tap opens the row (an HTML fold-out, no reload): the rule in one line, the mean per past season (2022/23 shows "–"), this season's back-test and live apart, the size and the luck, the gain, the top end, and the hindsight note.
+- Two fold-outs: "Clubs this season" (the 20 clubs, the furthest below their projection first; Miss, xG gap, Miss 6, xG 6) and "The bar's lost gameweeks" (per gameweek and rule: the reason counts, then the players).
+- The small print: the fixed rules and "2022/23 has no rows: step 3d's back-test starts at 2023/24. So 3 past seasons count, not 4."
+- The electric look: Record's classes and existing names in `app/style.py`. No new colour.
+
+| The top of the screen | The first row open (the whole screen) | Both fold-outs open | While it builds |
+|---|---|---|---|
+| ![What explains the misses at 390 px: the frame with R4's line, "Built in 164 s", "3 of 24 ideas are worth a challenger.", B4, D1 and K5 worth a challenger, then B5 and K1 not shown](img/step-4.3-misses-top-390.png) | ![The whole screen at 390 px with B4 open: its rule, the per-season means, 2,448 matches, luck 0.18%, the gain and the hindsight note; the other 23 rows; the two fold-outs closed; the small print](img/step-4.3-misses-whole-390.png) | ![The whole screen at 390 px with both fold-outs open: the 20 clubs from Man Utd (−13.7, −0.55, −18.0, −0.96) to the clubs above their projection, and "No gameweek lost so far."](img/step-4.3-misses-folds-390.png) | ![The screen at 390 px while the list builds: the frame, R4's line and "Building the list: about 3 minutes after a restart. The page updates by itself."](img/step-4.3-misses-loading-390.png) |
+
+Screenshots: the local app on the real data, Chromium at 390 px, 2×. No team ID.
+
+### Time
+Measured on this machine (4 cores), on the real data:
+| Task | Time |
+|---|---|
+| The check | 157 s (limit 300 s): step 3d's back-test 71 s, the live record 3 s, each deadline's read 44 s, the groups and the list 16 s, the look-ahead tests 22 s. An earlier run on the same code, with fewer other tasks: 150 s |
+| The screen's first build (the same work without the look-ahead tests) | 122 to 168 s; peak memory about 1.1 GB (139 s alone) |
+| The tests in `tests/record/test_record_drivers.py` (47) and `tests/app/test_app_misses.py` (11) | about 25 s on one core |
+
+### Changes to accept
+The test rules of the step file are unchanged. Changes 1 and 2 are rules that cannot work as written on our data: they stay, and the chat decides.
+| Change | Why |
+|---|---|
+| 1. "The same sign in at least 3 of the 4 past seasons" works on 3 past seasons: the record has no 2022/23 rows. So all 3 must agree. | Step 3d's back-test starts at 2023/24 (2022/23 gives history only). The rule stays as fixed; it is stricter than planned. The check and the screen say so. |
+| 2. C2 and B3 can never be worth a challenger. C2 has 1 past season of data (defensive actions from 2025/26). B3 has none (flags at the deadline are saved this season only). | The rule stays. Both rows show their numbers: C2 "most" has luck 0.35%, but 1 season. A find there waits for more seasons, or a decision in the chat. |
+| 3. The real-data look-ahead test reads the data at an earlier deadline (`as_of`), not a copy without the later matches. The tests use hand-made matches with and without the later ones, as the step file says. | Step 2's and step 2b's `as_of` hide every later match, as a copy would. A copy of `data/` adds time and proves the same rule. |
+| 4. Readings of the group rules, written before the first run: A6 needs both the win chance and the early-substitution share; B3's ends follow the sign of his shift; B9's ends are rising and falling; K3 is 40% to under 50%; K5's first keeper has the highest chance to play. | The step file gives the idea; the code needs one exact rule. Each reading is a line in the code and in the table above. |
+| 5. "Not flagged out" = FPL's chance of playing is not 0%, and not empty with status i, s, u or n. Two first takers at one club: both count. | Step 3b's 0% rule. FPL sometimes gives two players the same order (step 1.6's INFO line). |
+| 6. This season's GW1 to GW12 use the first list with orders (GW13's, 1 Dec 2026), with no flags, marked with hindsight. The clean rows start at GW13. | No list before it has orders. The step file's rule: a hindsight row counts only when this season's clean rows have the same sign. |
+| 7. This season's sign is the mean of both records together (back-test GW1–12 and live), and the 100 matches count both. Each record's mean is also shown alone. | The verdict needs one sign. The live record alone has 1 gameweek: no group reaches 100 matches there. |
+| 8. A guard: step 4.4's rows with a kickoff at or after the deadline are left out of each deadline's read. | A rearranged match can sit in an earlier gameweek. On real data it changes nothing (the same list). |
+| 9. A row with 1 player-season has no standard error: "not shown" (with 200+ matches). | The clustered error needs 2 clusters. One player repeated is one piece of evidence (the step file's test). |
+| 10. The bar's top-20 rule: "scored low" = 2 points or less. | Step 4.2's band "played, 2 or less" (and 0 minutes). The step file gives no number. |
+| 11. Extra columns: `clusters`, `mean_miss_total`, `se_total`, `luck_chance_total`, `this_season_mean`; clubs add the xG gap for and against; the bar's rows add the projections and the real points. | The screen and the check show them. All of the step file's columns are there. |
+| 12. The screen builds the list in the background on its first open (about 3 minutes), and again after new data. Meanwhile the old list shows with "Updating the list with new data…". | The step file: made when the screen opens, then cached. A build takes 2 to 3 minutes; the page must not freeze. |
+
+### The tests
+Hand-made rows, matches and player lists only: no real data, no real team ID, no network. 58 tests in two files.
+- **The groups** (`tests/record/test_record_drivers.py`): a test per group (B4, B5, A6, A7, B6, B3, C2, B7, B9, and D1 with K1 to K5) builds hand-made matches without and with later ones. The group is equal. Each test also reads at a later deadline: then the group changes, so the test can fail.
+  Other rules: the next taker when the first is flagged out, the flag rule, the newest list at the deadline, the A6 win chance (Poisson), the A7 windows, B3's teammate rule (B8), B7's goal scale (xG × 2 gives 0.8 points a match more), B7 and B9 need 6 matches, D1's chance, the K5 tie, double gameweeks left out, the guard.
+- **Hindsight:** past seasons' orders and this season before the first list with orders are marked.
+- **The test rules:** +1 point in 500 matches is worth a challenger; no effect is not shown; one player repeated 100 times is 1 cluster; 150 matches is too few; the clustered formula by hand; the verdict table; this season's opposite sign with 100 matches; hindsight needs clean rows of the same sign; the list has 24 rows in order with the step file's columns; the gain by hand; the two records stay apart; two-part ideas.
+- **Clubs and the bar:** the xG gap uses the goal scale; 20 clubs with their last 6; a failed GW14 gives 20 players sorted by the gap and the reason counts; a missing file; no lost gameweek; gameweeks outside the bar.
+- **The screen** (`tests/app/test_app_misses.py`, 11): R4's line (the step file's words, and on top of the page), the words for numbers, one row per idea with its verdict, the tap's per-season numbers, one cluster, the clubs fold-out, the bar fold-out, the small print, the registry, the list built once, and the message when it fails.
+- **The whole suite:** `python -m pytest -q -n auto --dist loadfile`: all pass.
+- **Real data:** `python -m src.fpl.record.drivers`: "all checks OK" in 157 s (7 Dec 2026).
+
+### What can go wrong
+| Problem | How you see it | What to do |
+|---|---|---|
+| A false find | A row is worth a challenger by luck. About 24 tests: at 1%, a false find is unlikely but possible. | A find is an idea, not a change. Its challenger needs a back-test and 6 live gameweeks. |
+| In-sample (R4) | The back-test rows flatter main. A group's miss can differ live. | R4's line on the screen and in the check. Read each row's live mean apart. |
+| Hindsight | B4 and B5 use orders from a later list in past seasons and in GW1 to GW12. | Those rows are marked. The verdict needs this season's clean rows (GW13 on) with the same sign. |
+| Overlap | A penalty taker is often in the top end and in D1. Each row shows its group alone. | The challenger's back-test tests the fix with the others in place. |
+| The check is slow | The check's "Run time" line says PROBLEM over 300 s. | Step 3d's back-test is most of it. Look at the time per part in the same line. |
+| The screen is slow on the first open | "Building the list: about 3 minutes after a restart." stays. Streamlit Cloud can be slower than this machine. | Wait: the page updates by itself. After 10 minutes, reboot the app. |
+| The screen runs out of memory | The app restarts on Streamlit Cloud while the list builds. The build peaks at about 1.1 GB on this machine (measured 7 Dec 2026). Only this screen starts it. | Open the screen once after the merge and watch it. If the app restarts, report it in the chat: the build can then use less memory, or the list stays in the check only. |
+| A data change breaks a group | The check: PROBLEM "Groups: … groups with data have no rows", or the list has fewer than 24 rows. | Find the group's input in the check's "Groups" table. |
+| A later match changes a group | The check: PROBLEM "Look-ahead … rows differ". | A look-ahead fault. Do not use the list until it is fixed. |
+| A lost gameweek | The bar's fold-out and the check list the 20 players and the reason counts. | The largest count is the first place to look. |

@@ -564,7 +564,7 @@ def page_html(at: AppTest) -> str:
 
 
 def test_the_advanced_index_has_the_plan_card_and_all_ten_screens_are_built(page):
-    assert all(s.built for s in ADV.SCREENS) and len(ADV.SCREENS) == 10
+    assert all(s.built for s in ADV.SCREENS) and len(ADV.SCREENS) == 11  # step 4.3 added one
     at = AppTest.from_file(APP, default_timeout=30)
     at.query_params["section"] = "advanced"
     html = nav_html(run(at), "advanced")

@@ -104,6 +104,7 @@ CODE_CHANGED = fresh.reload_if_code_changed()
 from app import advanced as ADV  # noqa: E402
 from app import advice_view as AV  # noqa: E402
 from app import freshness  # noqa: E402
+from app import misses_view as MX  # noqa: E402
 from app import model_team_view as MV  # noqa: E402
 from app import nav  # noqa: E402
 from app import plan_lean as PNL  # noqa: E402
@@ -955,6 +956,29 @@ def spot_screen(bg: sources.Background, status: freshness.Status, screen, player
         st.rerun()
 
 
+@st.fragment(run_every=5)
+def wait_for_misses(bg: sources.Background, key: str):
+    """Reruns the page when step 4.3's list is ready (about 2 minutes after a restart). The screen says so."""
+    res, _ = bg.get("misses", key, sources.misses_data)
+    if res is not None and res.key == key:
+        st.rerun()
+
+
+def misses_screen(bg: sources.Background, status: freshness.Status, screen, player):
+    """Advanced · What explains the misses (step 4.3, chunk 6): the list, one row per idea (a tap opens it), the clubs
+    and the bar's lost gameweeks. Made in the background when the screen opens, then kept until the data change."""
+    key = sources.misses_key()
+    res, stale = bg.get("misses", key, sources.misses_data)
+    if res is None:
+        st.caption(MX.LOADING)
+        wait_for_misses(bg, key)
+        return
+    if res.error:
+        show_error("What explains the misses", res.error)
+        return
+    show(MX.screen(res.value, res.seconds, updating=stale and bg.busy("misses")))
+
+
 # ---------- the Player page (step 11c) ----------
 
 def open_player(pid: int, section: str):
@@ -1150,8 +1174,9 @@ SECTION_VIEWS = {"week": week, "players": players, "plan": plan, "record": recor
 ADVANCED_VIEWS: dict = {"call-runs": call_screen, "twenty-matches": twenty_screen, "build-up": build_screen,
                         "minutes": minutes_screen, "spot-check": spot_screen, "back-test": backtest_screen,
                         "value": value_screen, "hot-cold": hot_cold_screen, "price-tonight": price_tonight_screen,
-                        "squad-lanes": squad_lanes_screen}
+                        "squad-lanes": squad_lanes_screen, "misses": misses_screen}
 ADVANCED_LINES = {"spot-check": (RL.SPOT_LINE,), "back-test": (RL.R4_BACKTEST_TOP,),  # under each screen's title
+                  "misses": (MX.R4_LINE,),  # step 4.3: R4's line on top
                   **{name: (line,) for name, line in PLE.FRAME_LINES.items()}}
 OWN_FRAME = {"call-runs", "value", "hot-cold", "price-tonight", "squad-lanes"}  # these views draw their frame: its
 #                                         line comes from the data (the plan's gameweeks, the position, whose squad)

@@ -235,7 +235,7 @@ One card per screen. Each card: the screen's name (capitals), the count at the r
 | PLAYER | Everything about one player | 20 matches like this one · How the points build up · Minutes |
 | PLAYERS | Value, form and price | Points per extra £m · Hot and cold · Price tonight |
 | PLAN | Every squad place, week by week | Squad lanes |
-| RECORD | Is our data right? How did past seasons go? | Spot check · Back-test by season (lean decision 10; not drawn) |
+| RECORD | Is our data right? How did past seasons go? | Spot check · Back-test by season (lean decision 10; not drawn) · What explains the misses (step 4.3, 7 Dec 2026; not drawn) |
 
 Each Advanced screen opens with "‹ Advanced", a label ("ADVANCED · PLAYER"), the title large, and one or two lines that say what it shows.
 
@@ -375,6 +375,13 @@ The back-test of today's Track record tab, moved here so Record stays one answer
 1. The label "ADVANCED · RECORD", the title "Back-test by season", and one line at the top: "Projections made afterwards for past gameweeks, with only the data from before each deadline. Main's settings were tuned on them, so these numbers flatter the model." (R4)
 2. The season choice (2022/23 to 2026/27, and all seasons), then today's cards for that season in the lean row shape: key numbers, floor to ceiling, too high or too low, why we missed, luck, biggest misses. The model comparison when more than one variant runs.
 3. Every number keeps its source (step 4's tables). No new chart: the open rows reuse Record's.
+
+### Advanced: What explains the misses (step 4.3, 7 Dec 2026; no picture)
+Step 4.3's ranked list of challenger ideas (`docs/steps/step-4.3-what-explains-the-misses.md`, chunk 6). Under Record. Screenshots and differences: `docs/how-it-works.md`, "Step 4.3".
+1. The label "ADVANCED · RECORD", the title, and R4's line: "Past seasons: tuned on these, so flattering." Then "Built in N s" and the headline ("3 of 24 ideas are worth a challenger.").
+2. THE LIST: one row per idea and end, Record's row shape. The name, the verdict word (Worth a challenger: `AMBER`, "look here"; the others muted), points a season, the chance of luck, this season's mean. A tap opens the per-season numbers and the rule.
+3. Two fold-outs: "Clubs this season" (miss and xG gap, over the season and the last 6) and "The bar's lost gameweeks" (the reason counts, then the players).
+4. The small print: the fixed rules. No new colour, no new chart.
 
 ### Data the lean screens need
 | Data | Where it comes from | Status |

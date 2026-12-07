@@ -154,12 +154,13 @@ STEP_TABLE = [("call-runs", "The call: 10 runs", "week", "11.1d"),
               ("price-tonight", "Price tonight", "players", "11.1f"),
               ("squad-lanes", "Squad lanes", "plan", "11.1g"),
               ("spot-check", "Spot check", "record", "11.1c"),
-              ("back-test", "Back-test by season", "record", "11.1c")]
+              ("back-test", "Back-test by season", "record", "11.1c"),
+              ("misses", "What explains the misses", "record", "4.3")]  # step 4.3: an eleventh screen
 
 
-def test_the_registry_lists_the_step_files_10_screens_all_built():
+def test_the_registry_lists_the_11_screens_all_built():
     assert [(s.name, s.title, s.card, s.step) for s in ADV.SCREENS] == STEP_TABLE
-    assert [s.name for s in ADV.SCREENS if s.built] == [n for n, _, _, _ in STEP_TABLE]  # steps 11.1c to 11.1g
+    assert [s.name for s in ADV.SCREENS if s.built] == [n for n, _, _, _ in STEP_TABLE]  # steps 11.1c to 11.1g, 4.3
     assert [s.name for s in ADV.SCREENS if s.player] == ["twenty-matches", "build-up", "minutes"]
     assert list(ADV.GROUPS) == ["week", "player", "players", "plan", "record"]
     assert all(re.fullmatch(r"[a-z0-9-]{1,40}", s.name) for s in ADV.SCREENS)  # nav.address keeps each name
@@ -210,7 +211,7 @@ def test_the_index_with_every_screen_built_matches_picture_13():
                      ("Player", "PLAYER", "3 screens", "Everything about one player"),
                      ("Players", "PLAYERS", "3 screens", "Value, form and price"),
                      ("Plan", "PLAN", "1 screen", "Every squad place, week by week"),
-                     ("Record", "RECORD", "2 screens", "Is our data right? How did past seasons go?")]
+                     ("Record", "RECORD", "3 screens", "Is our data right? How did past seasons go?")]  # 4.3
     rows = re.findall(r"<a class='arow' href='([^']+)'>([^<]+)<span class='chev' aria-hidden='true'>›</span></a>", html)
     assert [t.replace("&amp;", "&") for _, t in rows] == [t for _, t, _, _ in STEP_TABLE]
     assert [h.replace("&amp;", "&") for h, _ in rows] == [f"?section=advanced&screen={n}" for n, _, _, _ in STEP_TABLE]
@@ -247,6 +248,7 @@ def test_no_row_until_a_screen_of_the_group_is_built():
     html = ADV.row("record")
     assert "href='?section=advanced&screen=spot-check'>spot check</a>" in html
     assert "href='?section=advanced&screen=back-test'>back-test by season</a>" in html
+    assert "href='?section=advanced&screen=misses'>what explains the misses</a>" in html  # step 4.3
 
 
 def test_a_row_with_one_screen_links_to_it():
@@ -308,7 +310,7 @@ def test_the_advanced_tab_shows_the_index(page):
     assert selected_tab(at) == "advanced"
     html = nav_html(at, "advanced")
     assert ADV.TITLE in html and ADV.LINE in html and ADV.EMPTY not in html
-    assert "<p class='albl'>RECORD</p><span class='acount'>2 screens</span>" in html  # step 11.1c
+    assert "<p class='albl'>RECORD</p><span class='acount'>3 screens</span>" in html  # step 11.1c; 4.3
     assert "<p class='albl'>PLAYER</p><span class='acount'>3 screens</span>" in html  # step 11.1e
     assert "FPL<span class='dot'>·</span>ORBIT" in nav_html(at, "hdr")  # the index: the name, no back link
 

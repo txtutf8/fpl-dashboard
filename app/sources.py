@@ -16,6 +16,8 @@
   config/optimizer.json, for the advice in "Your team" (advice_view.py).
 - step 6a.1: the model team's saved decisions (data/model_team/, src.fpl.optimizer.team) and their score
   (src.fpl.record.model_team), for the "Model team" tab (model_team_view.py).
+- step 4.3: what explains the misses (src.fpl.record.drivers): the list, the clubs and the bar's lost gameweeks, for
+  Advanced › What explains the misses. Made in the background with its own key (about 2 minutes).
 - step 11a: expected so far (src.fpl.record.so_far.tables): each player's expected and scored points this season. Made
   in the background with its own key (about 30 seconds: this season's back-test). No screen shows it yet (11c on).
 
@@ -487,6 +489,26 @@ def played_ids(player_gameweeks: pd.DataFrame) -> set[int]:
     """Step 5.1: the players with minutes in this season's saved gameweeks (step 2)."""
     mins = player_gameweeks.dropna(subset=["player_id"]).groupby("player_id")["minutes"].sum()
     return {int(p) for p, m in mins.items() if m > 0}
+
+
+# ---------- step 4.3: what explains the misses ----------
+
+def misses_key(data_dir: Path | None = None) -> str:
+    """Changes with new results, player lists, deadline copies, saved or rebuilt files, past seasons, the variants or
+    the bar (step 4.3 reads them all)."""
+    data_dir = DATA_DIR if data_dir is None else Path(data_dir)
+    folders = [data_dir / d for d in ("daily", "deadlines", "gameweeks", "projections", "rebuilt", "past")]
+    return f"misses-{fingerprint(folders + [VARIANTS_FILE, BAR_FILE])}"
+
+
+def misses_data(data_dir: Path | None = None) -> dict:
+    """Step 4.3's three tables (src.fpl.record.drivers): "table" (the list), "clubs" and "losses" (the bar's lost
+    gameweeks), and "seconds" (each part's time). About 2 minutes: step 3d's back-test, then each deadline's stats.
+    Nothing is saved."""
+    from src.fpl.record import drivers
+    inputs = drivers.read(data_dir=DATA_DIR if data_dir is None else Path(data_dir))
+    return {"table": drivers.table(inputs=inputs), "clubs": drivers.clubs(inputs=inputs),
+            "losses": drivers.bar_losses(inputs=inputs), "seconds": dict(inputs.seconds)}
 
 
 # ---------- background work ----------
