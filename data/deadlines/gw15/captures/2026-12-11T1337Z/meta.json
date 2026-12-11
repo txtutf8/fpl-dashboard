@@ -1,0 +1,11 @@
+{
+  "gameweek": 15,
+  "deadline_time": "2026-12-12T13:30:00Z",
+  "saved_at": "2026-12-11T13:37:21+00:00",
+  "code_version": "2d5bd0de648468e8b8eee573b3de8854c37e95ce",
+  "check": {
+    "result": "not checked",
+    "reason": "the first copy of the gameweek: a copy from older data is better than none"
+  },
+  "deadline_copy": true
+}
