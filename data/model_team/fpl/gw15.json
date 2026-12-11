@@ -1,0 +1,462 @@
+{
+  "bank": 13.8,
+  "bench": [
+    529,
+    566,
+    598,
+    249
+  ],
+  "captain": 366,
+  "chip": null,
+  "chip_decision": {
+    "follows": "model",
+    "model_chip": null
+  },
+  "chips": [
+    {
+      "name": "wildcard",
+      "set": 1,
+      "start": 2,
+      "status": "left",
+      "stop": 19,
+      "used_in": null
+    },
+    {
+      "name": "freehit",
+      "set": 1,
+      "start": 2,
+      "status": "left",
+      "stop": 19,
+      "used_in": null
+    },
+    {
+      "name": "bboost",
+      "set": 1,
+      "start": 1,
+      "status": "left",
+      "stop": 19,
+      "used_in": null
+    },
+    {
+      "name": "3xc",
+      "set": 1,
+      "start": 1,
+      "status": "left",
+      "stop": 19,
+      "used_in": null
+    },
+    {
+      "name": "wildcard",
+      "set": 2,
+      "start": 20,
+      "status": "left",
+      "stop": 38,
+      "used_in": null
+    },
+    {
+      "name": "freehit",
+      "set": 2,
+      "start": 20,
+      "status": "left",
+      "stop": 38,
+      "used_in": null
+    },
+    {
+      "name": "bboost",
+      "set": 2,
+      "start": 20,
+      "status": "left",
+      "stop": 38,
+      "used_in": null
+    },
+    {
+      "name": "3xc",
+      "set": 2,
+      "start": 20,
+      "status": "left",
+      "stop": 38,
+      "used_in": null
+    }
+  ],
+  "code_version": "f133c78288f4bb8d114bd3f5e25e570a074d632d",
+  "deadline_time": "2026-12-12T13:30:00Z",
+  "expected": 83.2,
+  "first_squad_swaps": null,
+  "formation": [
+    3,
+    5,
+    2
+  ],
+  "free_transfers": 1,
+  "gameweek": 15,
+  "hit": 0,
+  "horizon": [
+    15
+  ],
+  "missed": [],
+  "model_clock": "2026-12-11T13:37:55Z",
+  "moves": [
+    {
+      "bank_after": 13.8,
+      "better_in": null,
+      "gain": 2.3,
+      "in": 295,
+      "in_name": "McBurnie",
+      "out": 79,
+      "out_name": "Evanilson",
+      "runs": null,
+      "share": null,
+      "suggested": true
+    },
+    {
+      "bank_after": 13.1,
+      "better_in": null,
+      "gain": 2.3,
+      "in": 346,
+      "in_name": "Calvert-Lewin",
+      "out": 79,
+      "out_name": "Evanilson",
+      "runs": null,
+      "share": null
+    },
+    {
+      "bank_after": 12.7,
+      "better_in": null,
+      "gain": 2.3,
+      "in": 295,
+      "in_name": "McBurnie",
+      "out": 249,
+      "out_name": "Barry",
+      "runs": null,
+      "share": null
+    }
+  ],
+  "numbers": "ep_next",
+  "plan": {
+    "best": {
+      "better_in": null,
+      "gain": 2.3,
+      "hits": 0,
+      "later": 0,
+      "now": [
+        {
+          "in": 295,
+          "in_name": "McBurnie",
+          "out": 79,
+          "out_name": "Evanilson"
+        }
+      ],
+      "runs": null,
+      "share": null,
+      "this_week": {
+        "better_in": null,
+        "gain": 2.3,
+        "hits": 0,
+        "runs": null,
+        "share": null
+      }
+    },
+    "followed": {
+      "better_in": null,
+      "gain": 2.3,
+      "hits": 0,
+      "later": 0,
+      "now": [
+        {
+          "in": 295,
+          "in_name": "McBurnie",
+          "out": 79,
+          "out_name": "Evanilson"
+        }
+      ],
+      "runs": null,
+      "share": null,
+      "this_week": {
+        "better_in": null,
+        "gain": 2.3,
+        "hits": 0,
+        "runs": null,
+        "share": null
+      }
+    },
+    "passes": true,
+    "plans": 2398,
+    "settings": {
+      "beam": 20,
+      "draws": 2000,
+      "hit_min_gain": 2.0,
+      "hit_min_share": 0.8,
+      "horizon": 1,
+      "max_moves": 2,
+      "min_gain": 1.0,
+      "min_share": 0.7,
+      "pair_pool": 12,
+      "seed": 20261130,
+      "singles": 30
+    },
+    "status": "move",
+    "weeks": [
+      {
+        "bank": 13.8,
+        "captain": 366,
+        "captain_name": "Wirtz",
+        "chip": null,
+        "expected": 83.2,
+        "fixed": true,
+        "free_transfers": 1,
+        "gameweek": 15,
+        "hit": 0,
+        "moves": [
+          {
+            "in": 295,
+            "in_name": "McBurnie",
+            "out": 79,
+            "out_name": "Evanilson"
+          }
+        ],
+        "vice": 453
+      }
+    ]
+  },
+  "players_saved_at": "2026-12-11T13:37:21Z",
+  "players_source": "deadline",
+  "problem": "",
+  "returns_to": null,
+  "saved_at": "2026-12-11T13:38:13Z",
+  "settings": {
+    "beam": 20,
+    "fpl_min_gain": 1.0,
+    "hit_min_gain": 2.0,
+    "horizon": 1,
+    "max_moves": 2,
+    "pair_pool": 12,
+    "singles": 30
+  },
+  "squad": [
+    {
+      "buy_price": 4.8,
+      "chance": null,
+      "club": 20,
+      "name": "Roefs",
+      "player_id": 529,
+      "playing": true,
+      "points": 5.8,
+      "position": "GK",
+      "price": 4.8,
+      "selling_price": 4.8,
+      "status": "a"
+    },
+    {
+      "buy_price": 4.7,
+      "chance": null,
+      "club": 11,
+      "name": "Tzolakis",
+      "player_id": 572,
+      "playing": true,
+      "points": 6.2,
+      "position": "GK",
+      "price": 4.7,
+      "selling_price": 4.7,
+      "status": "a"
+    },
+    {
+      "buy_price": 5.8,
+      "chance": null,
+      "club": 3,
+      "name": "Hill",
+      "player_id": 60,
+      "playing": true,
+      "points": 6.8,
+      "position": "DEF",
+      "price": 5.8,
+      "selling_price": 5.8,
+      "status": "a"
+    },
+    {
+      "buy_price": 4.6,
+      "chance": null,
+      "club": 4,
+      "name": "Ajer",
+      "player_id": 87,
+      "playing": true,
+      "points": 6.0,
+      "position": "DEF",
+      "price": 4.6,
+      "selling_price": 4.6,
+      "status": "a"
+    },
+    {
+      "buy_price": 4.9,
+      "chance": null,
+      "club": 17,
+      "name": "Thiaw",
+      "player_id": 445,
+      "playing": true,
+      "points": 5.5,
+      "position": "DEF",
+      "price": 4.9,
+      "selling_price": 4.9,
+      "status": "a"
+    },
+    {
+      "buy_price": 5.2,
+      "chance": null,
+      "club": 3,
+      "name": "Silva",
+      "player_id": 566,
+      "playing": true,
+      "points": 5.5,
+      "position": "DEF",
+      "price": 5.2,
+      "selling_price": 5.2,
+      "status": "a"
+    },
+    {
+      "buy_price": 4.5,
+      "chance": 100,
+      "club": 13,
+      "name": "Elvedi",
+      "player_id": 598,
+      "playing": true,
+      "points": 5.2,
+      "position": "DEF",
+      "price": 4.5,
+      "selling_price": 4.5,
+      "status": "a"
+    },
+    {
+      "buy_price": 6.2,
+      "chance": null,
+      "club": 4,
+      "name": "O.Dango",
+      "player_id": 95,
+      "playing": true,
+      "points": 7.2,
+      "position": "MID",
+      "price": 6.2,
+      "selling_price": 6.2,
+      "status": "a"
+    },
+    {
+      "buy_price": 7.9,
+      "chance": 100,
+      "club": 14,
+      "name": "Wirtz",
+      "player_id": 366,
+      "playing": true,
+      "points": 8.2,
+      "position": "MID",
+      "price": 8.0,
+      "selling_price": 7.9,
+      "status": "a"
+    },
+    {
+      "buy_price": 6.8,
+      "chance": 100,
+      "club": 14,
+      "name": "Szoboszlai",
+      "player_id": 368,
+      "playing": true,
+      "points": 5.8,
+      "position": "MID",
+      "price": 6.9,
+      "selling_price": 6.8,
+      "status": "a"
+    },
+    {
+      "buy_price": 6.3,
+      "chance": null,
+      "club": 17,
+      "name": "Barnes",
+      "player_id": 453,
+      "playing": true,
+      "points": 8.2,
+      "position": "MID",
+      "price": 6.4,
+      "selling_price": 6.3,
+      "status": "a"
+    },
+    {
+      "buy_price": 7.9,
+      "chance": 100,
+      "club": 18,
+      "name": "Gibbs-White",
+      "player_id": 480,
+      "playing": true,
+      "points": 6.5,
+      "position": "MID",
+      "price": 8.0,
+      "selling_price": 7.9,
+      "status": "a"
+    },
+    {
+      "buy_price": 5.7,
+      "chance": null,
+      "club": 9,
+      "name": "Barry",
+      "player_id": 249,
+      "playing": true,
+      "points": 4.2,
+      "position": "FWD",
+      "price": 5.7,
+      "selling_price": 5.7,
+      "status": "a"
+    },
+    {
+      "buy_price": 5.3,
+      "chance": null,
+      "club": 10,
+      "name": "Muniz",
+      "player_id": 271,
+      "playing": true,
+      "points": 6.8,
+      "position": "FWD",
+      "price": 5.3,
+      "selling_price": 5.3,
+      "status": "a"
+    },
+    {
+      "buy_price": 5.6,
+      "chance": 100,
+      "club": 11,
+      "name": "McBurnie",
+      "player_id": 295,
+      "playing": true,
+      "points": 7.8,
+      "position": "FWD",
+      "price": 5.6,
+      "selling_price": 5.6,
+      "status": "a"
+    }
+  ],
+  "start_gameweek": 14,
+  "starters": [
+    572,
+    60,
+    87,
+    445,
+    366,
+    453,
+    95,
+    480,
+    368,
+    295,
+    271
+  ],
+  "state_from": 14,
+  "status": "move",
+  "team": "fpl",
+  "transfers": [
+    {
+      "in": 295,
+      "in_name": "McBurnie",
+      "out": 79,
+      "out_name": "Evanilson",
+      "price": 5.6,
+      "selling_price": 6.8
+    }
+  ],
+  "transfers_made": 1,
+  "variant": null,
+  "vice": 453
+}

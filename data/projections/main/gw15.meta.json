@@ -1,0 +1,61 @@
+{
+  "code_version": "f133c78288f4bb8d114bd3f5e25e570a074d632d",
+  "confidence": {
+    "few_minutes": 450,
+    "few_minutes_play": 0.2,
+    "matches_back": 3,
+    "rotation": [
+      0.3,
+      0.7
+    ]
+  },
+  "deadline_time": "2026-12-12T13:30:00Z",
+  "gameweek": 15,
+  "model_clock": "2026-12-11T13:37:55Z",
+  "ranges": {
+    "bonus_table_seasons": [
+      "2022-23",
+      "2023-24",
+      "2024-25",
+      "2025-26"
+    ],
+    "draws": 2000,
+    "haul": 6,
+    "seed": 20261130
+  },
+  "role": "main",
+  "rows": 16296,
+  "saved_at": "2026-12-11T13:38:08Z",
+  "settings": {
+    "assists_per_goal": 0.9,
+    "bucket_factors": {
+      "bonus": [
+        0.46,
+        0.98,
+        1.05
+      ],
+      "cards": [
+        2.01,
+        0.99,
+        0.87
+      ],
+      "saves": [
+        1.25,
+        0.69,
+        0.99
+      ],
+      "xa": [
+        1.2,
+        0.93,
+        1.0
+      ],
+      "xg": [
+        1.21,
+        0.95,
+        0.97
+      ]
+    },
+    "player_goals_per_goal": 0.96
+  },
+  "variant": "main"
+}
