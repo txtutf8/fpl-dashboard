@@ -10,9 +10,9 @@
   "chip": null,
   "chip_decision": null,
   "chips": [],
-  "code_version": "049cb99511138fddc179ead20b12c92e0e6e3b8a",
+  "code_version": "eab37c6386d9e237f36f59df2dabaf0d68542e50",
   "deadline_time": "2026-12-12T13:30:00Z",
-  "expected": 50.1782,
+  "expected": 50.1781,
   "first_squad_swaps": null,
   "formation": [
     5,
@@ -26,15 +26,15 @@
     15
   ],
   "missed": [],
-  "model_clock": "2026-12-12T11:07:44Z",
+  "model_clock": "2026-12-12T11:34:41Z",
   "moves": [],
   "numbers": "xpts",
   "plan": null,
-  "players_saved_at": "2026-12-12T11:07:17Z",
+  "players_saved_at": "2026-12-12T11:34:13Z",
   "players_source": "deadline",
   "problem": "",
   "returns_to": null,
-  "saved_at": "2026-12-12T11:08:06Z",
+  "saved_at": "2026-12-12T11:35:02Z",
   "settings": {
     "horizon": 1
   },
