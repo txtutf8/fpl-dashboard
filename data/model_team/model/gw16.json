@@ -12,23 +12,23 @@
     "best": {
       "better_in": 6,
       "chip": "wildcard",
-      "gain": 10.614,
+      "gain": 11.1085,
       "last": false,
       "passes": false,
       "runs": [
-        -24.0,
-        -12.0,
-        -6.0,
-        -1.0,
-        3.0,
+        -28.0,
+        -16.0,
+        -8.0,
+        -2.0,
+        4.0,
         10.0,
-        16.0,
-        21.25,
-        28.0,
-        41.0
+        17.0,
+        24.0,
+        33.0,
+        48.0
       ],
       "set": 1,
-      "share": 0.6915
+      "share": 0.673
     },
     "captain": null,
     "chip": null,
@@ -47,13 +47,13 @@
       },
       {
         "chip": "bboost",
-        "gameweek": 18,
+        "gameweek": 17,
         "kind": "planned",
         "set": 1
       },
       {
         "chip": "3xc",
-        "gameweek": 17,
+        "gameweek": 18,
         "kind": "planned",
         "set": 1
       },
@@ -104,97 +104,97 @@
       {
         "chip": "3xc",
         "gameweek": 16,
-        "value": 5.853
+        "value": 5.745
       },
       {
         "chip": "bboost",
         "gameweek": 16,
-        "value": 1.925
+        "value": 2.028
       },
       {
         "chip": "freehit",
         "gameweek": 16,
-        "value": 7.3145
+        "value": 7.385
       },
       {
         "chip": "wildcard",
         "gameweek": 16,
-        "value": 10.614
+        "value": 11.1085
       },
       {
         "chip": "3xc",
         "gameweek": 17,
-        "value": 5.3875
+        "value": 5.318
       },
       {
         "chip": "bboost",
         "gameweek": 17,
-        "value": 2.037
+        "value": 1.9985
       },
       {
         "chip": "freehit",
         "gameweek": 17,
-        "value": 3.111
+        "value": 3.0805
       },
       {
         "chip": "3xc",
         "gameweek": 18,
-        "value": 5.2915
+        "value": 5.4205
       },
       {
         "chip": "bboost",
         "gameweek": 18,
-        "value": 2.0445
+        "value": 2.067
       },
       {
         "chip": "freehit",
         "gameweek": 18,
-        "value": 3.7585
+        "value": 3.5835
       },
       {
         "chip": "3xc",
         "gameweek": 19,
-        "value": 5.3895
+        "value": 5.4715
       },
       {
         "chip": "bboost",
         "gameweek": 19,
-        "value": 2.1595
+        "value": 2.1835
       },
       {
         "chip": "freehit",
         "gameweek": 19,
-        "value": 5.439
+        "value": 5.5125
       },
       {
         "chip": "3xc",
         "gameweek": 20,
-        "value": 4.9875
+        "value": 4.97
       },
       {
         "chip": "bboost",
         "gameweek": 20,
-        "value": 2.3
+        "value": 2.3015
       },
       {
         "chip": "freehit",
         "gameweek": 20,
-        "value": 2.406
+        "value": 2.477
       },
       {
         "chip": "3xc",
         "gameweek": 21,
-        "value": 4.845
+        "value": 4.8005
       },
       {
         "chip": "bboost",
         "gameweek": 21,
-        "value": 2.1535
+        "value": 2.224
       },
       {
         "chip": "freehit",
         "gameweek": 21,
-        "value": 3.6785
+        "value": 3.7235
       }
     ]
   },
@@ -264,7 +264,7 @@
       "used_in": null
     }
   ],
-  "code_version": "c490fb76918ffabe7839b6a84b08c7dcedf9e4b1",
+  "code_version": "98048f20616256f6d79cba83f47b764170d22dc3",
   "deadline_time": "2026-12-19T11:00:00Z",
   "expected": 53.3184,
   "first_squad_swaps": null,
@@ -285,12 +285,12 @@
     21
   ],
   "missed": [],
-  "model_clock": "2026-12-19T08:08:00Z",
+  "model_clock": "2026-12-19T08:37:58Z",
   "moves": [
     {
       "bank_after": 0.5,
       "better_in": 7,
-      "gain": 8.2555,
+      "gain": 8.1415,
       "in": 60,
       "in_name": "Hill",
       "out": 356,
@@ -307,104 +307,104 @@
         19.0,
         26.0
       ],
-      "share": 0.763,
+      "share": 0.7595,
       "suggested": true
     },
     {
       "bank_after": 1.0,
       "better_in": 7,
-      "gain": 7.8815,
+      "gain": 7.778,
       "in": 334,
       "in_name": "Muharemovi\u0107",
       "out": 356,
       "out_name": "Virgil",
       "runs": [
         -11.0,
-        -4.0,
+        -5.0,
         -1.0,
         2.0,
-        6.0,
+        5.0,
         8.0,
         11.0,
         15.0,
         19.0,
-        26.0
+        25.0
       ],
-      "share": 0.751
+      "share": 0.749
     },
     {
       "bank_after": 0.7,
       "better_in": 7,
-      "gain": 7.627,
+      "gain": 7.345,
       "in": 115,
       "in_name": "De Cuyper",
       "out": 356,
       "out_name": "Virgil",
       "runs": [
         -13.0,
-        -5.0,
+        -6.0,
         -1.0,
         2.0,
         6.0,
         9.0,
-        12.0,
-        16.0,
-        21.0,
+        11.0,
+        15.0,
+        20.0,
         28.0
       ],
-      "share": 0.7125
+      "share": 0.7115
     }
   ],
   "numbers": "xpts",
   "plan": {
     "best": {
       "better_in": 8,
-      "gain": 18.6345,
+      "gain": 18.719,
       "hits": 0,
       "later": 6,
       "now": [
         {
-          "in": 85,
-          "in_name": "Van den Berg",
+          "in": 598,
+          "in_name": "Elvedi",
           "out": 356,
           "out_name": "Virgil"
         }
       ],
       "runs": [
-        -14.0,
+        -15.0,
         -3.0,
         4.0,
-        11.0,
-        16.0,
-        21.0,
+        10.0,
+        15.0,
+        20.0,
         25.0,
         30.0,
-        37.94,
-        49.0
+        38.0,
+        50.81
       ],
-      "share": 0.8255,
+      "share": 0.8375,
       "this_week": {
         "better_in": 6,
-        "gain": 4.1235,
+        "gain": 5.3555,
         "hits": 0,
         "runs": [
           -15.0,
-          -8.0,
+          -7.0,
           -4.0,
           -1.0,
           2.0,
           5.0,
-          7.58,
+          8.0,
           11.0,
-          15.0,
+          16.0,
           22.0
         ],
-        "share": 0.6385
+        "share": 0.689
       }
     },
     "followed": {
       "better_in": 7,
-      "gain": 8.2555,
+      "gain": 8.1415,
       "hits": 0,
       "later": 0,
       "now": [
@@ -427,10 +427,10 @@
         19.0,
         26.0
       ],
-      "share": 0.763,
+      "share": 0.7595,
       "this_week": {
         "better_in": 7,
-        "gain": 8.2555,
+        "gain": 8.1415,
         "hits": 0,
         "runs": [
           -12.0,
@@ -444,7 +444,7 @@
           19.0,
           26.0
         ],
-        "share": 0.763
+        "share": 0.7595
       }
     },
     "passes": true,
@@ -473,7 +473,7 @@
         "captain": 411,
         "captain_name": "Haaland",
         "chip": null,
-        "expected": 53.657,
+        "expected": 53.3245,
         "fixed": true,
         "free_transfers": 2,
         "gameweek": 16,
@@ -492,8 +492,8 @@
         "bank": 0.5,
         "captain": 426,
         "captain_name": "B.Fernandes",
-        "chip": "3xc",
-        "expected": 49.65,
+        "chip": "bboost",
+        "expected": 49.5435,
         "fixed": false,
         "free_transfers": 2,
         "gameweek": 17,
@@ -505,8 +505,8 @@
         "bank": 0.5,
         "captain": 426,
         "captain_name": "B.Fernandes",
-        "chip": "bboost",
-        "expected": 47.7245,
+        "chip": "3xc",
+        "expected": 47.8935,
         "fixed": false,
         "free_transfers": 3,
         "gameweek": 18,
@@ -519,7 +519,7 @@
         "captain": 4,
         "captain_name": "Gabriel",
         "chip": "freehit",
-        "expected": 48.6405,
+        "expected": 48.623,
         "fixed": false,
         "free_transfers": 4,
         "gameweek": 19,
@@ -532,7 +532,7 @@
         "captain": 426,
         "captain_name": "B.Fernandes",
         "chip": null,
-        "expected": 47.188,
+        "expected": 46.9875,
         "fixed": false,
         "free_transfers": 5,
         "gameweek": 20,
@@ -545,7 +545,7 @@
         "captain": 411,
         "captain_name": "Haaland",
         "chip": "freehit",
-        "expected": 46.782,
+        "expected": 46.664,
         "fixed": false,
         "free_transfers": 5,
         "gameweek": 21,
@@ -555,11 +555,11 @@
       }
     ]
   },
-  "players_saved_at": "2026-12-19T08:07:26Z",
+  "players_saved_at": "2026-12-19T08:37:26Z",
   "players_source": "deadline",
   "problem": "",
   "returns_to": null,
-  "saved_at": "2026-12-19T08:08:24Z",
+  "saved_at": "2026-12-19T08:38:16Z",
   "settings": {
     "beam": 20,
     "chip_min_gain": 2.0,
