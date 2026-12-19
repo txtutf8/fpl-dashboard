@@ -1,0 +1,14 @@
+{
+  "gameweek": 16,
+  "deadline_time": "2026-12-19T11:00:00Z",
+  "saved_at": "2026-12-19T08:43:05+00:00",
+  "code_version": "2814094ca3c5c47b50f8607ca56d85d1b1b53abf",
+  "check": {
+    "result": "pass",
+    "problems": [],
+    "notes": [],
+    "players": 683,
+    "against": "the deadline copy (capture 2026-12-19T0837Z, saved 2026-12-19T08:37:26+00:00, 683 players)"
+  },
+  "deadline_copy": true
+}
