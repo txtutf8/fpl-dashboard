@@ -1,0 +1,462 @@
+{
+  "bank": 14.8,
+  "bench": [
+    529,
+    87,
+    223,
+    295
+  ],
+  "captain": 453,
+  "chip": "bboost",
+  "chip_decision": {
+    "follows": "model",
+    "model_chip": "bboost"
+  },
+  "chips": [
+    {
+      "name": "wildcard",
+      "set": 1,
+      "start": 2,
+      "status": "left",
+      "stop": 19,
+      "used_in": null
+    },
+    {
+      "name": "freehit",
+      "set": 1,
+      "start": 2,
+      "status": "left",
+      "stop": 19,
+      "used_in": null
+    },
+    {
+      "name": "bboost",
+      "set": 1,
+      "start": 1,
+      "status": "used",
+      "stop": 19,
+      "used_in": 17
+    },
+    {
+      "name": "3xc",
+      "set": 1,
+      "start": 1,
+      "status": "left",
+      "stop": 19,
+      "used_in": null
+    },
+    {
+      "name": "wildcard",
+      "set": 2,
+      "start": 20,
+      "status": "left",
+      "stop": 38,
+      "used_in": null
+    },
+    {
+      "name": "freehit",
+      "set": 2,
+      "start": 20,
+      "status": "left",
+      "stop": 38,
+      "used_in": null
+    },
+    {
+      "name": "bboost",
+      "set": 2,
+      "start": 20,
+      "status": "left",
+      "stop": 38,
+      "used_in": null
+    },
+    {
+      "name": "3xc",
+      "set": 2,
+      "start": 20,
+      "status": "left",
+      "stop": 38,
+      "used_in": null
+    }
+  ],
+  "code_version": "4697169f69e6afaa234478011f8295fef77b511b",
+  "deadline_time": "2026-12-26T11:00:00Z",
+  "expected": 76.8,
+  "first_squad_swaps": null,
+  "formation": [
+    4,
+    5,
+    1
+  ],
+  "free_transfers": 1,
+  "gameweek": 17,
+  "hit": 0,
+  "horizon": [
+    17
+  ],
+  "missed": [],
+  "model_clock": "2026-12-25T11:07:58Z",
+  "moves": [
+    {
+      "bank_after": 14.8,
+      "better_in": null,
+      "gain": 4.4,
+      "in": 52,
+      "in_name": "Alysson",
+      "out": 368,
+      "out_name": "Szoboszlai",
+      "runs": null,
+      "share": null,
+      "suggested": true
+    },
+    {
+      "bank_after": 3.6,
+      "better_in": null,
+      "gain": 4.4,
+      "in": 411,
+      "in_name": "Haaland",
+      "out": 223,
+      "out_name": "Mateta",
+      "runs": null,
+      "share": null
+    },
+    {
+      "bank_after": 2.7,
+      "better_in": null,
+      "gain": 4.4,
+      "in": 411,
+      "in_name": "Haaland",
+      "out": 295,
+      "out_name": "McBurnie",
+      "runs": null,
+      "share": null
+    }
+  ],
+  "numbers": "ep_next",
+  "plan": {
+    "best": {
+      "better_in": null,
+      "gain": 4.4,
+      "hits": 0,
+      "later": 0,
+      "now": [
+        {
+          "in": 52,
+          "in_name": "Alysson",
+          "out": 368,
+          "out_name": "Szoboszlai"
+        }
+      ],
+      "runs": null,
+      "share": null,
+      "this_week": {
+        "better_in": null,
+        "gain": 4.4,
+        "hits": 0,
+        "runs": null,
+        "share": null
+      }
+    },
+    "followed": {
+      "better_in": null,
+      "gain": 4.4,
+      "hits": 0,
+      "later": 0,
+      "now": [
+        {
+          "in": 52,
+          "in_name": "Alysson",
+          "out": 368,
+          "out_name": "Szoboszlai"
+        }
+      ],
+      "runs": null,
+      "share": null,
+      "this_week": {
+        "better_in": null,
+        "gain": 4.4,
+        "hits": 0,
+        "runs": null,
+        "share": null
+      }
+    },
+    "passes": true,
+    "plans": 2527,
+    "settings": {
+      "beam": 20,
+      "draws": 2000,
+      "hit_min_gain": 2.0,
+      "hit_min_share": 0.8,
+      "horizon": 1,
+      "max_moves": 2,
+      "min_gain": 1.0,
+      "min_share": 0.7,
+      "pair_pool": 12,
+      "seed": 20261130,
+      "singles": 30
+    },
+    "status": "move",
+    "weeks": [
+      {
+        "bank": 14.8,
+        "captain": 453,
+        "captain_name": "Barnes",
+        "chip": "bboost",
+        "expected": 76.8,
+        "fixed": true,
+        "free_transfers": 1,
+        "gameweek": 17,
+        "hit": 0,
+        "moves": [
+          {
+            "in": 52,
+            "in_name": "Alysson",
+            "out": 368,
+            "out_name": "Szoboszlai"
+          }
+        ],
+        "vice": 52
+      }
+    ]
+  },
+  "players_saved_at": "2026-12-25T11:07:25Z",
+  "players_source": "deadline",
+  "problem": "",
+  "returns_to": null,
+  "saved_at": "2026-12-25T11:08:17Z",
+  "settings": {
+    "beam": 20,
+    "fpl_min_gain": 1.0,
+    "hit_min_gain": 2.0,
+    "horizon": 1,
+    "max_moves": 2,
+    "pair_pool": 12,
+    "singles": 30
+  },
+  "squad": [
+    {
+      "buy_price": 4.8,
+      "chance": null,
+      "club": 20,
+      "name": "Roefs",
+      "player_id": 529,
+      "playing": true,
+      "points": 2.8,
+      "position": "GK",
+      "price": 4.8,
+      "selling_price": 4.8,
+      "status": "a"
+    },
+    {
+      "buy_price": 4.7,
+      "chance": null,
+      "club": 11,
+      "name": "Tzolakis",
+      "player_id": 572,
+      "playing": true,
+      "points": 5.0,
+      "position": "GK",
+      "price": 4.7,
+      "selling_price": 4.7,
+      "status": "a"
+    },
+    {
+      "buy_price": 5.8,
+      "chance": null,
+      "club": 3,
+      "name": "Hill",
+      "player_id": 60,
+      "playing": true,
+      "points": 5.2,
+      "position": "DEF",
+      "price": 6.0,
+      "selling_price": 5.9,
+      "status": "a"
+    },
+    {
+      "buy_price": 4.6,
+      "chance": 100,
+      "club": 4,
+      "name": "Ajer",
+      "player_id": 87,
+      "playing": true,
+      "points": 4.0,
+      "position": "DEF",
+      "price": 4.7,
+      "selling_price": 4.6,
+      "status": "a"
+    },
+    {
+      "buy_price": 4.9,
+      "chance": null,
+      "club": 17,
+      "name": "Thiaw",
+      "player_id": 445,
+      "playing": true,
+      "points": 5.0,
+      "position": "DEF",
+      "price": 4.9,
+      "selling_price": 4.9,
+      "status": "a"
+    },
+    {
+      "buy_price": 5.2,
+      "chance": null,
+      "club": 3,
+      "name": "Silva",
+      "player_id": 566,
+      "playing": true,
+      "points": 5.2,
+      "position": "DEF",
+      "price": 5.3,
+      "selling_price": 5.2,
+      "status": "a"
+    },
+    {
+      "buy_price": 4.5,
+      "chance": 100,
+      "club": 13,
+      "name": "Elvedi",
+      "player_id": 598,
+      "playing": true,
+      "points": 5.6,
+      "position": "DEF",
+      "price": 4.5,
+      "selling_price": 4.5,
+      "status": "a"
+    },
+    {
+      "buy_price": 5.1,
+      "chance": 100,
+      "club": 2,
+      "name": "Alysson",
+      "player_id": 52,
+      "playing": true,
+      "points": 8.4,
+      "position": "MID",
+      "price": 5.1,
+      "selling_price": 5.1,
+      "status": "a"
+    },
+    {
+      "buy_price": 6.2,
+      "chance": null,
+      "club": 4,
+      "name": "O.Dango",
+      "player_id": 95,
+      "playing": true,
+      "points": 7.8,
+      "position": "MID",
+      "price": 6.4,
+      "selling_price": 6.3,
+      "status": "a"
+    },
+    {
+      "buy_price": 7.9,
+      "chance": 100,
+      "club": 14,
+      "name": "Wirtz",
+      "player_id": 366,
+      "playing": true,
+      "points": 5.6,
+      "position": "MID",
+      "price": 8.1,
+      "selling_price": 8.0,
+      "status": "a"
+    },
+    {
+      "buy_price": 6.3,
+      "chance": null,
+      "club": 17,
+      "name": "Barnes",
+      "player_id": 453,
+      "playing": true,
+      "points": 9.4,
+      "position": "MID",
+      "price": 6.6,
+      "selling_price": 6.4,
+      "status": "a"
+    },
+    {
+      "buy_price": 7.9,
+      "chance": 100,
+      "club": 18,
+      "name": "Gibbs-White",
+      "player_id": 480,
+      "playing": true,
+      "points": 5.6,
+      "position": "MID",
+      "price": 8.0,
+      "selling_price": 7.9,
+      "status": "a"
+    },
+    {
+      "buy_price": 6.4,
+      "chance": 0,
+      "club": 8,
+      "name": "Mateta",
+      "player_id": 223,
+      "playing": true,
+      "points": 0.0,
+      "position": "FWD",
+      "price": 6.4,
+      "selling_price": 6.4,
+      "status": "i"
+    },
+    {
+      "buy_price": 5.3,
+      "chance": null,
+      "club": 10,
+      "name": "Muniz",
+      "player_id": 271,
+      "playing": true,
+      "points": 4.6,
+      "position": "FWD",
+      "price": 5.3,
+      "selling_price": 5.3,
+      "status": "a"
+    },
+    {
+      "buy_price": 5.6,
+      "chance": 0,
+      "club": 11,
+      "name": "McBurnie",
+      "player_id": 295,
+      "playing": true,
+      "points": 0.0,
+      "position": "FWD",
+      "price": 5.5,
+      "selling_price": 5.5,
+      "status": "i"
+    }
+  ],
+  "start_gameweek": 14,
+  "starters": [
+    572,
+    598,
+    60,
+    566,
+    445,
+    453,
+    52,
+    95,
+    366,
+    480,
+    271
+  ],
+  "state_from": 16,
+  "status": "move",
+  "team": "fpl",
+  "transfers": [
+    {
+      "in": 52,
+      "in_name": "Alysson",
+      "out": 368,
+      "out_name": "Szoboszlai",
+      "price": 5.1,
+      "selling_price": 6.8
+    }
+  ],
+  "transfers_made": 1,
+  "variant": null,
+  "vice": 52
+}
