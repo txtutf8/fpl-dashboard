@@ -7,10 +7,10 @@
     295
   ],
   "captain": 453,
-  "chip": "bboost",
+  "chip": null,
   "chip_decision": {
     "follows": "model",
-    "model_chip": "bboost"
+    "model_chip": null
   },
   "chips": [
     {
@@ -33,9 +33,9 @@
       "name": "bboost",
       "set": 1,
       "start": 1,
-      "status": "used",
+      "status": "left",
       "stop": 19,
-      "used_in": 17
+      "used_in": null
     },
     {
       "name": "3xc",
@@ -78,7 +78,7 @@
       "used_in": null
     }
   ],
-  "code_version": "4697169f69e6afaa234478011f8295fef77b511b",
+  "code_version": "322bbd3fab289b049f970a3ce1aec138b03aa798",
   "deadline_time": "2026-12-26T11:00:00Z",
   "expected": 76.8,
   "first_squad_swaps": null,
@@ -94,7 +94,7 @@
     17
   ],
   "missed": [],
-  "model_clock": "2026-12-25T11:07:58Z",
+  "model_clock": "2026-12-26T08:07:58Z",
   "moves": [
     {
       "bank_after": 14.8,
@@ -200,7 +200,7 @@
         "bank": 14.8,
         "captain": 453,
         "captain_name": "Barnes",
-        "chip": "bboost",
+        "chip": null,
         "expected": 76.8,
         "fixed": true,
         "free_transfers": 1,
@@ -218,11 +218,11 @@
       }
     ]
   },
-  "players_saved_at": "2026-12-25T11:07:25Z",
+  "players_saved_at": "2026-12-26T08:07:24Z",
   "players_source": "deadline",
   "problem": "",
   "returns_to": null,
-  "saved_at": "2026-12-25T11:08:17Z",
+  "saved_at": "2026-12-26T08:08:25Z",
   "settings": {
     "beam": 20,
     "fpl_min_gain": 1.0,
