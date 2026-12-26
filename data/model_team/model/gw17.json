@@ -12,7 +12,7 @@
     "best": {
       "better_in": 6,
       "chip": "wildcard",
-      "gain": 11.021,
+      "gain": 11.024,
       "last": false,
       "passes": false,
       "runs": [
@@ -119,7 +119,7 @@
       {
         "chip": "wildcard",
         "gameweek": 17,
-        "value": 11.021
+        "value": 11.024
       },
       {
         "chip": "3xc",
@@ -264,9 +264,9 @@
       "used_in": null
     }
   ],
-  "code_version": "afb36e6c60f18da232c8cf5f6d34ba96a1f76209",
+  "code_version": "f57b6bc4301c2701e54090a999204733fcd6f9e9",
   "deadline_time": "2026-12-26T11:00:00Z",
-  "expected": 51.6854,
+  "expected": 51.6853,
   "first_squad_swaps": null,
   "formation": [
     5,
@@ -285,7 +285,7 @@
     22
   ],
   "missed": [],
-  "model_clock": "2026-12-26T09:09:46Z",
+  "model_clock": "2026-12-26T09:38:11Z",
   "moves": [
     {
       "bank_after": 0.1,
@@ -529,11 +529,11 @@
       }
     ]
   },
-  "players_saved_at": "2026-12-26T09:09:19Z",
+  "players_saved_at": "2026-12-26T09:37:35Z",
   "players_source": "deadline",
   "problem": "",
   "returns_to": null,
-  "saved_at": "2026-12-26T09:10:00Z",
+  "saved_at": "2026-12-26T09:38:36Z",
   "settings": {
     "beam": 20,
     "chip_min_gain": 2.0,
@@ -663,7 +663,7 @@
       "name": "Wirtz",
       "player_id": 366,
       "playing": true,
-      "points": 4.6902,
+      "points": 4.6903,
       "position": "MID",
       "price": 8.1,
       "selling_price": 8.0,
@@ -728,7 +728,7 @@
       "name": "Haaland",
       "player_id": 411,
       "playing": true,
-      "points": 5.0545,
+      "points": 5.0546,
       "position": "FWD",
       "price": 15.9,
       "selling_price": 15.8,
