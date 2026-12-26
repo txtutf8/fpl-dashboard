@@ -264,7 +264,7 @@
       "used_in": null
     }
   ],
-  "code_version": "685aea152c36d15c1d210767f0798e0e171a20cb",
+  "code_version": "d74b4b87f7893034b938e04eb4085de3ad20d436",
   "deadline_time": "2026-12-26T11:00:00Z",
   "expected": 51.6854,
   "first_squad_swaps": null,
@@ -285,7 +285,7 @@
     22
   ],
   "missed": [],
-  "model_clock": "2026-12-26T08:37:55Z",
+  "model_clock": "2026-12-26T09:06:36Z",
   "moves": [
     {
       "bank_after": 0.1,
@@ -529,11 +529,11 @@
       }
     ]
   },
-  "players_saved_at": "2026-12-26T08:37:21Z",
+  "players_saved_at": "2026-12-26T09:06:07Z",
   "players_source": "deadline",
   "problem": "",
   "returns_to": null,
-  "saved_at": "2026-12-26T08:38:20Z",
+  "saved_at": "2026-12-26T09:06:51Z",
   "settings": {
     "beam": 20,
     "chip_min_gain": 2.0,
@@ -585,7 +585,7 @@
       "name": "Gabriel",
       "player_id": 4,
       "playing": true,
-      "points": 4.7667,
+      "points": 4.7666,
       "position": "DEF",
       "price": 8.3,
       "selling_price": 8.2,
@@ -624,7 +624,7 @@
       "name": "O'Shea",
       "player_id": 304,
       "playing": true,
-      "points": 2.9213,
+      "points": 2.9214,
       "position": "DEF",
       "price": 3.9,
       "selling_price": 3.9,
@@ -650,7 +650,7 @@
       "name": "Gro\u00df",
       "player_id": 124,
       "playing": true,
-      "points": 4.3962,
+      "points": 4.3961,
       "position": "MID",
       "price": 6.4,
       "selling_price": 6.4,

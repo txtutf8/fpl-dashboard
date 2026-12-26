@@ -1,5 +1,5 @@
 {
-  "code_version": "685aea152c36d15c1d210767f0798e0e171a20cb",
+  "code_version": "d74b4b87f7893034b938e04eb4085de3ad20d436",
   "confidence": {
     "few_minutes": 450,
     "few_minutes_play": 0.2,
@@ -11,7 +11,7 @@
   },
   "deadline_time": "2026-12-26T11:00:00Z",
   "gameweek": 17,
-  "model_clock": "2026-12-26T08:37:55Z",
+  "model_clock": "2026-12-26T09:06:36Z",
   "ranges": {
     "bonus_table_seasons": [
       "2022-23",
@@ -25,7 +25,7 @@
   },
   "role": "main",
   "rows": 15092,
-  "saved_at": "2026-12-26T08:38:14Z",
+  "saved_at": "2026-12-26T09:06:48Z",
   "settings": {
     "assists_per_goal": 0.9,
     "bucket_factors": {
