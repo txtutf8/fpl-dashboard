@@ -1,0 +1,487 @@
+{
+  "bank": 1.4,
+  "bench": [
+    529,
+    445,
+    87,
+    295
+  ],
+  "captain": 411,
+  "chip": null,
+  "chip_decision": {
+    "follows": "model",
+    "model_chip": null
+  },
+  "chips": [
+    {
+      "name": "wildcard",
+      "set": 1,
+      "start": 2,
+      "status": "left",
+      "stop": 19,
+      "used_in": null
+    },
+    {
+      "name": "freehit",
+      "set": 1,
+      "start": 2,
+      "status": "left",
+      "stop": 19,
+      "used_in": null
+    },
+    {
+      "name": "bboost",
+      "set": 1,
+      "start": 1,
+      "status": "left",
+      "stop": 19,
+      "used_in": null
+    },
+    {
+      "name": "3xc",
+      "set": 1,
+      "start": 1,
+      "status": "left",
+      "stop": 19,
+      "used_in": null
+    },
+    {
+      "name": "wildcard",
+      "set": 2,
+      "start": 20,
+      "status": "left",
+      "stop": 38,
+      "used_in": null
+    },
+    {
+      "name": "freehit",
+      "set": 2,
+      "start": 20,
+      "status": "left",
+      "stop": 38,
+      "used_in": null
+    },
+    {
+      "name": "bboost",
+      "set": 2,
+      "start": 20,
+      "status": "left",
+      "stop": 38,
+      "used_in": null
+    },
+    {
+      "name": "3xc",
+      "set": 2,
+      "start": 20,
+      "status": "left",
+      "stop": 38,
+      "used_in": null
+    }
+  ],
+  "code_version": "f9a3d381f87601b2514b78b8602790ffd05e133f",
+  "deadline_time": "2026-12-29T18:00:00Z",
+  "expected": 72.7,
+  "first_squad_swaps": null,
+  "formation": [
+    3,
+    5,
+    2
+  ],
+  "free_transfers": 1,
+  "gameweek": 18,
+  "hit": 4,
+  "horizon": [
+    18
+  ],
+  "missed": [],
+  "model_clock": "2026-12-28T18:08:00Z",
+  "moves": [
+    {
+      "bank_after": 5.2,
+      "better_in": null,
+      "gain": 6.6,
+      "in": 411,
+      "in_name": "Haaland",
+      "out": 223,
+      "out_name": "Mateta",
+      "runs": null,
+      "share": null
+    },
+    {
+      "bank_after": 4.4,
+      "better_in": null,
+      "gain": 6.6,
+      "in": 411,
+      "in_name": "Haaland",
+      "out": 295,
+      "out_name": "McBurnie",
+      "runs": null,
+      "share": null
+    },
+    {
+      "bank_after": 4.2,
+      "better_in": null,
+      "gain": 5.8,
+      "in": 411,
+      "in_name": "Haaland",
+      "out": 271,
+      "out_name": "Muniz",
+      "runs": null,
+      "share": null
+    }
+  ],
+  "numbers": "ep_next",
+  "plan": {
+    "best": {
+      "better_in": null,
+      "gain": 7.4,
+      "hits": 4,
+      "later": 0,
+      "now": [
+        {
+          "in": 411,
+          "in_name": "Haaland",
+          "out": 223,
+          "out_name": "Mateta"
+        },
+        {
+          "in": 426,
+          "in_name": "B.Fernandes",
+          "out": 480,
+          "out_name": "Gibbs-White"
+        }
+      ],
+      "runs": null,
+      "share": null,
+      "this_week": {
+        "better_in": null,
+        "gain": 7.4,
+        "hits": 4,
+        "runs": null,
+        "share": null
+      }
+    },
+    "followed": {
+      "better_in": null,
+      "gain": 7.4,
+      "hits": 4,
+      "later": 0,
+      "now": [
+        {
+          "in": 411,
+          "in_name": "Haaland",
+          "out": 223,
+          "out_name": "Mateta"
+        },
+        {
+          "in": 426,
+          "in_name": "B.Fernandes",
+          "out": 480,
+          "out_name": "Gibbs-White"
+        }
+      ],
+      "runs": null,
+      "share": null,
+      "this_week": {
+        "better_in": null,
+        "gain": 7.4,
+        "hits": 4,
+        "runs": null,
+        "share": null
+      }
+    },
+    "passes": true,
+    "plans": 2555,
+    "settings": {
+      "beam": 20,
+      "draws": 2000,
+      "hit_min_gain": 2.0,
+      "hit_min_share": 0.8,
+      "horizon": 1,
+      "max_moves": 2,
+      "min_gain": 1.0,
+      "min_share": 0.7,
+      "pair_pool": 12,
+      "seed": 20261130,
+      "singles": 30
+    },
+    "status": "move",
+    "weeks": [
+      {
+        "bank": 1.4,
+        "captain": 411,
+        "captain_name": "Haaland",
+        "chip": null,
+        "expected": 72.7,
+        "fixed": true,
+        "free_transfers": 1,
+        "gameweek": 18,
+        "hit": 4,
+        "moves": [
+          {
+            "in": 411,
+            "in_name": "Haaland",
+            "out": 223,
+            "out_name": "Mateta"
+          },
+          {
+            "in": 426,
+            "in_name": "B.Fernandes",
+            "out": 480,
+            "out_name": "Gibbs-White"
+          }
+        ],
+        "vice": 426
+      }
+    ]
+  },
+  "players_saved_at": "2026-12-28T18:07:22Z",
+  "players_source": "deadline",
+  "problem": "",
+  "returns_to": null,
+  "saved_at": "2026-12-28T18:08:20Z",
+  "settings": {
+    "beam": 20,
+    "fpl_min_gain": 1.0,
+    "hit_min_gain": 2.0,
+    "horizon": 1,
+    "max_moves": 2,
+    "pair_pool": 12,
+    "singles": 30
+  },
+  "squad": [
+    {
+      "buy_price": 4.8,
+      "chance": null,
+      "club": 20,
+      "name": "Roefs",
+      "player_id": 529,
+      "playing": true,
+      "points": 3.3,
+      "position": "GK",
+      "price": 4.8,
+      "selling_price": 4.8,
+      "status": "a"
+    },
+    {
+      "buy_price": 4.7,
+      "chance": null,
+      "club": 11,
+      "name": "Tzolakis",
+      "player_id": 572,
+      "playing": true,
+      "points": 4.8,
+      "position": "GK",
+      "price": 4.7,
+      "selling_price": 4.7,
+      "status": "a"
+    },
+    {
+      "buy_price": 5.8,
+      "chance": null,
+      "club": 3,
+      "name": "Hill",
+      "player_id": 60,
+      "playing": true,
+      "points": 5.0,
+      "position": "DEF",
+      "price": 6.0,
+      "selling_price": 5.9,
+      "status": "a"
+    },
+    {
+      "buy_price": 4.6,
+      "chance": 100,
+      "club": 4,
+      "name": "Ajer",
+      "player_id": 87,
+      "playing": true,
+      "points": 2.6,
+      "position": "DEF",
+      "price": 4.8,
+      "selling_price": 4.7,
+      "status": "a"
+    },
+    {
+      "buy_price": 4.9,
+      "chance": 75,
+      "club": 17,
+      "name": "Thiaw",
+      "player_id": 445,
+      "playing": true,
+      "points": 3.2,
+      "position": "DEF",
+      "price": 4.9,
+      "selling_price": 4.9,
+      "status": "d"
+    },
+    {
+      "buy_price": 5.2,
+      "chance": null,
+      "club": 3,
+      "name": "Silva",
+      "player_id": 566,
+      "playing": true,
+      "points": 4.7,
+      "position": "DEF",
+      "price": 5.3,
+      "selling_price": 5.2,
+      "status": "a"
+    },
+    {
+      "buy_price": 4.5,
+      "chance": 100,
+      "club": 13,
+      "name": "Elvedi",
+      "player_id": 598,
+      "playing": true,
+      "points": 4.6,
+      "position": "DEF",
+      "price": 4.5,
+      "selling_price": 4.5,
+      "status": "a"
+    },
+    {
+      "buy_price": 5.1,
+      "chance": 75,
+      "club": 2,
+      "name": "Alysson",
+      "player_id": 52,
+      "playing": true,
+      "points": 5.2,
+      "position": "MID",
+      "price": 5.1,
+      "selling_price": 5.1,
+      "status": "d"
+    },
+    {
+      "buy_price": 6.2,
+      "chance": null,
+      "club": 4,
+      "name": "O.Dango",
+      "player_id": 95,
+      "playing": true,
+      "points": 5.2,
+      "position": "MID",
+      "price": 6.4,
+      "selling_price": 6.3,
+      "status": "a"
+    },
+    {
+      "buy_price": 7.9,
+      "chance": 100,
+      "club": 14,
+      "name": "Wirtz",
+      "player_id": 366,
+      "playing": true,
+      "points": 4.8,
+      "position": "MID",
+      "price": 8.1,
+      "selling_price": 8.0,
+      "status": "a"
+    },
+    {
+      "buy_price": 11.7,
+      "chance": 100,
+      "club": 16,
+      "name": "B.Fernandes",
+      "player_id": 426,
+      "playing": true,
+      "points": 8.2,
+      "position": "MID",
+      "price": 11.7,
+      "selling_price": 11.7,
+      "status": "a"
+    },
+    {
+      "buy_price": 6.3,
+      "chance": null,
+      "club": 17,
+      "name": "Barnes",
+      "player_id": 453,
+      "playing": true,
+      "points": 8.2,
+      "position": "MID",
+      "price": 6.7,
+      "selling_price": 6.5,
+      "status": "a"
+    },
+    {
+      "buy_price": 5.3,
+      "chance": null,
+      "club": 10,
+      "name": "Muniz",
+      "player_id": 271,
+      "playing": true,
+      "points": 4.0,
+      "position": "FWD",
+      "price": 5.3,
+      "selling_price": 5.3,
+      "status": "a"
+    },
+    {
+      "buy_price": 5.6,
+      "chance": 0,
+      "club": 11,
+      "name": "McBurnie",
+      "player_id": 295,
+      "playing": true,
+      "points": 0.0,
+      "position": "FWD",
+      "price": 5.5,
+      "selling_price": 5.5,
+      "status": "i"
+    },
+    {
+      "buy_price": 15.9,
+      "chance": 100,
+      "club": 15,
+      "name": "Haaland",
+      "player_id": 411,
+      "playing": true,
+      "points": 9.0,
+      "position": "FWD",
+      "price": 15.9,
+      "selling_price": 15.9,
+      "status": "a"
+    }
+  ],
+  "start_gameweek": 14,
+  "starters": [
+    572,
+    60,
+    566,
+    598,
+    426,
+    453,
+    52,
+    95,
+    366,
+    411,
+    271
+  ],
+  "state_from": 17,
+  "status": "move",
+  "team": "fpl",
+  "transfers": [
+    {
+      "in": 411,
+      "in_name": "Haaland",
+      "out": 223,
+      "out_name": "Mateta",
+      "price": 15.9,
+      "selling_price": 6.3
+    },
+    {
+      "in": 426,
+      "in_name": "B.Fernandes",
+      "out": 480,
+      "out_name": "Gibbs-White",
+      "price": 11.7,
+      "selling_price": 7.9
+    }
+  ],
+  "transfers_made": 2,
+  "variant": null,
+  "vice": 426
+}
