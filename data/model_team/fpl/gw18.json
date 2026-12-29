@@ -7,10 +7,10 @@
     295
   ],
   "captain": 411,
-  "chip": "3xc",
+  "chip": null,
   "chip_decision": {
     "follows": "model",
-    "model_chip": "3xc"
+    "model_chip": null
   },
   "chips": [
     {
@@ -41,9 +41,9 @@
       "name": "3xc",
       "set": 1,
       "start": 1,
-      "status": "used",
+      "status": "left",
       "stop": 19,
-      "used_in": 18
+      "used_in": null
     },
     {
       "name": "wildcard",
@@ -78,7 +78,7 @@
       "used_in": null
     }
   ],
-  "code_version": "2fb23a39e2f6ac3b00ecf0a04fa413df8be3c825",
+  "code_version": "aba0cc6b40072cf1dc522aa2affdac81c580d63b",
   "deadline_time": "2026-12-29T18:00:00Z",
   "expected": 72.8,
   "first_squad_swaps": null,
@@ -94,7 +94,7 @@
     18
   ],
   "missed": [],
-  "model_clock": "2026-12-29T15:38:05Z",
+  "model_clock": "2026-12-29T16:07:56Z",
   "moves": [
     {
       "bank_after": 5.2,
@@ -211,7 +211,7 @@
         "bank": 1.4,
         "captain": 411,
         "captain_name": "Haaland",
-        "chip": "3xc",
+        "chip": null,
         "expected": 72.8,
         "fixed": true,
         "free_transfers": 1,
@@ -235,11 +235,11 @@
       }
     ]
   },
-  "players_saved_at": "2026-12-29T15:37:24Z",
+  "players_saved_at": "2026-12-29T16:07:27Z",
   "players_source": "deadline",
   "problem": "",
   "returns_to": null,
-  "saved_at": "2026-12-29T15:38:32Z",
+  "saved_at": "2026-12-29T16:08:14Z",
   "settings": {
     "beam": 20,
     "fpl_min_gain": 1.0,
