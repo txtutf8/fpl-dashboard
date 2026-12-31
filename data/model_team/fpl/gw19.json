@@ -1,0 +1,524 @@
+{
+  "bank": 0.8,
+  "bench": [
+    572,
+    346,
+    566,
+    539
+  ],
+  "captain": 453,
+  "chip": "wildcard",
+  "chip_decision": {
+    "follows": "model",
+    "model_chip": "wildcard"
+  },
+  "chips": [
+    {
+      "name": "wildcard",
+      "set": 1,
+      "start": 2,
+      "status": "used",
+      "stop": 19,
+      "used_in": 19
+    },
+    {
+      "name": "freehit",
+      "set": 1,
+      "start": 2,
+      "status": "left",
+      "stop": 19,
+      "used_in": null
+    },
+    {
+      "name": "bboost",
+      "set": 1,
+      "start": 1,
+      "status": "left",
+      "stop": 19,
+      "used_in": null
+    },
+    {
+      "name": "3xc",
+      "set": 1,
+      "start": 1,
+      "status": "used",
+      "stop": 19,
+      "used_in": 18
+    },
+    {
+      "name": "wildcard",
+      "set": 2,
+      "start": 20,
+      "status": "left",
+      "stop": 38,
+      "used_in": null
+    },
+    {
+      "name": "freehit",
+      "set": 2,
+      "start": 20,
+      "status": "left",
+      "stop": 38,
+      "used_in": null
+    },
+    {
+      "name": "bboost",
+      "set": 2,
+      "start": 20,
+      "status": "left",
+      "stop": 38,
+      "used_in": null
+    },
+    {
+      "name": "3xc",
+      "set": 2,
+      "start": 20,
+      "status": "left",
+      "stop": 38,
+      "used_in": null
+    }
+  ],
+  "code_version": "4d278c5b8ad062e6fb702c63f37a895a21057d28",
+  "deadline_time": "2027-01-01T18:30:00Z",
+  "expected": 85.0,
+  "first_squad_swaps": null,
+  "formation": [
+    3,
+    5,
+    2
+  ],
+  "free_transfers": 1,
+  "gameweek": 19,
+  "hit": 0,
+  "horizon": [
+    19
+  ],
+  "missed": [],
+  "model_clock": "2026-12-31T18:38:13Z",
+  "moves": [
+    {
+      "bank_after": 1.4,
+      "better_in": null,
+      "gain": 3.2,
+      "in": 115,
+      "in_name": "De Cuyper",
+      "out": 60,
+      "out_name": "Hill",
+      "runs": null,
+      "share": null
+    },
+    {
+      "bank_after": 0.2,
+      "better_in": null,
+      "gain": 3.2,
+      "in": 115,
+      "in_name": "De Cuyper",
+      "out": 87,
+      "out_name": "Ajer",
+      "runs": null,
+      "share": null
+    },
+    {
+      "bank_after": 3.1,
+      "better_in": null,
+      "gain": 2.7,
+      "in": 534,
+      "in_name": "Hume",
+      "out": 60,
+      "out_name": "Hill",
+      "runs": null,
+      "share": null
+    }
+  ],
+  "numbers": "ep_next",
+  "plan": {
+    "best": null,
+    "followed": {
+      "better_in": null,
+      "gain": 0.0,
+      "hits": 0,
+      "later": 0,
+      "now": [],
+      "runs": null,
+      "share": null,
+      "this_week": null
+    },
+    "passes": false,
+    "plans": 0,
+    "settings": {
+      "beam": 20,
+      "draws": 2000,
+      "hit_min_gain": 2.0,
+      "hit_min_share": 0.8,
+      "horizon": 1,
+      "max_moves": 2,
+      "min_gain": 1.0,
+      "min_share": 0.7,
+      "pair_pool": 12,
+      "seed": 20261130,
+      "singles": 30
+    },
+    "status": "no move",
+    "weeks": [
+      {
+        "bank": 0.8,
+        "captain": 453,
+        "captain_name": "Barnes",
+        "chip": "wildcard",
+        "expected": 85.0,
+        "fixed": true,
+        "free_transfers": 1,
+        "gameweek": 19,
+        "hit": 0,
+        "moves": [
+          {
+            "in": 109,
+            "in_name": "Verbruggen",
+            "out": 529,
+            "out_name": "Roefs"
+          },
+          {
+            "in": 115,
+            "in_name": "De Cuyper",
+            "out": 60,
+            "out_name": "Hill"
+          },
+          {
+            "in": 534,
+            "in_name": "Hume",
+            "out": 87,
+            "out_name": "Ajer"
+          },
+          {
+            "in": 539,
+            "in_name": "O'Nien",
+            "out": 445,
+            "out_name": "Thiaw"
+          },
+          {
+            "in": 127,
+            "in_name": "Gomez",
+            "out": 52,
+            "out_name": "Alysson"
+          },
+          {
+            "in": 159,
+            "in_name": "Caicedo",
+            "out": 95,
+            "out_name": "O.Dango"
+          },
+          {
+            "in": 166,
+            "in_name": "N.Jackson",
+            "out": 271,
+            "out_name": "Muniz"
+          },
+          {
+            "in": 346,
+            "in_name": "Calvert-Lewin",
+            "out": 295,
+            "out_name": "McBurnie"
+          }
+        ],
+        "vice": 426
+      }
+    ]
+  },
+  "players_saved_at": "2026-12-31T18:37:37Z",
+  "players_source": "deadline",
+  "problem": "",
+  "returns_to": null,
+  "saved_at": "2026-12-31T18:38:33Z",
+  "settings": {
+    "beam": 20,
+    "fpl_min_gain": 1.0,
+    "hit_min_gain": 2.0,
+    "horizon": 1,
+    "max_moves": 2,
+    "pair_pool": 12,
+    "singles": 30
+  },
+  "squad": [
+    {
+      "buy_price": 5.0,
+      "chance": null,
+      "club": 5,
+      "name": "Verbruggen",
+      "player_id": 109,
+      "playing": true,
+      "points": 6.3,
+      "position": "GK",
+      "price": 5.0,
+      "selling_price": 5.0,
+      "status": "a"
+    },
+    {
+      "buy_price": 4.7,
+      "chance": null,
+      "club": 11,
+      "name": "Tzolakis",
+      "player_id": 572,
+      "playing": true,
+      "points": 4.7,
+      "position": "GK",
+      "price": 4.8,
+      "selling_price": 4.7,
+      "status": "a"
+    },
+    {
+      "buy_price": 5.9,
+      "chance": null,
+      "club": 5,
+      "name": "De Cuyper",
+      "player_id": 115,
+      "playing": true,
+      "points": 6.5,
+      "position": "DEF",
+      "price": 5.9,
+      "selling_price": 5.9,
+      "status": "a"
+    },
+    {
+      "buy_price": 4.2,
+      "chance": null,
+      "club": 20,
+      "name": "Hume",
+      "player_id": 534,
+      "playing": true,
+      "points": 6.0,
+      "position": "DEF",
+      "price": 4.2,
+      "selling_price": 4.2,
+      "status": "a"
+    },
+    {
+      "buy_price": 3.9,
+      "chance": null,
+      "club": 20,
+      "name": "O'Nien",
+      "player_id": 539,
+      "playing": true,
+      "points": 5.0,
+      "position": "DEF",
+      "price": 3.9,
+      "selling_price": 3.9,
+      "status": "a"
+    },
+    {
+      "buy_price": 5.2,
+      "chance": null,
+      "club": 3,
+      "name": "Silva",
+      "player_id": 566,
+      "playing": true,
+      "points": 5.5,
+      "position": "DEF",
+      "price": 5.3,
+      "selling_price": 5.2,
+      "status": "a"
+    },
+    {
+      "buy_price": 4.5,
+      "chance": 100,
+      "club": 13,
+      "name": "Elvedi",
+      "player_id": 598,
+      "playing": true,
+      "points": 6.2,
+      "position": "DEF",
+      "price": 4.5,
+      "selling_price": 4.5,
+      "status": "a"
+    },
+    {
+      "buy_price": 5.1,
+      "chance": null,
+      "club": 5,
+      "name": "Gomez",
+      "player_id": 127,
+      "playing": true,
+      "points": 6.3,
+      "position": "MID",
+      "price": 5.1,
+      "selling_price": 5.1,
+      "status": "a"
+    },
+    {
+      "buy_price": 5.3,
+      "chance": 100,
+      "club": 6,
+      "name": "Caicedo",
+      "player_id": 159,
+      "playing": true,
+      "points": 7.0,
+      "position": "MID",
+      "price": 5.3,
+      "selling_price": 5.3,
+      "status": "a"
+    },
+    {
+      "buy_price": 7.9,
+      "chance": 100,
+      "club": 14,
+      "name": "Wirtz",
+      "player_id": 366,
+      "playing": true,
+      "points": 6.3,
+      "position": "MID",
+      "price": 8.0,
+      "selling_price": 7.9,
+      "status": "a"
+    },
+    {
+      "buy_price": 11.7,
+      "chance": 100,
+      "club": 16,
+      "name": "B.Fernandes",
+      "player_id": 426,
+      "playing": true,
+      "points": 8.2,
+      "position": "MID",
+      "price": 11.8,
+      "selling_price": 11.7,
+      "status": "a"
+    },
+    {
+      "buy_price": 6.3,
+      "chance": null,
+      "club": 17,
+      "name": "Barnes",
+      "player_id": 453,
+      "playing": true,
+      "points": 9.2,
+      "position": "MID",
+      "price": 6.8,
+      "selling_price": 6.5,
+      "status": "a"
+    },
+    {
+      "buy_price": 7.0,
+      "chance": null,
+      "club": 2,
+      "name": "N.Jackson",
+      "player_id": 166,
+      "playing": true,
+      "points": 6.0,
+      "position": "FWD",
+      "price": 7.0,
+      "selling_price": 7.0,
+      "status": "a"
+    },
+    {
+      "buy_price": 6.6,
+      "chance": 100,
+      "club": 13,
+      "name": "Calvert-Lewin",
+      "player_id": 346,
+      "playing": true,
+      "points": 6.0,
+      "position": "FWD",
+      "price": 6.6,
+      "selling_price": 6.6,
+      "status": "a"
+    },
+    {
+      "buy_price": 15.9,
+      "chance": 100,
+      "club": 15,
+      "name": "Haaland",
+      "player_id": 411,
+      "playing": true,
+      "points": 7.8,
+      "position": "FWD",
+      "price": 15.9,
+      "selling_price": 15.9,
+      "status": "a"
+    }
+  ],
+  "start_gameweek": 14,
+  "starters": [
+    109,
+    115,
+    598,
+    534,
+    453,
+    426,
+    159,
+    127,
+    366,
+    411,
+    166
+  ],
+  "state_from": 18,
+  "status": "move",
+  "team": "fpl",
+  "transfers": [
+    {
+      "in": 109,
+      "in_name": "Verbruggen",
+      "out": 529,
+      "out_name": "Roefs",
+      "price": 5.0,
+      "selling_price": 4.8
+    },
+    {
+      "in": 115,
+      "in_name": "De Cuyper",
+      "out": 60,
+      "out_name": "Hill",
+      "price": 5.9,
+      "selling_price": 5.9
+    },
+    {
+      "in": 534,
+      "in_name": "Hume",
+      "out": 87,
+      "out_name": "Ajer",
+      "price": 4.2,
+      "selling_price": 4.7
+    },
+    {
+      "in": 539,
+      "in_name": "O'Nien",
+      "out": 445,
+      "out_name": "Thiaw",
+      "price": 3.9,
+      "selling_price": 4.9
+    },
+    {
+      "in": 127,
+      "in_name": "Gomez",
+      "out": 52,
+      "out_name": "Alysson",
+      "price": 5.1,
+      "selling_price": 5.1
+    },
+    {
+      "in": 159,
+      "in_name": "Caicedo",
+      "out": 95,
+      "out_name": "O.Dango",
+      "price": 5.3,
+      "selling_price": 6.3
+    },
+    {
+      "in": 166,
+      "in_name": "N.Jackson",
+      "out": 271,
+      "out_name": "Muniz",
+      "price": 7.0,
+      "selling_price": 5.3
+    },
+    {
+      "in": 346,
+      "in_name": "Calvert-Lewin",
+      "out": 295,
+      "out_name": "McBurnie",
+      "price": 6.6,
+      "selling_price": 5.4
+    }
+  ],
+  "transfers_made": 8,
+  "variant": null,
+  "vice": 426
+}
