@@ -1,0 +1,14 @@
+{
+  "gameweek": 19,
+  "deadline_time": "2027-01-01T18:30:00Z",
+  "saved_at": "2027-01-01T18:07:17+00:00",
+  "code_version": "089cf7835b1c0629f3cd9f049728aaeca82e1345",
+  "check": {
+    "result": "pass",
+    "problems": [],
+    "notes": [],
+    "players": 695,
+    "against": "the deadline copy (capture 2027-01-01T1737Z, saved 2027-01-01T17:37:16+00:00, 695 players)"
+  },
+  "deadline_copy": true
+}
